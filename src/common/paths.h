@@ -8,6 +8,8 @@ std::string runtimeDir();
 std::string socketPath(const std::string& dir);
 // 创建目录并检查权限，失败时抛出 std::runtime_error
 void ensurePrivateDir(const std::string& dir);
+// 把开头的 ~ 换成用户目录，空的路径也指用户目录
+std::string expandHome(const std::string& path);
 // 用户的设置、mod 等，可用 CERDR_CONFIG_DIR 指定
 std::string configDir();
 // cerdr 自己记录的内容，例如 mod 的安装顺序，可用 CERDR_STATE_DIR 指定

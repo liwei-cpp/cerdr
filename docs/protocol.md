@@ -32,8 +32,9 @@
 | `term.copy` | `term` | `text`：选中的文字 |
 | `term.read` | `term` | `text`：全部文字，包括历史输出 |
 | `server.stop` | | |
+| `mod.used` | `mod`：用户主动打开的 mod | |
 | `catalog.get` | `safe`：是否只使用自带的内容，省略时不改变 | 见“mod 和 layout” |
-| `workspace.create` | `folder`、`name`、`command` 或 `argv`、`machine`、尺寸、`attach`；后几项用于其中的第一个终端 | 工作区信息 |
+| `workspace.create` | `folder`、`name`、`command` 或 `argv`、`machine`、尺寸、`attach`；后几项用于其中的第一个终端。指定 `mod` 或 `function`（以及 `input`）时以它为主体，不使用 layout，没有终端 | 工作区信息 |
 | `workspace.list` | | `workspaces`：工作区信息的数组；`current`：用户最近查看的工作区 |
 | `workspace.select`、`workspace.close` | `workspace` | |
 | `workspace.rename` | `workspace`、`name` | 工作区信息 |
@@ -50,7 +51,7 @@
 ### 终端信息
 
 ```json
-{"term":"local/t1","name":"","title":"修改登录页面","command":"claude","cwd":"/home/me/app","branch":"main","project":"/home/me/app",
+{"term":"local/t1","name":"","title":"修改登录页面","command":"claude","cwd":"/home/me/app","branch":"main","project":"/home/me/app","repo":"/home/me/app",
  "cols":120,"rows":40,
  "status":{"state":"blocked","kind":"permission","message":"approve Bash: rm -rf build","app":"claude-code",
            "title":"","progress":-1,"age":5200},
@@ -60,6 +61,7 @@
 - `name` 是用户起的名字，`title` 是程序设置的标题，已去掉开头的转动符号。
 - `cwd` 和 `branch` 是前台程序所在的目录及其 git 分支，每秒检查一次。
 - `project` 是所在的 git 仓库的目录：各个 worktree 都算主仓库，子模块是单独的项目；不在仓库中，或者还没有读到时为空。
+- `repo` 是工作目录的根，worktree 是它自己的目录；不在仓库中时为空。
 - `status` 来自程序自己的报告（OSC 7501），没有报告时为 `null`。cerdr 不根据画面上的文字猜测。
   - `state`：`idle`、`working`、`done`、`blocked`、`error`。`kind` 说明在等什么：`permission`、`question`、`auth` 或为空。
   - 程序同时报告多件事时，有任何一件在等用户就给出它，否则给出程序自身的状态。
@@ -73,7 +75,7 @@
 ### 工作区信息
 
 ```json
-{"workspace":"w1","name":"","folder":"/home/me/app","project":"",
+{"workspace":"w1","name":"","folder":"/home/me/app","project":"","repo":"",
  "panels":[{"panel":"p1","function":"terminal.open","mod":"terminal","area":"main","size":0,
             "input":{"term":"local/t1"},"state":null}]}
 ```
@@ -81,16 +83,18 @@
 - 工作区和面板属于本机，不转发给其它机器；其中的终端可以在其它机器上。规则见 [mod-design.md](mod-design.md) 第 5 节。
 - 终端面板的 `input.term` 是它的终端。终端结束时面板关闭，最后一个面板关闭时工作区关闭。
 - 不是由工作区打开的终端，自动得到一个工作区。
-- `folder` 是新建时的目录；其中的终端都结束后，`folder` 和 `project` 是最后一个终端所在的位置。
+- `folder` 是新建时的目录；其中的终端都结束后，`folder`、`project` 和 `repo` 是最后一个终端所在的位置。
 - `size` 为 0 时使用默认大小，单位为像素。
 
 ### mod 和 layout
 
 `catalog.get` 的结果和 `catalog.changed` 事件内容相同：
 
-- `mods`：`id`、`title`、`icon`、`main`、`dir`、`scope`、`provides`、`multiple`、`background`、`bundled`（自带的），以及 `revision`，文件有变化时随之变化。
+- `mods`：`id`、`title`、`icon`、`main`、`dir`、`scope`、`provides`、`multiple`、`background`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开），以及 `revision`，文件有变化时随之变化。
 - `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前。
-- `layout`、`settings`：文件的内容。
+- `layout`、`settings`：文件的内容。没有工具栏的 layout 会补上；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
+- `toolbar`：按钮，每项有 `mod`、`function`（layout 按功能指定时）和 `icon`（layout 指定的图标，绝对路径，可能为空）。先是 layout 指定的，然后是最近使用的三个。
+- `triggers`：合并后的触发规则，每项有 `on`、`call`、`input`、`match`，优先的在前。每个快捷键只有一条。
 - `problems`：文件中的错误，供用户查看。有错误的文件继续使用上一个可用版本。
 - `safe`：是否处于安全模式。
 

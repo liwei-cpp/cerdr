@@ -1,0 +1,8 @@
+{
+  "id": "workspace.waiting",
+  "version": 1,
+  "title": "跳到等待处理的",
+  "description": "切换到最需要用户处理的工作区。",
+  "builtin": true,
+  "input": {}
+}

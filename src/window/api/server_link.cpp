@@ -83,7 +83,7 @@ void ServerLink::received() {
         const QString type = m["t"].toString();
         if (type == "hello") {
             // 更新程序后，之前启动的后台程序可能仍在运行
-            if (!m["caps"].toArray().contains("workspace")) {
+            if (!m["caps"].toArray().contains("trigger")) {
                 socket_.disconnectFromServer();
                 return setError(tr("后台程序还是旧版本。请先运行 cerdr stop（其中的终端会结束），再重新打开窗口"));
             }

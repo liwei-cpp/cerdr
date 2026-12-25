@@ -11,13 +11,14 @@
 #include <vector>
 
 #include "server/catalog.h"
+#include "server/files.h"
 #include "server/hub.h"
 
 namespace cerdr {
 
 class Workspaces {
 public:
-    Workspaces(Hub& hub, const Catalog& catalog);
+    Workspaces(Hub& hub, const Catalog& catalog, Files& files);
 
 private:
     struct Panel {
@@ -29,10 +30,12 @@ private:
     };
     struct Workspace {
         std::string id, name;
-        // 其中的终端都结束后，仍记住最后所在的目录和项目
-        std::string folder, project;
+        // 没有终端时使用；其中的终端都结束后，是最后所在的目录
+        std::string folder;
+        GitPlace git;
         std::vector<Panel> panels;
         Json describe() const;
+        bool hasTerminal() const;
     };
     struct Building;
 
@@ -61,6 +64,7 @@ private:
 
     Hub& hub_;
     const Catalog& catalog_;
+    Files& files_;
     std::uint64_t nextWorkspace_ = 1, nextPanel_ = 1;
     std::list<Workspace> workspaces_;  // 按新建的顺序
     std::string current_;              // 用户最近查看的

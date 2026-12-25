@@ -1,0 +1,24 @@
+{
+  "id": "workspace.create",
+  "version": 1,
+  "title": "打开新工作区",
+  "description": "立即新建一个工作区，不询问用户。都不指定时打开 shell。",
+  "builtin": true,
+  "input": {
+    "command": {
+      "type": "string",
+      "description": "在终端里运行的一行命令"
+    },
+    "mod": {
+      "type": "string",
+      "description": "以这个 mod 为主体，不打开终端"
+    },
+    "name": {
+      "type": "string"
+    },
+    "folder": {
+      "type": "path",
+      "description": "所在的目录，默认为用户目录"
+    }
+  }
+}

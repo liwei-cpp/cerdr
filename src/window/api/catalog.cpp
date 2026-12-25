@@ -17,19 +17,38 @@ void Catalog::load(bool safe) {
 void Catalog::apply(const QJsonObject& m) {
     QHash<QString, ModInfo> mods;
     bool replaced = false;
+    openable_.clear();
     for (const auto& v : m["mods"].toArray()) {
         const QJsonObject o = v.toObject();
+        const QString dir = o["dir"].toString() + '/', icon = o["icon"].toString();
         ModInfo i{o["id"].toString(), o["title"].toString(), o["revision"].toString(),
-                  QUrl::fromLocalFile(o["dir"].toString() + '/' + o["main"].toString())};
+                  QUrl::fromLocalFile(dir + o["main"].toString()), icon.isEmpty() ? QUrl() : QUrl::fromLocalFile(dir + icon),
+                  o["openable"].toBool(), o["multiple"].toBool()};
+        if (i.openable) openable_.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"icon", i.icon}, {"multiple", i.multiple}});
         const ModInfo* before = mod(i.id);
         replaced |= before && (before->revision != i.revision || before->main != i.main);
         mods.insert(i.id, i);
     }
     if (replaced) emit aboutToReplace();
     mods_ = mods;
-    providers_.clear();
-    for (const auto& v : m["functions"].toArray())
-        providers_.insert(v.toObject()["id"].toString(), v.toObject()["providers"].toVariant().toStringList());
+    toolbar_.clear();
+    for (const auto& v : m["toolbar"].toArray()) {
+        const QJsonObject o = v.toObject();
+        const ModInfo* i = mod(o["mod"].toString());
+        const QString icon = o["icon"].toString();
+        if (i) toolbar_.append(QVariantMap{{"mod", i->id}, {"function", o["function"]}, {"title", i->title}, {"multiple", i->multiple},
+                                           {"icon", icon.isEmpty() ? i->icon : QUrl::fromLocalFile(icon)}});
+    }
+    functions_.clear();
+    for (const auto& v : m["functions"].toArray()) {
+        const QJsonObject o = v.toObject(), input = o["input"].toObject();
+        FunctionInfo f{o["title"].toString(), o["providers"].toVariant().toStringList(), {}, o["builtin"].toBool()};
+        for (auto it = input.begin(); it != input.end(); ++it)
+            if (it.value().toObject()["required"].toBool()) f.required.append(it.key());
+        functions_.insert(o["id"].toString(), f);
+    }
+    triggers_.clear();
+    for (const auto& v : m["triggers"].toArray()) triggers_.append(v.toObject());
     windowLayout_ = m["layout"].toObject()["window"].toArray();
     settings_ = m["settings"].toObject().toVariantMap();
     problems_ = m["problems"].toVariant().toStringList();
@@ -42,8 +61,25 @@ const ModInfo* Catalog::mod(const QString& id) const {
     return it != mods_.constEnd() ? &*it : nullptr;
 }
 
+QKeySequence Catalog::keysOf(const QJsonObject& trigger) {
+    // Qt 对这些按键使用不同的名称
+    static const QHash<QString, QString> names = {{"escape", "Esc"},   {"delete", "Del"},      {"insert", "Ins"},
+                                                  {"pageup", "PgUp"},  {"pagedown", "PgDown"}, {"plus", "+"},
+                                                  {"minus", "-"}};
+    const QString on = trigger["on"].toString();
+    if (!on.startsWith("key:")) return {};
+    QStringList parts = on.mid(4).split('+');
+    parts.last() = names.value(parts.last(), parts.last());
+    return QKeySequence::fromString(parts.join('+'), QKeySequence::PortableText);
+}
+
+const FunctionInfo* Catalog::function(const QString& id) const {
+    const auto it = functions_.constFind(id);
+    return it != functions_.constEnd() ? &*it : nullptr;
+}
+
 QStringList Catalog::candidates(const QString& mod, const QString& function) const {
-    QStringList ids = providers_.value(function);
+    QStringList ids = functions_.value(function).providers;
     if (!mod.isEmpty()) {
         ids.removeAll(mod);
         ids.prepend(mod);

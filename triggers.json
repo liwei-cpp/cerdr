@@ -1,0 +1,19 @@
+// 自带的触发规则。要修改时写到 ~/.config/cerdr/triggers.json，那里的规则优先，格式相同。
+[
+  { "on": "key:ctrl+shift+n", "call": "workspace.new", "input": { "folder": "$pane.cwd" } },
+  { "on": "key:ctrl+shift+t", "call": "workspace.create", "input": { "folder": "$pane.cwd" } },
+  { "on": "key:ctrl+shift+j", "call": "workspace.waiting" },
+  { "on": "key:ctrl+shift+down", "call": "workspace.next" },
+  { "on": "key:ctrl+shift+up", "call": "workspace.previous" },
+  { "on": "key:ctrl+shift+w", "call": "panel.close" },
+  { "on": "key:ctrl+shift+p", "call": "mod.menu" },
+
+  // 终端自己使用的，mod 不能占用
+  { "on": "key:ctrl+shift+c", "call": null },
+  { "on": "key:ctrl+shift+v", "call": null },
+  { "on": "key:ctrl+shift+a", "call": null },
+
+  { "on": "button", "call": "terminal.open", "input": { "cwd": "$pane.cwd" } },
+  { "on": "click.url", "call": "url.open", "input": { "url": "$url" } },
+  { "on": "click.path", "call": "text.edit", "input": { "file": "$path", "line": "$line" } }
+]

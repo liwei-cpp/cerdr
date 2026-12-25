@@ -21,6 +21,13 @@ std::string userDir(const char* own, const char* xdg, const char* fallback) {
 
 }  // namespace
 
+std::string expandHome(const std::string& path) {
+    const char* home = std::getenv("HOME");
+    if (!home) return path;
+    if (path.empty() || path == "~") return home;
+    return path.starts_with("~/") ? home + path.substr(1) : path;
+}
+
 std::string configDir() { return userDir("CERDR_CONFIG_DIR", "XDG_CONFIG_HOME", "/.config/cerdr"); }
 std::string stateDir() { return userDir("CERDR_STATE_DIR", "XDG_STATE_HOME", "/.local/state/cerdr"); }
 

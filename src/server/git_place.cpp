@@ -46,7 +46,7 @@ GitPlace gitPlace(const std::string& folder) {
             git = dir / line.substr(8);
         }
         if (type == fs::file_type::regular || type == fs::file_type::directory)
-            return {branchOf(git), projectOf(dir, git)};
+            return {dir.string(), branchOf(git), projectOf(dir, git)};
         if (dir == dir.parent_path()) return {};
     }
 }

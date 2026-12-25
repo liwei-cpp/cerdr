@@ -375,6 +375,11 @@ void TerminalView::sendMouse(const char* action, int button, QPointF p, Qt::Keyb
 void TerminalView::mousePressEvent(QMouseEvent* e) {
     forceActiveFocus(Qt::MouseFocusReason);
     const QPoint cell = cellAt(e->position());
+    if (e->button() == Qt::LeftButton && e->modifiers() & Qt::ControlModifier) {
+        const Link link = linkAt(cell);
+        if (!link.url.isEmpty()) return emit linkActivated("click.url", {{"url", link.url}});
+        if (!link.path.isEmpty()) return emit linkActivated("click.path", {{"path", link.path}, {"line", link.line}});
+    }
     // 程序需要鼠标时交给程序；按住 Shift 仍可选取文字
     if (mouseMode_ && !(e->modifiers() & Qt::ShiftModifier)) {
         reportedButton_ = buttonOf(e->button());
@@ -442,8 +447,10 @@ void TerminalView::mouseReleaseEvent(QMouseEvent* e) {
 }
 
 void TerminalView::hoverMoveEvent(QHoverEvent* e) {
-    if (!mouseMode_) return;
     const QPoint cell = cellAt(e->position());
+    const bool link = e->modifiers() & Qt::ControlModifier && !linkAt(cell).isEmpty();
+    setCursor(link ? Qt::PointingHandCursor : Qt::IBeamCursor);
+    if (!mouseMode_) return;
     if (cell == lastCell_) return;
     lastCell_ = cell;
     sendMouse("move", 0, e->position(), e->modifiers());
@@ -481,19 +488,60 @@ void TerminalView::pasteText(const QString& t) {
 
 // ---- 绘制 ----
 
+// 一行的文字。columns 中是每个 QChar 所在的列
+QString TerminalView::rowText(int y, QVector<int>* columns) const {
+    QString s;
+    int x = 0;
+    const auto put = [&](const QString& text, int column) {
+        s += text;
+        if (columns) columns->insert(columns->size(), text.size(), column);
+    };
+    for (const Run& r : lines_[y].runs) {
+        for (; x < r.x; ++x) put(QStringLiteral(" "), x);
+        const bool cluster = r.attr & Attr::Cluster;
+        for (const uint c : r.points) {
+            put(QString::fromUcs4(reinterpret_cast<const char32_t*>(&c), 1), x);
+            if (!cluster) x += r.cw;
+        }
+        if (cluster) x += r.cw;
+    }
+    return s;
+}
+
 QString TerminalView::plainText() const {
     QString all;
-    for (const Row& row : lines_) {
-        QString s;
-        int x = 0;
-        for (const Run& r : row.runs) {
-            s += QString(std::max(0, r.x - x), QLatin1Char(' '));
-            s += QString::fromUcs4(reinterpret_cast<const char32_t*>(r.points.data()), r.points.size());
-            x = r.x + r.cw * (r.attr & Attr::Cluster ? 1 : int(r.points.size()));
-        }
-        all += s + QLatin1Char('\n');
-    }
+    for (int y = 0; y < lines_.size(); ++y) all += rowText(y, nullptr) + QLatin1Char('\n');
     return all;
+}
+
+// 长的网址会折成几行：一行写满，并且下一行从第一列开始时，看作连在一起
+Link TerminalView::linkAt(QPoint cell) const {
+    const TerminalInfo* t = CerdrApi::of(this)->terminals()->find(term_);
+    if (!t || cell.y() >= lines_.size()) return {};
+    constexpr int kMaxRows = 8;
+    const auto full = [this](int y) {
+        QVector<int> columns;
+        const QString s = rowText(y, &columns);
+        return !columns.isEmpty() && columns.back() >= cols_ - 2 && !s.back().isSpace();
+    };
+    const auto continues = [&](int y) {  // 第 y 行接着上一行
+        const QString s = rowText(y, nullptr);
+        return !s.isEmpty() && !s.front().isSpace() && full(y - 1);
+    };
+    int first = cell.y(), last = cell.y();
+    while (first > 0 && last - first < kMaxRows && continues(first)) --first;
+    while (last + 1 < lines_.size() && last - first < kMaxRows && continues(last + 1)) ++last;
+    QString text;
+    qsizetype position = -1;
+    for (int y = first; y <= last; ++y) {
+        QVector<int> columns;
+        const QString s = rowText(y, &columns);
+        if (y == cell.y())
+            for (qsizetype i = 0; i < columns.size() && columns[i] <= cell.x(); ++i) position = text.size() + i;
+        text += s;
+        if (y == cell.y() && (columns.isEmpty() || cell.x() > columns.back() + 1)) return {};
+    }
+    return position < 0 ? Link{} : findLink(text, position, t->cwd());
 }
 
 QColor TerminalView::blend(QRgb a, QRgb b, qreal t) const {

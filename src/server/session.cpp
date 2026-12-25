@@ -107,6 +107,7 @@ Json Session::describe() const {
            {"cwd", folder_},
            {"branch", git_.branch},
            {"project", git_.project},
+           {"repo", git_.repo},
            {"command", options_.command},
            {"cols", terminal_->size().cols},
            {"rows", terminal_->size().rows},

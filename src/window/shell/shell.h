@@ -13,6 +13,8 @@ class Shell : public QObject {
     Q_PROPERTY(bool safe READ safe NOTIFY catalogChanged)
     Q_PROPERTY(QStringList problems READ problems NOTIFY catalogChanged)
     Q_PROPERTY(ObjectList* panels READ panels CONSTANT)      // layout 指定的，例如列表
+    Q_PROPERTY(QVariantList shortcuts READ shortcuts NOTIFY catalogChanged)  // 触发规则中的快捷键
+    Q_PROPERTY(PanelInfo* activePanel READ activePanel WRITE setActivePanel NOTIFY activePanelChanged)
     Q_PROPERTY(ObjectList* overlays READ overlays CONSTANT)  // 临时打开的，盖住工作区，例如新建界面
 public:
     static Shell* create(QQmlEngine* engine, QJSEngine*);
@@ -26,7 +28,19 @@ public:
     ObjectList* overlays() { return &overlays_; }
 
     // 连接后台程序，没有运行时先启动它
-    Q_INVOKABLE void open(bool safe) { api_->open(safe); }
+    Q_INVOKABLE void open(bool safe, const QString& folder) {
+        api_->startFolder = folder;
+        api_->connectServer(safe);
+    }
+    QVariantList shortcuts() const;
+    Q_INVOKABLE void press(int index) { api_->run(api_->catalog()->triggers().value(index), {}); }
+    // 用户正在使用的面板，触发规则中的 $pane 指它
+    PanelInfo* activePanel() const { return api_->activePanel; }
+    void setActivePanel(PanelInfo* p) {
+        if (p == api_->activePanel) return;
+        api_->activePanel = p;
+        emit activePanelChanged();
+    }
     Q_INVOKABLE void closePanel(PanelInfo* p);
     Q_INVOKABLE void closeWorkspace(WorkspaceInfo* w) { api_->workspaces()->closeNow(w); }
     Q_INVOKABLE void restartPanel(PanelInfo* p) { api_->workspaces()->restart(p); }
@@ -35,6 +49,7 @@ signals:
     void connectedChanged();
     void errorChanged();
     void catalogChanged();
+    void activePanelChanged();
 
 private:
     void placePanels();

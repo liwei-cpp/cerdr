@@ -1,0 +1,8 @@
+{
+  "id": "pdf-reader",
+  "title": "PDF",
+  "main": "Main.qml",
+  "icon": "pdf.svg",
+  "provides": ["pdf.view"],
+  "placement": "right"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "workspace.previous",
+  "version": 1,
+  "title": "上一个工作区",
+  "description": "按列表中的顺序切换到上一个工作区。",
+  "builtin": true,
+  "input": {}
+}

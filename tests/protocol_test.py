@@ -282,6 +282,8 @@ def test_project_of_a_folder(new):
         c.to("text", text=f"cd {base}{folder}\n")
         want = (base + folder, project and base + project, branch)
         c.until(folder, lambda: (c.info()["cwd"], c.info()["project"], c.info()["branch"]) == want)
+        # repo 是工作目录的根，worktree 与主仓库不同
+        assert c.info()["repo"] == {"/app/src": base + "/app", "/plain": ""}.get(folder, base + folder), c.info()
 
 
 def test_unresponsive_folder(new):
@@ -553,6 +555,112 @@ def test_panels_without_terminal(_):
         assert p["input"]["term"] == c.req("term.list")["terms"][0]["term"], p
         assert c.req("panel.open", workspace=w["workspace"], function="no.such")["code"] == "no_provider"
         assert c.req("panel.open", function="workspace.new", input={"folder": "/"})["scope"] == "window"
+
+
+def settled(c, check, what="读取完成"):
+    """文件的改动稍后才会读取，等到内容符合条件，并返回它。"""
+    found = []
+    def ready():
+        found[:] = [c.req("catalog.get")]
+        return check(found[0])
+    c.until(what, ready, 5)
+    return found[0]
+
+
+def test_triggers(_):
+    """用户的规则优先；mod 不能占用已有的快捷键；有错误的一条不影响其余的。"""
+    with OwnServer() as s:
+        c = s.client()
+
+        def rule(catalog, on):
+            return [t["call"] for t in catalog["triggers"] if t["on"] == on]
+
+        first = c.req("catalog.get")
+        assert rule(first, "key:ctrl+shift+n") == ["workspace.new"], first["triggers"]
+        assert rule(first, "key:ctrl+shift+c") == [], "终端自己使用的快捷键"
+        s.mod("viewer")
+        s.write("mods/viewer/triggers.json", [
+            {"on": "key:Shift+Ctrl+Y", "call": "text.edit"}, {"on": "key:ctrl+shift+n", "call": "text.edit"},
+            {"on": "key:ctrl+shift+c", "call": "text.edit"}, {"on": "key:ctrl+shift+t", "call": "text.edit"},
+            {"on": "click.path", "call": "view", "match": "*.pdf"}])
+        s.write("triggers.json", [
+            {"on": "key:ctrl+shift+t", "call": "mod.menu"}, {"on": "key:ctrl+shift+w", "call": None},
+            {"on": "click.path", "call": "mine", "match": "*.md"},
+            {"on": "key:x", "call": "mod.menu"}, {"on": "key:ctrl+oops", "call": "mod.menu"}, {"on": "key:f5"}])
+        r = settled(c, lambda e: rule(e, "key:ctrl+shift+y") and rule(e, "key:ctrl+shift+t") == ["mod.menu"])
+        assert rule(r, "key:ctrl+shift+n") == ["workspace.new"] and rule(r, "key:ctrl+shift+w") == [], r["triggers"]
+        assert rule(r, "click.path") == ["mine", "view", "text.edit"], r["triggers"]
+        text = "\n".join(r["problems"])
+        for part in ("ctrl+shift+n 已经用于", "ctrl+shift+c 已经用于", "第 4 条：快捷键 x 需要", "第 5 条：不认识", "第 6 条：缺少 call"):
+            assert part in text, (part, r["problems"])
+        assert "ctrl+shift+t 已经用于" not in text, "用户自己改过的快捷键不必提示"
+        safe = c.req("catalog.get", safe=True)
+        assert rule(safe, "key:ctrl+shift+t") == ["workspace.create"] and not safe["problems"], safe
+
+
+def test_toolbar(_):
+    """layout 指定的按钮，加上最近使用的三个。按钮的位置不随使用而移动。"""
+    with OwnServer() as s:
+        for name in "abcde":
+            s.mod(name, provides=["x/view"] if name == "e" else [])
+        s.mod("list", provides=["workspace.list"], scope="window")
+        s.write("layouts/mine.json", {"toolbar": [{"function": "x/view", "icon": "eye.svg"}, {"mod": "gone"}]})
+        s.write("settings.json", {"layout": "mine"})
+        c = s.client()
+
+        def buttons():
+            return [b["mod"] for b in c.req("catalog.get")["toolbar"]]
+
+        names = {*"abcde", "list"}
+        r = settled(c, lambda e: names <= {m["id"] for m in e["mods"]} and e["toolbar"])
+        assert r["toolbar"] == [{"mod": "e", "function": "x/view", "icon": s.config + "/layouts/eye.svg"}], r["toolbar"]
+        assert {m["id"] for m in r["mods"] if m["openable"]} == set("abcde") | {"terminal"}, r["mods"]
+        assert [e["function"] for e in r["layout"]["window"]] == ["mod.bar"], "自动补上工具栏"
+        for name in ("a", "b", "c", "a", "list", "e", "none"):
+            c.req("mod.used", mod=name)
+        assert buttons() == ["e", "a", "b", "c"]
+        c.req("mod.used", mod="d")  # b 最久没有使用
+        assert buttons() == ["e", "a", "d", "c"]
+        s.stop()  # 重新启动后仍然记得
+        s.start()
+        c = s.client()
+        assert buttons() == ["e", "a", "d", "c"]
+        shutil.rmtree(s.config + "/mods/a")
+        settled(c, lambda e: [b["mod"] for b in e["toolbar"]] == ["e", "d", "c"], "卸载后按钮消失")
+        c.req("mod.used", mod="b")
+        assert buttons() == ["e", "b", "d", "c"]
+
+
+def test_new_menu_and_mod_workspace(_):
+    """新建菜单由用户设置；工作区可以以一个 mod 为主体，不含终端。"""
+    with OwnServer() as s:
+        c = s.client()
+        normal = [{"title": "Claude Code", "command": "claude"}, {"title": "终端"}]
+        assert c.req("catalog.get")["settings"]["newMenu"] == normal
+        s.mod("reader", placement="right")
+        s.mod("bar", scope="window")
+        mine = [{"title": "PDF", "mod": "reader"}, {"title": "终端"}]
+        s.write("settings.json", {"newMenu": [*mine, {"title": "没有", "mod": "gone"}, {"command": "x"},
+                                              {"title": "共用", "mod": "bar"}]})
+        r = settled(c, lambda e: e["settings"]["newMenu"] == mine and len(e["problems"]) == 3)
+        assert any("“没有”" in p and "gone" in p for p in r["problems"]), r["problems"]
+        assert c.req("catalog.get", safe=True)["settings"]["newMenu"] == [{"title": "终端"}]
+        c.req("catalog.get", safe=False)
+
+        os.makedirs(s.base + "/repo/.git")
+        os.makedirs(s.base + "/repo/docs")
+        with open(s.base + "/repo/.git/HEAD", "w") as f:
+            f.write("ref: refs/heads/main\n")
+        w = c.req("workspace.create", mod="reader", folder=s.base + "/repo/docs", input={"file": "/a.pdf"})
+        assert [(p["mod"], p["area"], p["input"]) for p in w["panels"]] == [("reader", "main", {"file": "/a.pdf"})], w
+        assert c.req("term.list")["terms"] == []
+        c.until("所属的项目", lambda: next(x for x in c.req("workspace.list")["workspaces"]
+                                       if x["workspace"] == w["workspace"])["project"] == s.base + "/repo")
+        home = c.req("workspace.create", mod="reader", folder="~")
+        assert home["folder"] == ENV["HOME"], home
+        assert c.req("workspace.create", mod="gone")["code"] == "no_mod"
+        assert c.req("workspace.create", mod="bar")["code"] == "bad_request"
+        assert len(c.req("workspace.list")["workspaces"]) == 2
 
 
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CERDR", "CLAUDE"))} | {"LC_ALL": "C.UTF-8"}

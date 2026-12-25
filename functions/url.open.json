@@ -1,0 +1,13 @@
+{
+  "id": "url.open",
+  "version": 1,
+  "title": "打开网址",
+  "description": "用系统的浏览器打开一个网址。",
+  "builtin": true,
+  "input": {
+    "url": {
+      "type": "string",
+      "required": true
+    }
+  }
+}

@@ -2,6 +2,7 @@
   "id": "terminal",
   "title": "终端",
   "main": "Main.qml",
+  "icon": "terminal.svg",
   "provides": ["terminal.open"],
   "placement": "main",
   "multiple": true

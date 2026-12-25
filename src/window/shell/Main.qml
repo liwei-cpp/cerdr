@@ -2,7 +2,7 @@ import QtQuick
 import Cerdr
 import Cerdr.Shell
 
-// 窗口框架：摆放面板，分配键盘焦点，处理快捷键，显示提示。看得见的其余部分都是 mod。
+// 窗口框架：摆放面板，分配键盘焦点，执行 cerdr 自己的操作，显示提示。看得见的其余部分都是 mod。
 Window {
     id: win
     width: 1200
@@ -18,10 +18,19 @@ Window {
 
     // ---- 打开和关闭 ----
 
-    function openNew() {
-        const current = Cerdr.workspaces.current
-        Cerdr.call("workspace.new", { folder: (current && current.folder) || folder })
+    // cerdr 自己提供的功能，说明见 functions 目录
+    function operate(name, input) {
+        if (name === "panel.close") return closeActive()
+        closeOverlay()
+        switch (name) {
+        case "workspace.create": return Cerdr.workspaces.create(input)
+        case "workspace.next": return Cerdr.workspaces.selectNext(1)
+        case "workspace.previous": return Cerdr.workspaces.selectNext(-1)
+        case "workspace.waiting": return Cerdr.workspaces.selectWaiting()
+        }
+        problem = qsTr("这个版本的窗口不能执行 %1").arg(name)
     }
+    function openNew() { Cerdr.call("workspace.new", { folder: folder }) }
     function closeOverlay() {
         if (Shell.overlays.count > 0) Shell.closePanel(Shell.overlays.items[0])
     }
@@ -44,9 +53,21 @@ Window {
         if (!workspace) return
         if (Shell.overlays.count > 0) return closeOverlay()
         const host = viewOf(workspace).activeHost()
-        if (!host || workspace.panels.count === 1) return closeWorkspace(workspace)
-        if (unfinished(host)) closing = host.info
-        else Shell.closePanel(host.info)
+        if (host) closePanel(host.info)
+        else closeWorkspace(workspace)
+    }
+    function closePanel(info) {
+        const host = viewOf(info.workspace).hosts().find(h => h.info === info)
+        if (info.workspace.panels.count === 1) closeWorkspace(info.workspace)
+        else if (host && unfinished(host)) closing = info
+        else Shell.closePanel(info)
+    }
+    // 用户打开的面板需要键盘时，直接可以输入
+    function useOpened(id) {
+        const view = viewOf(Cerdr.workspaces.current)
+        const host = view && view.hosts().find(h => h.info.id === id)
+        if (host && host.panel && host.panel.focusItem) view.used = host
+        Qt.callLater(giveFocus)
     }
     function confirmClosing() {
         if (closing instanceof PanelInfo) Shell.closePanel(closing)
@@ -54,9 +75,7 @@ Window {
         closing = null
     }
     function closingLabel() {
-        if (!(closing instanceof PanelInfo)) return closing.label
-        const host = viewOf(closing.workspace).hosts().find(h => h.info === closing)
-        return host ? host.title : ""
+        return closing instanceof PanelInfo ? closing.title : closing.label
     }
 
     // ---- 键盘焦点 ----
@@ -92,16 +111,27 @@ Window {
 
     // ---- 与后台程序的联系 ----
 
-    Component.onCompleted: Shell.open(safe)
+    Component.onCompleted: Shell.open(safe, folder)
 
     Binding {
         target: Cerdr.terminals
         property: "newSize"
         value: probe.size
     }
+    Binding {
+        target: Shell
+        property: "activePanel"
+        value: {
+            const view = win.viewOf(Cerdr.workspaces.current)
+            return view && view.used ? view.used.info : null
+        }
+    }
     Connections {
         target: Cerdr
         function onNotified(message) { win.problem = message }
+        function onOperationRequested(name, input) { win.operate(name, input) }
+        function onPanelOpened(id) { win.useOpened(id) }
+        function onPanelCloseRequested(info) { win.closePanel(info) }
     }
     Connections {
         target: Shell
@@ -193,19 +223,13 @@ Window {
         }
     }
 
-    // 3.3 中改为触发规则
-    Shortcut { sequence: "Ctrl+Shift+J"; onActivated: { win.closeOverlay(); Cerdr.workspaces.selectWaiting() } }
-    Shortcut { sequence: "Ctrl+Shift+N"; onActivated: win.openNew() }
-    Shortcut {
-        sequence: "Ctrl+Shift+T"
-        onActivated: {
-            win.closeOverlay()
-            const current = Cerdr.workspaces.current
-            Cerdr.workspaces.create({ folder: (current && current.folder) || win.folder })
+    Instantiator {
+        model: Shell.shortcuts
+        Shortcut {
+            required property var modelData
+            sequence: modelData.keys
+            onActivated: Shell.press(modelData.index)
         }
     }
-    Shortcut { sequence: "Ctrl+Shift+W"; onActivated: win.closeActive() }
-    Shortcut { sequence: "Ctrl+Shift+Down"; onActivated: Cerdr.workspaces.selectNext(1) }
-    Shortcut { sequence: "Ctrl+Shift+Up"; onActivated: Cerdr.workspaces.selectNext(-1) }
-    Shortcut { enabled: !Shell.connected; sequence: "Return"; onActivated: Shell.open(win.safe) }
+    Shortcut { enabled: !Shell.connected; sequence: "Return"; onActivated: Shell.open(win.safe, win.folder) }
 }

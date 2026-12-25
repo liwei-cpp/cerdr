@@ -1,11 +1,16 @@
 {
   "window": [
-    { "function": "workspace.list", "area": "left", "size": 250 }
+    { "function": "workspace.list", "area": "left", "size": 250 },
+    { "function": "mod.bar", "area": "top" }
   ],
   "workspace": [
     { "function": "terminal.open", "area": "main" }
   ],
+  "toolbar": [
+    { "function": "terminal.open" }
+  ],
   "placements": [
-    { "function": "workspace.new", "area": "main" }
+    { "function": "workspace.new", "area": "main" },
+    { "function": "mod.menu", "area": "main" }
   ]
 }

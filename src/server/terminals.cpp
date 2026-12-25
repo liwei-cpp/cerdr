@@ -5,6 +5,8 @@
 
 #include <cstdlib>
 
+#include "common/paths.h"
+
 namespace cerdr {
 namespace {
 
@@ -69,9 +71,9 @@ Terminals::Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir)
     for (const char* type : {"term.screen", "clipboard.write"})
         hub.allowRemoteEvent(type, Hub::Audience::Viewers);
 
-    files.gitChanged = [this](const std::string& folder, const GitPlace& git) {
+    files.onGitChanged([this](const std::string& folder, const GitPlace& git) {
         for (auto& [id, s] : sessions_) s->setGit(folder, git);
-    };
+    });
     ticker_.reset(new uv_timer_t);
     uv_timer_init(loop_, ticker_.get());
     ticker_->data = this;
@@ -109,11 +111,7 @@ void Terminals::create(const Request& r) {
     }
     o.keepOnFailure = !program.argv.empty();
     o.name = text(p, "name");
-    program.cwd = text(p, "cwd");
-    if (const char* home = std::getenv("HOME")) {
-        if (program.cwd.empty() || program.cwd == "~") program.cwd = home;
-        if (program.cwd.starts_with("~/")) program.cwd = home + program.cwd.substr(1);
-    }
+    program.cwd = expandHome(text(p, "cwd", "~"));
     o.size = sizeFrom(p, {});
     program.cols = o.size.cols;
     program.rows = o.size.rows;

@@ -16,6 +16,8 @@ class Panel : public QQuickItem {
     Q_PROPERTY(WorkspaceInfo* workspace READ workspace CONSTANT)
     // 得到键盘焦点时由哪个元素接收输入。不设置表示不需要键盘
     Q_PROPERTY(QQuickItem* focusItem MEMBER focusItem_ NOTIFY focusItemChanged)
+    // 显示在列表等处的名称，不设置时使用 mod 的名称
+    Q_PROPERTY(QString title MEMBER title_ NOTIFY titleChanged)
     // 有未提交的内容，关闭前先询问用户
     Q_PROPERTY(bool dirty MEMBER dirty_ NOTIFY dirtyChanged)
     // 可以保存为 JSON 的状态。重新打开窗口或 mod 更新后交还。修改时要整个重新赋值
@@ -37,6 +39,7 @@ public:
     WorkspaceInfo* workspace() const { return workspace_; }
     void setWorkspace(WorkspaceInfo* w) { workspace_ = w; }
     QQuickItem* focusItem() const { return focusItem_; }
+    QString title() const { return title_; }
     bool dirty() const { return dirty_; }
     QVariant savedState() const { return savedState_; }
     void setSavedState(const QVariant& v) {
@@ -49,6 +52,7 @@ public:
 signals:
     void inputChanged();
     void focusItemChanged();
+    void titleChanged();
     void dirtyChanged();
     void savedStateChanged();
     void closeRequested();
@@ -58,6 +62,7 @@ private:
     QVariantMap input_;
     QPointer<WorkspaceInfo> workspace_;
     QPointer<QQuickItem> focusItem_;
+    QString title_;
     bool dirty_ = false;
     QVariant savedState_;
 };

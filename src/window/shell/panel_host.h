@@ -15,7 +15,6 @@ class PanelHost : public QQuickItem {
     QML_ELEMENT
     Q_PROPERTY(PanelInfo* info READ info WRITE setInfo NOTIFY infoChanged REQUIRED)
     Q_PROPERTY(Panel* panel READ panel NOTIFY panelChanged)  // 没有可用的 mod 时为空
-    Q_PROPERTY(QString title READ title NOTIFY panelChanged)
 public:
     using QQuickItem::QQuickItem;
     ~PanelHost() override;
@@ -23,7 +22,6 @@ public:
     PanelInfo* info() const { return info_; }
     void setInfo(PanelInfo* i);
     Panel* panel() const { return panel_; }
-    QString title() const { return title_; }
     Q_INVOKABLE void takeFocus();
 
 signals:
@@ -47,7 +45,7 @@ private:
     QPointer<CerdrApi> api_;
     QPointer<Panel> panel_;
     QPointer<QQmlContext> context_;
-    QString mod_, revision_, title_;  // 正在显示的
+    QString mod_, revision_;          // 正在显示的
     QSet<QString> failed_;            // 已经知道有错误的版本
     QString broken_;                  // 最近出错的 mod
     QTimer saveDelay_;

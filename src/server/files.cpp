@@ -38,7 +38,7 @@ GitPlace Files::git(const std::string& folder) {
             e.checked = uv_now(w->self->loop_);
             if (e.git == w->git) return;
             e.git = w->git;
-            if (w->self->gitChanged) w->self->gitChanged(w->folder, w->git);
+            for (const auto& f : w->self->listeners_) f(w->folder, w->git);
         });
     return e.git;
 }

@@ -1,0 +1,7 @@
+{
+  "id": "mod.bar",
+  "version": 1,
+  "title": "工具栏",
+  "description": "显示打开各个 mod 的按钮。",
+  "input": {}
+}

@@ -13,6 +13,7 @@ void TerminalInfo::update(const QJsonObject& i) {
     set(command_, i["command"].toString(), &TerminalInfo::commandChanged);
     set(cwd_, i["cwd"].toString(), &TerminalInfo::cwdChanged);
     set(branch_, i["branch"].toString(), &TerminalInfo::branchChanged);
+    set(repo_, i["repo"].toString(), &TerminalInfo::repoChanged);
     const QString project = i["project"].toString();
     set(project_, project.isEmpty() ? cwd_ : project, &TerminalInfo::projectChanged);
     QString label = tr("终端");

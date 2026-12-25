@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "common/address.h"
+#include "common/paths.h"
 #include "server/status.h"
 
 namespace cerdr {
@@ -24,7 +25,7 @@ Json sizeOf(const Json& p) {
 struct Workspaces::Building {
     Request request;
     Workspace workspace;
-    std::vector<Json> rest;  // layout 中还没有处理的项
+    std::vector<Json> rest;  // 还没有处理的面板，格式与 layout 中相同
     bool started = false;    // 已经有一个终端
 };
 
@@ -36,10 +37,23 @@ Json Workspaces::Panel::describe() const {
 Json Workspaces::Workspace::describe() const {
     Json list = Json::array();
     for (const Panel& p : panels) list.push_back(p.describe());
-    return {{"workspace", id}, {"name", name}, {"folder", folder}, {"project", project}, {"panels", list}};
+    return {{"workspace", id}, {"name", name}, {"folder", folder}, {"project", git.project}, {"repo", git.repo},
+            {"panels", list}};
 }
 
-Workspaces::Workspaces(Hub& hub, const Catalog& catalog) : hub_(hub), catalog_(catalog) {
+bool Workspaces::Workspace::hasTerminal() const {
+    return std::ranges::any_of(panels, [](const Panel& p) { return !p.term.empty(); });
+}
+
+Workspaces::Workspaces(Hub& hub, const Catalog& catalog, Files& files)
+    : hub_(hub), catalog_(catalog), files_(files) {
+    files.onGitChanged([this](const std::string& folder, const GitPlace& git) {
+        for (Workspace& w : workspaces_) {
+            if (w.folder != folder || w.hasTerminal() || w.git == git) continue;
+            w.git = git;
+            publish(w);
+        }
+    });
     hub.onLocalRequest("workspace.create", [this](const Request& r) { create(r); });
     hub.onLocalRequest("workspace.list", [this](const Request& r) {
         Json list = Json::array();
@@ -75,9 +89,15 @@ void Workspaces::create(const Request& r) {
     b->workspace.id = "w" + std::to_string(nextWorkspace_++);
     b->workspace.name = cleanText(text(r.params, "name"), 60);
     b->workspace.folder = text(r.params, "folder", "~");
-    const Json& layout = catalog_.data().layout;
-    if (const auto it = layout.find("workspace"); it != layout.end())
+    const std::string function = text(r.params, "function"), mod = text(r.params, "mod");
+    if (!function.empty() || !mod.empty()) {  // 指定了主体，不使用 layout
+        if (choose(function, mod).perWindow())
+            throw RequestError("bad_request", "整个窗口共用的 mod 不能作为工作区的主体");
+        b->rest = {{{"function", function}, {"mod", mod}, {"area", "main"}}};
+        if (const auto it = r.params.find("input"); it != r.params.end() && it->is_object()) b->rest[0]["input"] = *it;
+    } else if (const auto it = catalog_.data().layout.find("workspace"); it != catalog_.data().layout.end()) {
         b->rest.assign(it->begin(), it->end());
+    }
     ++starting_;  // 整个过程中出现的终端都可能属于它
     buildNext(b);
 }
@@ -97,6 +117,7 @@ void Workspaces::buildNext(const std::shared_ptr<Building>& b) {
         panel.area = text(entry, "area", panel.area);
         panel.size = num(entry, "size", panel.size);
         if (panel.function != kTerminal) {
+            if (entry.contains("input")) panel.input = entry["input"];
             b->workspace.panels.push_back(std::move(panel));
             continue;
         }
@@ -134,6 +155,10 @@ void Workspaces::finishBuilding(const std::shared_ptr<Building>& b) {
     if (const auto it = std::ranges::find_if(w.panels, [](const Panel& p) { return !p.term.empty(); });
         it != w.panels.end())
         w.folder = text(terms_[it->term], "cwd", w.folder);
+    if (!w.hasTerminal()) {
+        w.folder = expandHome(w.folder);
+        w.git = files_.git(w.folder);
+    }
     add(w);
     b->request.ok(w.describe());
     --starting_;
@@ -323,7 +348,7 @@ void Workspaces::termEnded(const std::string& term) {
         if (it == w.panels.end()) continue;
         if (info) {
             w.folder = text(info.mapped(), "cwd", w.folder);
-            w.project = text(info.mapped(), "project");
+            w.git = {text(info.mapped(), "repo"), text(info.mapped(), "branch"), text(info.mapped(), "project")};
         }
         return removePanel(w, static_cast<std::size_t>(it - w.panels.begin()));
     }

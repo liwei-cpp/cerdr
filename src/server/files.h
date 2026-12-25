@@ -10,6 +10,7 @@
 #include <memory>
 #include <map>
 #include <string>
+#include <vector>
 
 #include "server/git_place.h"
 
@@ -21,7 +22,8 @@ public:
 
     // 目录所在的 git 仓库和分支。立即返回已知的结果，需要时在后台更新
     GitPlace git(const std::string& folder);
-    std::function<void(const std::string& folder, const GitPlace& git)> gitChanged;
+    using GitListener = std::function<void(const std::string& folder, const GitPlace& git)>;
+    void onGitChanged(GitListener f) { listeners_.push_back(std::move(f)); }
 
 private:
     struct Entry {
@@ -32,6 +34,7 @@ private:
     };
     uv_loop_t* loop_;
     std::map<std::string, Entry> folders_;
+    std::vector<GitListener> listeners_;
 };
 
 }  // namespace cerdr

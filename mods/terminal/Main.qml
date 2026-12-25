@@ -20,6 +20,7 @@ Panel {
         objectName: "terminal"
         anchors { fill: parent; margins: 6; bottomMargin: bar.visible ? bar.height + 6 : 6 }
         term: root.input.term
+        onLinkActivated: (on, values) => Cerdr.trigger(on, values)
         Keys.onReturnPressed: e => {
             if (root.ended) root.restart()
             else e.accepted = false
@@ -46,7 +47,9 @@ Panel {
         color: Cerdr.theme.noticeBackground
         Text {
             anchors.centerIn: parent
-            text: root.ended ? qsTr("程序已结束（代码 %1）。回车重新运行，Ctrl+Shift+W 关闭").arg(root.terminal.exitCode) : ""
+            readonly property string closing: Cerdr.shortcuts["panel.close"] || ""
+            text: root.ended ? qsTr("程序已结束（代码 %1）。回车重新运行").arg(root.terminal.exitCode)
+                               + (closing ? qsTr("，%1 关闭").arg(closing) : "") : ""
             color: Cerdr.theme.text
             font.pixelSize: Cerdr.theme.fontSize
         }

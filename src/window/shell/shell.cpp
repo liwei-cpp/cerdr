@@ -12,7 +12,11 @@ Shell::Shell(QQmlEngine* engine, CerdrApi* api) : api_(api) {
         emit catalogChanged();
     });
     connect(api, &CerdrApi::windowPanelOpened, this, [this](const QJsonObject& info) {
+        // 再按一次同样的快捷键或按钮就关闭
+        const auto* shown = overlays_.count() ? static_cast<PanelInfo*>(overlays_.items().constFirst()) : nullptr;
+        const bool again = shown && shown->mod() == info["mod"].toString() && api_->workspaces()->current();
         clear(overlays_);
+        if (again) return;
         overlays_.append(new PanelInfo(info, nullptr, this));
     });
 }
@@ -23,6 +27,15 @@ void Shell::placePanels() {
     layout_ = layout;
     clear(panels_);
     for (const auto& entry : layout) panels_.append(new PanelInfo(entry.toObject(), nullptr, this));
+}
+
+QVariantList Shell::shortcuts() const {
+    QVariantList list;
+    const auto& triggers = api_->catalog()->triggers();
+    for (int i = 0; i < triggers.size(); ++i)
+        if (const QKeySequence keys = Catalog::keysOf(triggers[i]); !keys.isEmpty())
+            list.append(QVariantMap{{"keys", keys.toString()}, {"index", i}});
+    return list;
 }
 
 void Shell::closePanel(PanelInfo* p) {

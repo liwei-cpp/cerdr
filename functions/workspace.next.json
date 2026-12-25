@@ -1,0 +1,8 @@
+{
+  "id": "workspace.next",
+  "version": 1,
+  "title": "下一个工作区",
+  "description": "按列表中的顺序切换到下一个工作区。",
+  "builtin": true,
+  "input": {}
+}

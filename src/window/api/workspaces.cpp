@@ -37,6 +37,7 @@ void PanelInfo::update(const QJsonObject& i) {
 void WorkspaceInfo::update(const QJsonObject& i) {
     lastFolder_ = i["folder"].toString();
     lastProject_ = i["project"].toString();
+    lastRepo_ = i["repo"].toString();
     if (const QString name = i["name"].toString(); name != name_) {
         name_ = name;
         emit nameChanged();
@@ -51,12 +52,20 @@ void WorkspaceInfo::update(const QJsonObject& i) {
             gone.removeOne(*it);
             static_cast<PanelInfo*>(*it)->update(o);
         } else {
-            panels_.append(new PanelInfo(o, this, this));
+            auto* p = new PanelInfo(o, this, this);
+            connect(p, &PanelInfo::titleChanged, this, &WorkspaceInfo::updateLabel);
+            panels_.append(p);
         }
     }
     for (QObject* p : gone) {
         panels_.take(p);
         p->deleteLater();
+    }
+    QStringList mods;
+    for (QObject* p : panels_.items()) mods.append(static_cast<PanelInfo*>(p)->mod());
+    if (mods != openMods_) {
+        openMods_ = mods;
+        emit openModsChanged();
     }
 }
 
@@ -94,9 +103,20 @@ void WorkspaceInfo::refresh(const Terminals& all) {
         machine_ = machine;
         emit projectChanged();
     }
-    const QString base = folder_.section('/', -1);
-    set(label_, !name_.isEmpty() ? name_ : first ? first->label() : base.isEmpty() ? tr("工作区") : base,
-        &WorkspaceInfo::labelChanged);
+    updateLabel();
+}
+
+// 依次使用：用户起的名字、终端的标题、第一个面板的标题
+void WorkspaceInfo::updateLabel() {
+    const auto* panel = panels_.count() ? static_cast<PanelInfo*>(panels_.items().constFirst()) : nullptr;
+    QString label = !name_.isEmpty()          ? name_
+                    : !terminals_.isEmpty()   ? terminals_.constFirst()->label()
+                    : panel                   ? panel->title()
+                                              : folder_.section('/', -1);
+    if (label.isEmpty()) label = tr("工作区");
+    if (label == label_) return;
+    label_ = label;
+    emit labelChanged();
 }
 
 // ---- 全部工作区 ----

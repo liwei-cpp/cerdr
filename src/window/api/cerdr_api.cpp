@@ -1,7 +1,9 @@
 #include "cerdr_api.h"
 
+#include <QDesktopServices>
 #include <QDir>
 #include <QQmlEngine>
+#include <QRegularExpression>
 
 CerdrApi::CerdrApi(QObject* parent)
     : QObject(parent), link_(this), catalog_(&link_, this), terminals_(&link_, this),
@@ -16,6 +18,7 @@ CerdrApi::CerdrApi(QObject* parent)
     connect(&terminals_, &Terminals::failed, this, &CerdrApi::notified);
     connect(&workspaces_, &Workspaces::failed, this, &CerdrApi::notified);
     connect(&catalog_, &Catalog::changed, this, [this] {
+        emit modsChanged();
         if (settings_ == catalog_.settings()) return;
         settings_ = catalog_.settings();
         theme_.setTerminalFont(settings_["fontFamily"].toString());
@@ -29,20 +32,112 @@ QString CerdrApi::shortPath(const QString& path) const {
     return path == home || path.startsWith(home + '/') ? '~' + path.mid(home.size()) : path;
 }
 
-void CerdrApi::open(bool safe) {
+void CerdrApi::connectServer(bool safe) {
     safe_ = safe;
     link_.open();
 }
 
+// ---- 使用功能和 mod ----
+
 void CerdrApi::call(const QString& function, const QVariantMap& input) {
-    QJsonObject p = QJsonObject::fromVariantMap(terminals_.newSize());
-    p["function"] = function;
-    p["input"] = QJsonObject::fromVariantMap(input);
+    const FunctionInfo* f = catalog_.function(function);
+    if (f && f->builtin) {
+        if (function != "url.open") return emit operationRequested(function, input);
+        // 网址可能来自终端里的程序，只允许打开网页
+        const QUrl url(input["url"].toString());
+        if (url.scheme() == "http" || url.scheme() == "https") QDesktopServices::openUrl(url);
+        return;
+    }
+    if (f && f->providers.isEmpty()) return emit notified(tr("还没有安装能“%1”的 mod").arg(f->title));
+    openPanel({{"function", function}, {"input", QJsonObject::fromVariantMap(input)}});
+}
+
+void CerdrApi::open(const QString& mod) {
+    link_.request("mod.used", {{"mod", mod}}, nullptr);
+    if (!workspaces_.current()) return workspaces_.create({{"mod", mod}, {"folder", startFolder}});
+    openPanel({{"mod", mod}});
+}
+
+void CerdrApi::openPanel(QJsonObject p) {
+    const QVariantMap size = terminals_.newSize();
+    for (auto it = size.begin(); it != size.end(); ++it) p[it.key()] = it->toJsonValue();
     if (const WorkspaceInfo* w = workspaces_.current()) p["workspace"] = w->id();
     link_.request("panel.open", p, [this](const QJsonObject& ok, const QString& error) {
         if (!error.isEmpty()) return emit notified(error);
-        if (ok["scope"] == "window") emit windowPanelOpened(ok);
+        if (ok["scope"] == "window")
+            emit windowPanelOpened(ok);
+        else
+            emit panelOpened(ok["panel"].toString());
     });
+}
+
+void CerdrApi::toggle(const QString& mod, const QString& function) {
+    const ModInfo* info = catalog_.mod(mod);
+    WorkspaceInfo* w = workspaces_.current();
+    if (w && info && !info->multiple)
+        for (QObject* o : w->panels()->items())
+            if (auto* p = static_cast<PanelInfo*>(o); p->mod() == mod) return emit panelCloseRequested(p);
+    if (function.isEmpty()) return open(mod);
+    for (const QJsonObject& t : catalog_.triggers())
+        if (t["on"] == "button" && t["call"] == function) return run(t, {});
+    call(function);
+}
+
+// ---- 触发规则 ----
+
+QVariantMap CerdrApi::shortcuts() const {
+    QVariantMap found;
+    for (const QJsonObject& t : catalog_.triggers()) {
+        const QString function = t["call"].toString(), keys = Catalog::keysOf(t).toString(QKeySequence::PortableText);
+        if (!keys.isEmpty() && !found.contains(function)) found.insert(function, keys);
+    }
+    return found;
+}
+
+void CerdrApi::trigger(const QString& on, const QVariantMap& values) {
+    const QString target = values[on == "click.url" ? "url" : "path"].toString();
+    for (const QJsonObject& t : catalog_.triggers()) {
+        if (t["on"] != on) continue;
+        const QString match = t["match"].toString();
+        // 不含 / 时只比较文件名
+        const QString text = match.contains('/') ? target : target.section('/', -1);
+        if (match.isEmpty() || QRegularExpression::fromWildcard(match, Qt::CaseInsensitive).match(text).hasMatch())
+            return run(t, values);
+    }
+}
+
+void CerdrApi::run(const QJsonObject& t, const QVariantMap& values) {
+    const QString function = t["call"].toString();
+    const QVariantMap written = t["input"].toObject().toVariantMap();
+    QVariantMap input;
+    for (auto it = written.begin(); it != written.end(); ++it) {
+        const QString text = it->toString();
+        const QVariant v = text.startsWith('$') ? variable(text.mid(1), values) : *it;
+        if (v.isValid()) input.insert(it.key(), v);  // 没有值的可选输入省略
+    }
+    if (const FunctionInfo* f = catalog_.function(function))
+        for (const QString& key : f->required) {
+            if (input.contains(key)) continue;
+            return emit notified(written[key] == "$pane.repo" ? tr("当前目录不在 git 仓库中")
+                                                              : tr("“%1”缺少 %2").arg(f->title, key));
+        }
+    call(function, input);
+}
+
+// 没有值时返回无效的 QVariant
+QVariant CerdrApi::variable(const QString& name, const QVariantMap& values) const {
+    const WorkspaceInfo* w = workspaces_.current();
+    const TerminalInfo* t = activePanel ? terminals_.find(activePanel->input()["term"].toString()) : nullptr;
+    QString text;
+    if (name == "pane.cwd")
+        text = t ? t->cwd() : w ? w->folder() : startFolder;
+    else if (name == "pane.repo")
+        text = t ? t->repo() : w ? w->repo() : QString();
+    else if (name == "line")
+        return values["line"].toInt() > 0 ? values["line"] : QVariant();
+    else
+        text = values[name].toString();
+    return text.isEmpty() ? QVariant() : QVariant(text);
 }
 
 CerdrApi* CerdrApi::of(QQmlEngine* engine) {

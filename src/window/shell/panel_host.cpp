@@ -96,6 +96,8 @@ QString PanelHost::load(const ModInfo& mod) {
         context->setParent(this);
         QQmlEngine::setObjectOwnership(panel, QQmlEngine::CppOwnership);
         panel->setParent(this);
+        // 这时各个绑定还没有计算。不发出信号，这样 onInputChanged 只在以后真正变化时执行
+        const QSignalBlocker quiet(panel);
         panel->setWorkspace(info_->workspace());
         panel->setInput(info_->input());
         panel->setSavedState(info_->state);
@@ -122,7 +124,11 @@ QString PanelHost::load(const ModInfo& mod) {
     context_ = context;
     mod_ = mod.id;
     revision_ = mod.revision;
-    title_ = mod.title;
+    const auto retitle = [this, panel, name = mod.title] {
+        if (info_) info_->setTitle(panel->title().isEmpty() ? name : panel->title());
+    };
+    connect(panel, &Panel::titleChanged, this, retitle);
+    retitle();
     emit panelChanged();
     if (focused) takeFocus();
     return {};

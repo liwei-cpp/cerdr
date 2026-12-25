@@ -33,7 +33,7 @@ Panel {
 }
 ```
 
-可以运行的例子：[examples/mods/compact-list](../examples/mods/compact-list)，以及自带的三个 [mods](../mods)。复制到上面的目录就能使用，换一个 `id` 就能修改：
+可以运行的例子：[compact-list](../examples/mods/compact-list)（代替自带的列表）、[pdf-reader](../examples/mods/pdf-reader)（独立的阅读器，带有自己的功能和触发规则），以及自带的 [mods](../mods)。复制到上面的目录就能使用，换一个 `id` 就能修改：
 
 ```sh
 mkdir -p ~/.config/cerdr/mods     # 后台程序第一次启动时也会建立
@@ -45,18 +45,34 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 | 字段 | 说明 |
 |---|---|
 | `id`、`title`、`main` | 必需。`id` 与目录名相同，不能与自带的 mod 重名 |
-| `provides` | 提供的功能。现有 `terminal.open`、`workspace.list`、`workspace.new` |
-| `placement` | `left`、`main`、`right`（默认）、`bottom` |
+| `icon` | 图标文件，显示为 16×16，建议用 SVG，颜色要适合深色背景。没有时显示名称的首字 |
+| `provides` | 提供的功能，见 [functions](../functions)。可以没有，用户仍能从工具栏和菜单打开 |
+| `placement` | `left`、`main`、`right`（默认）、`top`、`bottom` |
 | `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份 |
 | `multiple` | `true` 表示同一个工作区中可以打开多个 |
 
-mod 也可以在自己的 `functions/` 目录中附带功能定义。
+mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `triggers.json` 中附带触发规则，例如点击终端里的 PDF 文件名时打开：
+
+```json
+[
+  { "on": "click.path", "match": "*.pdf", "call": "pdf.view", "input": { "file": "$path" } }
+]
+```
+
+规则的格式见 [mod-design.md](mod-design.md) 第 7 节。
+
+## 怎样打开
+
+- 工具栏右边的 `⋯`，或 Ctrl+Shift+P：列出全部 mod，在当前工作区中打开。最近使用的有自己的按钮，再按一次关闭。
+- 新建菜单（Ctrl+Shift+N）：在 `~/.config/cerdr/settings.json` 的 `newMenu` 中加一项 `{ "title": "PDF", "mod": "pdf-reader" }`，以它为主体新建工作区。
+- 快捷键：在 `~/.config/cerdr/triggers.json` 中加一条规则，例如 `{ "on": "key:ctrl+shift+o", "call": "pdf.view", "input": { "file": "/path/a.pdf" } }`。
 
 ## Panel
 
 | 成员 | 说明 |
 |---|---|
-| `input` | 打开时传入的内容，总是一个对象 |
+| `input` | 打开时传入的内容，总是一个对象。创建时已经就绪；再次打开时变化，用 `onInputChanged` 处理 |
+| `title` | 显示在列表等处的名称，例如文件名。不设置时使用 mod 的名称 |
 | `workspace` | 所属的工作区。`scope` 为 `window` 时为空，应使用 `Cerdr.workspaces.current` |
 | `focusItem` | 得到键盘焦点时由哪个元素接收输入。不设置表示不需要键盘，点击后焦点回到原处 |
 | `dirty` | 有未提交的内容时设为 `true`，用户关闭前会先确认 |
@@ -71,18 +87,23 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义。
 | `Cerdr.workspaces` | 所有工作区，可以直接作为模型，每项的 `workspace` 是一个 `Workspace` |
 | `.current`、`.order`、`.waiting`、`.count` | 当前的；按显示顺序排列的（等待处理的在前，其余的同一项目排在一起）；等待用户处理的；数量 |
 | `.select(w)`、`.selectNext(1)`、`.selectWaiting()` | 切换 |
-| `.create({folder, command, name}, error => …)` | 新建。`command` 为空时打开 shell；`error` 为空表示成功 |
+| `.create({folder, command, name}, error => …)` | 新建。`command` 为空时打开 shell；写 `mod` 时以它为主体，没有终端；`error` 为空表示成功 |
 | `.close(w)`、`.rename(w, name)` | 关闭（需要时先请用户确认）、改名 |
 | `Cerdr.terminals` | 所有终端，可以作为模型，每项的 `terminal` 是一个 `Terminal`；`.find(address)`、`.close(t)`、`.rename(t, name)` |
 | `Cerdr.call(功能, 输入)` | 使用一个功能，由 cerdr 选择 mod 并打开面板 |
+| `Cerdr.mods` | 用户能打开的全部 mod，每项有 `id`、`title`、`icon`、`multiple` |
+| `Cerdr.toolbar` | 工具栏上的按钮，每项有 `mod`、`function`、`title`、`icon`、`multiple` |
+| `Cerdr.shortcuts` | 功能对应的快捷键，用来显示，例如 `Cerdr.shortcuts["workspace.new"]` 为 `Ctrl+Shift+N`；没有时为空 |
+| `Cerdr.open(mod)`、`Cerdr.toggle(mod, 功能)` | 在当前工作区中打开；没有显示时打开，已经显示时关闭 |
+| `Cerdr.trigger(on, 值)` | 按触发规则处理一次点击：`("click.path", { path, line })` 或 `("click.url", { url })` |
 | `Cerdr.notify(文字)` | 在窗口底部显示提示 |
 | `Cerdr.shortPath(路径)` | 用来显示的路径，用户目录写成 `~` |
 | `Cerdr.theme` | 颜色 `background`、`sidebar`、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`scrollbar`；`fontSize`、`smallFontSize`（像素） |
 | `Cerdr.settings` | 用户的 `settings.json` |
 
-- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`urgency`（大于 0 表示需要处理）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
-- `Terminal`：`address`、`label`、`command`、`cwd`、`branch`、`project`、`state`（`idle`、`working`、`done`、`blocked`、`error` 或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`ended`、`exitCode`。
-- `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。
+- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（已经打开的 mod）、`urgency`（大于 0 表示需要处理）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
+- `Terminal`：`address`、`label`、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`state`（`idle`、`working`、`done`、`blocked`、`error` 或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`ended`、`exitCode`。
+- `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。用户按住 Ctrl 点击网址或文件路径时发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
 
 ## 注意
 
@@ -91,4 +112,4 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义。
 - Repeater 或 ListView 直接使用 `Cerdr.workspaces` 时，项目增减不会重建其余的项；使用 `.order` 时顺序变化会重建全部。
 - 有错误时，窗口底部显示文件和行号，并继续使用上一个可用版本；从未成功过时改用下一个能提供该功能的 mod。
 - `cerdr --safe` 只加载自带的 mod。
-- 还不能使用：运行命令和读写文件、返回结果（3.4）；工具栏、快捷键（3.3）；C++ 动态库（3.5）。
+- 还不能使用：运行命令和读写文件、返回结果（3.4）；C++ 动态库（3.5）。

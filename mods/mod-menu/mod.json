@@ -1,0 +1,8 @@
+{
+  "id": "mod-menu",
+  "title": "mod 菜单",
+  "main": "Main.qml",
+  "provides": ["mod.menu"],
+  "placement": "main",
+  "scope": "window"
+}

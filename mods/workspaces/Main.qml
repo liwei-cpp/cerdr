@@ -210,9 +210,9 @@ Panel {
         Rectangle { width: parent.width; height: 1; color: Cerdr.theme.border }
         Repeater {
             model: [
-                { text: qsTr("跳到等待处理的"), keys: "Ctrl+Shift+J", on: Cerdr.workspaces.waiting.some(w => w !== Cerdr.workspaces.current),
+                { text: qsTr("跳到等待处理的"), keys: Cerdr.shortcuts["workspace.waiting"] || "", on: Cerdr.workspaces.waiting.some(w => w !== Cerdr.workspaces.current),
                   run: () => Cerdr.workspaces.selectWaiting() },
-                { text: qsTr("新建"), keys: "Ctrl+Shift+N", on: true, run: () => Cerdr.call("workspace.new") }
+                { text: qsTr("新建"), keys: Cerdr.shortcuts["workspace.new"] || "", on: true, run: () => Cerdr.call("workspace.new") }
             ]
             Rectangle {
                 id: button

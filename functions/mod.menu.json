@@ -1,0 +1,7 @@
+{
+  "id": "mod.menu",
+  "version": 1,
+  "title": "mod 菜单",
+  "description": "列出能打开的全部 mod，供用户选择。",
+  "input": {}
+}

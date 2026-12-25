@@ -2,7 +2,7 @@ import QtQuick
 import Cerdr
 import Cerdr.Shell
 
-// 按区域摆放一组面板：左、右、下各占一边，同一区域中的平分；其余空间是 main。
+// 按区域摆放一组面板：左、右、下各占一边，上方是一条工具栏，同一区域中的平分；其余空间是 main。
 Item {
     id: root
 
@@ -12,15 +12,16 @@ Item {
     property bool hasContent: false
 
     readonly property var places: {
-        const groups = { left: [], right: [], bottom: [], main: [] }
+        const groups = { left: [], right: [], top: [], bottom: [], main: [] }
         const items = root.model.items
         items.forEach((p, i) => groups[groups[p.area] ? p.area : "right"].push(i))
         const extent = (area, normal, limit) => groups[area].length === 0 ? 0
             : Math.min(limit, Math.max(...groups[area].map(i => items[i].size || normal)))
         const left = extent("left", 250, width / 2), right = extent("right", width * 0.4, width * 0.6)
         const bottom = extent("bottom", height * 0.35, height * 0.6)
-        const line = 1  // 右侧和下方的面板与中间之间留一条线
-        const middle = Qt.rect(left, 0, width - left - (right && right + line), height - (bottom && bottom + line))
+        const line = 1  // 面板与中间之间留一条线，左侧除外
+        const top = extent("top", 34, height / 2), below = top && top + line
+        const middle = Qt.rect(left, below, width - left - (right && right + line), height - below - (bottom && bottom + line))
         const rects = []
         const split = (area, r, vertical) => {
             const list = groups[area], n = list.length + (area === "main" && root.hasContent ? 1 : 0)
@@ -33,10 +34,11 @@ Item {
             return n ? Math.round(step) - line : 0
         }
         split("left", Qt.rect(0, 0, left, height), true)
-        split("right", Qt.rect(width - right, 0, right, height), true)
+        split("right", Qt.rect(width - right, below, right, height - below), true)
+        split("top", Qt.rect(left, 0, width - left, top), true)
         split("bottom", Qt.rect(middle.x, height - bottom, middle.width, bottom), false)
         const first = split("main", middle, false)
-        return { rects: rects, center: Qt.rect(middle.x, middle.y, first, middle.height), lines: right || bottom || groups.main.length > 1 }
+        return { rects: rects, center: Qt.rect(middle.x, middle.y, first, middle.height), lines: right || top || bottom || groups.main.length > 1 }
     }
 
     // 其中的 PanelHost，按 main 在前的顺序

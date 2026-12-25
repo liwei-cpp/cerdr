@@ -1,0 +1,20 @@
+{
+  "id": "text.edit",
+  "version": 1,
+  "title": "编辑文本文件",
+  "description": "打开一个文本文件供用户查看和修改，可以定位到指定行。",
+  "input": {
+    "file": {
+      "type": "path",
+      "required": true
+    },
+    "line": {
+      "type": "int"
+    }
+  },
+  "output": {
+    "saved": {
+      "type": "bool"
+    }
+  }
+}

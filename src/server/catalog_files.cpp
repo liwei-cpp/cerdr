@@ -15,8 +15,10 @@ namespace cerdr {
 namespace {
 
 constexpr std::size_t kMaxFiles = 2000;  // 一个目录中最多查看的文件数
+constexpr std::size_t kRecent = 3;       // 工具栏上最近使用的 mod 的个数
+constexpr const char* kToolbar = "mod.bar";
 
-const std::set<std::string> kAreas = {"left", "main", "right", "bottom", "tab", "float"};
+const std::set<std::string> kAreas = {"left", "main", "right", "top", "bottom", "tab", "float"};
 
 struct FormatError : std::runtime_error {
     using std::runtime_error::runtime_error;
@@ -44,6 +46,36 @@ std::string required(const Json& j, const char* key) {
 
 void check(const std::string& value, const std::set<std::string>& allowed, const char* key) {
     if (!allowed.contains(value)) throw FormatError(std::string(key) + " 不能是 " + value);
+}
+
+// 快捷键写成统一的形式：小写，修饰键按固定的顺序
+std::string keyName(const std::string& written) {
+    static const std::vector<std::string> kMods = {"ctrl", "alt", "shift", "meta"};
+    static const std::set<std::string> kNames = {
+        "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "insert", "delete",
+        "return", "tab", "space", "escape", "backspace", "plus", "minus"};
+    std::string lower;
+    for (const char c : written) lower += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    std::set<std::string> held;
+    std::string key;
+    std::stringstream parts(lower);
+    for (std::string part; std::getline(parts, part, '+');) {
+        if (std::ranges::find(kMods, part) != kMods.end())
+            held.insert(part);
+        else if (key.empty())
+            key = part;
+        else
+            throw FormatError("快捷键 " + written + " 中有多个按键");
+    }
+    const bool function = key.size() > 1 && key[0] == 'f' && key.find_first_not_of("0123456789", 1) == key.npos;
+    if (key.size() != 1 && !function && !kNames.contains(key)) throw FormatError("不认识快捷键 " + written);
+    // 否则会妨碍输入文字
+    if (!function && !held.contains("ctrl") && !held.contains("alt") && !held.contains("meta"))
+        throw FormatError("快捷键 " + written + " 需要 Ctrl、Alt 或 Meta");
+    std::string name;
+    for (const auto& m : kMods)
+        if (held.contains(m)) name += m + '+';
+    return name + key;
 }
 
 class Reader {
@@ -125,6 +157,7 @@ public:
         m.revision = watchTree(dir);
         if (out_.mod(id)) return problem(dir / "mod.json", "已有名为 " + id + " 的 mod，忽略这一份");
         functions(dir / "functions", dir / "functions");
+        triggers(dir / "triggers.json");
         out_.mods.push_back(std::move(m));
     }
 
@@ -136,7 +169,7 @@ public:
             try {
                 const Json j = readJson(p);
                 if (!j.is_object()) throw FormatError("应为一个对象");
-                for (const char* part : {"window", "workspace", "placements"}) {
+                for (const char* part : {"window", "workspace", "toolbar", "placements"}) {
                     if (!j.contains(part)) continue;
                     if (!j[part].is_array()) throw FormatError(std::string(part) + " 应为数组");
                     for (const Json& e : j[part]) {
@@ -145,13 +178,103 @@ public:
                         check(text(e, "area", "right"), kAreas, "area");
                     }
                 }
+                out_.layoutDir = dir.string();
                 return j;
             } catch (const std::exception& e) {
                 problem(p, e.what());
+                out_.layoutDir = old_.layoutDir;
                 return old_.layout;
             }
         }
         return nullptr;
+    }
+
+    // 逐条检查，有错误的一条不影响其余的
+    void triggers(const fs::path& file) {
+        std::error_code ec;
+        if (!fs::exists(file, ec)) return;
+        Json& rules = out_.triggerFiles[file.string()] = Json::array();
+        Json all;
+        try {
+            all = readJson(file);
+            if (!all.is_array()) throw FormatError("应为一个数组");
+        } catch (const std::exception& e) {
+            problem(file, e.what());
+            if (const auto it = old_.triggerFiles.find(file.string()); it != old_.triggerFiles.end()) rules = it->second;
+            return;
+        }
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            try {
+                const Json& t = all[i];
+                if (!t.is_object()) throw FormatError("应为一个对象");
+                std::string on = required(t, "on");
+                if (on.starts_with("key:"))
+                    on = "key:" + keyName(on.substr(4));
+                else
+                    check(on, {"button", "click.path", "click.url"}, "on");
+                // call 为 null 表示不使用这个快捷键，交给面板处理
+                if (!t.contains("call") || (!t["call"].is_null() && text(t, "call").empty())) throw FormatError("缺少 call");
+                if (t.contains("input") && !t["input"].is_object()) throw FormatError("input 应为一个对象");
+                rules.push_back({{"on", on}, {"call", t["call"]}, {"input", t.value("input", Json::object())},
+                                 {"match", text(t, "match")}});
+            } catch (const std::exception& e) {
+                problem(file, "第 " + std::to_string(i + 1) + " 条：" + e.what());
+            }
+        }
+    }
+
+    // 合并各处的规则，优先的在前：用户的、mod 的、自带的。
+    // 快捷键例外：mod 不能占用已有的，因此自带的先于 mod
+    void mergeTriggers(const fs::path& user, const fs::path& bundled) {
+        std::map<std::string, bool> used;  // 已有的快捷键 → 是否由用户指定
+        const auto rules = [&](const fs::path& file) {
+            const auto it = out_.triggerFiles.find(file.string());
+            return it != out_.triggerFiles.end() ? it->second : Json::array();
+        };
+        const auto keys = [&](const fs::path& file, bool byMod) {
+            for (const Json& t : rules(file)) {
+                const std::string on = text(t, "on");
+                if (!on.starts_with("key:")) continue;
+                const auto [it, isNew] = used.try_emplace(on, file == user);
+                if (isNew && !t["call"].is_null()) out_.triggers.push_back(t);
+                if (!isNew && byMod && !it->second)
+                    problem(file, "快捷键 " + on.substr(4) + " 已经用于其它功能，这一条不生效");
+            }
+        };
+        const auto others = [&](const fs::path& file) {
+            for (const Json& t : rules(file))
+                if (!text(t, "on").starts_with("key:")) out_.triggers.push_back(t);
+        };
+        std::vector<fs::path> mods;
+        for (const Mod& m : out_.mods) mods.push_back(fs::path(m.dir) / "triggers.json");
+        keys(user, false);
+        keys(bundled, false);
+        for (const auto& f : mods) keys(f, true);
+        others(user);
+        for (const auto& f : mods) others(f);
+        others(bundled);
+    }
+
+    // 新建菜单的内容。没有设置时使用默认的，去掉不能使用的项
+    void newMenu(const fs::path& file, bool safe) {
+        const Json normal = {{{"title", "Claude Code"}, {"command", "claude"}}, {{"title", "终端"}}};
+        Json menu = Json::array();
+        const auto it = out_.settings.find("newMenu");
+        if (it != out_.settings.end() && !it->is_array()) problem(file, "newMenu 应为数组");
+        if (it != out_.settings.end() && it->is_array())
+            for (const Json& e : *it) {
+                const std::string title = e.is_object() ? text(e, "title") : "", id = e.is_object() ? text(e, "mod") : "";
+                const Mod* m = out_.mod(id);
+                if (title.empty())
+                    problem(file, "newMenu 中的每一项都要有 title");
+                else if (!id.empty() && !m && !safe)
+                    problem(file, "newMenu 中的“" + title + "”：没有安装名为 " + id + " 的 mod");
+                else if (m && m->perWindow())
+                    problem(file, "newMenu 中的“" + title + "”：" + id + " 由整个窗口共用，不能作为工作区的主体");
+                else if (id.empty() || m)
+                    menu.push_back(e);
+            }
+        out_.settings["newMenu"] = menu.empty() ? normal : menu;
     }
 
     void problem(const fs::path& file, const std::string& what) {
@@ -223,12 +346,61 @@ Placement CatalogData::place(const std::string& function, const Mod& mod) const 
     return {mod.placement, 0};
 }
 
-Json CatalogData::describe() const {
+bool CatalogData::openable(const Mod& mod) const {
+    if (mod.background) return false;
+    return std::ranges::none_of(mods, [&](const Mod& frame) {
+        return frame.bundled && frame.perWindow() &&
+               std::ranges::any_of(frame.provides, [&](const auto& f) { return mod.canProvide(f); });
+    });
+}
+
+const Mod* CatalogData::chosen(const Json& entry) const {
+    if (const std::string id = text(entry, "mod"); !id.empty()) return mod(id);
+    const auto candidates = providers(text(entry, "function"));
+    return candidates.empty() ? nullptr : candidates.front();
+}
+
+// 先是 layout 指定的，然后是最近使用的
+Json CatalogData::toolbar(const std::vector<Recent>& recent) const {
+    Json buttons = Json::array();
+    std::set<std::string> shown;
+    if (const auto it = layout.find("toolbar"); it != layout.end())
+        for (const Json& e : *it) {
+            const Mod* m = chosen(e);
+            if (!m || !shown.insert(m->id).second) continue;
+            const std::string icon = text(e, "icon");
+            buttons.push_back({{"mod", m->id}, {"function", text(e, "function")},
+                               {"icon", icon.empty() ? "" : (fs::path(layoutDir) / icon).string()}});
+        }
+    for (const Recent& r : recent)
+        if (const Mod* m = mod(r.mod); m && openable(*m) && shown.insert(m->id).second)
+            buttons.push_back({{"mod", m->id}, {"function", ""}, {"icon", ""}});
+    return buttons;
+}
+
+void CatalogData::markUsed(std::vector<Recent>& recent, const std::string& id) const {
+    const Mod* m = mod(id);
+    if (!m || !openable(*m)) return;
+    if (const auto it = layout.find("toolbar"); it != layout.end())
+        for (const Json& e : *it)
+            if (chosen(e) == m) return;  // 已经有固定的按钮
+    int last = 0;
+    for (const Recent& r : recent) last = std::max(last, r.used);
+    auto place = std::ranges::find(recent, id, &Recent::mod);
+    if (place == recent.end() && recent.size() < kRecent) place = recent.insert(recent.end(), Recent{});
+    // 已经卸载的最先让出位置
+    if (place == recent.end())
+        place = std::ranges::min_element(recent, {}, [&](const Recent& r) { return mod(r.mod) ? r.used : -1; });
+    *place = {id, last + 1};
+}
+
+Json CatalogData::describe(const std::vector<Recent>& recent) const {
     Json m = Json::array(), f = Json::array();
     for (const Mod& x : mods)
         m.push_back({{"id", x.id}, {"title", x.title}, {"icon", x.icon}, {"main", x.main}, {"dir", x.dir},
                      {"revision", x.revision}, {"scope", x.scope}, {"provides", x.provides},
-                     {"multiple", x.multiple}, {"background", x.background}, {"bundled", x.bundled}});
+                     {"multiple", x.multiple}, {"background", x.background}, {"bundled", x.bundled},
+                     {"openable", openable(x)}});
     for (const auto& [id, definition] : functions) {
         Json x = definition;
         x["providers"] = Json::array();
@@ -238,13 +410,10 @@ Json CatalogData::describe() const {
     // 窗口不重复选择位置的规则，由这里补全
     Json shown = layout;
     if (shown.contains("window"))
-        for (Json& e : shown["window"]) {
-            const std::string function = text(e, "function"), id = text(e, "mod");
-            const auto candidates = providers(function);
-            const Mod* x = !id.empty() ? mod(id) : candidates.empty() ? nullptr : candidates.front();
-            if (!e.contains("area") && x) e["area"] = place(function, *x).area;
-        }
-    return {{"mods", m}, {"functions", f}, {"layout", std::move(shown)}, {"settings", settings}, {"problems", problems}};
+        for (Json& e : shown["window"])
+            if (const Mod* x = chosen(e); x && !e.contains("area")) e["area"] = place(text(e, "function"), *x).area;
+    return {{"mods", m},           {"functions", f}, {"layout", std::move(shown)}, {"toolbar", toolbar(recent)},
+            {"triggers", triggers}, {"settings", settings}, {"problems", problems}};
 }
 
 CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bool safe) {
@@ -263,6 +432,8 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
         }
     }
     read.watch(config);
+    read.triggers(bundled / "triggers.json");
+    if (!safe) read.triggers(config / "triggers.json");
     read.functions(bundled / "functions", bundled / "functions");
 
     // 自带的 mod 占用自己的名称，因此先读取；选择时排在最后
@@ -291,6 +462,17 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
         out.layout = read.layout({bundled / "layouts"}, "main");
     }
     if (!out.layout.is_object()) out.layout = Json::object();
+    // 没有工具栏的 layout 自动补上，保证总能打开任何 mod
+    Json& window = out.layout["window"];
+    if (!window.is_array()) window = Json::array();
+    if (std::ranges::none_of(window, [&](const Json& e) {
+            const Mod* m = out.mod(text(e, "mod"));
+            return text(e, "function") == kToolbar || (m && m->canProvide(kToolbar));
+        }))
+        window.push_back({{"function", kToolbar}, {"area", "top"}});
+
+    read.mergeTriggers(safe ? fs::path() : config / "triggers.json", bundled / "triggers.json");
+    read.newMenu(config / "settings.json", safe);
 
     std::ranges::sort(out.folders);
     const auto rest = std::ranges::unique(out.folders);

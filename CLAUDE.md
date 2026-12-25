@@ -22,11 +22,11 @@ build/bin/cerdr                       # 打开窗口
 | 目录 | 内容 |
 |---|---|
 | `src/common` | 协议常量、地址、路径、启动 server |
-| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout 和设置（`catalog_files` 读取和选择的规则）；`workspaces` 工作区和面板 |
+| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和选择的规则）；`workspaces` 工作区和面板 |
 | `src/cli` | `cerdr` 命令 |
-| `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`workspaces`、`terminals`，`theme` 颜色和字体，`terminal_view` 绘制和输入；`server_link` 连接和 `catalog` 不提供给 mod |
-| `src/window/shell` | QML 模块 `Cerdr.Shell`，窗口框架：`Main` 焦点、快捷键和提示，`PanelArea` 摆放面板，`panel_host` 加载 mod |
-| `mods`、`functions`、`layouts` | 自带的 mod、功能和 layout，构建时复制到 `build/share/cerdr` |
+| `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`workspaces`、`terminals`，`theme` 颜色和字体，`terminal_view` 绘制和输入，`links` 找出文字中的网址和路径；`server_link` 连接和 `catalog` 不提供给 mod |
+| `src/window/shell` | QML 模块 `Cerdr.Shell`，窗口框架：`Main` 焦点、cerdr 自己的操作和提示，`PanelArea` 摆放面板，`panel_host` 加载 mod |
+| `mods`、`functions`、`layouts`、`triggers.json` | 自带的 mod、功能、layout 和触发规则（包括全部快捷键），构建时复制到 `build/share/cerdr` |
 | `examples/mods` | 示例 mod，由窗口测试检查能否使用 |
 
 ## 必须遵守
@@ -38,6 +38,7 @@ build/bin/cerdr                       # 打开窗口
 - `cerdr-server` 和 `cerdr` 不依赖 Qt。
 - 终端地址总是带机器名（`TermAddr`）。
 - 窗口只通过协议做事，不直接读写项目文件或启动命令；启动本机 server 和读取自己的设置除外。
+- 后台程序增加窗口必需的能力时，在 `connection.cpp` 的 `caps` 中加一项，并在 `server_link.cpp` 中检查，否则新窗口连上旧的后台程序会出现奇怪的现象。
 - 协议有变化时，同时更新 `docs/protocol.md` 和 `tests/protocol_test.py`。测试要在 `local` 和 `remote` 两种方式下都通过。
 - 其它机器只能发来应答和 `fromMachine` 中列出的事件，不能让本机执行任何操作。
 

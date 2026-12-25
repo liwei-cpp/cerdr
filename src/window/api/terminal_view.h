@@ -12,6 +12,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include "cerdr_api.h"
+#include "links.h"
 
 class QSGTextNode;
 
@@ -49,6 +50,8 @@ public:
     QRectF cellRect(int x, int y, int cells = 1) const;
 
 signals:
+    // 用户按住 Ctrl 点击了网址或文件路径。on 和 values 可以直接交给 Cerdr.trigger
+    void linkActivated(const QString& on, const QVariantMap& values);
     void termChanged();
     void gridChanged();
     void backgroundChanged();
@@ -104,6 +107,8 @@ private:
     void restartBlink();
     void extendSelection(QPointF pos);
     QPoint cellAt(QPointF pos) const;
+    QString rowText(int y, QVector<int>* columns) const;
+    Link linkAt(QPoint cell) const;
     void pasteText(const QString& text);
 
     void buildRow(QSGNode* node, const Row& row);

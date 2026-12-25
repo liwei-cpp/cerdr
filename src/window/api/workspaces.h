@@ -17,10 +17,12 @@ class PanelInfo : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("由 cerdr 建立")
+    Q_PROPERTY(QString id READ id CONSTANT)
     Q_PROPERTY(QString area READ area NOTIFY placeChanged)
     Q_PROPERTY(int size READ size NOTIFY placeChanged)
     Q_PROPERTY(QVariantMap input READ input NOTIFY inputChanged)
     Q_PROPERTY(WorkspaceInfo* workspace READ workspace CONSTANT)
+    Q_PROPERTY(QString title READ title NOTIFY titleChanged)
 public:
     PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject* parent);
     void update(const QJsonObject& info);
@@ -32,15 +34,23 @@ public:
     int size() const { return size_; }
     QVariantMap input() const { return input_; }
     WorkspaceInfo* workspace() const { return workspace_; }
+    QString title() const { return title_; }
+    void setTitle(const QString& t) {
+        if (t == title_) return;
+        title_ = t;
+        emit titleChanged();
+    }
     QVariant state;  // mod 要求保存的内容
 
 signals:
     void placeChanged();
     void inputChanged();
     void modChanged();
+    void titleChanged();
 
 private:
     WorkspaceInfo* const workspace_;
+    QString title_;  // 由 mod 决定，没有时为 mod 的名称
     QString id_, function_, mod_, area_;
     int size_ = 0;
     QVariantMap input_;
@@ -64,6 +74,8 @@ class WorkspaceInfo : public QObject {
     Q_PROPERTY(TerminalInfo* terminal READ terminal NOTIFY terminalChanged)
     Q_PROPERTY(QList<TerminalInfo*> terminals READ terminals NOTIFY terminalsChanged)
     Q_PROPERTY(ObjectList* panels READ panels CONSTANT)
+    // 已经打开的 mod
+    Q_PROPERTY(QStringList openMods READ openMods NOTIFY openModsChanged)
 public:
     WorkspaceInfo(QString id, QObject* parent) : QObject(parent), id_(std::move(id)) {}
     void update(const QJsonObject& info);
@@ -81,6 +93,8 @@ public:
     TerminalInfo* terminal() const { return terminal_; }
     QList<TerminalInfo*> terminals() const { return terminals_; }
     ObjectList* panels() { return &panels_; }
+    QStringList openMods() const { return openMods_; }
+    QString repo() const { return terminals_.isEmpty() ? lastRepo_ : terminals_.constFirst()->repo(); }
 
 signals:
     void nameChanged();
@@ -91,11 +105,15 @@ signals:
     void urgencyChanged();
     void terminalChanged();
     void terminalsChanged();
+    void openModsChanged();
 
 private:
+    void updateLabel();
+
     const QString id_;
     QString name_, label_, folder_, branch_, project_, machine_;
-    QString lastFolder_, lastProject_;  // 没有终端时使用
+    QString lastFolder_, lastProject_, lastRepo_;  // 没有终端时使用
+    QStringList openMods_;
     int lastUrgency_ = 0;
     QPointer<TerminalInfo> terminal_;
     QList<TerminalInfo*> terminals_;
@@ -126,7 +144,7 @@ public:
     Q_INVOKABLE void select(WorkspaceInfo* w);
     Q_INVOKABLE void selectNext(int step);
     Q_INVOKABLE void selectWaiting();
-    // what：folder、command（为空时打开 shell）、name。完成后调用 done(错误说明)，成功时为空
+    // what：folder、command（为空时打开 shell）、name；指定 mod 时以它为主体，不打开终端。完成后调用 done(错误说明)，成功时为空
     Q_INVOKABLE void create(const QVariantMap& what, const QJSValue& done = {});
     // 其中有未完成的工作时，先由窗口请用户确认
     Q_INVOKABLE void close(WorkspaceInfo* w);

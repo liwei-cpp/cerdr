@@ -1,0 +1,8 @@
+{
+  "id": "panel.close",
+  "version": 1,
+  "title": "关闭面板",
+  "description": "关闭正在使用的面板，它是最后一个时关闭工作区。有未完成的工作时先请用户确认。",
+  "builtin": true,
+  "input": {}
+}

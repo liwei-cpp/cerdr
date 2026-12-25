@@ -1,14 +1,13 @@
 import QtQuick
 import Cerdr
 
-// 新建菜单：选择要运行的程序。目录默认与当前终端相同，按 Tab 可以修改。
+// 新建菜单：选择要运行的程序，或者作为主体的 mod。目录默认与当前终端相同，按 Tab 可以修改。
 Panel {
     id: root
     objectName: "newWorkspace"
 
-    // [{ name, command }]，command 为空表示 shell
-    readonly property var programs: (Cerdr.settings.agents || [{ name: "Claude Code", command: "claude" }])
-                                        .concat([{ name: qsTr("终端"), command: "" }])
+    // 由用户的 settings.json 决定，每项有 title，以及 command 或 mod；都没有时打开 shell
+    readonly property var choices: Cerdr.settings.newMenu
     readonly property bool canClose: Cerdr.workspaces.count > 0
     property int selected: 0
     property string folder: "~"
@@ -22,7 +21,7 @@ Panel {
         folder = input.folder || (current && current.folder) || "~"
     }
 
-    function move(step) { selected = (selected + step + programs.length) % programs.length }
+    function move(step) { selected = (selected + step + choices.length) % choices.length }
     function edit(text) {
         editing = true
         field.text = text
@@ -34,7 +33,7 @@ Panel {
         selected = index
         busy = true
         const where = editing ? field.text.trim() : folder
-        Cerdr.workspaces.create({ command: programs[index].command, folder: where }, error => {
+        Cerdr.workspaces.create(Object.assign({}, choices[index], { folder: where }), error => {
             busy = false
             if (!error) return close()
             problem = error
@@ -70,7 +69,7 @@ Panel {
                 else if (e.key === Qt.Key_Up) root.move(-1)
                 else if (e.key === Qt.Key_Down) root.move(1)
                 else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) root.run(root.selected)
-                else if (number >= 0 && number < Math.min(9, root.programs.length)) root.run(number)
+                else if (number >= 0 && number < Math.min(9, root.choices.length)) root.run(number)
                 else if (e.key === Qt.Key_Tab) root.edit(root.folder)
                 else if (e.key === Qt.Key_Escape && root.canClose) root.close()
                 else e.accepted = false
@@ -83,7 +82,7 @@ Panel {
             width: parent.width - 16
 
             Repeater {
-                model: root.programs
+                model: root.choices
                 Rectangle {
                     id: choice
                     required property var modelData
@@ -97,7 +96,7 @@ Panel {
                     TapHandler { onTapped: root.run(choice.index) }
                     Text {
                         anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                        text: choice.modelData.name
+                        text: choice.modelData.title
                         textFormat: Text.PlainText
                         color: Cerdr.theme.textStrong
                         font.pixelSize: Cerdr.theme.fontSize
