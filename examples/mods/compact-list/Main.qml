@@ -41,7 +41,7 @@ Panel {
                 textFormat: Text.PlainText
                 text: row.modelData.label
                 color: Cerdr.theme.text
-                font { pixelSize: Cerdr.theme.fontSize; bold: row.modelData.urgency > 0 }
+                font { pixelSize: Cerdr.theme.fontSize; weight: row.modelData.urgency > 0 ? Font.DemiBold : Font.Normal }
             }
             TapHandler { onTapped: Cerdr.workspaces.select(row.modelData) }
         }

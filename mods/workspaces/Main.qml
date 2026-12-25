@@ -145,7 +145,7 @@ Panel {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: row.waiting || row.current ? Cerdr.theme.textStrong : Cerdr.theme.text
-                    font.bold: row.waiting
+                    font.weight: row.waiting ? Font.DemiBold : Font.Normal  // Bold 会使汉字糊成一团
                 }
                 TextInput {
                     id: edit

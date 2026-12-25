@@ -115,7 +115,7 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 ## 注意
 
 - 由 `workspace.new` 等功能临时打开、盖住工作区的面板，背景是透明的，需要自己画背景并接住点击。
-- 只引用 `Cerdr` 和 Qt 的模块，不引用 `Cerdr.Shell`。颜色和字体使用 `Cerdr.theme`。
+- 只引用 `Cerdr` 和 Qt 的模块，不引用 `Cerdr.Shell`。颜色和字体使用 `Cerdr.theme`。加粗写 `font.weight: Font.DemiBold`，写 `font.bold` 时有些字体的汉字会糊成一团。
 - Repeater 或 ListView 直接使用 `Cerdr.workspaces` 时，项目增减不会重建其余的项；使用 `.order` 时顺序变化会重建全部。
 - 有错误时，窗口底部显示文件和行号，并继续使用上一个可用版本；从未成功过时改用下一个能提供该功能的 mod。
 - `cerdr --safe` 只加载自带的 mod。

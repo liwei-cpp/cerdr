@@ -284,6 +284,44 @@ private slots:
         QVERIFY2(view_->plainText().startsWith("bold red"), qPrintable(view_->plainText()));
     }
 
+    // 中文字体里的引号、圆点等有两格宽，而终端只给一格，不能画到旁边的字上；粗体不能糊成一团
+    void glyphsStayInCells() {
+        QFile f(dir_.path() + "/glyphs");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("“ ” ● … — → ★ ① ❤️ 😀 完\n\033[1m删除一项警告\033[0m\n删除一项警告\n“完成”●测试…\n"
+                "a“a”a●a…a—a→a★a①a\n");
+        f.close();
+        type("clear; cat '" + f.fileName() + "'");
+        QTRY_VERIFY(shows("a①a"));
+        win_->setProperty("problem", "");
+        QTest::qWait(100);
+        shot("glyphs");
+        const QImage image = win_->grabWindow();
+        const qreal scale = image.devicePixelRatio();
+        // 一格中的墨迹：各个像素与背景的差别之和
+        const auto ink = [&](int x, int y, int cells = 1) {
+            const QRectF r = view_->mapRectToScene(QRectF(view_->cellRect(x, y)));
+            const qreal width = r.width() * cells;
+            const QColor back = image.pixelColor(((r.topLeft() + QPointF(1, 1)) * scale).toPoint());
+            double sum = 0;
+            for (int py = int(r.top() * scale) + 1; py < int(r.bottom() * scale); ++py)
+                for (int px = int(std::ceil(r.left() * scale)); px < int((r.left() + width) * scale); ++px)
+                    sum += std::max(0, image.pixelColor(px, py).lightness() - back.lightness()) / 255.0;
+            return sum;
+        };
+        const QString line = view_->plainText().section('\n', 4, 4);
+        QVERIFY2(line.startsWith("a“a”a●a…a—a→a★a①a"), qPrintable(line));
+        const double alone = ink(0, 4);
+        for (int x = 1; x < 17; x += 2) {
+            const QString what = QStringLiteral("“%1”：自己的格子 %2，后面的 a %3，应为 %4")
+                                     .arg(line[x]).arg(ink(x, 4)).arg(ink(x + 1, 4)).arg(alone);
+            QVERIFY2(ink(x, 4) > 1 && std::abs(ink(x + 1, 4) - alone) < alone * 0.05, qPrintable(what));
+        }
+        const double bold = ink(0, 1, 12), normal = ink(0, 2, 12);
+        qInfo("粗体与普通字的墨迹之比 %.2f", bold / normal);
+        QVERIFY2(bold > normal * 1.02 && bold < normal * 1.45, qPrintable(QString::number(bold / normal)));
+    }
+
     void speed() {
         // 最不利的情况：整屏都是中文，每行都变化
         type("i=0; while [ $i -lt 200 ]; do echo \"$i 正在检查这个项目里的全部文件，请稍等片刻 reading src/main.cpp 第 $i 行\"; i=$((i+1)); done");

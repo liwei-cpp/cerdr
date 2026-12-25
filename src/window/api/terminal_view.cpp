@@ -168,6 +168,7 @@ void TerminalView::updateMetrics() {
     line_ = snap(std::max(1.0, fm.lineWidth()));
     advances_.clear();
     fonts_.clear();
+    fits_.clear();
     rebuild_ = true;
     updateGrid();
     update();
@@ -567,13 +568,32 @@ const QFont& TerminalView::fontFor(bool bold, bool italic, qreal gap) {
     const auto it = fonts_.constFind(k);
     if (it != fonts_.constEnd()) return *it;
     QFont f = font_;
-    f.setBold(bold);
+    // 不用 Bold：对可变字体，Qt 选用真正的粗体之后还会再描粗一遍，笔画多的汉字会糊成一团
+    if (bold) f.setWeight(QFont::DemiBold);
     f.setItalic(italic);
     f.setLetterSpacing(QFont::AbsoluteSpacing, gap);
     return *fonts_.insert(k, f);
 }
 
-void TerminalView::addText(QSGTextNode* node, const QString& text, int x, int cells,
+// 引号、圆点、省略号等在中文字体里有两格宽，而程序只留了一格。只看有墨迹的部分：
+// 放得下时移进 room 的宽度里，放不下时缩小，并保持原来的高低位置
+const TerminalView::Fit& TerminalView::fitFor(const QString& text, qreal room, bool bold, bool italic) {
+    const QString key = QChar(int(room * 2 / cellW_) << 2 | (bold ? 1 : 0) | (italic ? 2 : 0)) + text;
+    if (const auto it = fits_.constFind(key); it != fits_.constEnd()) return *it;
+    Fit fit{fontFor(bold, italic, 0), {}};
+    const QRectF natural = QFontMetricsF(fit.font).tightBoundingRect(text);
+    QRectF ink = natural;
+    if (ink.width() > room) {
+        fit.font.setPointSizeF(fit.font.pointSizeF() * room / ink.width());
+        ink = QFontMetricsF(fit.font).tightBoundingRect(text);
+    }
+    const auto snap = [this](qreal v) { return std::round(v * dpr_) / dpr_; };
+    const qreal left = std::max(0.0, std::min(ink.left(), room - ink.width()));
+    fit.offset = {snap(left - ink.left()), snap(natural.center().y() - ink.center().y())};
+    return *fits_.insert(key, fit);
+}
+
+void TerminalView::addText(QSGTextNode* node, const QString& text, QPointF at, int cells,
                            const QFont& font, const QColor& color) {
     QTextLayout layout(text, font);
     QTextOption option;
@@ -586,7 +606,7 @@ void TerminalView::addText(QSGTextNode* node, const QString& text, int x, int ce
     // 颜色在加入时确定，之后再改不影响已加入的文字。比用排版格式设置颜色快得多
     node->setColor(color);
     // 回退字体的高度可能不同，以基线对齐
-    node->addTextLayout(QPointF(x * cellW_, baseline_ - line.ascent()), &layout);
+    node->addTextLayout(at + QPointF(0, baseline_ - line.ascent()), &layout);
 }
 
 // 制表符和方块自己画：字体里的字形往往接不上，会出现断线
@@ -691,6 +711,15 @@ bool TerminalView::drawBox(QSGNode* node, uint c, qreal x, const QColor& color) 
     return true;
 }
 
+bool TerminalView::blankAt(const Row& row, int x) {
+    for (const Run& r : row.runs) {
+        const bool cluster = r.attr & Attr::Cluster;
+        const int n = cluster ? 1 : int(r.points.size());
+        if (x >= r.x && x < r.x + n * r.cw) return !cluster && r.points[(x - r.x) / r.cw] == ' ';
+    }
+    return true;
+}
+
 void TerminalView::buildRow(QSGNode* node, const Row& row) {
     QSGNode* back = newGroup();
     QSGNode* front = newGroup();
@@ -700,6 +729,8 @@ void TerminalView::buildRow(QSGNode* node, const Row& row) {
                                                               : QSGTextNode::QtRendering);
     node->appendChildNode(back);
 
+    // 后面是空格时可以多用半格，否则带圈的数字、箭头和图标会小得看不清
+    const auto roomAt = [&](int x, int cells) { return (cells + (blankAt(row, x + cells) ? 0.5 : 0)) * cellW_; };
     for (const Run& r : row.runs) {
         const bool cluster = r.attr & Attr::Cluster;
         const int count = cluster ? 1 : int(r.points.size());
@@ -716,9 +747,9 @@ void TerminalView::buildRow(QSGNode* node, const Row& row) {
 
         const bool bold = r.attr & Attr::Bold, italic = r.attr & Attr::Italic;
         if (cluster) {
-            addText(text, QString::fromUcs4(reinterpret_cast<const char32_t*>(r.points.data()),
-                                            r.points.size()),
-                    r.x, r.cw, fontFor(bold, italic, 0), color);
+            const QString all = QString::fromUcs4(reinterpret_cast<const char32_t*>(r.points.data()), r.points.size());
+            const Fit& fit = fitFor(all, roomAt(r.x, r.cw), bold, italic);
+            addText(text, all, fit.offset + QPointF(r.x * cellW_, 0), r.cw, fit.font, color);
         } else {
             // 自然宽度相同的相邻字符一起排版，用字间距补到整格
             QString part;
@@ -726,7 +757,7 @@ void TerminalView::buildRow(QSGNode* node, const Row& row) {
             qreal partGap = 0;
             const auto flush = [&] {
                 if (part.trimmed().isEmpty()) return part.clear();
-                addText(text, part, partX, partCells, fontFor(bold, italic, partGap), color);
+                addText(text, part, {partX * cellW_, 0}, partCells, fontFor(bold, italic, partGap), color);
                 part.clear();
             };
             for (int i = 0; i < count; ++i) {
@@ -737,6 +768,14 @@ void TerminalView::buildRow(QSGNode* node, const Row& row) {
                     continue;
                 }
                 const qreal gap = r.cw * cellW_ - advance(c, bold);
+                if (gap < -0.1 * cellW_) {
+                    flush();
+                    const char32_t wide = c;
+                    const QString one = QString::fromUcs4(&wide, 1);
+                    const Fit& fit = fitFor(one, roomAt(x, r.cw), bold, italic);
+                    addText(text, one, fit.offset + QPointF(x * cellW_, 0), r.cw, fit.font, color);
+                    continue;
+                }
                 if (!part.isEmpty() && std::abs(gap - partGap) > 0.01) flush();
                 if (part.isEmpty()) {
                     partX = x;
@@ -796,7 +835,7 @@ void TerminalView::buildCursor(QSGNode* node) {
         addRect(at, 0, 0, w, cellH_, blend(QRgb(bg_), QRgb(fg_), 0.18));
         QSGTextNode* t = window()->createTextNode();
         t->setRenderType(QSGTextNode::QtRendering);
-        addText(t, preedit_, 0, int(preedit_.size()) * 2, font_, QColor::fromRgb(QRgb(fg_)));
+        addText(t, preedit_, {0, 0}, int(preedit_.size()) * 2, font_, QColor::fromRgb(QRgb(fg_)));
         at->appendChildNode(t);
         addRect(at, 0, cellH_ - line_, w, line_, QColor::fromRgb(QRgb(fg_)));
         node->appendChildNode(at);

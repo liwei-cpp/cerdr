@@ -111,13 +111,20 @@ private:
     Link linkAt(QPoint cell) const;
     void pasteText(const QString& text);
 
+    static bool blankAt(const Row& row, int x);
     void buildRow(QSGNode* node, const Row& row);
-    void addText(QSGTextNode* node, const QString& text, int x, int cells, const QFont& font,
+    void addText(QSGTextNode* node, const QString& text, QPointF at, int cells, const QFont& font,
                  const QColor& color);
     bool drawBox(QSGNode* node, uint c, qreal x, const QColor& color);
     void buildCursor(QSGNode* node);
     qreal advance(uint c, bool bold);
     const QFont& fontFor(bool bold, bool italic, qreal gap);
+    // 比格子宽的字形怎样放进格子
+    struct Fit {
+        QFont font;
+        QPointF offset;
+    };
+    const Fit& fitFor(const QString& text, qreal room, bool bold, bool italic);
     QColor blend(QRgb a, QRgb b, qreal t) const;
 
     QPointer<ServerLink> link_;
@@ -128,6 +135,7 @@ private:
     int cols_ = 0, rows_ = 0;
     QHash<quint64, qreal> advances_;
     QHash<quint64, QFont> fonts_;
+    QHash<QString, Fit> fits_;
 
     QVector<Row> lines_;
     Cursor cursor_;
