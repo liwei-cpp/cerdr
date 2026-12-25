@@ -1,10 +1,10 @@
 import QtQuick
+import Cerdr
 
 // 新建 agent：选择目录和要运行的程序。上下键选择程序，回车确定。
 Rectangle {
     id: root
 
-    required property var terminals
     required property var programs  // [{ name, command }]，command 为空表示 shell
     property int selected: 0
     property string problem: ""
@@ -19,11 +19,11 @@ Rectangle {
     }
     function run(index) {
         selected = index
-        terminals.create({ command: programs[index].command, cwd: field.text.trim() },
-                         error => error ? problem = error : closed())
+        Cerdr.terminals.create({ command: programs[index].command, cwd: field.text.trim() },
+                               error => error ? problem = error : closed())
     }
 
-    color: "#1e1e1e"
+    color: Cerdr.theme.background
     onVisibleChanged: if (visible) field.forceActiveFocus()
 
     MouseArea { anchors.fill: parent }  // 不让点击落到后面的终端上
@@ -33,20 +33,20 @@ Rectangle {
         width: Math.min(520, parent.width - 48)
         spacing: 8
 
-        Text { text: qsTr("目录"); color: "#9a9a9a"; font.pixelSize: 13 }
+        Text { text: qsTr("目录"); color: Cerdr.theme.textDim; font.pixelSize: Cerdr.theme.fontSize }
         Rectangle {
             width: parent.width
             height: 34
             radius: 4
-            color: "#2b2b2c"
-            border { color: "#4a90c2"; width: 1 }
+            color: Cerdr.theme.input
+            border { color: Cerdr.theme.accent; width: 1 }
             TextInput {
                 id: field
                 objectName: "folder"
                 anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
                 verticalAlignment: TextInput.AlignVCenter
-                color: "#ffffff"
-                font.pixelSize: 14
+                color: Cerdr.theme.textStrong
+                font.pixelSize: Cerdr.theme.fontSize
                 clip: true
                 focus: true
                 Keys.onUpPressed: root.selected = (root.selected + root.programs.length - 1) % root.programs.length
@@ -60,7 +60,7 @@ Rectangle {
             width: parent.width
             spacing: 6
             Repeater {
-                model: Array.from(new Set(root.terminals.terms().map(t => root.terminals.infos[t].cwd)))
+                model: Array.from(new Set(Cerdr.terminals.order.map(t => t.cwd)))
                            .filter(f => f && f !== field.text).slice(0, 6)
                 Rectangle {
                     id: chip
@@ -68,7 +68,7 @@ Rectangle {
                     width: Math.min(chipText.implicitWidth + 16, 500)
                     height: 24
                     radius: 4
-                    color: "#333334"
+                    color: Cerdr.theme.raised
                     Text {
                         id: chipText
                         anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
@@ -76,8 +76,8 @@ Rectangle {
                         elide: Text.ElideLeft
                         textFormat: Text.PlainText
                         text: chip.modelData
-                        color: "#c0c0c0"
-                        font.pixelSize: 12
+                        color: Cerdr.theme.text
+                        font.pixelSize: Cerdr.theme.smallFontSize
                     }
                     TapHandler { onTapped: field.text = chip.modelData }
                 }
@@ -85,7 +85,7 @@ Rectangle {
         }
 
         Item { width: 1; height: 6 }
-        Text { text: qsTr("运行"); color: "#9a9a9a"; font.pixelSize: 13 }
+        Text { text: qsTr("运行"); color: Cerdr.theme.textDim; font.pixelSize: Cerdr.theme.fontSize }
         Repeater {
             model: root.programs
             Rectangle {
@@ -95,20 +95,20 @@ Rectangle {
                 width: parent.width
                 height: 36
                 radius: 4
-                color: root.selected === index ? "#37506a" : hover.hovered ? "#2d2e30" : "transparent"
+                color: root.selected === index ? Cerdr.theme.accentBackground : hover.hovered ? Cerdr.theme.hover : "transparent"
                 HoverHandler { id: hover }
                 TapHandler { onTapped: root.run(choice.index) }
                 Text {
                     anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                     text: choice.modelData.name
-                    color: "#ffffff"
-                    font.pixelSize: 14
+                    color: Cerdr.theme.textStrong
+                    font.pixelSize: Cerdr.theme.fontSize
                 }
                 Text {
                     anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                     text: root.selected === choice.index ? qsTr("回车") : choice.modelData.command
-                    color: "#a0a0a0"
-                    font.pixelSize: 12
+                    color: Cerdr.theme.textDim
+                    font.pixelSize: Cerdr.theme.smallFontSize
                 }
             }
         }
@@ -118,7 +118,8 @@ Rectangle {
             wrapMode: Text.Wrap
             text: root.problem
             textFormat: Text.PlainText
-            color: "#e58080"
+            color: Cerdr.theme.error
+            font.pixelSize: Cerdr.theme.fontSize
         }
     }
 }

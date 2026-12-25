@@ -6,6 +6,14 @@
 
 namespace cerdr {
 
+Json helloMessage() {
+    return {{"t", "hello"},
+            {"protocol", protocol::kVersion},
+            {"role", "server"},
+            {"server", "0.1.0"},
+            {"caps", Json::array({"term", "status"})}};
+}
+
 Connection::Connection(uv_loop_t* loop, bool twoPipes, Events events)
     : twoPipes_(twoPipes), events_(std::move(events)) {
     uv_pipe_init(loop, &in_, 0);

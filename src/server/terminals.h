@@ -1,0 +1,36 @@
+// 本机的全部终端：处理 term.* 请求和输入，检查程序是否结束。
+#pragma once
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "server/session.h"
+
+namespace cerdr {
+
+class Terminals {
+public:
+    // dir 是 server 的运行目录，终端里的程序通过它找到 cerdr
+    Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir);
+    void processesExited();  // 收到 SIGCHLD
+    void stop();
+    void setCurrent(const std::string& term) { current_ = term; }
+
+private:
+    void create(const Request& r);
+    Session& find(const Json& params) const;
+    void remove(const std::string& id, int code);
+
+    uv_loop_t* loop_;
+    Hub& hub_;
+    Files& files_;
+    std::string dir_;
+    std::uint64_t nextId_ = 1;
+    std::string current_;  // 用户最近查看的终端，可能在其它机器上
+    std::map<std::string, std::unique_ptr<Session>> sessions_;
+    std::vector<pid_t> abandoned_;  // 启动超时而放弃的进程，结束后仍要回收
+    Handle<uv_timer_t> ticker_;
+};
+
+}  // namespace cerdr

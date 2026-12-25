@@ -2,9 +2,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QJSEngine>
 #include <QProcess>
-#include <QVariantMap>
 
 #include "common/paths.h"
 #include "common/protocol.h"
@@ -74,14 +72,6 @@ void ServerLink::request(const QString& method, const QJsonObject& params, Callb
     send({{"t", "req"}, {"id", id}, {"m", method}, {"p", params}});
 }
 
-void ServerLink::request(const QString& method, const QVariantMap& params, const QJSValue& done) {
-    request(method, QJsonObject::fromVariantMap(params),
-            [this, done](const QJsonObject& ok, const QString& error) {
-                QJSEngine* js = qjsEngine(this);
-                if (js && done.isCallable()) done.call({js->toScriptValue(ok.toVariantMap()), error});
-            });
-}
-
 void ServerLink::received() {
     buffer_ += socket_.readAll();
     qsizetype begin = 0;
@@ -98,7 +88,6 @@ void ServerLink::received() {
             if (done) done(m["ok"].toObject(), m["err"].toObject()["message"].toString());
         } else {
             emit message(m);
-            if (type != "term.screen" && type != "clipboard.write") emit event(m);
         }
     }
     buffer_.remove(0, begin);

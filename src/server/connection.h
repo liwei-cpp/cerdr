@@ -4,12 +4,14 @@
 #include <uv.h>
 
 #include <functional>
-#include <nlohmann/json.hpp>
 #include <string>
+
+#include "server/json.h"
 
 namespace cerdr {
 
-using Json = nlohmann::json;
+// 连接后双方首先发送的消息
+Json helloMessage();
 
 class Connection {
 public:

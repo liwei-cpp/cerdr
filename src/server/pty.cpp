@@ -86,21 +86,23 @@ Pty openPty(const PtySpec& spec) {
         ::_exit(127);
     }
     ::close(errPipe[1]);
+    ::fcntl(fd, F_SETFD, FD_CLOEXEC);
+    ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
+    return {fd, pid, errPipe[0]};
+}
+
+std::string startError(Pty& pty, const PtySpec& spec) {
     // exec 成功时管道自动关闭，读到 0 字节；失败时读到错误码
     int failure[2] = {0, 0};
     ssize_t n;
-    do n = ::read(errPipe[0], failure, sizeof failure);
+    do n = ::read(pty.startFd, failure, sizeof failure);
     while (n < 0 && errno == EINTR);
-    ::close(errPipe[0]);
-    if (n == static_cast<ssize_t>(sizeof failure)) {
-        ::close(fd);
-        ::waitpid(pid, nullptr, 0);
-        throw std::runtime_error((failure[0] == 0 ? "无法进入目录 " + spec.cwd : "无法启动 " + argv[0]) +
-                                 "：" + std::strerror(failure[1]));
-    }
-    ::fcntl(fd, F_SETFD, FD_CLOEXEC);
-    ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
-    return {fd, pid};
+    ::close(pty.startFd);
+    pty.startFd = -1;
+    if (n != static_cast<ssize_t>(sizeof failure)) return {};
+    const std::string program = spec.argv.empty() ? userShell() : spec.argv[0];
+    return (failure[0] == 0 ? "无法进入目录 " + spec.cwd : "无法启动 " + program) + "：" +
+           std::strerror(failure[1]);
 }
 
 void resizePty(int fd, int cols, int rows, int widthPx, int heightPx) {

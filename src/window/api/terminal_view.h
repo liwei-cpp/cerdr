@@ -11,19 +11,16 @@
 #include <QVector>
 #include <QtQml/qqmlregistration.h>
 
-#include "server_link.h"
+#include "cerdr_api.h"
 
 class QSGTextNode;
 
 class TerminalView : public QQuickItem {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(ServerLink* link READ link WRITE setLink NOTIFY linkChanged)
     Q_PROPERTY(QString term READ term WRITE setTerm NOTIFY termChanged)
-    Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY fontChanged)
-    Q_PROPERTY(qreal fontSize READ fontSize WRITE setFontSize NOTIFY fontChanged)
-    Q_PROPERTY(int columns READ columns NOTIFY gridChanged)
-    Q_PROPERTY(int rows READ rows NOTIFY gridChanged)
+    // 能容纳的尺寸，用于 Cerdr.terminals.newSize
+    Q_PROPERTY(QVariantMap size READ sizeParams NOTIFY gridChanged)
     Q_PROPERTY(QColor background READ background NOTIFY backgroundChanged)
     // 历史输出的位置，0 到 1；position + size == 1 表示在底部
     Q_PROPERTY(qreal scrollPosition READ scrollPosition NOTIFY scrollChanged)
@@ -32,13 +29,8 @@ public:
     explicit TerminalView(QQuickItem* parent = nullptr);
 
     ServerLink* link() const { return link_; }
-    void setLink(ServerLink* l);
     QString term() const { return term_; }
     void setTerm(const QString& t);
-    QString fontFamily() const { return font_.family(); }
-    void setFontFamily(const QString& f);
-    qreal fontSize() const { return font_.pointSizeF(); }
-    void setFontSize(qreal s);
     int columns() const { return cols_; }
     int rows() const { return rows_; }
     QColor background() const { return QColor::fromRgb(QRgb(bg_)); }
@@ -47,24 +39,23 @@ public:
 
     Q_INVOKABLE void copy();
     Q_INVOKABLE void paste();
-    // 新建终端时使用的尺寸，与接上时一致，避免程序启动后马上重排
-    Q_INVOKABLE QVariantMap sizeParams() const;
+    QVariantMap sizeParams() const;
 
     // 测试用：最近一次更新画面所用的毫秒数和重建的行数
     double lastPaintMs() const { return lastPaintMs_; }
     int lastPaintRows() const { return lastPaintRows_; }
+    int paintCount() const { return paintCount_; }  // 重新生成过文字的次数
     QString plainText() const;
     QRectF cellRect(int x, int y, int cells = 1) const;
 
 signals:
-    void linkChanged();
     void termChanged();
-    void fontChanged();
     void gridChanged();
     void backgroundChanged();
     void scrollChanged();
 
 protected:
+    void componentComplete() override;
     QSGNode* updatePaintNode(QSGNode* old, UpdatePaintNodeData*) override;
     void geometryChange(const QRectF& now, const QRectF& before) override;
     void itemChange(ItemChange change, const ItemChangeData& data) override;
@@ -100,6 +91,8 @@ private:
     };
 
     void onMessage(const QJsonObject& m);
+    void applyFont();
+    void zoom(int step);
     void applyScreen(const QJsonObject& m);
     void sendTerm(const char* type, QJsonObject m = {});
     void sendKey(QKeyEvent* e, bool release);
@@ -123,6 +116,7 @@ private:
     QColor blend(QRgb a, QRgb b, qreal t) const;
 
     QPointer<ServerLink> link_;
+    QPointer<Theme> theme_;
     QString term_, attached_;
     QFont font_;
     qreal cellW_ = 8, cellH_ = 16, baseline_ = 12, line_ = 1, dpr_ = 1;
@@ -147,5 +141,5 @@ private:
     int reportedButton_ = 0;
     qreal wheelRest_ = 0;
     double lastPaintMs_ = 0;
-    int lastPaintRows_ = 0;
+    int lastPaintRows_ = 0, paintCount_ = 0;
 };

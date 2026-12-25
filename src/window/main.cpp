@@ -33,6 +33,6 @@ int main(int argc, char** argv) {
     const QStringList args = QCoreApplication::arguments();
     const QString cwd = args.size() > 1 ? QDir(args[1]).absolutePath() : QDir::currentPath();
     engine.setInitialProperties({{"settings", readSettings()}, {"cwd", cwd}});
-    engine.loadFromModule("Cerdr.Window", "Main");
+    engine.loadFromModule("Cerdr.Shell", "Main");
     return app.exec();
 }

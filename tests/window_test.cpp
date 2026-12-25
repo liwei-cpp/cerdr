@@ -4,7 +4,6 @@
 #include <QDir>
 #include <QGuiApplication>
 #include <QInputMethodEvent>
-#include <QJsonDocument>
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
@@ -19,16 +18,27 @@ class WindowTest : public QObject {
     std::unique_ptr<QQmlApplicationEngine> engine_;
     QQuickWindow* win_ = nullptr;
     TerminalView* view_ = nullptr;  // 当前显示的终端
-    QObject* terminals_ = nullptr;
+    Terminals* terminals_ = nullptr;
 
     static constexpr auto kCtrlShift = Qt::ControlModifier | Qt::ShiftModifier;
 
-    QString current() const { return terminals_->property("current").toString(); }
-    QStringList order() const { return terminals_->property("order").toStringList(); }
-    QStringList waiting() const { return terminals_->property("waiting").toStringList(); }
-    QVariantMap info(const QString& term) const {
-        return terminals_->property("infos").value<QJSValue>().toVariant().toMap()[term].toMap();
+    static QString address(const TerminalInfo* t) { return t ? t->address() : QString(); }
+    static QStringList addresses(const QList<TerminalInfo*>& list) {
+        QStringList out;
+        for (const TerminalInfo* t : list) out << t->address();
+        return out;
     }
+    QString current() const { return address(terminals_->current()); }
+    QStringList order() const { return addresses(terminals_->order()); }
+    QStringList waiting() const { return addresses(terminals_->waiting()); }
+    TerminalInfo* info(const QString& term) const {
+        static TerminalInfo none("", nullptr);
+        for (TerminalInfo* t : terminals_->order())
+            if (t->address() == term) return t;
+        return &none;
+    }
+    QString closing() const { return address(win_->property("closing").value<TerminalInfo*>()); }
+    void setClosing(TerminalInfo* t) { win_->setProperty("closing", QVariant::fromValue(t)); }
     // Repeater 创建的元素没有 QObject 上的父子关系，因此沿画面的层次查找
     QList<QQuickItem*> items(const QString& name, QQuickItem* from = nullptr) const {
         QList<QQuickItem*> found;
@@ -48,9 +58,7 @@ class WindowTest : public QObject {
     // 运行一条命令，模拟 agent
     void run(const QString& command) {
         const QString before = current();
-        QMetaObject::invokeMethod(terminals_, "create",
-                                  Q_ARG(QVariant, QVariantMap({{"command", command}, {"cwd", "/"}})),
-                                  Q_ARG(QVariant, QVariant()));
+        terminals_->create({{"command", command}, {"cwd", "/"}});
         QTRY_VERIFY(current() != before && findView());
     }
     static QString report(const char* fields) {
@@ -62,11 +70,10 @@ class WindowTest : public QObject {
         engine_->setInitialProperties(
             {{"settings", QVariantMap{{"fontFamily", qEnvironmentVariable("CERDR_TEST_FONT")}}},
              {"cwd", QDir::currentPath()}});
-        engine_->loadFromModule("Cerdr.Window", "Main");
+        engine_->loadFromModule("Cerdr.Shell", "Main");
         QVERIFY(!engine_->rootObjects().isEmpty());
         win_ = qobject_cast<QQuickWindow*>(engine_->rootObjects().first());
-        terminals_ = win_->findChild<QObject*>("terminals");
-        QVERIFY(terminals_);
+        terminals_ = CerdrApi::of(engine_.get())->terminals();
         win_->requestActivate();
         QTRY_VERIFY(item("newAgent")->isVisible() || findView());
         if (current().isEmpty()) {
@@ -185,11 +192,14 @@ private slots:
         double worst = 0, sum = 0;
         int n = 0, rows = 0;
         for (int i = 0; i < 40; ++i) {
-            QWheelEvent e(QPointF(100, 100), QPointF(100, 100), {}, {0, i % 20 < 10 ? 120 : -120}, {}, {},
+            const QPointF at = view_->mapToScene({100, 100});
+            const int before = view_->paintCount();
+            QWheelEvent e(at, at, {}, {0, i % 20 < 10 ? 120 : -120}, {}, {},
                           Qt::NoScrollPhase, false);
             QCoreApplication::sendEvent(win_, &e);
             QTest::qWait(16);
-            if (view_->lastPaintRows() < view_->rows() / 2) continue;
+            // 没有重新绘制时，留下的是之前的数字，不能重复计算
+            if (view_->paintCount() == before || view_->lastPaintRows() < view_->rows() / 2) continue;
             worst = std::max(worst, view_->lastPaintMs());
             sum += view_->lastPaintMs();
             rows = view_->lastPaintRows();
@@ -228,26 +238,25 @@ private slots:
         QTRY_COMPARE(pixel(0, 1), view_->background());
         const auto drawn = [&] { return pixel(2, 1) != view_->background(); };
         QTRY_VERIFY(drawn());
-        win_->setProperty("closing", current());  // 失去焦点，光标变为空心
+        setClosing(terminals_->current());  // 失去焦点，光标变为空心
         QTRY_VERIFY(!view_->hasActiveFocus());
         QVERIFY(drawn());
-        win_->setProperty("closing", "");
+        setClosing(nullptr);
         QTRY_VERIFY(findView());
     }
 
     void restartAfterFailure() {
         run("echo broken; exit 7");
         const QString term = current();
-        QTRY_COMPARE(info(term)["exit"].toInt(), 7);
+        QTRY_COMPARE(info(term)->exitCode(), 7);
         QTRY_VERIFY(shows("broken"));
         shot("exited");
         QTest::keyClick(win_, Qt::Key_Return);
         QTRY_VERIFY(current() != term && !order().contains(term));
-        QTRY_COMPARE(info(current())["exit"].toInt(), 7);
+        QTRY_COMPARE(info(current())->exitCode(), 7);
         QTRY_VERIFY(findView());
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
-        QTRY_VERIFY2(order().size() == 1, qPrintable(QJsonDocument::fromVariant(
-            terminals_->property("infos").value<QJSValue>().toVariant()).toJson() + "\n" + state().toUtf8()));
+        QTRY_VERIFY2(order().size() == 1, qPrintable(state()));
         QTRY_VERIFY(findView());
     }
 
@@ -259,7 +268,7 @@ private slots:
         run(report("state=working:app=demo") + "echo agent-B; read x; " + report("state=done:app=demo") + "read x");
         const QString b = current();
         QCOMPARE(order(), QStringList({shell, a, b}));
-        QTRY_COMPARE(info(a)["status"].toMap()["state"].toString(), "working");
+        QTRY_COMPARE(info(a)->state(), "working");
 
         // 两个 agent 在后台变化，用户正在看 shell
         const auto poke = [&](const QString& term) {
@@ -272,7 +281,7 @@ private slots:
         poke(a);
         QTRY_COMPARE(waiting(), QStringList({a, b}));  // 等待许可比已完成更紧急
         QCOMPARE(order(), QStringList({a, b, shell}));
-        QCOMPARE(info(a)["status"].toMap()["message"].toString(), "rm -rf build");
+        QCOMPARE(info(a)->message(), "rm -rf build");
         QCOMPARE(current(), shell);  // 不打断用户
         QTRY_VERIFY(item("row-" + a)->y() == 0 && item("row-" + shell)->y() > item("row-" + b)->y());
         shot("agents");
@@ -289,10 +298,10 @@ private slots:
         QTRY_VERIFY(current() != b && findView());
 
         // 关闭正在等待的 agent 要先确认
-        terminals_->setProperty("current", a);
+        terminals_->select(info(a));
         QTRY_VERIFY(findView());
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
-        QCOMPARE(win_->property("closing").toString(), a);
+        QCOMPARE(closing(), a);
         QTest::qWait(50);
         shot("closing");
         QTest::keyClick(win_, Qt::Key_Escape);
@@ -303,7 +312,7 @@ private slots:
         QTRY_VERIFY(!order().contains(a));
         QTRY_VERIFY(findView());
 
-        terminals_->setProperty("current", b);
+        terminals_->select(info(b));
         QTRY_VERIFY(findView());
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
         QTRY_COMPARE(order(), QStringList{shell});
@@ -315,7 +324,7 @@ private slots:
         QTest::mouseDClick(win_, Qt::LeftButton, {}, item("row-" + shell)->mapToScene({60, 15}).toPoint());
         QTRY_VERIFY(win_->property("busy").toBool());
         type("main-shell");
-        QTRY_COMPARE(info(shell)["name"].toString(), "main-shell");
+        QTRY_COMPARE(info(shell)->name(), "main-shell");
         QTRY_VERIFY(findView());
 
         // 目录错误时留在新建界面并说明原因，改正后可以继续
@@ -324,12 +333,13 @@ private slots:
         item("folder")->setProperty("text", "/no/such/dir");
         QTest::keyClick(win_, Qt::Key_Up);  // 选择最后一项：终端
         shot("create");
+        QTRY_COMPARE(item("row-" + shell)->y(), 0.0);  // 其它终端都已结束，移到最上面
         QTest::keyClick(win_, Qt::Key_Return);
         QTRY_VERIFY(item("newAgent")->property("problem").toString().contains("/no/such/dir"));
         item("folder")->setProperty("text", "/usr");
         QTest::keyClick(win_, Qt::Key_Return);
         QTRY_VERIFY(!item("newAgent")->isVisible() && current() != shell && findView());
-        QTRY_COMPARE(info(current())["cwd"].toString(), "/usr");
+        QTRY_COMPARE(info(current())->cwd(), "/usr");
         QTRY_VERIFY(shows("$"));
         type("exit");
         QTRY_VERIFY(current() == shell && findView());

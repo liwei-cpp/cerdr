@@ -72,9 +72,6 @@ TerminalView::TerminalView(QQuickItem* parent) : QQuickItem(parent) {
     setClip(true);
     setCursor(Qt::IBeamCursor);
 
-    // 不用 QFontDatabase::systemFont(FixedFont)：有的系统会返回并非等宽的字体
-    font_.setFamily(QStringLiteral("monospace"));
-    font_.setPointSizeF(11);
     font_.setStyleHint(QFont::Monospace);
     font_.setKerning(false);
     updateMetrics();
@@ -100,19 +97,18 @@ TerminalView::TerminalView(QQuickItem* parent) : QQuickItem(parent) {
     });
 }
 
-void TerminalView::setLink(ServerLink* l) {
-    if (link_ == l) return;
-    if (link_) link_->disconnect(this);
-    link_ = l;
-    attached_.clear();
-    if (l) {
-        connect(l, &ServerLink::message, this, &TerminalView::onMessage);
-        connect(l, &ServerLink::readyChanged, this, [this] {
-            attached_.clear();
-            attach();
-        });
-    }
-    emit linkChanged();
+void TerminalView::componentComplete() {
+    QQuickItem::componentComplete();
+    CerdrApi* api = CerdrApi::of(this);
+    theme_ = api->theme();
+    connect(theme_, &Theme::terminalFontChanged, this, &TerminalView::applyFont);
+    applyFont();
+    link_ = api->link();
+    connect(link_, &ServerLink::message, this, &TerminalView::onMessage);
+    connect(link_, &ServerLink::readyChanged, this, [this] {
+        attached_.clear();
+        attach();
+    });
     attach();
 }
 
@@ -151,20 +147,14 @@ QVariantMap TerminalView::sizeParams() const {
             {"cellHeight", qRound(cellH_ * dpr_)}};
 }
 
-void TerminalView::setFontFamily(const QString& f) {
-    if (font_.family() == f) return;
-    font_.setFamily(f);
+void TerminalView::applyFont() {
+    font_.setFamily(theme_->terminalFont());
+    font_.setPointSizeF(theme_->terminalFontSize());
     updateMetrics();
-    emit fontChanged();
 }
 
-void TerminalView::setFontSize(qreal s) {
-    s = std::clamp(s, 5.0, 72.0);
-    if (qFuzzyCompare(font_.pointSizeF(), s)) return;
-    font_.setPointSizeF(s);
-    updateMetrics();
-    emit fontChanged();
-}
+// 在任何一个终端里缩放，对全部终端生效
+void TerminalView::zoom(int step) { theme_->setTerminalFontSize(theme_->terminalFontSize() + step); }
 
 // 格子的宽高取整到物理像素，文字才能清晰并且左右对齐
 void TerminalView::updateMetrics() {
@@ -292,8 +282,8 @@ void TerminalView::keyPressEvent(QKeyEvent* e) {
         if (e->key() == Qt::Key_A) return sendTerm("select", {{"action", "all"}});
     }
     if (mods & Qt::ControlModifier && !(mods & Qt::AltModifier)) {
-        if (e->key() == Qt::Key_Plus || e->key() == Qt::Key_Equal) return setFontSize(fontSize() + 1);
-        if (e->key() == Qt::Key_Minus && mods == Qt::ControlModifier) return setFontSize(fontSize() - 1);
+        if (e->key() == Qt::Key_Plus || e->key() == Qt::Key_Equal) return zoom(1);
+        if (e->key() == Qt::Key_Minus && mods == Qt::ControlModifier) return zoom(-1);
     }
     if (mods == Qt::ShiftModifier) {
         const int page = std::max(1, rows_ - 1);
@@ -461,7 +451,7 @@ void TerminalView::hoverMoveEvent(QHoverEvent* e) {
 
 void TerminalView::wheelEvent(QWheelEvent* e) {
     if (e->modifiers() == Qt::ControlModifier) {
-        if (e->angleDelta().y()) setFontSize(fontSize() + (e->angleDelta().y() > 0 ? 1 : -1));
+        if (e->angleDelta().y()) zoom(e->angleDelta().y() > 0 ? 1 : -1);
         return;
     }
     // 触摸板给出像素，鼠标滚轮给出角度；不足一行的部分留到下次
@@ -842,6 +832,7 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
     }
     buildCursor(root->cursor);
     if (built) {
+        ++paintCount_;
         lastPaintRows_ = built;
         lastPaintMs_ = double(timer.nsecsElapsed()) / 1e6;
     }

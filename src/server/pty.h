@@ -21,10 +21,14 @@ struct PtySpec {
 struct Pty {
     int fd = -1;
     pid_t pid = -1;
+    int startFd = -1;  // 可读时表示启动有了结果，用 startError 取得
 };
 
-// 失败时抛出 std::runtime_error
+// 不等待程序启动：目录可能没有响应，使子进程停在进入目录这一步。
+// 无法创建终端时抛出 std::runtime_error
 Pty openPty(const PtySpec& spec);
+// 启动失败的原因，成功时为空。只能在 startFd 可读或子进程结束后调用一次，会关闭 startFd
+std::string startError(Pty& pty, const PtySpec& spec);
 // 用户的登录 shell
 std::string userShell();
 void resizePty(int fd, int cols, int rows, int widthPx, int heightPx);

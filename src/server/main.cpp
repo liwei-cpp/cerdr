@@ -105,7 +105,9 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "已有 cerdr-server 在使用 %s\n", dir.c_str());
             return background ? 0 : 1;
         }
-        return 0;
+        // 不做正常的清理：工作线程可能仍在等待没有响应的目录，等它们结束会使程序无法退出
+        std::fflush(nullptr);
+        ::_exit(0);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "cerdr-server: %s\n", e.what());
         return 1;

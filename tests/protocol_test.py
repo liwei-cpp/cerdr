@@ -8,6 +8,7 @@ SERVER, WHERE = os.path.abspath(sys.argv[1]), sys.argv[2]
 HERE = os.path.dirname(os.path.abspath(__file__))
 MACHINE = "local" if WHERE == "local" else "fake"
 SHIFT, CTRL, ALT = 1, 2, 4
+CLEANUP = []  # server 停止后才能删除的目录
 
 
 class Client:
@@ -259,6 +260,21 @@ def test_folder_branch_and_name(new):
         shutil.rmtree(base)
 
 
+def test_unresponsive_folder(new):
+    """一个终端所在的目录没有响应时（例如断开的网络盘），其它终端不受影响，server 也能正常停止。"""
+    a, b, base = new(), new(), tempfile.mkdtemp(prefix="cerdr-test-")
+    CLEANUP.append(base)
+    os.makedirs(base + "/repo/.git")
+    os.mkfifo(base + "/repo/.git/HEAD")  # 打开后一直不返回
+    a.open("cat")
+    b.open("sh", "-c", f"cd {base}/repo; exec sleep 60")
+    b.until("进入目录", lambda: b.info().get("cwd") == base + "/repo")
+    for i in range(3):
+        a.to("text", text=f"line-{i}\n")
+        a.until("仍有反应", lambda: f"line-{i}" in a.screen(), 2)
+        time.sleep(0.4)
+
+
 def test_command_and_close(new):
     c = new()
     r = c.req("term.create", machine=MACHINE, command="echo start; sleep 60 | cat", cwd="/", cols=60, rows=10, attach=True)
@@ -349,14 +365,20 @@ def main():
         assert server.poll() is None, "server 异常退出"
     finally:
         server.terminate()
-        server.wait(5)
+        try:
+            server.wait(5)
+        except subprocess.TimeoutExpired:  # 不能留下卡住的进程
+            server.kill()
+            print("FAIL server 没有响应停止信号", flush=True)
+            failed += 1
         if WHERE == "remote":  # 模拟的远程 server 在后台运行，单独停止
             try:
                 Client(base + "/b/server.sock").send(t="req", id=1, m="server.stop")
                 time.sleep(0.2)
             except OSError:
                 pass
-        shutil.rmtree(base, ignore_errors=True)
+        for d in [base, *CLEANUP]:
+            shutil.rmtree(d, ignore_errors=True)
     sys.exit(1 if failed else 0)
 
 
