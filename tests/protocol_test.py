@@ -635,16 +635,15 @@ def test_new_menu_and_mod_workspace(_):
     """新建菜单由用户设置；工作区可以以一个 mod 为主体，不含终端。"""
     with OwnServer() as s:
         c = s.client()
-        normal = [{"title": "Claude Code", "command": "claude"}, {"title": "终端"}]
-        assert c.req("catalog.get")["settings"]["newMenu"] == normal
+        assert c.req("catalog.get")["settings"]["newMenu"] == [{"title": "终端"}]
         s.mod("reader", placement="right")
         s.mod("bar", scope="window")
-        mine = [{"title": "PDF", "mod": "reader"}, {"title": "终端"}]
+        mine = [{"title": "Claude Code", "command": "claude"}, {"title": "PDF", "mod": "reader"}, {"title": "终端"}]
         s.write("settings.json", {"newMenu": [*mine, {"title": "没有", "mod": "gone"}, {"command": "x"},
                                               {"title": "共用", "mod": "bar"}]})
         r = settled(c, lambda e: e["settings"]["newMenu"] == mine and len(e["problems"]) == 3)
         assert any("“没有”" in p and "gone" in p for p in r["problems"]), r["problems"]
-        assert c.req("catalog.get", safe=True)["settings"]["newMenu"] == [{"title": "终端"}]
+        assert c.req("catalog.get", safe=True)["settings"]["newMenu"] == [mine[0], mine[2]]  # 只去掉用户的 mod
         c.req("catalog.get", safe=False)
 
         os.makedirs(s.base + "/repo/.git")

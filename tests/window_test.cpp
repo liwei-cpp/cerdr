@@ -437,7 +437,7 @@ private slots:
         QCOMPARE(textOf("place"), "在 /usr/share");
         QTest::qWait(50);
         shot("create");
-        QTest::keyClick(win_, Qt::Key_2);
+        QTest::keyClick(win_, Qt::Key_1);
         QTRY_VERIFY(!item("newWorkspace") && current() != shell && findView());
         QTRY_COMPARE(info(current())->cwd(), "/usr/share");
         QTRY_VERIFY(shows("$"));
@@ -843,7 +843,7 @@ private slots:
 
         QTest::keyClick(win_, Qt::Key_N, kCtrlShift);
         QTRY_VERIFY(item("newWorkspace") && !view_->hasActiveFocus());
-        QTRY_COMPARE(items("program").size(), 3);  // Claude Code、终端、更多…
+        QTRY_COMPARE(items("program").size(), 2);  // 终端、更多…
         QTest::keyClick(win_, Qt::Key_Up);
         QTest::keyClick(win_, Qt::Key_Return);
         QTRY_VERIFY(item("newFilter")->hasActiveFocus());
@@ -854,7 +854,7 @@ private slots:
         for (const char c : QByteArray("many-37")) QTest::keyClick(win_, c);
         QTRY_VERIFY(item("new-many-37") && !item("new-terminal"));
         QTest::keyClick(win_, Qt::Key_Escape);  // 先回到菜单，再打开时重新开始
-        QTRY_COMPARE(items("program").size(), 3);
+        QTRY_COMPARE(items("program").size(), 2);
         QTRY_VERIFY(!item("newFilter")->isVisible() && !item("newFilter")->hasActiveFocus());
         QTest::keyClick(win_, Qt::Key_Return);
         QTRY_VERIFY(item("newFilter")->hasActiveFocus() && textOf("newFilter").isEmpty());

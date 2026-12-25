@@ -255,9 +255,9 @@ public:
         others(bundled);
     }
 
-    // 新建菜单的内容。没有设置时使用默认的，去掉不能使用的项
+    // 新建菜单的内容，去掉不能使用的项。没有设置时只有终端：agent 是在终端里运行的程序，不预先指定某一个
     void newMenu(const fs::path& file, bool safe) {
-        const Json normal = {{{"title", "Claude Code"}, {"command", "claude"}}, {{"title", "终端"}}};
+        const Json normal = Json::array({{{"title", "终端"}}});
         Json menu = Json::array();
         const auto it = out_.settings.find("newMenu");
         if (it != out_.settings.end() && !it->is_array()) problem(file, "newMenu 应为数组");
