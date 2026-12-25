@@ -54,8 +54,11 @@ Panel {
 
     // 左边：只有一个 mod 能做时是标题，否则列出它们
     Text {
+        id: name
         visible: root.choices.length < 2
-        anchors { left: parent.left; leftMargin: 12; right: hint.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+        x: 12
+        width: Math.min(implicitWidth, right.x - x - pin.width - 6)
+        anchors.verticalCenter: parent.verticalCenter
         text: root.target ? root.target.title : ""
         textFormat: Text.PlainText
         elide: Text.ElideRight
@@ -66,7 +69,7 @@ Panel {
         id: tabs
         visible: root.choices.length > 1
         anchors { left: parent.left; leftMargin: 6; top: parent.top; bottom: parent.bottom }
-        width: Math.min(contentWidth, right.x - x - 6)
+        width: Math.min(contentWidth, right.x - x - pin.width - 6)
         orientation: ListView.Horizontal
         boundsBehavior: Flickable.StopAtBounds
         clip: true
@@ -77,7 +80,7 @@ Panel {
             required property var modelData
             readonly property bool current: modelData.id === root.target.mod
             objectName: "use-" + modelData.id
-            width: name.implicitWidth + 16
+            width: label.implicitWidth + 16
             height: tabs.height
             Rectangle {
                 anchors { fill: parent; topMargin: 3; bottomMargin: 3 }
@@ -87,7 +90,7 @@ Panel {
             HoverHandler { id: over }
             TapHandler { onTapped: if (!tab.current) Cerdr.switchMod(root.target, tab.modelData.id) }
             Text {
-                id: name
+                id: label
                 anchors.centerIn: parent
                 text: tab.modelData.title
                 textFormat: Text.PlainText
@@ -97,10 +100,21 @@ Panel {
         }
     }
 
+    // 说的是用哪个 mod，因此跟在 mod 的名称后面；右边的几个按钮对所有面板都一样
+    Button {
+        id: pin
+        objectName: "pin"
+        visible: root.choices.length > 1 || (root.job !== null && root.job.pinned !== "")  // 固定的那个可能已经卸载
+        x: (tabs.visible ? tabs.x + tabs.width : name.x + name.width) + 2
+        anchors.verticalCenter: parent.verticalCenter
+        icon: root.pinned ? "pinned.svg" : "pin.svg"
+        hint: root.pinned ? qsTr("总是使用“%1”，点击取消").arg(root.modTitle) : qsTr("以后总是使用“%1”").arg(root.modTitle)
+        onPressed: Cerdr.pin(root.target.function, root.pinned ? "" : root.target.mod)
+    }
     Text {
         id: hint
         objectName: "barHint"
-        visible: text !== "" && x > tabs.x + (tabs.visible ? tabs.width : 0)
+        visible: text !== "" && x > pin.x + pin.width
         anchors { right: right.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
         text: root.pointed ? root.pointed.hint : ""
         textFormat: Text.PlainText
@@ -110,13 +124,6 @@ Panel {
     Row {
         id: right
         anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
-        Button {
-            objectName: "pin"
-            visible: root.choices.length > 1 || root.pinned
-            icon: root.pinned ? "pinned.svg" : "pin.svg"
-            hint: root.pinned ? qsTr("总是使用“%1”，点击取消").arg(root.modTitle) : qsTr("以后总是使用“%1”").arg(root.modTitle)
-            onPressed: Cerdr.pin(root.target.function, root.pinned ? "" : root.target.mod)
-        }
         Button {
             objectName: "maximize"
             visible: root.workspace !== null && root.workspace.panels.count > 1

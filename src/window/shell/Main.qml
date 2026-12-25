@@ -133,7 +133,11 @@ Window {
         function onVisibleChanged() { Qt.callLater(win.checkFocus) }
     }
     onActiveChanged: Qt.callLater(checkFocus)
-    onAskingChanged: Qt.callLater(giveFocus)
+    // 立即拿到焦点：之前排队的 checkFocus 看到焦点还在别处，会以为用户已经转去做别的，取消询问
+    onAskingChanged: {
+        if (asking) confirm.forceActiveFocus()
+        else Qt.callLater(giveFocus)
+    }
 
     // ---- 与后台程序的联系 ----
 

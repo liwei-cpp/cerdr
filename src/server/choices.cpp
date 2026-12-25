@@ -136,6 +136,15 @@ bool Choices::openable(const Mod& mod) const {
     });
 }
 
+bool Choices::hasButton(const Mod& mod) const {
+    const auto it = data_.layout.find("toolbar");
+    if (it == data_.layout.end()) return false;
+    if (std::ranges::any_of(*it, [&](const Json& e) { return chosen(e) == &mod; })) return true;
+    return !mod.provides.empty() && std::ranges::all_of(mod.provides, [&](const auto& f) {
+        return std::ranges::any_of(*it, [&](const Json& e) { return text(e, "function") == f; });
+    });
+}
+
 // 先是 layout 指定的，然后是最近使用的
 Json Choices::toolbar() const {
     Json buttons = Json::array();
@@ -149,24 +158,24 @@ Json Choices::toolbar() const {
                                {"icon", icon.empty() ? "" : (fs::path(data_.layoutDir) / icon).string()}});
         }
     for (const Recent& r : recent_)
-        if (const Mod* m = data_.mod(r.mod); m && openable(*m) && shown.insert(m->id).second)
+        if (const Mod* m = data_.mod(r.mod); m && openable(*m) && !hasButton(*m) && shown.insert(m->id).second)
             buttons.push_back({{"mod", m->id}, {"function", ""}, {"icon", ""}});
     return buttons;
 }
 
 void Choices::markUsed(const std::string& id) {
     const Mod* m = data_.mod(id);
-    if (!m || !openable(*m)) return;
-    if (const auto it = data_.layout.find("toolbar"); it != data_.layout.end())
-        for (const Json& e : *it)
-            if (chosen(e) == m) return;  // 已经有固定的按钮
+    if (!m || !openable(*m) || hasButton(*m)) return;
     int last = 0;
     for (const Recent& r : recent_) last = std::max(last, r.used);
     auto place = std::ranges::find(recent_, id, &Recent::mod);
     if (place == recent_.end() && recent_.size() < kRecent) place = recent_.insert(recent_.end(), Recent{});
-    // 已经卸载的最先让出位置
+    // 不显示的最先让出位置
     if (place == recent_.end())
-        place = std::ranges::min_element(recent_, {}, [&](const Recent& r) { return data_.mod(r.mod) ? r.used : -1; });
+        place = std::ranges::min_element(recent_, {}, [&](const Recent& r) {
+            const Mod* old = data_.mod(r.mod);
+            return old && !hasButton(*old) ? r.used : -1;
+        });
     *place = {id, last + 1};
 }
 

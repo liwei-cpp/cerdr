@@ -80,6 +80,13 @@ const FunctionInfo* Catalog::function(const QString& id) const {
     return it != functions_.constEnd() ? &*it : nullptr;
 }
 
+QStringList Catalog::functionsOf(const QString& mod) const {
+    QStringList all;
+    for (auto it = functions_.begin(); it != functions_.end(); ++it)
+        if (it->providers.contains(mod)) all.append(it.key());
+    return all;
+}
+
 QVariantMap Catalog::functions() const {
     QVariantMap all;
     for (auto it = functions_.begin(); it != functions_.end(); ++it)

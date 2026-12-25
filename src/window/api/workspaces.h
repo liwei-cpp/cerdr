@@ -49,8 +49,8 @@ public:
     PanelInfo* target() const { return target_; }
     bool maximized() const { return maximized_; }
     void setMaximized(bool on);
-    // 被另一个占满工作区的面板挡住时，还原那一个，使它显示出来。返回之前是不是被挡住
-    Q_INVOKABLE bool reveal();
+    bool hidden() const;  // 被另一个占满工作区的面板挡住
+    Q_INVOKABLE void reveal();  // 被挡住时，还原那一个，使它显示出来
     QString title() const { return title_; }
     void setTitle(const QString& t) {
         if (t == title_) return;

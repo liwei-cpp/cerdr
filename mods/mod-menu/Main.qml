@@ -21,7 +21,16 @@ Panel {
         const mod = found[index]
         if (!mod) return
         close()
-        Cerdr.toggle(mod.id)
+        Cerdr.open(mod.id)
+    }
+    // 右边的说明，即选择它以后会怎样。没有打开时不写
+    function note(mod) {
+        const panels = workspace ? workspace.panels.items : []
+        const count = panels.filter(p => p.mod === mod.id).length
+        if (mod.multiple) return count ? qsTr("再开一个（已有 %1 个）").arg(count) : ""
+        if (count) return qsTr("已打开")
+        const panel = Cerdr.panelFor(mod.id), other = panel && Cerdr.mods.find(m => m.id === panel.mod)
+        return other ? qsTr("代替“%1”").arg(other.title) : ""
     }
 
     MouseArea {  // 点击菜单以外的地方关闭
@@ -82,7 +91,6 @@ Panel {
                     id: row
                     required property var modelData
                     required property int index
-                    readonly property bool open: !modelData.multiple && root.workspace !== null && root.workspace.openMods.includes(modelData.id)
                     objectName: "mod-" + modelData.id
                     width: list.width
                     height: 34
@@ -118,8 +126,9 @@ Panel {
                     }
                     Text {
                         id: state
+                        objectName: "note-" + row.modelData.id
                         anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                        text: row.open ? qsTr("已打开") : ""
+                        text: root.note(row.modelData)
                         color: Cerdr.theme.textDim
                         font.pixelSize: Cerdr.theme.smallFontSize
                     }

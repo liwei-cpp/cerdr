@@ -38,8 +38,11 @@ public:
 
     // 使用一个功能：由 cerdr 选择 mod，在当前工作区中打开面板
     Q_INVOKABLE void call(const QString& function, const QVariantMap& input = {});
-    // 在当前工作区中打开一个 mod，并记为最近使用
+    // 在当前工作区中打开一个 mod，并记为最近使用。只能打开一个的，已经打开时转到它；
+    // 它能做的事已经有另一个 mod 在做时，换成它，与点击标题栏相同
     Q_INVOKABLE void open(const QString& mod);
+    // open 会转到或者换掉的面板，为空时会新打开一个
+    Q_INVOKABLE PanelInfo* panelFor(const QString& mod) const;
     // 与按下工具栏按钮相同：没有显示时打开，已经显示时关闭。可以同时打开多个的 mod 总是再打开一个
     Q_INVOKABLE void toggle(const QString& mod, const QString& function = {});
     // 以下三项供标题栏使用。换用另一个 mod 显示面板，有未提交的内容时先请用户确认
@@ -69,7 +72,10 @@ public:
     Catalog* catalog() { return &catalog_; }
     void connectServer(bool safe);
     // 执行一条触发规则
-    void run(const QJsonObject& trigger, const QVariantMap& values);
+    void run(const QJsonObject& trigger, const QVariantMap& values, const QString& mod = {});
+    void start(const QString& function, const QVariantMap& input, const QString& mod);
+    void press(const QString& function, const QString& mod);
+    bool hasButton(const QString& function) const;
     QPointer<PanelInfo> activePanel;  // 用户正在使用的面板
     QString startFolder;              // 启动时所在的目录
 

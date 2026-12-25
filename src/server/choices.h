@@ -28,11 +28,15 @@ public:
     // 已经安装，并且没有发现打不开
     bool usable(const std::string& mod) const;
     Placement place(const std::string& function, const Mod& mod) const;
-    // 面板上方有没有标题栏。直接打开的 mod 没有可以切换的，不需要
-    bool titled(const std::string& function, const Mod& mod) const { return !function.empty() && mod.bar; }
+    // 面板上方有没有标题栏。直接打开的 mod 没有可以切换的，不需要；窗口框架自己的界面也不需要，例如菜单
+    bool titled(const std::string& function, const Mod& mod) const {
+        return !function.empty() && mod.bar && mod.inWorkspace();
+    }
     // 用户能否从工具栏和菜单中打开。组成窗口框架的不能，例如列表
     bool openable(const Mod& mod) const;
     Json toolbar() const;
+    // layout 已经为它指定了按钮。它的功能都有按钮时也算，换用它在标题栏上进行，不需要第二个按钮
+    bool hasButton(const Mod& mod) const;
     // layout 中由整个窗口共用的面板，补上由哪个 mod 显示和位置
     Json window() const;
 

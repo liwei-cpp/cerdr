@@ -559,7 +559,7 @@ def test_panels_without_terminal(_):
         assert p["input"]["term"] == c.req("term.list")["terms"][0]["term"], p
         assert c.req("panel.open", workspace=w["workspace"], function="no.such")["code"] == "no_provider"
         p = c.req("panel.open", function="workspace.new", input={"folder": "/"})
-        assert p["scope"] == "window" and p["panel"] == "", p
+        assert p["scope"] == "window" and p["panel"] == "" and not p["titled"], p
 
 
 def settled(c, check, what="读取完成"):
@@ -634,6 +634,14 @@ def test_toolbar(_):
         settled(c, lambda e: [b["mod"] for b in e["toolbar"]] == ["e", "d", "c"], "卸载后按钮消失")
         c.req("mod.used", mod="b")
         assert buttons() == ["e", "b", "d", "c"]
+        # 能做的事已经有按钮的，不再增加一个；还能做别的，就仍然需要
+        s.mod("same", provides=["x/view"])
+        s.mod("more", provides=["x/view", "x/other"])
+        settled(c, lambda e: {"same", "more"} <= {m["id"] for m in e["mods"]})
+        c.req("mod.used", mod="same")
+        assert buttons() == ["e", "b", "d", "c"]
+        c.req("mod.used", mod="more")
+        assert buttons() == ["e", "b", "d", "more"]
 
 
 def test_new_menu_and_mod_workspace(_):

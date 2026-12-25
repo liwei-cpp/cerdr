@@ -64,15 +64,15 @@ void PanelInfo::setMaximized(bool on) {
 
 // ---- 工作区 ----
 
-bool PanelInfo::reveal() {
-    if (maximized_ || !workspace_) return false;
-    bool hidden = false;
-    for (QObject* o : workspace_->panels()->items()) {
-        auto* p = static_cast<PanelInfo*>(o);
-        hidden = hidden || p->maximized_;
-        p->setMaximized(false);
-    }
-    return hidden;
+bool PanelInfo::hidden() const {
+    return !maximized_ && workspace_ && std::ranges::any_of(workspace_->panels()->items(), [](const QObject* p) {
+        return static_cast<const PanelInfo*>(p)->maximized();
+    });
+}
+
+void PanelInfo::reveal() {
+    if (!hidden()) return;
+    for (QObject* p : workspace_->panels()->items()) static_cast<PanelInfo*>(p)->setMaximized(false);
 }
 
 void WorkspaceInfo::update(const QJsonObject& i) {

@@ -6,9 +6,17 @@ Panel {
     id: root
 
     readonly property Workspace workspace: Cerdr.workspaces.current
+    // 一个功能只有一个按钮：已经打开时是正在显示它的 mod，否则是下次会使用的
+    readonly property var buttons: Cerdr.toolbar.map(b => {
+        const panel = workspace && b.function && !b.multiple ? workspace.panels.items.find(p => p.function === b.function) : null
+        const mod = panel && panel.mod !== b.mod ? Cerdr.mods.find(m => m.id === panel.mod) : null
+        if (!mod) return b
+        const usual = Cerdr.mods.find(m => m.id === b.mod), given = !usual || String(b.icon) !== String(usual.icon)
+        return { mod: mod.id, function: b.function, title: mod.title, multiple: mod.multiple, icon: given ? b.icon : mod.icon }
+    })
     // 已经打开、但没有固定按钮的，例如点击文件名打开的。排在左边，其余按钮的位置不变
     readonly property var others: {
-        const open = workspace ? workspace.openMods : [], fixed = Cerdr.toolbar.map(b => b.mod)
+        const open = workspace ? workspace.openMods : [], fixed = buttons.map(b => b.mod)
         return Cerdr.mods.filter(m => !m.multiple && open.includes(m.id) && !fixed.includes(m.id))
     }
 
@@ -65,19 +73,19 @@ Panel {
     Text {
         id: note
         objectName: "buttonHint"
-        anchors { right: buttons.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+        anchors { right: row.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
         text: root.pointed ? root.pointed.hint : ""
         textFormat: Text.PlainText
         color: Cerdr.theme.text
         font.pixelSize: Cerdr.theme.smallFontSize
     }
     Row {
-        id: buttons
+        id: row
         anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
         spacing: 2
         Repeater {
             model: root.others.map(m => ({ mod: m.id, function: "", title: m.title, icon: m.icon, multiple: false }))
-                       .concat(Cerdr.toolbar)
+                       .concat(root.buttons)
             Button {
                 required property var modelData
                 objectName: "button-" + modelData.mod

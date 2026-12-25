@@ -38,6 +38,7 @@ public:
     // 用户能打开的全部 mod，以及工具栏上的按钮，供 mod 使用
     QVariantList openable() const { return openable_; }
     QVariantList toolbar() const { return toolbar_; }
+    QStringList functionsOf(const QString& mod) const;  // 它能提供的功能
     // 优先的在前
     const QList<QJsonObject>& triggers() const { return triggers_; }
     // Qt 能识别的写法，不是快捷键时为空

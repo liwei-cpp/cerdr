@@ -804,6 +804,36 @@ private slots:
         QTRY_VERIFY(item("opinion")->hasActiveFocus());
         for (const char c : QByteArray("half")) QTest::keyClick(win_, c);
 
+        // 工具栏上一个功能只有一个按钮，高亮的是正在显示它的 mod
+        QVERIFY(item("button-side-by-side") && item("button-side-by-side")->property("open").toBool());
+        QVERIFY(!item("button-review"));
+        // 从菜单中打开能做同一件事的另一个，是换成它，不是再打开一个。菜单自己没有标题栏
+        QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
+        QTRY_VERIFY(item("mod-review"));
+        QCOMPARE(items("panelBar").size(), 1);
+        QCOMPARE(textOf("note-review"), "代替“左右对照”");
+        QCOMPARE(textOf("note-side-by-side"), "已打开");
+        QCOMPARE(textOf("note-terminal"), "再开一个（已有 1 个）");
+        QTest::qWait(50);
+        shot("mod-menu-notes");
+        // 已经打开的，选择它是转到它，不是关闭它
+        click("mod-side-by-side");
+        QTRY_VERIFY(!item("modMenu"));
+        QTRY_VERIFY(item("opinion")->hasActiveFocus());
+        QCOMPARE(workspace(agent)->panels()->count(), 2);
+        QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
+        QTRY_VERIFY(item("mod-review"));
+        click("mod-review");
+        QTRY_VERIFY(!closingPanel().isEmpty());
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_VERIFY(item("review") && !item("sideBySide"));
+        QCOMPARE(workspace(agent)->panels()->count(), 2);
+        QCOMPARE(workspace(agent)->asks(), "审阅代码改动");
+        QTRY_VERIFY(item("button-review") && item("button-review")->property("open").toBool() && !item("button-side-by-side"));
+        click("use-side-by-side");
+        QTRY_COMPARE(textOf("opinion"), "half");
+        QTRY_VERIFY(item("opinion")->hasActiveFocus());
+
         // 有没提交的内容，先确认
         click("use-review");
         QTRY_VERIFY(!closingPanel().isEmpty());
@@ -878,6 +908,14 @@ private slots:
         click("closePanel");
         QTRY_VERIFY(!item("sideBySide"));
         QTRY_VERIFY(result("again.txt").contains("cancelled"));
+        QTRY_VERIFY(findView());
+        // 没有打开时从菜单打开，与按工具栏上的按钮相同：有标题栏，显示当前目录所在的仓库
+        QTRY_COMPARE(workspace(agent)->repo(), QFileInfo(repo).canonicalFilePath());
+        CerdrApi::of(engine_.get())->toggle("side-by-side", {});
+        QTRY_VERIFY(item("sideBySide") && item("panelBar"));
+        QCOMPARE(item("sideBySide")->property("input").toMap()["repo"].toString(), QFileInfo(repo).canonicalFilePath());
+        CerdrApi::of(engine_.get())->toggle("side-by-side", {});
+        QTRY_VERIFY(!item("sideBySide"));
         QTRY_VERIFY(findView());
         const int narrow = view_->columns();
         QTest::keyClick(win_, Qt::Key_M, kCtrlShift);

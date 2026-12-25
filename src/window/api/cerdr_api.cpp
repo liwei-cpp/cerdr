@@ -40,7 +40,10 @@ void CerdrApi::connectServer(bool safe) {
 
 // ---- 使用功能和 mod ----
 
-void CerdrApi::call(const QString& function, const QVariantMap& input) {
+void CerdrApi::call(const QString& function, const QVariantMap& input) { start(function, input, {}); }
+
+// mod 为空时由后台选择
+void CerdrApi::start(const QString& function, const QVariantMap& input, const QString& mod) {
     const FunctionInfo* f = catalog_.function(function);
     if (f && f->builtin) {
         if (function != "url.open") return emit operationRequested(function, input);
@@ -50,12 +53,38 @@ void CerdrApi::call(const QString& function, const QVariantMap& input) {
         return;
     }
     if (f && f->providers.isEmpty()) return emit notified(tr("还没有安装能“%1”的 mod").arg(f->title));
-    openPanel({{"function", function}, {"input", QJsonObject::fromVariantMap(input)}});
+    QJsonObject p{{"function", function}, {"input", QJsonObject::fromVariantMap(input)}};
+    if (!mod.isEmpty()) p["mod"] = mod;
+    openPanel(p);
+}
+
+PanelInfo* CerdrApi::panelFor(const QString& mod) const {
+    const ModInfo* info = catalog_.mod(mod);
+    WorkspaceInfo* w = workspaces_.current();
+    if (!w || !info || info->multiple) return nullptr;
+    PanelInfo* other = nullptr;  // 正在做它能做的事
+    for (QObject* o : w->panels()->items()) {
+        auto* p = static_cast<PanelInfo*>(o);
+        if (p->mod() == mod) return p;
+        const FunctionInfo* f = p->titled() ? catalog_.function(p->function()) : nullptr;
+        if (f && !other && f->providers.contains(mod)) other = p;
+    }
+    return other;
 }
 
 void CerdrApi::open(const QString& mod) {
+    if (PanelInfo* p = panelFor(mod)) {
+        p->reveal();
+        emit panelOpened(p->id());
+        if (p->mod() != mod) emit modSwitchRequested(p, mod);
+        return;
+    }
     link_.request("mod.used", {{"mod", mod}}, nullptr);
     if (!workspaces_.current()) return workspaces_.create({{"mod", mod}, {"folder", startFolder}});
+    // 只做一件事，而且这件事有按钮时，与按那个按钮相同，这样同样有标题栏和输入
+    const ModInfo* info = catalog_.mod(mod);
+    const QStringList does = catalog_.functionsOf(mod);
+    if (info && !info->multiple && does.size() == 1 && hasButton(does[0])) return press(does[0], mod);
     openPanel({{"mod", mod}});
 }
 
@@ -73,18 +102,21 @@ void CerdrApi::openPanel(QJsonObject p) {
 }
 
 void CerdrApi::toggle(const QString& mod, const QString& function) {
-    const ModInfo* info = catalog_.mod(mod);
-    WorkspaceInfo* w = workspaces_.current();
-    if (w && info && !info->multiple)
-        for (QObject* o : w->panels()->items())
-            if (auto* p = static_cast<PanelInfo*>(o); p->mod() == mod) {
-                if (p->reveal()) return emit panelOpened(p->id());  // 刚才看不见，用户是想看它
-                return emit panelCloseRequested(p);
-            }
-    if (function.isEmpty()) return open(mod);
+    PanelInfo* p = panelFor(mod);
+    if (p && p->mod() == mod && !p->hidden()) return emit panelCloseRequested(p);
+    if (p || function.isEmpty()) return open(mod);  // 被挡住时用户是想看它，不是关闭它
+    press(function, {});
+}
+
+bool CerdrApi::hasButton(const QString& function) const {
+    return std::ranges::any_of(catalog_.triggers(), [&](const QJsonObject& t) { return t["on"] == "button" && t["call"] == function; });
+}
+
+// 按工具栏上某个功能的按钮。输入写在触发规则里
+void CerdrApi::press(const QString& function, const QString& mod) {
     for (const QJsonObject& t : catalog_.triggers())
-        if (t["on"] == "button" && t["call"] == function) return run(t, {});
-    call(function);
+        if (t["on"] == "button" && t["call"] == function) return run(t, {}, mod);
+    start(function, {}, mod);
 }
 
 void CerdrApi::pin(const QString& function, const QString& mod) {
@@ -116,7 +148,7 @@ void CerdrApi::trigger(const QString& on, const QVariantMap& values) {
     }
 }
 
-void CerdrApi::run(const QJsonObject& t, const QVariantMap& values) {
+void CerdrApi::run(const QJsonObject& t, const QVariantMap& values, const QString& mod) {
     const QString function = t["call"].toString();
     const QVariantMap written = t["input"].toObject().toVariantMap();
     QVariantMap input;
@@ -131,7 +163,7 @@ void CerdrApi::run(const QJsonObject& t, const QVariantMap& values) {
             return emit notified(written[key] == "$pane.repo" ? tr("当前目录不在 git 仓库中")
                                                               : tr("“%1”缺少 %2").arg(f->title, key));
         }
-    call(function, input);
+    start(function, input, mod);
 }
 
 // 没有值时返回无效的 QVariant
