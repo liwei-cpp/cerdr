@@ -1,0 +1,72 @@
+// 窗口测试共用的部分：用真正的 server 和窗口界面测试。每个程序启动自己的 server，互不影响，可以同时运行。
+// 设置 CERDR_SHOTS=<目录> 时保存截图。
+#pragma once
+#include <QDir>
+#include <QPointer>
+#include <QProcess>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QTest>
+#include <memory>
+
+#include "terminal_view.h"
+
+class WindowTest : public QObject {
+    Q_OBJECT
+protected:
+    static constexpr auto kCtrlShift = Qt::ControlModifier | Qt::ShiftModifier;
+
+    QTemporaryDir dir_;
+    std::unique_ptr<QQmlApplicationEngine> engine_;
+    QQuickWindow* win_ = nullptr;
+    QPointer<TerminalView> view_;  // 当前显示的终端，关闭后自动变为空
+    Workspaces* workspaces_ = nullptr;
+
+    // ---- 工作区，用编号表示 ----
+    static QString idOf(const WorkspaceInfo* w) { return w ? w->id() : QString(); }
+    static QStringList idsOf(const QList<WorkspaceInfo*>& list);
+    QString current() const { return idOf(workspaces_->current()); }
+    QStringList order() const { return idsOf(workspaces_->order()); }
+    QStringList waiting() const { return idsOf(workspaces_->waiting()); }
+    WorkspaceInfo* workspace(const QString& id) const;
+    TerminalInfo* info(const QString& id) const;  // 工作区中的终端
+    QStringList headings() const;                 // 列表中各组的标题，从上到下
+
+    // ---- 窗口框架的提示 ----
+    QString closing() const;       // 正在询问是否关闭的工作区
+    QString closingPanel() const;  // 正在询问的面板
+    void setClosing(WorkspaceInfo* w) { win_->setProperty("asking", QVariant::fromValue<QObject*>(w)); }
+    QString problem() const { return win_->property("problem").toString(); }
+
+    // ---- 界面中的元素，用 objectName 查找 ----
+    QList<QQuickItem*> items(const QString& name, QQuickItem* from = nullptr) const;
+    QQuickItem* item(const QString& name) const { return items(name).value(0); }
+    static QList<QQuickItem*> allItems(QQuickItem* from);
+    QString textOf(const char* name) const;
+    QPoint middle(const QString& name);
+    void click(const QString& name) { QTest::mouseClick(win_, Qt::LeftButton, {}, middle(name)); }
+    void shot(const char* name);
+
+    // ---- 打开窗口 ----
+    void openWindow(bool safe = false);
+    void openWindowAt(const QString& id);  // 打开后显示的工作区里没有终端
+
+    // ---- 终端 ----
+    bool findView();  // 更新 view_，返回它是否拿到了键盘焦点
+    void type(const QString& s);
+    bool shows(const QString& s) const { return view_ && view_->plainText().contains(s); }
+    void run(const QString& command);  // 在新的工作区中运行一条命令，模拟 agent
+    static QString report(const char* fields);  // 报告 agent 状态的命令
+    QString state() const;  // 失败时说明窗口和后台程序各自的情况
+
+    // ---- 用户的文件和 mod ----
+    QString config() const { return dir_.path() + "/config"; }
+    void write(const QString& path, const QString& content) const;
+    void installMod(const QString& id, const QString& fields, const QString& qml) const;
+    void openPanel(const QJsonObject& what);  // 在当前工作区中打开面板
+
+private slots:
+    void initTestCase();
+    void cleanupTestCase();
+};

@@ -15,7 +15,7 @@ build/bin/cerdr                       # 打开窗口
 ```
 
 - 用 `CERDR_DIR`、`CERDR_CONFIG_DIR`、`CERDR_STATE_DIR` 三个环境变量指向临时目录来隔离，避免影响用户正在使用的后台程序和设置。不要对默认目录运行 `cerdr stop`。同时把 `CLAUDE_CONFIG_DIR` 指向临时目录，不能改动用户真正的 `~/.claude`。
-- 窗口测试不显示窗口。设置 `CERDR_SHOTS=<目录>` 保存截图；再设置 `CERDR_TEST_COMMAND=claude`、`CERDR_TEST_WAIT=6000`，运行 `window_test otherProgram`，可以查看其它程序的界面。
+- 窗口测试不显示窗口。设置 `CERDR_SHOTS=<目录>` 保存截图；再设置 `CERDR_TEST_COMMAND=claude`、`CERDR_TEST_WAIT=6000`，运行 `terminal_test otherProgram`，可以查看其它程序的界面。
 
 ## 代码
 

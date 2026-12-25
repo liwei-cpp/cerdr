@@ -1,0 +1,186 @@
+#include "window_test.h"
+
+#include <QInputMethodEvent>
+#include <algorithm>
+
+QStringList WindowTest::idsOf(const QList<WorkspaceInfo*>& list) {
+    QStringList out;
+    for (const WorkspaceInfo* w : list) out << w->id();
+    return out;
+}
+
+WorkspaceInfo* WindowTest::workspace(const QString& id) const {
+    for (WorkspaceInfo* w : workspaces_->order())
+        if (w->id() == id) return w;
+    return nullptr;
+}
+
+TerminalInfo* WindowTest::info(const QString& id) const {
+    static TerminalInfo none("", nullptr);
+    const WorkspaceInfo* w = workspace(id);
+    return w && w->terminal() ? w->terminal() : &none;
+}
+
+QStringList WindowTest::headings() const {
+    QList<QQuickItem*> found = items("group");
+    std::ranges::sort(found, {}, [](const QQuickItem* i) { return i->y(); });
+    QStringList out;
+    for (const QQuickItem* i : found) out << i->property("text").toString();
+    return out;
+}
+
+QString WindowTest::closing() const {
+    return idOf(qobject_cast<WorkspaceInfo*>(win_->property("asking").value<QObject*>()));
+}
+
+QString WindowTest::closingPanel() const {
+    const auto* p = qobject_cast<PanelInfo*>(win_->property("asking").value<QObject*>());
+    return p ? p->id() : QString();
+}
+
+// Repeater 创建的元素没有 QObject 上的父子关系，因此沿画面的层次查找
+QList<QQuickItem*> WindowTest::items(const QString& name, QQuickItem* from) const {
+    QList<QQuickItem*> found;
+    for (QQuickItem* i : (from ? from : win_->contentItem())->childItems()) {
+        if (i->objectName() == name) found << i;
+        found << items(name, i);
+    }
+    return found;
+}
+
+QList<QQuickItem*> WindowTest::allItems(QQuickItem* from) {
+    QList<QQuickItem*> all{from};
+    for (qsizetype i = 0; i < all.size(); ++i) all += all[i]->childItems();
+    return all;
+}
+
+QString WindowTest::textOf(const char* name) const {
+    const QQuickItem* i = item(name);
+    return i && i->isVisible() ? i->property("text").toString() : QString();
+}
+
+// 新出现的元素到绘制时才排好位置，因此先绘制一次
+QPoint WindowTest::middle(const QString& name) {
+    win_->grabWindow();
+    QQuickItem* i = item(name);
+    return i ? i->mapToScene({i->width() / 2, i->height() / 2}).toPoint() : QPoint(-1, -1);
+}
+
+void WindowTest::shot(const char* name) {
+    const QString d = qEnvironmentVariable("CERDR_SHOTS");
+    if (!d.isEmpty()) win_->grabWindow().save(d + "/" + name + ".png");
+}
+
+void WindowTest::openWindow(bool safe) {
+    engine_ = std::make_unique<QQmlApplicationEngine>();
+    engine_->setInitialProperties({{"safe", safe}, {"folder", QDir::currentPath()}});
+    engine_->loadFromModule("Cerdr.Shell", "Main");
+    QVERIFY(!engine_->rootObjects().isEmpty());
+    win_ = qobject_cast<QQuickWindow*>(engine_->rootObjects().first());
+    workspaces_ = CerdrApi::of(engine_.get())->workspaces();
+    win_->requestActivate();
+    QTRY_VERIFY(item("newWorkspace") || findView());
+    if (current().isEmpty()) {
+        shot("new");
+        QTest::keyClick(win_, Qt::Key_T, kCtrlShift);
+    }
+    QTRY_VERIFY(findView());
+}
+
+void WindowTest::openWindowAt(const QString& id) {
+    engine_ = std::make_unique<QQmlApplicationEngine>();
+    engine_->loadFromModule("Cerdr.Shell", "Main");
+    win_ = qobject_cast<QQuickWindow*>(engine_->rootObjects().value(0));
+    QVERIFY(win_);
+    workspaces_ = CerdrApi::of(engine_.get())->workspaces();
+    win_->requestActivate();
+    QTRY_COMPARE(current(), id);
+}
+
+bool WindowTest::findView() {
+    view_ = nullptr;
+    for (QQuickItem* i : items("terminal"))
+        if (auto* v = qobject_cast<TerminalView*>(i); v->isVisible() && v->term() == info(current())->address()) view_ = v;
+    return view_ && view_->hasActiveFocus();
+}
+
+void WindowTest::type(const QString& s) {
+    for (const QChar c : s) {
+        if (c.unicode() < 0x80) {
+            QTest::keyClick(win_, c.toLatin1());
+            continue;
+        }
+        QInputMethodEvent commit("", {});  // 中文由输入法提交，不是按键
+        commit.setCommitString(c);
+        QCoreApplication::sendEvent(view_, &commit);
+    }
+    QTest::keyClick(win_, Qt::Key_Return);
+}
+
+void WindowTest::run(const QString& command) {
+    const QString before = current();
+    workspaces_->create({{"command", command}, {"folder", "/"}});
+    QTRY_VERIFY(current() != before && findView());
+}
+
+QString WindowTest::report(const char* fields) {
+    return QStringLiteral("printf '\\033]7501;%1\\007'; ").arg(fields);
+}
+
+QString WindowTest::state() const {
+    const auto run = [](const QStringList& args) {
+        QProcess p;
+        p.start(QCoreApplication::applicationDirPath() + "/cerdr", args);
+        p.waitForFinished(3000);
+        return QString::fromUtf8(p.readAllStandardOutput() + p.readAllStandardError()).trimmed();
+    };
+    if (!view_) return "没有终端\nls: " + run({"ls"});
+    ServerLink* l = view_->link();
+    return QStringLiteral("term=%1 grid=%2x%3 ready=%4 error=%5 problem=%6\nls: %7\nread: %8")
+        .arg(view_->term()).arg(view_->columns()).arg(view_->rows()).arg(l && l->ready())
+        .arg(l ? l->error() : "", problem(), run({"ls"}),
+             run({"read", view_->term()}));
+}
+
+void WindowTest::write(const QString& path, const QString& content) const {
+    const QString full = config() + '/' + path;
+    QDir().mkpath(QFileInfo(full).path());
+    QFile f(full);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(content.toUtf8());
+}
+
+void WindowTest::installMod(const QString& id, const QString& fields, const QString& qml) const {
+    write("mods/" + id + "/Main.qml", "import QtQuick\nimport Cerdr\n" + qml);
+    write("mods/" + id + "/mod.json",
+          QStringLiteral("{\"id\": \"%1\", \"title\": \"%1\", \"main\": \"Main.qml\", %2}").arg(id, fields));
+}
+
+void WindowTest::openPanel(const QJsonObject& what) {
+    QJsonObject p = what;
+    p["workspace"] = current();
+    QString error = "没有应答";
+    CerdrApi::of(engine_.get())->link()->request("panel.open", p, [&](const QJsonObject&, const QString& e) { error = e; });
+    QTRY_COMPARE(error, QString());
+}
+
+void WindowTest::initTestCase() {
+    qputenv("CERDR_DIR", dir_.path().toUtf8() + "/run");
+    qputenv("CERDR_CONFIG_DIR", config().toUtf8());
+    qputenv("CERDR_STATE_DIR", dir_.path().toUtf8() + "/state");
+    qputenv("CLAUDE_CONFIG_DIR", dir_.path().toUtf8() + "/claude");  // 不能碰用户真正的设置
+    if (const QString font = qEnvironmentVariable("CERDR_TEST_FONT"); !font.isEmpty())
+        write("settings.json", "{\"fontFamily\": \"" + font + "\"}");
+    qputenv("SHELL", "/bin/sh");
+    qputenv("PS1", "$ ");
+    qputenv("ENV", "");
+    qputenv("LC_ALL", "C.UTF-8");
+    openWindow();
+    if (QTest::currentTestFailed()) return;
+    QTRY_VERIFY2(shows("$"), qPrintable(state()));
+}
+
+void WindowTest::cleanupTestCase() {
+    engine_.reset();
+    QProcess::execute(QCoreApplication::applicationDirPath() + "/cerdr", {"stop"});
+}
