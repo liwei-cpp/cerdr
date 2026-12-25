@@ -18,7 +18,7 @@ namespace cerdr {
 
 class Workspaces {
 public:
-    Workspaces(Hub& hub, const Catalog& catalog, Files& files);
+    Workspaces(Hub& hub, Catalog& catalog, Files& files);
 
     // 以下供 calls 使用。面板的 call 是等待其结果的调用，打开面板时由参数指定
     std::string of(const std::string& term) const;  // 终端所在的工作区，没有时为空
@@ -27,16 +27,22 @@ public:
     void release(const std::string& panel);  // 不再有人等这个面板的结果
     // 有人在等结果的面板被关闭时通知
     void onCallDropped(std::function<void(const std::string& call)> f) { callDropped_ = std::move(f); }
+    // 有人在等结果的面板换成由另一个 mod 显示时通知
+    void onCallMoved(std::function<void(const std::string& call, const std::string& mod)> f) { callMoved_ = std::move(f); }
 
 private:
     struct Panel {
-        std::string id, function, mod, area;
+        std::string id, function, area;
+        std::string mod;     // 正在显示它的 mod
+        std::string wanted;  // 打开时选中的 mod，它打不开时与 mod 不同
         int size = 0;
-        Json input = Json::object(), state;
+        Json input = Json::object();
+        std::map<std::string, Json> states;  // 各个 mod 自己保存的内容
         std::string term;  // 终端面板对应的终端
         std::string call;  // 等待结果的调用，没有时为空
         std::string asks;  // 调用请用户做什么，即功能的名称
         Json describe() const;
+        void show(const std::string& terminal);  // 显示一个终端
     };
     struct Workspace {
         std::string id, name;
@@ -63,9 +69,14 @@ private:
 
     // 新建一个终端。完成之前不把新出现的终端当作无主的
     void startTerminal(const Request& r, Json params, std::function<void(const std::string& term, const RequestError*)> done);
-    const Mod& choose(const std::string& function, const std::string& mod) const;
     void setCall(Panel& p, const std::string& call) const;
-    Panel makePanel(const std::string& function, const Mod& mod);
+    // what 中是 function 或 mod，可以有 input 和 call
+    Panel makePanel(const Json& what);
+    // 面板需要终端时先启动它，terminal 是启动的参数
+    void prepare(const Request& r, Panel panel, Json terminal, std::function<void(Panel panel, const RequestError*)> done);
+    void panelFailed(const Request& r);
+    // failed 是刚刚不能显示的面板
+    void settle(const std::string& reason, const std::string& failed = {});
     Workspace& find(const Json& params);
     std::pair<Workspace*, std::size_t> findPanel(const std::string& id);
     bool owned(const std::string& term) const;
@@ -75,7 +86,7 @@ private:
     void publish(const Workspace& w);
 
     Hub& hub_;
-    const Catalog& catalog_;
+    Catalog& catalog_;
     Files& files_;
     std::uint64_t nextWorkspace_ = 1, nextPanel_ = 1;
     std::list<Workspace> workspaces_;  // 按新建的顺序
@@ -83,6 +94,7 @@ private:
     std::map<std::string, Json> terms_;  // 所有已知的终端及其信息
     int starting_ = 0;
     std::function<void(const std::string&)> callDropped_;
+    std::function<void(const std::string&, const std::string&)> callMoved_;
 };
 
 }  // namespace cerdr

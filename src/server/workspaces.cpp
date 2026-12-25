@@ -30,8 +30,14 @@ struct Workspaces::Building {
 };
 
 Json Workspaces::Panel::describe() const {
-    return {{"panel", id}, {"function", function}, {"mod", mod}, {"area", area},
-            {"size", size}, {"input", input}, {"state", state}, {"call", call}, {"asks", asks}};
+    const auto state = states.find(mod);
+    return {{"panel", id}, {"function", function}, {"mod", mod}, {"area", area}, {"size", size}, {"input", input},
+            {"state", state != states.end() ? state->second : Json()}, {"call", call}, {"asks", asks}};
+}
+
+void Workspaces::Panel::show(const std::string& terminal) {
+    term = terminal;
+    input = {{"term", terminal}};
 }
 
 Json Workspaces::Workspace::describe() const {
@@ -45,7 +51,7 @@ bool Workspaces::Workspace::hasTerminal() const {
     return std::ranges::any_of(panels, [](const Panel& p) { return !p.term.empty(); });
 }
 
-Workspaces::Workspaces(Hub& hub, const Catalog& catalog, Files& files)
+Workspaces::Workspaces(Hub& hub, Catalog& catalog, Files& files)
     : hub_(hub), catalog_(catalog), files_(files) {
     files.onGitChanged([this](const std::string& folder, const GitPlace& git) {
         for (Workspace& w : workspaces_) {
@@ -76,9 +82,12 @@ Workspaces::Workspaces(Hub& hub, const Catalog& catalog, Files& files)
     hub.onLocalRequest("panel.restart", [this](const Request& r) { restart(r); });
     hub.onLocalRequest("panel.save", [this](const Request& r) {
         const auto [w, i] = findPanel(text(r.params, "panel"));
-        w->panels[i].state = r.params.contains("state") ? r.params["state"] : Json();
+        // 换成别的 mod 之后，前一个的内容可能才送到
+        w->panels[i].states[text(r.params, "mod", w->panels[i].mod)] = r.params.value("state", Json());
         r.ok();
     });
+    hub.onLocalRequest("panel.failed", [this](const Request& r) { panelFailed(r); });
+    catalog.onChanged([this] { settle("显示它的 mod 已经卸载"); });
     hub.onEvent([this](const Json& e) { onEvent(e); });
 }
 
@@ -91,7 +100,7 @@ void Workspaces::create(const Request& r) {
     b->workspace.folder = text(r.params, "folder", "~");
     const std::string function = text(r.params, "function"), mod = text(r.params, "mod");
     if (!function.empty() || !mod.empty()) {  // 指定了主体，不使用 layout
-        if (choose(function, mod).perWindow())
+        if (catalog_.choose(function, mod).perWindow())
             throw RequestError("bad_request", "整个窗口共用的 mod 不能作为工作区的主体");
         b->rest = {{{"function", function}, {"mod", mod}, {"area", "main"}}};
         if (const auto it = r.params.find("input"); it != r.params.end() && it->is_object()) b->rest[0]["input"] = *it;
@@ -109,20 +118,12 @@ void Workspaces::buildNext(const std::shared_ptr<Building>& b) {
         b->rest.erase(b->rest.begin());
         Panel panel;
         try {
-            const std::string function = text(entry, "function");
-            const Mod& mod = choose(function, text(entry, "mod"));
-            panel = makePanel(function, mod);
+            panel = makePanel(entry);
         } catch (const RequestError&) {
             continue;  // layout 提到的 mod 没有安装
         }
         panel.area = text(entry, "area", panel.area);
         panel.size = num(entry, "size", panel.size);
-        if (panel.function != kTerminal) {
-            if (entry.contains("input")) panel.input = entry["input"];
-            setCall(panel, text(entry, "call"));
-            b->workspace.panels.push_back(std::move(panel));
-            continue;
-        }
         // 用户选择的程序在第一个终端里运行，其余的打开 shell
         Json p = sizeOf(b->request.params);
         p["cwd"] = b->workspace.folder;
@@ -131,21 +132,18 @@ void Workspaces::buildNext(const std::shared_ptr<Building>& b) {
             for (const char* k : {"command", "argv", "attach"})
                 if (b->request.params.contains(k)) p[k] = b->request.params[k];
         }
-        return startTerminal(b->request, std::move(p),
-                             [this, b, panel](const std::string& term, const RequestError* e) mutable {
-                                 if (e && !b->started) {
-                                     --starting_;
-                                     b->request.fail(e->code, e->what());
-                                     return adopt();
-                                 }
-                                 if (!e) {
-                                     b->started = true;
-                                     panel.term = term;
-                                     panel.input = {{"term", term}};
-                                     b->workspace.panels.push_back(std::move(panel));
-                                 }
-                                 buildNext(b);
-                             });
+        return prepare(b->request, std::move(panel), std::move(p), [this, b](Panel ready, const RequestError* e) {
+            if (e && !b->started) {
+                --starting_;
+                b->request.fail(e->code, e->what());
+                return adopt();
+            }
+            if (!e) {
+                b->started |= !ready.term.empty();
+                b->workspace.panels.push_back(std::move(ready));
+            }
+            buildNext(b);
+        });
     }
     finishBuilding(b);
 }
@@ -185,14 +183,12 @@ void Workspaces::adopt() {
     if (starting_ > 0) return;
     for (const auto& [term, info] : terms_) {
         if (owned(term)) continue;
-        const auto mods = catalog_.data().providers(kTerminal);
-        if (mods.empty()) return;
+        if (!catalog_.choices().choose(kTerminal)) return;
         Workspace w;
         w.id = "w" + std::to_string(nextWorkspace_++);
         w.folder = text(info, "cwd");
-        Panel p = makePanel(kTerminal, *mods.front());
-        p.term = term;
-        p.input = {{"term", term}};
+        Panel p = makePanel({{"function", kTerminal}});
+        p.show(term);
         w.panels.push_back(std::move(p));
         add(std::move(w));
     }
@@ -205,27 +201,30 @@ void Workspaces::add(Workspace w) {
 
 // ---- 面板 ----
 
-const Mod& Workspaces::choose(const std::string& function, const std::string& mod) const {
-    const CatalogData& data = catalog_.data();
-    if (!mod.empty()) {
-        if (const Mod* m = data.mod(mod)) return *m;
-        throw RequestError("no_mod", "没有安装 " + mod);
-    }
-    const auto mods = data.providers(function);
-    if (mods.empty()) throw RequestError("no_provider", "没有 mod 提供 " + function);
-    return *mods.front();
-}
-
-Workspaces::Panel Workspaces::makePanel(const std::string& function, const Mod& mod) {
+Workspaces::Panel Workspaces::makePanel(const Json& what) {
+    const std::string function = text(what, "function");
+    const Mod& mod = catalog_.choose(function, text(what, "mod"));
     Panel p;
     p.id = "p" + std::to_string(nextPanel_++);
     // 直接打开终端 mod 时，与通过功能打开相同
     p.function = function.empty() && mod.canProvide(kTerminal) ? kTerminal : function;
-    p.mod = mod.id;
-    const Placement place = catalog_.data().place(p.function, mod);
+    p.mod = p.wanted = mod.id;
+    const Placement place = catalog_.choices().place(p.function, mod);
     p.area = place.area;
     p.size = place.size;
+    if (what.contains("input") && what["input"].is_object()) p.input = what["input"];
+    setCall(p, text(what, "call"));
     return p;
+}
+
+void Workspaces::prepare(const Request& r, Panel panel, Json terminal,
+                         std::function<void(Panel, const RequestError*)> done) {
+    if (panel.function != kTerminal) return done(std::move(panel), nullptr);
+    startTerminal(r, std::move(terminal),
+                  [panel = std::move(panel), done = std::move(done)](const std::string& term, const RequestError* e) mutable {
+                      if (!e) panel.show(term);
+                      done(std::move(panel), e);
+                  });
 }
 
 void Workspaces::setCall(Panel& p, const std::string& call) const {
@@ -235,10 +234,8 @@ void Workspaces::setCall(Panel& p, const std::string& call) const {
 }
 
 void Workspaces::openPanel(const Request& r) {
-    const Mod& mod = choose(text(r.params, "function"), text(r.params, "mod"));
-    Panel panel = makePanel(text(r.params, "function"), mod);
-    if (r.params.contains("input") && r.params["input"].is_object()) panel.input = r.params["input"];
-    setCall(panel, text(r.params, "call"));
+    Panel panel = makePanel(r.params);
+    const Mod& mod = *catalog_.data().mod(panel.mod);
     // 整个窗口共用的面板由窗口自己保存
     if (mod.perWindow()) {
         Json d = panel.describe();
@@ -246,28 +243,8 @@ void Workspaces::openPanel(const Request& r) {
         return r.ok(std::move(d));
     }
     Workspace& w = find(r.params);
-    if (panel.function == kTerminal) {
-        Json p = sizeOf(r.params);
-        p["cwd"] = text(panel.input, "cwd", w.folder);
-        if (const std::string command = text(panel.input, "command"); !command.empty()) p["command"] = command;
-        // 与工作区中已有的终端在同一台机器上
-        for (const Panel& other : w.panels)
-            if (const auto a = TermAddr::parse(other.term)) p["machine"] = a->machine();
-        return startTerminal(r, std::move(p),
-                             [this, r, panel, id = w.id](const std::string& term, const RequestError* e) mutable {
-                                 if (e) return r.fail(e->code, e->what());
-                                 const auto it = std::ranges::find(workspaces_, id, &Workspace::id);
-                                 if (it == workspaces_.end())  // 期间被关闭，终端会得到自己的工作区
-                                     return r.fail("unknown_workspace", "工作区已关闭");
-                                 panel.term = term;
-                                 panel.input = {{"term", term}};
-                                 it->panels.push_back(std::move(panel));
-                                 publish(*it);
-                                 r.ok(it->describe()["panels"].back());
-                             });
-    }
     const auto same = std::ranges::find(w.panels, mod.id, &Panel::mod);
-    if (!mod.multiple && same != w.panels.end()) {
+    if (!mod.multiple && panel.function != kTerminal && same != w.panels.end()) {
         // 有人在等结果时，用户再次打开的是同一个面板，不能换成别的内容
         if (same->call.empty() || !panel.call.empty()) {
             same->input = panel.input;
@@ -275,11 +252,63 @@ void Workspaces::openPanel(const Request& r) {
             setCall(*same, panel.call);
             publish(w);
         }
-        return r.ok(w.describe()["panels"][static_cast<std::size_t>(same - w.panels.begin())]);
+        return r.ok(same->describe());
     }
-    w.panels.push_back(std::move(panel));
-    publish(w);
-    r.ok(w.describe()["panels"].back());
+    Json terminal = sizeOf(r.params);
+    terminal["cwd"] = text(panel.input, "cwd", w.folder);
+    if (const std::string command = text(panel.input, "command"); !command.empty()) terminal["command"] = command;
+    // 与工作区中已有的终端在同一台机器上
+    for (const Panel& other : w.panels)
+        if (const auto a = TermAddr::parse(other.term)) terminal["machine"] = a->machine();
+    prepare(r, std::move(panel), std::move(terminal), [this, r, id = w.id](Panel ready, const RequestError* e) {
+        if (e) return r.fail(e->code, e->what());
+        const auto it = std::ranges::find(workspaces_, id, &Workspace::id);
+        if (it == workspaces_.end())  // 期间被关闭，终端会得到自己的工作区
+            return r.fail("unknown_workspace", "工作区已关闭");
+        it->panels.push_back(std::move(ready));
+        publish(*it);
+        r.ok(it->panels.back().describe());
+    });
+}
+
+// 窗口不能用这个 mod 显示面板，换成别的
+void Workspaces::panelFailed(const Request& r) {
+    const std::string panel = text(r.params, "panel"), mod = text(r.params, "mod");
+    const auto [w, i] = findPanel(panel);
+    if (w->panels[i].mod == mod) {  // 可能已经换过了，例如另一个窗口也报告了
+        hub_.call(0, "mod.failed",
+                  {{"mod", mod}, {"revision", text(r.params, "revision")}, {"message", text(r.params, "message")}},
+                  [](const Json&, const RequestError*) {});
+        settle(text(r.params, "message"), panel);
+    }
+    r.ok();
+}
+
+// 使每个面板都由能用的 mod 显示：首先是打开时选中的，它打不开或已经卸载时换成别的，以后修好了再换回来
+void Workspaces::settle(const std::string& reason, const std::string& failed) {
+    const Choices& choices = catalog_.choices();
+    std::vector<std::pair<std::string, std::string>> moved;  // 调用和它现在的 mod
+    std::vector<std::string> stuck;                          // 没有 mod 可以显示、但有人在等结果的面板
+    for (Workspace& w : workspaces_) {
+        bool changed = false;
+        for (Panel& p : w.panels) {
+            const Mod* next = p.id == failed ? nullptr : catalog_.data().mod(p.mod);
+            if (choices.usable(p.wanted))
+                next = catalog_.data().mod(p.wanted);
+            else if (!next)
+                next = choices.instead(p.function, p.wanted);
+            if (!next && !p.call.empty()) stuck.push_back(p.id);
+            if (!next || next->id == p.mod) continue;
+            p.mod = next->id;
+            changed = true;
+            if (!p.call.empty()) moved.emplace_back(p.call, p.mod);
+        }
+        if (changed) publish(w);
+    }
+    for (const auto& [call, mod] : moved)
+        if (callMoved_) callMoved_(call, mod);
+    for (const auto& id : stuck)
+        hub_.call(0, "call.fail", {{"panel", id}, {"message", reason}}, [](const Json&, const RequestError*) {});
 }
 
 void Workspaces::closePanel(const Request& r) {
@@ -329,8 +358,7 @@ void Workspaces::restart(const Request& r) {
         if (e) return r.fail(e->code, e->what());
         try {
             const auto [w, i] = findPanel(panel);
-            w->panels[i].term = term;
-            w->panels[i].input = {{"term", term}};
+            w->panels[i].show(term);
             publish(*w);
             r.ok(w->describe());
         } catch (const RequestError& gone) {

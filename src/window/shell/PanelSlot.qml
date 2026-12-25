@@ -22,7 +22,10 @@ Rectangle {
     Text {
         visible: !loader.panel
         anchors.centerIn: parent
-        text: qsTr("没有可以显示这里的 mod")
+        width: Math.min(implicitWidth, parent.width - 24)
+        wrapMode: Text.Wrap
+        text: loader.problem
+        textFormat: Text.PlainText
         color: Cerdr.theme.textDim
         font.pixelSize: Cerdr.theme.fontSize
     }

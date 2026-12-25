@@ -33,6 +33,7 @@
 | `term.read` | `term` | `text`：全部文字，包括历史输出 |
 | `server.stop` | | |
 | `mod.used` | `mod`：用户主动打开的 mod | |
+| `mod.failed` | `mod`、`revision`、`message`、`function`；`kept`：仍在显示它的上一个版本 | 由窗口发出：打不开一个 mod。`mod`：应当换成哪个，可能为空。文件修改之前不再选它，`kept` 时除外；`message` 列入 `problems` |
 | `catalog.get` | `safe`：是否只使用自带的内容，省略时不改变 | 见“mod 和 layout” |
 | `workspace.create` | `folder`、`name`、`command` 或 `argv`、`machine`、尺寸、`attach`；后几项用于其中的第一个终端。指定 `mod` 或 `function`（以及 `input`）时以它为主体，不使用 layout，没有终端 | 工作区信息 |
 | `workspace.list` | | `workspaces`：工作区信息的数组；`current`：用户最近查看的工作区 |
@@ -41,7 +42,8 @@
 | `panel.open` | `workspace`；`function` 或 `mod`；`input`、尺寸 | 面板信息。mod 由整个窗口共用时，带有 `"scope":"window"`，由窗口自己显示，server 不保存 |
 | `panel.close` | `panel` | |
 | `panel.restart` | `panel`、尺寸 | 用新的终端重新运行已结束的程序 |
-| `panel.save` | `panel`、`state` | 保存 mod 的状态，任意 JSON |
+| `panel.save` | `panel`、`mod`（默认为正在显示的）、`state` | 保存 mod 的状态，任意 JSON。每个 mod 各有一份 |
+| `panel.failed` | `panel`、`mod`、`revision`、`message` | 由窗口发出：不能用这个 mod 显示面板。server 换成别的 mod，修好以后再换回来；没有别的可用时，等待结果的调用失败 |
 | `command.run` | `argv`、`cwd`（默认为主目录）、`timeout`（毫秒，默认 30 秒，最多 10 分钟）、`machine` | `code`、`out`、`err`、`truncated`。没有标准输入；`out` 和 `err` 合计最多 4 MB，超过时结束命令，`truncated` 为真。超时返回错误 `timeout`。发起的连接断开时结束命令，在其它机器上运行的除外 |
 | `call.start` | `function`、`input`、`with`（指定 mod）、`term`（发起的终端）、`folder`（没有任何工作区时使用） | `call`：调用编号 |
 | `call.wait` | `call` | 结束后才应答，见“功能调用”。可以多次等待 |
@@ -123,10 +125,10 @@
 
 - `mods`：`id`、`title`、`icon`、`main`、`dir`、`scope`、`provides`、`multiple`、`background`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开），以及 `revision`，文件有变化时随之变化。
 - `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前。
-- `layout`、`settings`：文件的内容。没有工具栏的 layout 会补上；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
+- `layout`、`settings`：文件的内容。没有工具栏的 layout 会补上；`layout.window` 中的每一项都补上由哪个 `mod` 显示（没有时为空）和 `area`；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
 - `toolbar`：按钮，每项有 `mod`、`function`（layout 按功能指定时）和 `icon`（layout 指定的图标，绝对路径，可能为空）。先是 layout 指定的，然后是最近使用的三个。
 - `triggers`：合并后的触发规则，每项有 `on`、`call`、`input`、`match`，优先的在前。每个快捷键只有一条。
-- `problems`：文件中的错误，供用户查看。有错误的文件继续使用上一个可用版本。
+- `problems`：打不开的 mod，以及文件中的错误，供用户查看。有错误的文件继续使用上一个可用版本。
 - `safe`：是否处于安全模式。
 
 ## 输入（没有应答）

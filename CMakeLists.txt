@@ -34,7 +34,7 @@ add_executable(cerdr-server
   src/server/main.cpp src/server/server.cpp src/server/connection.cpp
   src/server/terminal.cpp src/server/pty.cpp src/server/status.cpp src/server/git_place.cpp
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
-  src/server/files.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/workspaces.cpp
+  src/server/files.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/choices.cpp src/server/workspaces.cpp
   src/server/calls.cpp src/server/commands.cpp src/server/fields.cpp
   src/server/agent_guide.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)

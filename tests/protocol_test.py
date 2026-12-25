@@ -808,6 +808,83 @@ def test_calls_at_the_same_time(_):
         assert shown(w) == [("", "/5")]
 
 
+def test_failed_mods(_):
+    """窗口打不开一个 mod 时，由后台决定换成哪个；修好以后换回来，各个 mod 保存的内容互不相混。"""
+    with OwnServer() as s:
+        s.write("functions/x/review.json", REVIEW)
+        for id_ in ("one", "two"):
+            s.mod(id_, provides=["x/review"])
+            s.write(f"mods/{id_}/version", "1")
+        s.mod("list", provides=["workspace.list"], scope="window")
+        s.restart()
+        c = s.client()
+        term, w = in_terminal(c)
+        catalog = lambda: c.req("catalog.get")
+        revision = lambda id_: next(m["revision"] for m in catalog()["mods"] if m["id"] == id_)
+        failed = lambda panel, mod, **more: c.req("panel.failed", panel=panel, mod=mod, revision=revision(mod), message=mod + " 有错误", **more)
+        start = lambda repo, term="": c.req("call.start", function="x/review", input={"repo": repo}, term=term)["call"]
+
+        r = c.req("panel.open", workspace=w, function="x/review", mod="list", input={})
+        assert r["code"] == "no_provider" and mod_panels(c, w) == {}, r
+
+        # 新版本有错误，但窗口仍在显示上一个版本：只记下原因
+        p = c.req("panel.open", workspace=w, function="x/review", input={"repo": "/"})["panel"]
+        c.req("panel.save", panel=p, state={"by": "one"})
+        assert c.req("mod.failed", mod="one", revision=revision("one"), message="one 有错误", kept=True) == {"mod": ""}
+        assert catalog()["problems"] == ["one 有错误"] and providers(catalog(), "x/review") == ["one", "two"]
+        # 打不开：换成下一个，内容各归各的，之后也不再选它
+        assert failed(p, "one") == {}
+        x = mod_panels(c, w)[p]
+        assert (x["mod"], x["state"], x["input"]) == ("two", None, {"repo": "/"}), x
+        assert providers(catalog(), "x/review") == ["two", "one"]
+        c.req("panel.save", panel=p, mod="one", state={"by": "one", "late": 1})  # 换掉以后才送到
+        c.req("panel.save", panel=p, state={"by": "two"})
+        failed(p, "one")  # 另一个窗口的重复报告
+        assert mod_panels(c, w)[p]["state"] == {"by": "two"}
+        # 修好后换回来
+        s.write("mods/one/version", "22")
+        soon("换回修好的 mod", lambda: mod_panels(c, w)[p]["mod"] == "one")
+        assert mod_panels(c, w)[p]["state"] == {"by": "one", "late": 1} and catalog()["problems"] == []
+        # 正在显示的 mod 被卸载
+        shutil.rmtree(s.config + "/mods/one")
+        soon("卸载后换成别的", lambda: mod_panels(c, w)[p]["mod"] == "two")
+        assert mod_panels(c, w)[p]["state"] == {"by": "two"}
+        c.req("panel.close", panel=p)
+
+        # 有调用在等时：排在后面的跟着换，仍然一次显示一个
+        s.mod("zero", provides=["x/review"])
+        soon("装上 zero", lambda: "zero" in providers(catalog(), "x/review"))
+        shutil.rmtree(s.config + "/mods/two")
+        soon("卸载 two", lambda: providers(catalog(), "x/review") == ["zero"])
+        s.mod("two", provides=["x/review"])
+        soon("装上 two", lambda: providers(catalog(), "x/review") == ["zero", "two"])
+        c.req("workspace.select", workspace=w)
+        first, second = start("/1", term), start("/2")
+        [p] = mod_panels(c, w)
+        failed(p, "zero")
+        x = mod_panels(c, w)
+        assert list(x) == [p] and x[p]["mod"] == "two" and x[p]["call"] == first, x
+        c.req("call.finish", panel=p, output={"summary": "好"})
+        [x] = mod_panels(c, w).values()
+        assert x["mod"] == "two" and x["call"] == second, x
+        # 都打不开时，把原因告诉等待的人
+        failed(x["panel"], "two")
+        r = c.req("call.wait", call=x["call"])
+        assert r["status"] == "failed" and r["message"] == "two 有错误", r
+
+        # 整个窗口共用的面板由窗口自己更换
+        shown = lambda: next(e["mod"] for e in catalog()["layout"]["window"] if e.get("function") == "workspace.list")
+        assert shown() == "list"
+        r = c.req("mod.failed", mod="list", revision=revision("list"), function="workspace.list", message="list 有错误")
+        assert r == {"mod": "workspaces"} and shown() == "workspaces"
+        # layout 指定的 mod 没有安装时，按功能另选一个
+        s.write("mods/list/version", "2")
+        soon("list 修好了", lambda: shown() == "list")
+        s.write("layouts/mine.json", {"window": [{"function": "workspace.list", "mod": "gone"}]})
+        s.write("settings.json", {"layout": "mine"})
+        soon("换用新的 layout", lambda: [e["mod"] for e in catalog()["layout"]["window"]] == ["list", "toolbar"])
+
+
 def test_calls_from_the_command_line(_):
     """cerdr functions、call、wait、cancel，以及窗口关着时自动打开。"""
     with OwnServer() as s:

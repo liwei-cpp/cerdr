@@ -25,6 +25,12 @@ void Shell::placePanels() {
     const QJsonArray layout = api_->catalog()->windowLayout();
     if (layout == layout_) return;
     layout_ = layout;
+    // 只是换了 mod 时，其余的面板保持不变
+    if (layout.size() == panels_.count()) {
+        for (qsizetype i = 0; i < layout.size(); ++i)
+            static_cast<PanelInfo*>(panels_.items()[i])->update(layout[i].toObject());
+        return;
+    }
     clear(panels_);
     for (const auto& entry : layout) panels_.append(new PanelInfo(entry.toObject(), nullptr, this));
 }

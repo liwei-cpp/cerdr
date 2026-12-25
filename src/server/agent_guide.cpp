@@ -107,7 +107,7 @@ std::vector<AgentGuide::Function> AgentGuide::functions() const {
     const CatalogData& data = catalog_.data();
     for (const auto& [id, f] : data.functions) {
         if (!flag(f, "agent") || flag(f, "builtin")) continue;
-        const auto providers = data.providers(id);
+        const auto providers = catalog_.choices().providers(id);
         if (providers.empty() || providers[0]->perWindow()) continue;
         std::string example = "cerdr call " + id;
         for (const auto& [name, input] : f["input"].items())

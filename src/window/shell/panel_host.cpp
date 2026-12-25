@@ -4,13 +4,13 @@
 #include <QQmlEngine>
 
 PanelHost::~PanelHost() {
-    if (saveDelay_.isActive()) save();
     discard();
 }
 
 // 先使上下文失效，删除过程中其中的属性绑定就不会再计算，mod 不需要为此处理空值
 void PanelHost::discard() {
     if (!panel_) return;
+    if (saveDelay_.isActive()) save();
     panel_->disconnect(this);
     panel_->setVisible(false);
     delete context_;
@@ -55,37 +55,41 @@ void PanelHost::takeFocus() {
 
 void PanelHost::choose() {
     if (!info_) return;
-    const Catalog& catalog = *api_->catalog();
-    QString problem = tr("没有可以使用的 mod");
-    for (const QString& id : catalog.candidates(info_->mod(), info_->function())) {
-        const ModInfo* mod = catalog.mod(id);
-        if (!mod) continue;
-        if (panel_ && id == mod_ && mod->revision == revision_) return;
-        const QString version = id + '@' + mod->revision;
-        if (!failed_.contains(version)) {
-            const QString error = load(*mod);
-            if (error.isEmpty()) {
-                if (broken_ == id) {
-                    broken_.clear();
-                    emit failed({});
-                }
-                return;
-            }
-            failed_.insert(version);
-            broken_ = id;
-            problem = tr("“%1”有错误：%2").arg(mod->title, error);
-            emit failed(problem);
-        }
-        if (panel_ && id == mod_) return;  // 保留上一个可用版本
+    const ModInfo* mod = api_->catalog()->mod(info_->mod());
+    if (!mod) {  // 已经卸载，也没有别的可以代替
+        discard();
+        mod_.clear();
+        setProblem(tr("没有可以显示这里的 mod"));
+        return emit panelChanged();
     }
-    if (panel_ && catalog.mod(mod_)) return;
-    // 不能让调用者一直等下去
-    answer("call.fail", "message", problem);
-    if (!panel_) return;
-    // 正在显示的 mod 已经卸载，也没有别的可以代替
-    discard();
-    mod_.clear();
-    emit panelChanged();
+    if (panel_ && mod->id == mod_ && mod->revision == revision_) return;
+    const QString version = mod->id + '@' + mod->revision;
+    if (version == failed_) return;
+    const QString error = load(*mod);
+    failed_ = error.isEmpty() ? QString() : version;
+    setProblem(error.isEmpty() ? QString() : tr("“%1”有错误：%2").arg(mod->title, error));
+    if (!error.isEmpty()) report(*mod, problem_);
+}
+
+void PanelHost::setProblem(const QString& p) {
+    if (p == problem_) return;
+    problem_ = p;
+    emit problemChanged();
+}
+
+// 由后台决定换成哪个 mod。仍在显示它的上一个版本时不必换，只记下原因
+void PanelHost::report(const ModInfo& mod, const QString& message) {
+    const bool kept = panel_ && mod_ == mod.id, inWorkspace = info_->workspace();
+    QJsonObject p{{"mod", mod.id}, {"revision", mod.revision}, {"message", message}, {"function", info_->function()}};
+    if (kept) p["kept"] = true;
+    if (inWorkspace && !kept) {
+        p["panel"] = info_->id();
+        return api_->link()->request("panel.failed", p, nullptr);
+    }
+    // 整个窗口共用的面板由窗口自己保存，因此自己换
+    api_->link()->request("mod.failed", p, [info = info_](const QJsonObject& ok, const QString&) {
+        if (const QString other = ok["mod"].toString(); info && !other.isEmpty()) info->setMod(other);
+    });
 }
 
 bool PanelHost::answer(const QString& method, const QString& key, const QJsonValue& value) {
@@ -137,10 +141,11 @@ QString PanelHost::load(const ModInfo& mod) {
     });
     connect(panel, &Panel::failRequested, this, [this](const QString& message) { answer("call.fail", "message", message); });
     connect(panel, &Panel::savedStateChanged, this, [this, panel] {
-        info_->state = panel->savedState();
+        if (info_->mod() == mod_) info_->state = panel->savedState();
         saveDelay_.start();
     });
-    const bool focused = panel_ && panel_->hasActiveFocus();
+    // 还没有可用的 mod 时，焦点先由 PanelHost 自己拿着
+    const bool focused = hasActiveFocus() || (panel_ && panel_->hasActiveFocus());
     discard();
     panel_ = panel;
     context_ = context;
@@ -158,5 +163,6 @@ QString PanelHost::load(const ModInfo& mod) {
 
 void PanelHost::save() {
     saveDelay_.stop();
-    if (info_ && api_ && info_->workspace()) api_->workspaces()->savePanel(info_);
+    if (info_ && api_ && panel_ && info_->workspace())
+        api_->workspaces()->savePanel(info_, mod_, panel_->savedState());
 }

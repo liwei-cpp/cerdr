@@ -1,0 +1,149 @@
+#include "server/choices.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <set>
+
+namespace fs = std::filesystem;
+
+namespace cerdr {
+namespace {
+constexpr std::size_t kRecent = 3;  // 工具栏上最近使用的 mod 的个数
+}
+
+// ---- 由哪个 mod 提供功能 ----
+
+const Choices::Failure* Choices::failure(const std::string& mod) const {
+    const Mod* m = data_.mod(mod);
+    const auto it = failures_.find(mod);
+    return m && it != failures_.end() && it->second.revision == m->revision ? &it->second : nullptr;
+}
+
+bool Choices::usable(const std::string& mod) const {
+    const Failure* f = failure(mod);
+    return data_.mod(mod) && (!f || f->kept);
+}
+
+std::vector<const Mod*> Choices::providers(const std::string& function) const {
+    std::vector<const Mod*> found;
+    for (const Mod& m : data_.mods)
+        if (m.canProvide(function)) found.push_back(&m);
+    std::ranges::stable_partition(found, [this](const Mod* m) { return usable(m->id); });
+    return found;
+}
+
+const Mod* Choices::choose(const std::string& function, const std::string& mod) const {
+    if (!mod.empty()) {
+        const Mod* m = data_.mod(mod);
+        return m && (function.empty() || m->canProvide(function)) ? m : nullptr;
+    }
+    const auto found = providers(function);
+    return found.empty() ? nullptr : found.front();
+}
+
+const Mod* Choices::instead(const std::string& function, const std::string& mod) const {
+    for (const Mod* m : providers(function))
+        if (m->id != mod && usable(m->id)) return m;
+    return nullptr;
+}
+
+// 指定的 mod 不能用时，按功能另选一个
+const Mod* Choices::chosen(const Json& entry) const {
+    const std::string function = text(entry, "function"), mod = text(entry, "mod");
+    const Mod* m = mod.empty() ? nullptr : choose(function, mod);
+    return function.empty() || (m && usable(mod)) ? m : choose(function);
+}
+
+void Choices::markFailed(const std::string& mod, const std::string& revision, const std::string& message, bool kept) {
+    failures_[mod] = {revision, message, kept};
+}
+
+std::vector<std::string> Choices::problems() const {
+    std::vector<std::string> out;
+    for (const auto& [mod, _] : failures_)
+        if (const Failure* f = failure(mod)) out.push_back(f->message);
+    return out;
+}
+
+// ---- 显示在哪里 ----
+
+Placement Choices::place(const std::string& function, const Mod& mod) const {
+    const Json* byFunction = nullptr;
+    if (const auto it = data_.layout.find("placements"); it != data_.layout.end())
+        for (const Json& e : *it) {
+            if (text(e, "mod") == mod.id) return {text(e, "area", mod.placement), num(e, "size", 0)};
+            if (!byFunction && !function.empty() && text(e, "function") == function) byFunction = &e;
+        }
+    if (byFunction) return {text(*byFunction, "area", mod.placement), num(*byFunction, "size", 0)};
+    return {mod.placement, 0};
+}
+
+Json Choices::window() const {
+    Json panels = Json::array();
+    if (const auto it = data_.layout.find("window"); it != data_.layout.end())
+        for (Json e : *it) {
+            const Mod* m = chosen(e);
+            e["mod"] = m ? m->id : "";
+            if (m && !e.contains("area")) e["area"] = place(text(e, "function"), *m).area;
+            panels.push_back(std::move(e));
+        }
+    return panels;
+}
+
+// ---- 工具栏 ----
+
+bool Choices::openable(const Mod& mod) const {
+    if (mod.background) return false;
+    return std::ranges::none_of(data_.mods, [&](const Mod& frame) {
+        return frame.bundled && frame.perWindow() &&
+               std::ranges::any_of(frame.provides, [&](const auto& f) { return mod.canProvide(f); });
+    });
+}
+
+// 先是 layout 指定的，然后是最近使用的
+Json Choices::toolbar() const {
+    Json buttons = Json::array();
+    std::set<std::string> shown;
+    if (const auto it = data_.layout.find("toolbar"); it != data_.layout.end())
+        for (const Json& e : *it) {
+            const Mod* m = chosen(e);
+            if (!m || !shown.insert(m->id).second) continue;
+            const std::string icon = text(e, "icon");
+            buttons.push_back({{"mod", m->id}, {"function", text(e, "function")},
+                               {"icon", icon.empty() ? "" : (fs::path(data_.layoutDir) / icon).string()}});
+        }
+    for (const Recent& r : recent_)
+        if (const Mod* m = data_.mod(r.mod); m && openable(*m) && shown.insert(m->id).second)
+            buttons.push_back({{"mod", m->id}, {"function", ""}, {"icon", ""}});
+    return buttons;
+}
+
+void Choices::markUsed(const std::string& id) {
+    const Mod* m = data_.mod(id);
+    if (!m || !openable(*m)) return;
+    if (const auto it = data_.layout.find("toolbar"); it != data_.layout.end())
+        for (const Json& e : *it)
+            if (chosen(e) == m) return;  // 已经有固定的按钮
+    int last = 0;
+    for (const Recent& r : recent_) last = std::max(last, r.used);
+    auto place = std::ranges::find(recent_, id, &Recent::mod);
+    if (place == recent_.end() && recent_.size() < kRecent) place = recent_.insert(recent_.end(), Recent{});
+    // 已经卸载的最先让出位置
+    if (place == recent_.end())
+        place = std::ranges::min_element(recent_, {}, [&](const Recent& r) { return data_.mod(r.mod) ? r.used : -1; });
+    *place = {id, last + 1};
+}
+
+// ---- 保存 ----
+
+void Choices::load(const Json& state) {
+    for (const Json& r : state.value("recent", Json::array()))
+        if (r.is_object()) recent_.push_back({text(r, "mod"), num(r, "used", 0)});
+}
+
+void Choices::save(Json& state) const {
+    state["recent"] = Json::array();
+    for (const Recent& r : recent_) state["recent"].push_back({{"mod", r.mod}, {"used", r.used}});
+}
+
+}  // namespace cerdr

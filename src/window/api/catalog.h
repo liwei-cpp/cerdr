@@ -1,5 +1,5 @@
 // 已安装的 mod、功能、layout、触发规则和设置，内容来自 server，这里只保存一份。
-// 选择和位置都由 server 决定，见 src/server/catalog_files.h。只供 C++ 使用。
+// 选择和位置都由 server 决定，见 src/server/choices.h。只供 C++ 使用。
 #pragma once
 #include <QHash>
 #include <QJsonArray>
@@ -31,8 +31,6 @@ public:
 
     bool safe() const { return safe_; }
     const ModInfo* mod(const QString& id) const;
-    // 依次尝试的 mod：指定的在前，然后是能提供该功能的
-    QStringList candidates(const QString& mod, const QString& function) const;
     const FunctionInfo* function(const QString& id) const;
     // 用户能打开的全部 mod，以及工具栏上的按钮，供 mod 使用
     QVariantList openable() const { return openable_; }

@@ -1,0 +1,63 @@
+// 用户的选择，以及由此决定：由哪个 mod 提供功能、显示在哪里、工具栏上有什么。
+// 只有规则，不涉及网络和文件，见 docs/mod-design.md 第 5、6 节。其它模块和窗口都不重复这些规则。
+#pragma once
+#include <map>
+#include <string>
+#include <vector>
+
+#include "server/catalog_files.h"
+
+namespace cerdr {
+
+struct Placement {
+    std::string area;
+    int size = 0;  // 0 表示使用默认大小
+};
+
+class Choices {
+public:
+    explicit Choices(const CatalogData& data) : data_(data) {}
+
+    // 能提供某个功能的 mod，应当优先使用的在前，打不开的在最后
+    std::vector<const Mod*> providers(const std::string& function) const;
+    // 由哪个 mod 提供功能。指定了 mod 时就是它。没有安装，或者它不提供这个功能时为空
+    const Mod* choose(const std::string& function, const std::string& mod = {}) const;
+    // 某个 mod 打不开时改用哪个，没有时为空
+    const Mod* instead(const std::string& function, const std::string& mod) const;
+    // 已经安装，并且没有发现打不开
+    bool usable(const std::string& mod) const;
+    Placement place(const std::string& function, const Mod& mod) const;
+    // 用户能否从工具栏和菜单中打开。组成窗口框架的不能，例如列表
+    bool openable(const Mod& mod) const;
+    Json toolbar() const;
+    // layout 中由整个窗口共用的面板，补上由哪个 mod 显示和位置
+    Json window() const;
+
+    // 用户主动打开了一个 mod
+    void markUsed(const std::string& mod);
+    // 窗口打不开某个版本的 mod。kept 表示仍在显示它的上一个版本，不必换成别的
+    void markFailed(const std::string& mod, const std::string& revision, const std::string& message, bool kept);
+    std::vector<std::string> problems() const;  // 打不开的原因，供用户查看
+
+    void load(const Json& state);
+    void save(Json& state) const;
+
+private:
+    // 用户从菜单打开过的 mod，显示在工具栏上。位置不变，used 最小的最先被替换
+    struct Recent {
+        std::string mod;
+        int used = 0;
+    };
+    struct Failure {
+        std::string revision, message;
+        bool kept = false;
+    };
+    const Failure* failure(const std::string& mod) const;  // 文件改过以后不再算
+    const Mod* chosen(const Json& entry) const;            // layout 中的一项由哪个 mod 显示
+
+    const CatalogData& data_;
+    std::vector<Recent> recent_;
+    std::map<std::string, Failure> failures_;
+};
+
+}  // namespace cerdr

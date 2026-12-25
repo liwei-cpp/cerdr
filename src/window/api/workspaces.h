@@ -28,6 +28,7 @@ class PanelInfo : public QObject {
 public:
     PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject* parent);
     void update(const QJsonObject& info);
+    void setMod(const QString& mod, const QVariant& saved = {});  // saved 是它以前保存的内容
 
     QString id() const { return id_; }  // 整个窗口共用的面板没有编号
     QString function() const { return function_; }
@@ -165,7 +166,8 @@ public:
     // 以下只供窗口框架使用
     void closeNow(WorkspaceInfo* w);
     void closePanel(PanelInfo* p);
-    void savePanel(PanelInfo* p);
+    // 保存 mod 在这个面板中的内容
+    void savePanel(PanelInfo* p, const QString& mod, const QVariant& state);
     void restart(PanelInfo* p);
 
 signals:

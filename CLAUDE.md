@@ -22,7 +22,7 @@ build/bin/cerdr                       # 打开窗口
 | 目录 | 内容 |
 |---|---|
 | `src/common` | 协议常量、地址、路径、启动 server |
-| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和选择的规则）；`workspaces` 工作区和面板；`calls` 功能调用，`fields` 按定义检查输入和输出；`commands` 替 mod 运行命令；`agent_guide` 供 Claude Code 阅读的说明 |
+| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和检查文件，`choices` 用户的选择，以及由哪个 mod 提供功能、显示在哪里的规则）；`workspaces` 工作区和面板；`calls` 功能调用，`fields` 按定义检查输入和输出；`commands` 替 mod 运行命令；`agent_guide` 供 Claude Code 阅读的说明 |
 | `src/cli` | `cerdr` 命令，`functions` 是供 agent 使用的部分 |
 | `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`workspaces`、`terminals`，`theme` 颜色和字体，`terminal_view` 显示一个终端并处理输入，`terminal_painter` 绘制，`links` 找出文字中的网址和路径，`agent_guide` 供 agent 阅读的说明；`server_link` 连接和 `catalog` 不提供给 mod |
 | `src/window/shell` | QML 模块 `Cerdr.Shell`，窗口框架：`Main` 焦点、cerdr 自己的操作和提示，`PanelArea` 摆放面板，`panel_host` 加载 mod |
@@ -34,7 +34,7 @@ build/bin/cerdr                       # 打开窗口
 - 模块的划分和依赖方向见 `docs/architecture.md` 第 1 节。增加请求或事件时，在所属模块中向 `hub` 登记，不修改 `hub`。
 - server 的主循环不读取用户的目录和文件，它们可能没有响应；使用工作线程，见 `files.cpp`。
 - 窗口里看得见的都是 mod（底部提示除外）。mod 只引用 `Cerdr`，使用 `Cerdr.theme` 的颜色和字体。公开接口有变化时，同时更新 `docs/writing-mods.md`。
-- 由哪个 mod 提供功能、显示在哪里，只由 server 的 `catalog_files` 决定，窗口不重复这些规则。
+- 由哪个 mod 提供功能、显示在哪里，只由 server 的 `choices` 决定，窗口和其它模块不重复这些规则。mod 打不开时，窗口只报告，由后台换成别的。
 - `cerdr-server` 和 `cerdr` 不依赖 Qt。
 - 终端地址总是带机器名（`TermAddr`）。
 - 窗口只通过协议做事，不直接读写项目文件或启动命令；启动本机 server 和读取自己的设置除外。

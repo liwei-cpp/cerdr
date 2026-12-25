@@ -9,7 +9,7 @@
 // ---- 面板 ----
 
 PanelInfo::PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject* parent)
-    : QObject(parent), state(info["state"].toVariant()), workspace_(workspace), id_(info["panel"].toString()) {
+    : QObject(parent), workspace_(workspace), id_(info["panel"].toString()) {
     update(info);
 }
 
@@ -22,11 +22,8 @@ void PanelInfo::update(const QJsonObject& i) {
         size_ = size;
         emit placeChanged();
     }
-    if (function != function_ || mod != mod_) {
-        function_ = function;
-        mod_ = mod;
-        emit modChanged();
-    }
+    function_ = function;
+    setMod(mod, i["state"].toVariant());
     if (input != input_) {
         input_ = input;
         emit inputChanged();
@@ -39,6 +36,13 @@ void PanelInfo::update(const QJsonObject& i) {
         call_ = call;
         emit callChanged();
     }
+}
+
+void PanelInfo::setMod(const QString& mod, const QVariant& saved) {
+    if (mod == mod_) return;
+    mod_ = mod;
+    state = saved;
+    emit modChanged();
 }
 
 // ---- 工作区 ----
@@ -286,9 +290,9 @@ void Workspaces::closeNow(WorkspaceInfo* w) {
 
 void Workspaces::closePanel(PanelInfo* p) { request("panel.close", {{"panel", p->id()}}); }
 
-void Workspaces::savePanel(PanelInfo* p) {
+void Workspaces::savePanel(PanelInfo* p, const QString& mod, const QVariant& state) {
     // 面板可能刚刚关闭，这时已经不需要保存，因此忽略错误
-    link_->request("panel.save", {{"panel", p->id()}, {"state", QJsonValue::fromVariant(p->state)}}, nullptr);
+    link_->request("panel.save", {{"panel", p->id()}, {"mod", mod}, {"state", QJsonValue::fromVariant(state)}}, nullptr);
 }
 
 void Workspaces::restart(PanelInfo* p) {

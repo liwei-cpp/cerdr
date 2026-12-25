@@ -7,6 +7,7 @@
 #include <string>
 
 #include "server/catalog_files.h"
+#include "server/choices.h"
 #include "server/hub.h"
 #include "server/uv_handle.h"
 
@@ -14,9 +15,12 @@ namespace cerdr {
 
 class Catalog {
 public:
-    // stateFile 记录 mod 的安装顺序和最近使用的 mod
+    // stateFile 记录 mod 的安装顺序和用户的选择
     Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateFile);
     const CatalogData& data() const { return data_; }
+    const Choices& choices() const { return choices_; }
+    // 与 choices().choose 相同，不能使用时抛出 RequestError
+    const Mod& choose(const std::string& function, const std::string& mod) const;
     bool safe() const { return safe_; }  // 只使用自带的内容
     void onChanged(std::function<void()> f) { listeners_.push_back(std::move(f)); }
 
@@ -26,7 +30,7 @@ private:
     void apply(CatalogData data);
     void watch();
     void changed();
-    void use(const std::string& mod);
+    void failed(const Request& r);
     void saveState() const;
     void announce(const Json& before);
     Json describe() const;
@@ -36,7 +40,7 @@ private:
     const CatalogDirs dirs_;
     const std::string stateFile_;
     CatalogData data_;
-    std::vector<Recent> recent_;
+    Choices choices_{data_};
     bool safe_ = false, reading_ = false, again_ = false;
     std::map<CatalogData::Folder, Handle<uv_fs_event_t>> watches_;
     Handle<uv_timer_t> delay_;

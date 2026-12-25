@@ -24,8 +24,7 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
         if (const Json j = Json::parse(in, nullptr, false); j.is_object()) {
             for (const Json& id : j.value("installed", Json::array()))
                 if (id.is_string()) data_.installed.push_back(id.get<std::string>());
-            for (const Json& r : j.value("recent", Json::array()))
-                if (r.is_object()) recent_.push_back({text(r, "mod"), num(r, "used", 0)});
+            choices_.load(j);
         }
     apply(readCatalog(dirs_, data_, safe_));
 
@@ -34,25 +33,50 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
         r.ok(describe());
     });
     hub.onLocalRequest("mod.used", [this](const Request& r) {
-        use(text(r.params, "mod"));
+        const Json before = describe();
+        choices_.markUsed(text(r.params, "mod"));
+        saveState();
+        announce(before);
         r.ok();
     });
+    hub.onLocalRequest("mod.failed", [this](const Request& r) { failed(r); });
 }
 
-// 用户主动打开了一个 mod
-void Catalog::use(const std::string& mod) {
+const Mod& Catalog::choose(const std::string& function, const std::string& mod) const {
+    if (const Mod* m = choices_.choose(function, mod)) return *m;
+    if (mod.empty()) throw RequestError("no_provider", "还没有安装能提供 " + function + " 的 mod");
+    if (!data_.mod(mod)) throw RequestError("no_mod", "没有安装 " + mod);
+    throw RequestError("no_provider", mod + " 不提供 " + function);
+}
+
+// 窗口打不开一个 mod
+void Catalog::failed(const Request& r) {
     const Json before = describe();
-    const auto old = recent_;
-    data_.markUsed(recent_, mod);
-    if (recent_ == old) return;
-    saveState();
+    const std::string mod = text(r.params, "mod");
+    const bool kept = flag(r.params, "kept");
+    choices_.markFailed(mod, text(r.params, "revision"), text(r.params, "message"), kept);
     announce(before);
+    const Mod* other = kept ? nullptr : choices_.instead(text(r.params, "function"), mod);
+    r.ok({{"mod", other ? other->id : ""}});
 }
 
 Json Catalog::describe() const {
-    Json d = data_.describe(recent_);
-    d["safe"] = safe_;
-    return d;
+    Json mods = Json::array(), functions = Json::array(), layout = data_.layout, problems = choices_.problems();
+    for (const Mod& m : data_.mods)
+        mods.push_back({{"id", m.id}, {"title", m.title}, {"icon", m.icon}, {"main", m.main}, {"dir", m.dir},
+                        {"revision", m.revision}, {"scope", m.scope}, {"provides", m.provides},
+                        {"multiple", m.multiple}, {"background", m.background}, {"bundled", m.bundled},
+                        {"openable", choices_.openable(m)}});
+    for (const auto& [id, definition] : data_.functions) {
+        Json f = definition;
+        f["providers"] = Json::array();
+        for (const Mod* p : choices_.providers(id)) f["providers"].push_back(p->id);
+        functions.push_back(std::move(f));
+    }
+    layout["window"] = choices_.window();
+    for (const auto& p : data_.problems) problems.push_back(p);
+    return {{"mods", mods}, {"functions", functions}, {"layout", layout}, {"toolbar", choices_.toolbar()},
+            {"triggers", data_.triggers}, {"settings", data_.settings}, {"problems", problems}, {"safe", safe_}};
 }
 
 // 安全模式由最近打开的窗口决定。自带的内容很少，直接读取，不必让窗口等待通知
@@ -104,12 +128,12 @@ void Catalog::apply(CatalogData data) {
 }
 
 void Catalog::saveState() const {
-    Json recent = Json::array();
-    for (const Recent& r : recent_) recent.push_back({{"mod", r.mod}, {"used", r.used}});
+    Json state{{"installed", data_.installed}};
+    choices_.save(state);
     std::error_code ec;
     fs::create_directories(fs::path(stateFile_).parent_path(), ec);
     const std::string temporary = stateFile_ + ".new";
-    std::ofstream(temporary) << Json{{"installed", data_.installed}, {"recent", recent}}.dump(2) << '\n';
+    std::ofstream(temporary) << state.dump(2) << '\n';
     fs::rename(temporary, stateFile_, ec);
 }
 

@@ -26,6 +26,7 @@ private:
         std::string panel;   // 正在显示的面板，还没有打开时为空
         bool answers = false;  // 功能有返回结果，要等用户完成；否则打开面板就算完成
         bool queued = false;   // 同一工作区中有另一个调用在使用这个 mod
+        bool given = false;    // 调用者指定了 mod
         Json result;           // 结束后的状态和输出，没有结束时为 null
         std::vector<Request> waiters;
     };

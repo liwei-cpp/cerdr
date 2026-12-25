@@ -78,12 +78,3 @@ const FunctionInfo* Catalog::function(const QString& id) const {
     const auto it = functions_.constFind(id);
     return it != functions_.constEnd() ? &*it : nullptr;
 }
-
-QStringList Catalog::candidates(const QString& mod, const QString& function) const {
-    QStringList ids = functions_.value(function).providers;
-    if (!mod.isEmpty()) {
-        ids.removeAll(mod);
-        ids.prepend(mod);
-    }
-    return ids;
-}

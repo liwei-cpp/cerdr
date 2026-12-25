@@ -61,6 +61,15 @@ Calls::Calls(uv_loop_t* loop, Hub& hub, const Catalog& catalog, Workspaces& work
         c->panel.clear();
         finish(*c, "cancelled", nullptr);
     });
+    // 面板换了 mod，排在后面的也跟着换，仍然依次显示
+    workspaces.onCallMoved([this](const std::string& id, const std::string& mod) {
+        Call* c = byId(id);
+        if (!c || !c->result.is_null() || c->mod == mod) return;
+        const std::string before = std::exchange(c->mod, mod), workspace = c->workspace;
+        for (Call& x : calls_)
+            if (x.queued && !x.given && x.workspace == workspace && x.mod == before) x.mod = mod;
+        openNext(workspace, before);
+    });
     // 发起的终端结束后，没有人再等结果。面板留给用户，其中可能有还没有用到的内容
     hub.onEvent([this](const Json& e) {
         if (text(e, "t") != "term.exit" || flag(e, "kept")) return;
@@ -91,13 +100,9 @@ void Calls::start(const Request& r) {
     } catch (const std::invalid_argument& e) {
         throw RequestError("bad_input", e.what());
     }
-    const auto providers = data.providers(c.function);
     const std::string with = text(r.params, "with");
-    const auto chosen = with.empty() ? providers.begin() : std::ranges::find(providers, with, &Mod::id);
-    if (chosen == providers.end())
-        throw RequestError("no_provider", with.empty() ? "还没有安装能提供 " + c.function + " 的 mod"
-                                                       : with + " 没有安装，或者不提供 " + c.function);
-    const Mod& mod = **chosen;
+    c.given = !with.empty();
+    const Mod& mod = catalog_.choose(c.function, with);
     if (mod.perWindow()) throw RequestError("unsupported", c.function + " 属于窗口框架，不能这样调用");
 
     c.id = "c" + std::to_string(next_++);

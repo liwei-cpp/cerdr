@@ -17,7 +17,6 @@ namespace cerdr {
 namespace {
 
 constexpr std::size_t kMaxFiles = 2000;  // 一个目录中最多查看的文件数
-constexpr std::size_t kRecent = 3;       // 工具栏上最近使用的 mod 的个数
 constexpr const char* kToolbar = "mod.bar";
 
 const std::set<std::string> kAreas = {"left", "main", "right", "top", "bottom", "tab", "float"};
@@ -332,94 +331,6 @@ bool Mod::canProvide(const std::string& function) const {
 const Mod* CatalogData::mod(const std::string& id) const {
     const auto it = std::ranges::find(mods, id, &Mod::id);
     return it != mods.end() ? &*it : nullptr;
-}
-
-std::vector<const Mod*> CatalogData::providers(const std::string& function) const {
-    std::vector<const Mod*> found;
-    for (const Mod& m : mods)
-        if (m.canProvide(function)) found.push_back(&m);
-    return found;
-}
-
-Placement CatalogData::place(const std::string& function, const Mod& mod) const {
-    const Json* byFunction = nullptr;
-    if (const auto it = layout.find("placements"); it != layout.end())
-        for (const Json& e : *it) {
-            if (text(e, "mod") == mod.id) return {text(e, "area", mod.placement), num(e, "size", 0)};
-            if (!byFunction && !function.empty() && text(e, "function") == function) byFunction = &e;
-        }
-    if (byFunction) return {text(*byFunction, "area", mod.placement), num(*byFunction, "size", 0)};
-    return {mod.placement, 0};
-}
-
-bool CatalogData::openable(const Mod& mod) const {
-    if (mod.background) return false;
-    return std::ranges::none_of(mods, [&](const Mod& frame) {
-        return frame.bundled && frame.perWindow() &&
-               std::ranges::any_of(frame.provides, [&](const auto& f) { return mod.canProvide(f); });
-    });
-}
-
-const Mod* CatalogData::chosen(const Json& entry) const {
-    if (const std::string id = text(entry, "mod"); !id.empty()) return mod(id);
-    const auto candidates = providers(text(entry, "function"));
-    return candidates.empty() ? nullptr : candidates.front();
-}
-
-// 先是 layout 指定的，然后是最近使用的
-Json CatalogData::toolbar(const std::vector<Recent>& recent) const {
-    Json buttons = Json::array();
-    std::set<std::string> shown;
-    if (const auto it = layout.find("toolbar"); it != layout.end())
-        for (const Json& e : *it) {
-            const Mod* m = chosen(e);
-            if (!m || !shown.insert(m->id).second) continue;
-            const std::string icon = text(e, "icon");
-            buttons.push_back({{"mod", m->id}, {"function", text(e, "function")},
-                               {"icon", icon.empty() ? "" : (fs::path(layoutDir) / icon).string()}});
-        }
-    for (const Recent& r : recent)
-        if (const Mod* m = mod(r.mod); m && openable(*m) && shown.insert(m->id).second)
-            buttons.push_back({{"mod", m->id}, {"function", ""}, {"icon", ""}});
-    return buttons;
-}
-
-void CatalogData::markUsed(std::vector<Recent>& recent, const std::string& id) const {
-    const Mod* m = mod(id);
-    if (!m || !openable(*m)) return;
-    if (const auto it = layout.find("toolbar"); it != layout.end())
-        for (const Json& e : *it)
-            if (chosen(e) == m) return;  // 已经有固定的按钮
-    int last = 0;
-    for (const Recent& r : recent) last = std::max(last, r.used);
-    auto place = std::ranges::find(recent, id, &Recent::mod);
-    if (place == recent.end() && recent.size() < kRecent) place = recent.insert(recent.end(), Recent{});
-    // 已经卸载的最先让出位置
-    if (place == recent.end())
-        place = std::ranges::min_element(recent, {}, [&](const Recent& r) { return mod(r.mod) ? r.used : -1; });
-    *place = {id, last + 1};
-}
-
-Json CatalogData::describe(const std::vector<Recent>& recent) const {
-    Json m = Json::array(), f = Json::array();
-    for (const Mod& x : mods)
-        m.push_back({{"id", x.id}, {"title", x.title}, {"icon", x.icon}, {"main", x.main}, {"dir", x.dir},
-                     {"revision", x.revision}, {"scope", x.scope}, {"provides", x.provides},
-                     {"multiple", x.multiple}, {"background", x.background}, {"bundled", x.bundled},
-                     {"openable", openable(x)}});
-    for (const auto& [id, definition] : functions) {
-        Json x = definition;
-        x["providers"] = Json::array();
-        for (const Mod* p : providers(id)) x["providers"].push_back(p->id);
-        f.push_back(std::move(x));
-    }
-    // 窗口不重复选择位置的规则，由这里补全
-    Json shown = layout;
-    if (shown.contains("window"))
-        for (Json& e : shown["window"])
-            if (const Mod* x = chosen(e); x && !e.contains("area")) e["area"] = place(text(e, "function"), *x).area;
-    return {{"mods", m},           {"functions", f}, {"layout", std::move(shown)}, {"toolbar", toolbar(recent)},
-            {"triggers", triggers}, {"settings", settings}, {"problems", problems}};
 }
 
 CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bool safe) {

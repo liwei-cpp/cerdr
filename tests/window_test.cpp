@@ -686,6 +686,60 @@ private slots:
         QTRY_VERIFY(findView());
     }
 
+    // mod 出错后换成别的，前一个保存的内容不交给后一个；修好后换回来，内容还在
+    void replacedPanel() {
+        const auto notes = [](const char* name) {
+            return QStringLiteral("Panel {\n  Text { objectName: \"%1\"; text: savedState ? savedState.text : \"empty\" }\n"
+                                  "  function keep() { savedState = { text: \"by %1\" } }\n}\n").arg(name);
+        };
+        const QString fields = "\"provides\": [\"x/notes\"]";
+        installMod("first", fields, notes("first"));
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("first"));
+        installMod("second", fields, notes("second"));
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("second"));
+        const auto save = [&](const char* name) {
+            return QMetaObject::invokeMethod(item(name)->parentItem(), "keep");
+        };
+        openPanel({{"function", "x/notes"}});
+        QTRY_COMPARE(textOf("first"), "empty");
+        QVERIFY(save("first"));
+        QCOMPARE(textOf("first"), "by first");
+
+        // 重新打开窗口时它已经坏了：换成另一个，并说明原因
+        QTest::qWait(400);  // 等状态保存
+        engine_.reset();
+        installMod("first", fields, "Panel { oops: 1 }\n");
+        openWindow();
+        QTRY_COMPARE(textOf("second"), "empty");
+        QTRY_VERIFY2(problem().contains("“first”有错误") && problem().contains("oops"), qPrintable(problem()));
+        QVERIFY(workspaces_->current()->openMods().contains("second") && !workspaces_->current()->openMods().contains("first"));
+        QVERIFY(save("second"));
+
+        installMod("first", fields, notes("first"));
+        QTRY_COMPARE(textOf("first"), "by first");
+        QCOMPARE(problem(), QString());
+        QVERIFY(!item("second"));
+
+        // 临时打开的界面同样能换
+        installMod("my-menu", "\"provides\": [\"mod.menu\"], \"scope\": \"window\"", "Panel { oops: 1 }\n");
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("my-menu"));
+        QTRY_VERIFY(findView());
+        QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
+        QTRY_VERIFY2(problem().contains("“my-menu”有错误"), qPrintable(problem()));
+        QTRY_VERIFY(item("mod-first"));
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(findView());
+
+        for (const char* name : {"first", "second", "my-menu"})
+            QVERIFY(QDir(config() + "/mods/" + name).removeRecursively());
+        QTRY_VERIFY(!CerdrApi::of(engine_.get())->catalog()->mod("my-menu"));
+        QTRY_COMPARE(workspaces_->current()->openMods().size(), 2);
+        const auto panel = static_cast<PanelInfo*>(workspaces_->current()->panels()->items().value(1));
+        workspaces_->closePanel(panel);
+        QTRY_COMPARE(workspaces_->current()->panels()->count(), 1);
+        QTRY_VERIFY(findView());
+    }
+
     // 同一个工作区里的两个终端，输入只进入有焦点的那个
     void twoTerminals() {
         openPanel({{"function", "terminal.open"}});
@@ -1322,7 +1376,8 @@ private slots:
         write("functions/x/only.json", "{\"id\": \"x/only\", \"version\": 1, \"title\": \"只有一个\", \"description\": \"测试\", "
                                        "\"input\": {}, \"output\": {}}");
         installMod("broken", "\"provides\": [\"x/only\"]", "Panel { nothing: 1 }\n");
-        QTRY_COMPARE(CerdrApi::of(engine_.get())->catalog()->candidates({}, "x/only"), QStringList{"broken"});
+        const Catalog* catalog = CerdrApi::of(engine_.get())->catalog();
+        QTRY_VERIFY(catalog->function("x/only") && catalog->function("x/only")->providers == QStringList{"broken"});
         const QString failed = call({}, "x/only");
         QVERIFY2(failed.contains("\"failed\"") && failed.contains("nothing"), qPrintable(failed));
         QVERIFY(QFile::remove(config() + "/functions/x/only.json"));
