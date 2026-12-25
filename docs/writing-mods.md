@@ -47,7 +47,7 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 | `id`、`title`、`main` | 必需。`id` 与目录名相同，不能与自带的 mod 重名 |
 | `icon` | 图标文件，显示为 16×16，建议用 SVG，颜色要适合深色背景。没有时显示名称的首字 |
 | `provides` | 提供的功能，见 [functions](../functions)。可以没有，用户仍能从工具栏和菜单打开 |
-| `placement` | `left`、`main`、`right`（默认）、`top`、`bottom` |
+| `placement` | 建议的位置，由 layout 和用户最终决定：`left`、`main`、`right`（默认）、`top`、`bottom` |
 | `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份 |
 | `multiple` | `true` 表示同一个工作区中可以打开多个 |
 
@@ -119,4 +119,4 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 - Repeater 或 ListView 直接使用 `Cerdr.workspaces` 时，项目增减不会重建其余的项；使用 `.order` 时顺序变化会重建全部。
 - 有错误时，窗口底部显示文件和行号，并继续使用上一个可用版本；从未成功过时改用下一个能提供该功能的 mod。
 - `cerdr --safe` 只加载自带的 mod。
-- 还不能使用：直接读写文件（可以用 `exec` 运行命令）；取得 `Cerdr.call` 的结果；C++ 动态库（3.5）。
+- 还不能使用：直接读写文件（可以用 `exec` 运行命令）；取得 `Cerdr.call` 的结果；C++ 动态库（3.6）。
