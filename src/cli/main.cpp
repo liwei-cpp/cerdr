@@ -1,0 +1,113 @@
+// 命令行程序，供用户、脚本和 agent 使用。不带参数时打开窗口。
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <cstdio>
+#include <cstring>
+#include <exception>
+#include <nlohmann/json.hpp>
+#include <stdexcept>
+#include <string>
+
+#include "common/launch.h"
+#include "common/paths.h"
+#include "common/protocol.h"
+
+namespace {
+
+using Json = nlohmann::json;
+
+constexpr const char* kUsage =
+    "用法：cerdr [命令]\n"
+    "  （无参数）      打开窗口，新终端位于当前目录\n"
+    "  ls              列出终端及其状态\n"
+    "  read <终端>     输出终端中的文字，例如 cerdr read local/t1\n"
+    "  close <终端>    关闭终端\n"
+    "  stop            停止后台程序，所有终端随之结束\n";
+
+class Client {
+public:
+    explicit Client(int fd) : fd_(fd) {
+        send({{"t", "hello"}, {"protocol", cerdr::protocol::kVersion}, {"role", "cli"},
+              {"caps", Json::array()}});
+        if (receive().value("t", "") != "hello") throw std::runtime_error("后台程序没有应答");
+    }
+    ~Client() { ::close(fd_); }
+
+    Json request(const std::string& method, Json params = Json::object()) {
+        send({{"t", "req"}, {"id", 1}, {"m", method}, {"p", std::move(params)}});
+        for (;;) {
+            const Json m = receive();
+            if (m.value("t", "") != "res") continue;
+            if (m.contains("err")) throw std::runtime_error(m["err"].value("message", "失败"));
+            return m["ok"];
+        }
+    }
+
+private:
+    void send(const Json& m) {
+        const std::string s = m.dump() + "\n";
+        for (std::size_t i = 0; i < s.size();) {
+            const ssize_t n = ::send(fd_, s.data() + i, s.size() - i, MSG_NOSIGNAL);
+            if (n <= 0) throw std::runtime_error("与后台程序的连接已断开");
+            i += static_cast<std::size_t>(n);
+        }
+    }
+    Json receive() {
+        for (;;) {
+            if (const auto end = buffer_.find('\n'); end != std::string::npos) {
+                Json m = Json::parse(buffer_.substr(0, end));
+                buffer_.erase(0, end + 1);
+                return m;
+            }
+            char b[65536];
+            const ssize_t n = ::read(fd_, b, sizeof b);
+            if (n <= 0) throw std::runtime_error("与后台程序的连接已断开");
+            buffer_.append(b, static_cast<std::size_t>(n));
+        }
+    }
+    int fd_;
+    std::string buffer_;
+};
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    try {
+        if (argc == 1) {
+            const std::string w = cerdr::siblingProgram("cerdr-window");
+            ::execlp(w.c_str(), w.c_str(), nullptr);
+            throw std::runtime_error("无法启动 " + w + "：" + std::strerror(errno));
+        }
+        const std::string cmd = argv[1];
+        const bool needsTerm = cmd == "read" || cmd == "close";
+        if ((cmd != "ls" && cmd != "stop" && !needsTerm) || argc != (needsTerm ? 3 : 2)) {
+            const bool help = cmd == "--help" || cmd == "help";
+            std::fputs(kUsage, help ? stdout : stderr);
+            return help ? 0 : 2;
+        }
+        const int fd = cerdr::connectServer(cerdr::runtimeDir());
+        if (fd < 0) {
+            std::fputs("后台程序没有运行\n", stderr);
+            return 1;
+        }
+        Client client(fd);
+        if (cmd == "ls") {
+            const Json r = client.request("term.list");
+            for (const Json& t : r["terms"])
+                std::printf("%s\t%s\t%s\t%s\n", t.value("term", "").c_str(),
+                            t["status"].is_object() ? t["status"].value("state", "").c_str() : "-",
+                            (t.value("name", "").empty() ? t.value("title", "") : t.value("name", "")).c_str(),
+                            t.value("cwd", "").c_str());
+        } else if (cmd == "stop") {
+            client.request("server.stop");
+        } else {
+            const Json r = client.request("term." + cmd, {{"term", argv[2]}});
+            if (cmd == "read") std::printf("%s\n", r.value("text", "").c_str());
+        }
+        return 0;
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "cerdr: %s\n", e.what());
+        return 1;
+    }
+}

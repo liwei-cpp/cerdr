@@ -1,0 +1,106 @@
+# cerdr 协议（版本 1）
+
+窗口、命令行和其它机器都用它与 `cerdr-server` 通信。设计原因见 [architecture.md](architecture.md) 第 3、4 节。
+
+## 基本规则
+
+- 一条可靠的双向字节流，每行一个 JSON 对象，UTF-8 编码。
+- 连接后双方先发送 `hello`。不认识的字段和消息类型一律忽略。
+- 终端地址写作 `机器/编号`。每个 server 都把自己叫作 `local`，转发时由连接方替换机器名。
+
+```json
+{"t":"hello","protocol":1,"role":"window","caps":[]}
+```
+
+`role` 是 `window`、`cli` 或 `server`。
+
+## 请求
+
+```json
+{"t":"req","id":1,"m":"term.create","p":{"cwd":"/home/me","attach":true}}
+{"t":"res","id":1,"ok":{"term":"local/t1"}}
+{"t":"res","id":1,"err":{"code":"unknown_term","message":"没有终端 local/t9"}}
+```
+
+| 请求 | 参数 | 结果 |
+|---|---|---|
+| `term.create` | `command` 或 `argv`（都没有时打开用户的 shell）、`cwd`、`name`、`machine`、尺寸、`attach` | 终端信息 |
+| `term.list` | `machine` | `terms`：终端信息的数组；`current`：用户最近查看的终端 |
+| `term.attach` | `term`、尺寸、`focused` | 终端信息，随后发送完整画面 |
+| `term.detach`、`term.close` | `term` | |
+| `term.rename` | `term`、`name`（为空时恢复显示标题） | 终端信息 |
+| `term.copy` | `term` | `text`：选中的文字 |
+| `term.read` | `term` | `text`：全部文字，包括历史输出 |
+| `server.stop` | | |
+
+- 尺寸：`cols`、`rows`、`cellWidth`、`cellHeight`（像素）。
+- `command` 是一行命令，由用户的 shell 运行，因此能用到其中设置的 `PATH`。`argv` 直接运行。
+- `cwd` 可以用 `~` 开头，表示终端所在机器的主目录。
+- 新建后要显示的终端应使用 `attach`。分成两次请求时，很快结束的程序可能来不及显示。
+
+### 终端信息
+
+```json
+{"term":"local/t1","name":"","title":"修改登录页面","command":"claude","cwd":"/home/me/app","branch":"main",
+ "cols":120,"rows":40,
+ "status":{"state":"blocked","kind":"permission","message":"approve Bash: rm -rf build","app":"claude-code",
+           "title":"","progress":-1,"age":5200},
+ "notice":null}
+```
+
+- `name` 是用户起的名字，`title` 是程序设置的标题，已去掉开头的转动符号。
+- `cwd` 和 `branch` 是前台程序所在的目录及其 git 分支，每秒检查一次。
+- `status` 来自程序自己的报告（OSC 7501），没有报告时为 `null`。cerdr 不根据画面上的文字猜测。
+  - `state`：`idle`、`working`、`done`、`blocked`、`error`。`kind` 说明在等什么：`permission`、`question`、`auth` 或为空。
+  - 程序同时报告多件事时，有任何一件在等用户就给出它，否则给出程序自身的状态。
+  - 用户看到终端后，`done` 和 `error` 变为 `idle`。程序结束后，状态随之清除。
+- `notice`：`{text, age}`，用户还没有看到的通知或响铃（响铃时 `text` 为空）。程序会报告状态时不使用。
+- `age` 是经过的毫秒数。各台机器的时钟可能不同，因此不使用时刻。
+- `exit`：程序已经结束、只保留画面时的退出代码；仍在运行时没有这一项。
+
+用 `command` 或 `argv` 启动的程序出错退出时，画面保留到 `term.close` 为止，供用户查看原因。正常退出、被 Ctrl+C 结束以及普通 shell 退出时，终端直接消失。
+
+## 输入（没有应答）
+
+都带有 `term`。坐标以格为单位，从 0 开始。`mods`：Shift 1，Ctrl 2，Alt 4，Super 8。
+
+| 消息 | 字段 |
+|---|---|
+| `term.key` | `key`（名称见 `src/server/key_names.inc`）、`text`、`base`（不按 Shift 时的字符）、`mods`、`action`：`press`、`repeat`、`release` |
+| `term.text` | `text`：输入法、听写提交的文字 |
+| `term.paste` | `text` |
+| `term.mouse` | `action`：`press`、`release`、`move`；`button`、`mods`、`x`、`y` |
+| `term.wheel` | `lines`（正数向下）、`mods`、`x`、`y`。由 server 决定是交给程序还是滚动历史输出 |
+| `term.scroll` | `lines` |
+| `term.select` | `action`：`start`、`extend`、`all`、`clear`；`kind`：`char`、`word`、`line`；`x`、`y` |
+| `term.resize` | 尺寸 |
+| `term.focus` | `focused`：用户是否正在看这个终端 |
+
+滚动位置和选取范围属于终端，同时显示它的窗口看到的相同。
+
+## 事件
+
+| 消息 | 内容 |
+|---|---|
+| `term.screen` | 画面，见下文。只发给接上的窗口 |
+| `clipboard.write` | `text`：程序要求写入剪贴板。只发给接上的窗口 |
+| `term.info` | 终端信息有变化 |
+| `term.bell` | 响铃 |
+| `term.exit` | `code`：退出代码，被信号结束时为 128 加信号编号；`kept`：是否保留画面。保留的终端在关闭时会再发送一次，`kept` 为假 |
+| `machine.offline` | `machine` |
+
+### 画面
+
+```json
+{"t":"term.screen","term":"local/t1","full":false,"cols":80,"rows":24,
+ "fg":13948116,"bg":1973790,"mouse":false,"scroll":[500,476,24],
+ "cursor":{"x":2,"y":1,"visible":true,"style":"block","blink":true},
+ "lines":[[0,[[0,1,"red",13395558,-1,1],[4,2,"中文",-1,-1,0]],[0,3]]]}
+```
+
+- `full` 为真时先清除已有的画面；否则 `lines` 只含有变化的行。
+- 一行是 `[行号, 文字段, 选取范围]`，没有选取时省略第三项。
+- 一段文字是 `[起始列, 每个字符占的格数, 文字, 前景色, 背景色, 属性]`。颜色为 `0xRRGGBB`，-1 表示使用默认颜色。属性见 `src/common/protocol.h`。
+- `scroll` 是 `[总行数, 当前位置, 显示的行数]`。
+- 光标不在画面内时 `cursor` 为 `null`。
+- 窗口来不及接收时，server 跳过中间的画面，之后直接发送最新的。

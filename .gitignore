@@ -1,0 +1,11 @@
+# 构建结果
+/build*/
+
+# 下载的工具和第三方源码，版本见 scripts/setup.sh
+/.toolchain/
+/third_party/ghostty/
+
+# 仅供参考的 herdr 源码
+/herdr/
+/herdr-core/
+/herdr-app/
