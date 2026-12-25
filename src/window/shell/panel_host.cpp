@@ -36,6 +36,9 @@ void PanelHost::componentComplete() {
     connect(info_, &PanelInfo::inputChanged, this, [this] {
         if (panel_) panel_->setInput(info_->input());
     });
+    connect(info_, &PanelInfo::callChanged, this, [this] {
+        if (panel_) panel_->setCall(info_->call());
+    });
     choose();
 }
 
@@ -53,6 +56,7 @@ void PanelHost::takeFocus() {
 void PanelHost::choose() {
     if (!info_) return;
     const Catalog& catalog = *api_->catalog();
+    QString problem = tr("没有可以使用的 mod");
     for (const QString& id : catalog.candidates(info_->mod(), info_->function())) {
         const ModInfo* mod = catalog.mod(id);
         if (!mod) continue;
@@ -69,15 +73,28 @@ void PanelHost::choose() {
             }
             failed_.insert(version);
             broken_ = id;
-            emit failed(tr("“%1”有错误：%2").arg(mod->title, error));
+            problem = tr("“%1”有错误：%2").arg(mod->title, error);
+            emit failed(problem);
         }
         if (panel_ && id == mod_) return;  // 保留上一个可用版本
     }
-    if (!panel_ || catalog.mod(mod_)) return;
+    if (panel_ && catalog.mod(mod_)) return;
+    // 不能让调用者一直等下去
+    answer("call.fail", "message", problem);
+    if (!panel_) return;
     // 正在显示的 mod 已经卸载，也没有别的可以代替
     discard();
     mod_.clear();
     emit panelChanged();
+}
+
+bool PanelHost::answer(const QString& method, const QString& key, const QJsonValue& value) {
+    if (!info_ || info_->call().isEmpty()) return false;
+    api_->link()->request(method, {{"panel", info_->id()}, {key, value}},
+                          [self = QPointer(this)](const QJsonObject&, const QString& error) {
+                              if (self && !error.isEmpty()) emit self->failed(error);
+                          });
+    return true;
 }
 
 QString PanelHost::load(const ModInfo& mod) {
@@ -101,6 +118,7 @@ QString PanelHost::load(const ModInfo& mod) {
         panel->setWorkspace(info_->workspace());
         panel->setInput(info_->input());
         panel->setSavedState(info_->state);
+        panel->setCall(info_->call());
         panel->setSize(size());
         panel->setParentItem(this);
     }
@@ -114,6 +132,10 @@ QString PanelHost::load(const ModInfo& mod) {
 
     connect(panel, &Panel::closeRequested, this, &PanelHost::closeRequested);
     connect(panel, &Panel::restartRequested, this, &PanelHost::restartRequested);
+    connect(panel, &Panel::completeRequested, this, [this](const QVariantMap& output) {
+        if (!answer("call.finish", "output", QJsonObject::fromVariantMap(output))) emit closeRequested();
+    });
+    connect(panel, &Panel::failRequested, this, [this](const QString& message) { answer("call.fail", "message", message); });
     connect(panel, &Panel::savedStateChanged, this, [this, panel] {
         info_->state = panel->savedState();
         saveDelay_.start();

@@ -1,0 +1,25 @@
+{
+  "id": "diff.view",
+  "version": 1,
+  "title": "审阅代码改动",
+  "description": "向用户展示 git 仓库中还没有提交的改动，用户可以针对具体的行填写意见，完成后返回这些意见。",
+  "agent": true,
+  "input": {
+    "repo": { "type": "path", "required": true, "description": "仓库所在的目录" },
+    "base": { "type": "string", "default": "HEAD", "description": "与哪个版本比较" }
+  },
+  "output": {
+    "summary": { "type": "string", "description": "总体意见。它和 comments 都为空时，表示用户没有意见" },
+    "comments": {
+      "type": "object[]",
+      "description": "针对具体行的意见",
+      "fields": {
+        "file": { "type": "string", "required": true, "description": "相对于仓库的根目录" },
+        "line": { "type": "int", "required": true },
+        "side": { "type": "string", "default": "new", "description": "行号属于改动前（old）还是改动后（new）的文件" },
+        "code": { "type": "string", "description": "这一行的内容" },
+        "text": { "type": "string", "required": true, "description": "用户的意见" }
+      }
+    }
+  }
+}

@@ -61,6 +61,8 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 
 规则的格式见 [mod-design.md](mod-design.md) 第 7 节。
 
+功能定义中写 `"agent": true`，表示适合 agent 使用：它会出现在 `cerdr functions` 中，用户同意后也写入 Claude Code 的说明，`description` 要让 agent 能判断什么时候该用。有返回结果的功能要写 `output`。完整的例子见 [diff.view](../functions/diff.view.json) 和提供它的 [review](../mods/review)。
+
 ## 怎样打开
 
 - 工具栏右边的 `⋯`，或 Ctrl+Shift+P：列出全部 mod，在当前工作区中打开。最近使用的有自己的按钮，再按一次关闭。
@@ -77,7 +79,11 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 | `focusItem` | 得到键盘焦点时由哪个元素接收输入。不设置表示不需要键盘，点击后焦点回到原处 |
 | `dirty` | 有未提交的内容时设为 `true`，用户关闭前会先确认 |
 | `savedState` | 可以保存为 JSON 的状态，重新打开窗口或 mod 更新后交还。修改时要整个重新赋值，例如 `savedState = { text: "…" }` |
-| `close()` | 关闭面板 |
+| `close()` | 关闭面板。有人在等结果时，对方得到“已取消” |
+| `call` | agent 或脚本在等结果时，是这次调用的编号，否则为空。面板已经打开时可能接到新的调用，内容也许已经变化，在 `onCallChanged` 中重新读取 |
+| `complete(结果)` | 工作完成，按功能定义的 `output` 填写结果；面板随之关闭 |
+| `fail(原因)` | 无法完成，把原因告诉等待的一方。没有人在等时不起作用 |
+| `exec({ argv, cwd, timeout }, r => …)` | 在工作区所在的机器上运行命令。`cwd` 默认为工作区的目录，`timeout` 默认 30000 毫秒。结束后 `r` 中有 `code`、`out`、`err`、`truncated`（输出超过 4 MB）；没有运行成功时 `r.error` 是原因。面板关闭后不再回调 |
 | `restart()` | 重新运行面板中已结束的终端 |
 
 ## Cerdr
@@ -89,7 +95,7 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 | `.select(w)`、`.selectNext(1)`、`.selectWaiting()` | 切换 |
 | `.create({folder, command, name}, error => …)` | 新建。`command` 为空时打开 shell；写 `mod` 时以它为主体，没有终端；`error` 为空表示成功 |
 | `.close(w)`、`.rename(w, name)` | 关闭（需要时先请用户确认）、改名 |
-| `Cerdr.terminals` | 所有终端，可以作为模型，每项的 `terminal` 是一个 `Terminal`；`.find(address)`、`.close(t)`、`.rename(t, name)` |
+| `Cerdr.terminals` | 所有终端，可以作为模型，每项的 `terminal` 是一个 `Terminal`；`.find(address)`、`.close(t)`、`.rename(t, name)`、`.paste(t, 文字)`（与用户粘贴相同，不会按回车） |
 | `Cerdr.call(功能, 输入)` | 使用一个功能，由 cerdr 选择 mod 并打开面板 |
 | `Cerdr.mods` | 用户能打开的全部 mod，每项有 `id`、`title`、`icon`、`multiple`、`scope` |
 | `Cerdr.toolbar` | 工具栏上的按钮，每项有 `mod`、`function`、`title`、`icon`、`multiple` |
@@ -98,10 +104,11 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 | `Cerdr.trigger(on, 值)` | 按触发规则处理一次点击：`("click.path", { path, line })` 或 `("click.url", { url })` |
 | `Cerdr.notify(文字)` | 在窗口底部显示提示 |
 | `Cerdr.shortPath(路径)` | 用来显示的路径，用户目录写成 `~` |
-| `Cerdr.theme` | 颜色 `background`、`sidebar`、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`scrollbar`；`fontSize`、`smallFontSize`（像素） |
+| `Cerdr.theme` | 颜色 `background`、`sidebar`、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`addedBackground`、`removedBackground`、`scrollbar`；`terminalFont`；`fontSize`、`smallFontSize`（像素） |
 | `Cerdr.settings` | 用户的 `settings.json` |
+| `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, error => …)` |
 
-- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（已经打开的 mod）、`urgency`（大于 0 表示需要处理）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
+- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（已经打开的 mod）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
 - `Terminal`：`address`、`label`、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`state`（`idle`、`working`、`done`、`blocked`、`error` 或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`ended`、`exitCode`。
 - `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。用户按住 Ctrl 点击网址或文件路径时发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
 
@@ -112,4 +119,4 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 - Repeater 或 ListView 直接使用 `Cerdr.workspaces` 时，项目增减不会重建其余的项；使用 `.order` 时顺序变化会重建全部。
 - 有错误时，窗口底部显示文件和行号，并继续使用上一个可用版本；从未成功过时改用下一个能提供该功能的 mod。
 - `cerdr --safe` 只加载自带的 mod。
-- 还不能使用：运行命令和读写文件、返回结果（3.4）；C++ 动态库（3.5）。
+- 还不能使用：直接读写文件（可以用 `exec` 运行命令）；取得 `Cerdr.call` 的结果；C++ 动态库（3.5）。

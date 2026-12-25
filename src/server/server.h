@@ -6,7 +6,10 @@
 #include <string>
 #include <vector>
 
+#include "server/agent_guide.h"
+#include "server/calls.h"
 #include "server/catalog.h"
+#include "server/commands.h"
 #include "server/files.h"
 #include "server/hub.h"
 #include "server/machines.h"
@@ -34,6 +37,9 @@ private:
     Terminals terminals_;
     Catalog catalog_;
     Workspaces workspaces_;
+    Calls calls_;
+    Commands commands_;
+    AgentGuide guide_;
 };
 
 }  // namespace cerdr

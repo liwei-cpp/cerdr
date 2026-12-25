@@ -14,7 +14,7 @@ ctest --test-dir build -j4 --output-on-failure
 build/bin/cerdr                       # 打开窗口
 ```
 
-- 用 `CERDR_DIR`、`CERDR_CONFIG_DIR`、`CERDR_STATE_DIR` 三个环境变量指向临时目录来隔离，避免影响用户正在使用的后台程序和设置。不要对默认目录运行 `cerdr stop`。
+- 用 `CERDR_DIR`、`CERDR_CONFIG_DIR`、`CERDR_STATE_DIR` 三个环境变量指向临时目录来隔离，避免影响用户正在使用的后台程序和设置。不要对默认目录运行 `cerdr stop`。同时把 `CLAUDE_CONFIG_DIR` 指向临时目录，不能改动用户真正的 `~/.claude`。
 - 窗口测试不显示窗口。设置 `CERDR_SHOTS=<目录>` 保存截图；再设置 `CERDR_TEST_COMMAND=claude`、`CERDR_TEST_WAIT=6000`，运行 `window_test otherProgram`，可以查看其它程序的界面。
 
 ## 代码
@@ -22,9 +22,9 @@ build/bin/cerdr                       # 打开窗口
 | 目录 | 内容 |
 |---|---|
 | `src/common` | 协议常量、地址、路径、启动 server |
-| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和选择的规则）；`workspaces` 工作区和面板 |
-| `src/cli` | `cerdr` 命令 |
-| `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`workspaces`、`terminals`，`theme` 颜色和字体，`terminal_view` 绘制和输入，`links` 找出文字中的网址和路径；`server_link` 连接和 `catalog` 不提供给 mod |
+| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和选择的规则）；`workspaces` 工作区和面板；`calls` 功能调用，`fields` 按定义检查输入和输出；`commands` 替 mod 运行命令；`agent_guide` 供 Claude Code 阅读的说明 |
+| `src/cli` | `cerdr` 命令，`functions` 是供 agent 使用的部分 |
+| `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`workspaces`、`terminals`，`theme` 颜色和字体，`terminal_view` 绘制和输入，`links` 找出文字中的网址和路径，`agent_guide` 供 agent 阅读的说明；`server_link` 连接和 `catalog` 不提供给 mod |
 | `src/window/shell` | QML 模块 `Cerdr.Shell`，窗口框架：`Main` 焦点、cerdr 自己的操作和提示，`PanelArea` 摆放面板，`panel_host` 加载 mod |
 | `mods`、`functions`、`layouts`、`triggers.json` | 自带的 mod、功能、layout 和触发规则（包括全部快捷键），构建时复制到 `build/share/cerdr` |
 | `examples/mods` | 示例 mod，由窗口测试检查能否使用 |
@@ -52,6 +52,7 @@ build/bin/cerdr                       # 打开窗口
 - 隐藏的 QML 元素仍会保留键盘焦点。焦点归谁由 `Main.qml` 的 `checkFocus` 统一处理。
 - 删除 mod 的界面前先删除它的 QQmlContext，否则删除过程中绑定会读到空的 `parent`，输出大量警告。
 - QTRY_* 每次等待约 50 毫秒，不能用来测量时间。
+- 刚关闭的面板可能还没有删除，`used` 仍指向它；要用 `activeHost()`，不能直接把焦点交给 `used`。
 - QML 的 Repeater 里不要写 `win: win` 这类同名属性，右边取到的是组件自己尚未赋值的属性。
 
 `herdr/`、`herdr-core/`、`herdr-app/` 是参考源码，不属于本项目，不要修改。

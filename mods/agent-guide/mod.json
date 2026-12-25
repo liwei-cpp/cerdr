@@ -1,0 +1,8 @@
+{
+  "id": "agent-guide",
+  "title": "agent 说明",
+  "main": "Main.qml",
+  "provides": ["agent.guide"],
+  "placement": "main",
+  "scope": "window"
+}

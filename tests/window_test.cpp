@@ -1,6 +1,8 @@
 // 用真正的 server 和窗口界面测试：按键、输入法、画面、关闭窗口后继续运行、多个 agent、mod。
 // 设置 CERDR_SHOTS=<目录> 时保存截图。
 #include <QClipboard>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QDir>
 #include <QDirIterator>
 #include <QElapsedTimer>
@@ -56,6 +58,10 @@ class WindowTest : public QObject {
     }
     QString closing() const {
         return idOf(qobject_cast<WorkspaceInfo*>(win_->property("closing").value<QObject*>()));
+    }
+    QString closingPanel() const {
+        const auto* p = qobject_cast<PanelInfo*>(win_->property("closing").value<QObject*>());
+        return p ? p->id() : QString();
     }
     void setClosing(WorkspaceInfo* w) { win_->setProperty("closing", QVariant::fromValue<QObject*>(w)); }
     QString problem() const { return win_->property("problem").toString(); }
@@ -208,6 +214,7 @@ private slots:
         qputenv("CERDR_DIR", dir_.path().toUtf8() + "/run");
         qputenv("CERDR_CONFIG_DIR", config().toUtf8());
         qputenv("CERDR_STATE_DIR", dir_.path().toUtf8() + "/state");
+        qputenv("CLAUDE_CONFIG_DIR", dir_.path().toUtf8() + "/claude");  // 不能碰用户真正的设置
         if (const QString font = qEnvironmentVariable("CERDR_TEST_FONT"); !font.isEmpty())
             write("settings.json", "{\"fontFamily\": \"" + font + "\"}");
         qputenv("SHELL", "/bin/sh");
@@ -732,7 +739,7 @@ private slots:
         const QString shell = current();
         for (const QString& id : QDir(config() + "/mods").entryList(QDir::Dirs | QDir::NoDotAndDotDot))
             QVERIFY(QDir(config() + "/mods/" + id).removeRecursively());  // 之前的测试装上的
-        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 1);
+        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 2);
         QTRY_VERIFY(item("button-terminal") && item("button-more"));
         const auto place = [&](const QString& name) { return middle(name).x(); };
 
@@ -834,7 +841,7 @@ private slots:
             installMod(QStringLiteral("many-%1").arg(i), "\"placement\": \"right\"",
                        QStringLiteral("Panel { objectName: \"many-%1\" }\n").arg(i));
         installMod("shared", "\"scope\": \"window\"", "Panel {}\n");
-        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 42);  // 还有终端和 shared
+        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 43);  // 还有终端、审阅和 shared
         QTRY_VERIFY(findView());
         const auto inside = [&](const QString& name) {  // 在窗口之内，没有被截掉
             const QPoint p = middle(name);
@@ -885,14 +892,14 @@ private slots:
         // 工具栏的菜单同样可以滚动
         QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
         QTRY_VERIFY(item("modFilter") && item("modFilter")->hasActiveFocus());
-        for (int i = 0; i < 41; ++i) QTest::keyClick(win_, Qt::Key_Down);
+        for (qsizetype i = CerdrApi::of(engine_.get())->mods().size(); i > 1; --i) QTest::keyClick(win_, Qt::Key_Down);
         QTRY_VERIFY(inside("mod-terminal"));
         shot("mod-menu-many");
         QTest::keyClick(win_, Qt::Key_Escape);
         QTRY_VERIFY(!item("modMenu") && findView());
         for (const QString& id : QDir(config() + "/mods").entryList(QDir::Dirs | QDir::NoDotAndDotDot))
             QVERIFY(QDir(config() + "/mods/" + id).removeRecursively());
-        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 1);
+        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 2);
     }
 
     // 用 PDF 阅读器验收：从新建菜单打开，没有终端；重新打开窗口后还在原来那一页；点击终端里的文件名打开
@@ -1002,6 +1009,290 @@ private slots:
     }
 
     // 自带的 mod 与用户的 mod 一样，只能使用公开接口
+    // agent 在自己的终端里请用户审阅改动，用户写下意见，agent 得到结果
+    void review() {
+        const QString repo = QFileInfo(dir_.path()).canonicalFilePath() + "/repo", shell = current();
+        const auto put = [&](const QString& name, const QByteArray& content) {
+            QDir().mkpath(QFileInfo(repo + '/' + name).path());
+            QFile f(repo + '/' + name);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(content);
+        };
+        const auto git = [&](const QStringList& args) {
+            QProcess p;
+            p.setWorkingDirectory(repo);
+            p.start("git", QStringList{"-c", "user.name=a", "-c", "user.email=a@example.com"} + args);
+            QVERIFY(p.waitForFinished(5000) && p.exitCode() == 0);
+        };
+        QByteArray code;
+        for (int i = 1; i <= 80; ++i) code += "int value" + QByteArray::number(i) + " = " + QByteArray::number(i) + ";\n";
+        put("src/main.cpp", code);
+        put("README.md", "# 说明\n第一段\n");
+        git({"init", "-q"});
+        git({"add", "."});
+        git({"commit", "-qm", "1"});
+        code.replace("int value40 = 40;", "int value40 = compute(40);  // 改为计算");
+        code.replace("int value70 = 70;\n", "");
+        put("src/main.cpp", code);
+        put("README.md", "# 说明\n第一段\n第二段\n");
+        put("docs/new file.md", "新文件\n");
+        put("image.bin", QByteArray("\0\1\2", 3));
+        const auto result = [&](const QString& name) {
+            QFile f(repo + "/../" + name);
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        };
+        const auto lines = [&](const QString& text) {
+            win_->grabWindow();
+            for (QQuickItem* i : items("line"))
+                if (i->isVisible() && i->property("row").toMap()["text"].toString().contains(text)) return i;
+            return static_cast<QQuickItem*>(nullptr);
+        };
+        const auto clickItem = [&](QQuickItem* i) {
+            QVERIFY(i);
+            QMetaObject::invokeMethod(item("changes"), "positionViewAtIndex", i->parentItem()->property("index").toInt(), 1);
+            win_->grabWindow();
+            QTest::mouseClick(win_, Qt::LeftButton, {}, i->mapToScene({i->width() / 2, i->height() / 2}).toPoint());
+        };
+        const auto write = [&](const QString& text) {  // 在有焦点的输入框中写
+            QInputMethodEvent commit("", {});
+            commit.setCommitString(text);
+            QCoreApplication::sendEvent(win_->activeFocusItem(), &commit);
+        };
+
+        // 用户正在另一个工作区里工作，不受打扰
+        run("cd '" + repo + "'; " + report("state=working") + "read x; cerdr call diff.view --repo . --wait > ../out.txt; echo $? > ../code.txt; " +
+            report("state=idle") + "read y; cerdr call diff.view --repo . --wait > ../again.txt; cat");
+        const QString agent = current();
+        QTRY_COMPARE(info(agent)->state(), "working");
+        QTRY_COMPARE(info(agent)->cwd(), repo);
+        workspaces_->select(workspace(shell));
+        QTRY_VERIFY(findView());
+        CerdrApi::of(engine_.get())->link()->send({{"t", "term.text"}, {"term", info(agent)->address()}, {"text", "\r"}});
+        QTRY_COMPARE(workspace(agent)->asks(), "审阅代码改动");
+        QCOMPARE(waiting().value(0), agent);
+        QCOMPARE(current(), shell);
+        QVERIFY(view_->hasActiveFocus());
+        shot("review-waiting");
+        QTest::keyClick(win_, Qt::Key_J, kCtrlShift);
+        QTRY_COMPARE(current(), agent);
+        QTRY_VERIFY(item("about") && textOf("about").startsWith("4 个文件"));
+        QVERIFY2(problem().isEmpty(), qPrintable(problem()));
+        QTRY_COMPARE(items("file").size(), 4);
+        git({"diff", "--cached", "--quiet"});  // 仓库的索引没有变
+        QTRY_VERIFY(lines("compute(40)"));
+        QTest::qWait(50);
+        shot("review");
+        const QSize normal = win_->size();  // 窗口较宽时，文件列表在左边
+        win_->resize(1900, 900);
+        const auto left = [&](const char* name) { return item(name)->mapToScene({0, 0}); };
+        QTRY_VERIFY(left("files").x() < left("changes").x() && left("files").y() == left("changes").y());
+        click("file");
+        QTest::qWait(50);
+        shot("review-wide");
+        win_->resize(normal);
+        QTRY_COMPARE(left("files").x(), left("changes").x());
+
+        // 在一行上写意见。Esc 放弃，Ctrl+回车确定，点击可以修改
+        clickItem(lines("compute(40)"));
+        QTRY_VERIFY(win_->activeFocusItem() && win_->activeFocusItem()->objectName() == "commentEdit");
+        write("不要");
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("commentEdit"));
+        QCOMPARE(items("note").size(), 0);
+        clickItem(lines("compute(40)"));
+        QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
+        write("这里为什么要计算？");
+        QTest::qWait(50);
+        const QQuickItem* keep = item("keepComment");  // 按钮没有被挡住
+        QVERIFY(keep && keep->mapToScene({0, keep->height()}).y() <= item("summary")->mapToScene({0, 0}).y());
+        shot("review-writing");
+        QTest::keyClick(win_, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_COMPARE(items("note").size(), 1);
+        clickItem(lines("第二段"));
+        QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
+        write("写详细一些");  // 直接提交，没有按确定的也算在内
+
+        // 关闭窗口再打开，意见还在；agent 继续修改，意见跟着那一行移动
+        QTest::keyClick(win_, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_COMPARE(items("note").size(), 2);
+        QTest::qWait(500);
+        engine_.reset();
+        code.prepend("// 新的第一行\n");
+        put("src/main.cpp", code);
+        openWindow();
+        QTRY_COMPARE(current(), agent);
+        QTRY_COMPARE(item("review") ? item("review")->property("comments").toList().size() : -1, 2);
+        QTRY_VERIFY(lines("compute(40)"));
+        QTRY_VERIFY(!item("review")->property("loading").toBool());
+        clickItem(lines("第一段"));
+        QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
+        write("第三条");
+        QTest::qWait(50);
+        shot("review-comments");
+        QCOMPARE(result("code.txt"), QString());
+        click("submit");
+        QTRY_COMPARE(result("code.txt"), "0\n");
+        QTRY_VERIFY(!item("review"));
+        const QString text = result("out.txt");
+        const QJsonObject r = QJsonDocument::fromJson(text.mid(text.indexOf('{')).toUtf8()).object();
+        QCOMPARE(r["status"], "completed");
+        const QJsonArray comments = r["output"]["comments"].toArray();
+        QCOMPARE(comments.size(), 3);
+        QCOMPARE(comments[0], (QJsonObject{{"file", "src/main.cpp"}, {"line", 41}, {"side", "new"},
+                                           {"code", "int value40 = compute(40);  // 改为计算"}, {"text", "这里为什么要计算？"}}));
+        QCOMPARE(comments[1]["file"], "README.md");
+        QCOMPARE(comments[1]["line"], 3);
+        QCOMPARE(comments[2]["text"], "第三条");
+        QTRY_COMPARE(workspace(agent)->asks(), QString());
+
+        // 取消：写了意见时先确认
+        QTRY_VERIFY(findView());
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_VERIFY(item("review") && lines("compute(40)"));
+        clickItem(lines("compute(40)"));
+        QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
+        write("x");
+        QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
+        QTRY_VERIFY(!closingPanel().isEmpty());
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_VERIFY(result("again.txt").contains("\"cancelled\""));
+        QVERIFY2(problem().isEmpty(), qPrintable(problem()));
+
+        // 用户自己从工具栏打开，写好的意见填入 agent 的终端，不会自动按回车
+        QTRY_VERIFY(findView());
+        click("button-review");
+        QTRY_VERIFY(item("review") && lines("第二段"));
+        clickItem(lines("第二段"));
+        QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
+        write("改短");
+        QTest::qWait(50);
+        shot("review-own");
+        click("submit");
+        QTRY_VERIFY(!item("review"));
+        QTRY_VERIFY(findView());
+        QTRY_VERIFY(shows("README.md 第 3 行 `第二段`：改短"));
+        workspaces_->closeNow(workspace(agent));
+        QTRY_VERIFY(!workspace(agent));
+    }
+
+    // 询问是否让 Claude Code 使用功能。它自己出现，因此回车不能当作同意
+    void agentGuide() {
+        QTRY_VERIFY(findView());
+        QVERIFY(!item("agentGuide"));  // 没有安装 Claude Code
+        const QString shell = current();
+        const auto known = [&] { return CerdrApi::of(engine_.get())->guide()->functions().size(); };
+        const qsizetype before = known();  // 之前的测试装上的 mod 也可能带有功能
+        const QString claude = dir_.path() + "/claude", file = claude + "/skills/cerdr/SKILL.md";
+        QVERIFY(QDir().mkpath(claude));
+        engine_.reset();
+        openWindowAt(shell);
+        QTRY_VERIFY(item("agentGuide"));
+        QTRY_VERIFY(!findView());
+        QTRY_COMPARE(items("guideFunction").size(), before);
+        QTest::qWait(50);
+        shot("guide");
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("agentGuide"));
+        QTRY_VERIFY(findView());
+        QVERIFY(!QFile::exists(file));
+        engine_.reset();
+        openWindowAt(shell);  // 没有回答，再次询问
+        QTRY_VERIFY(item("agentGuide"));
+        click("guide-install");
+        QTRY_VERIFY(QFile::exists(file));
+        QTRY_VERIFY(!item("agentGuide"));
+        QTRY_VERIFY(findView());
+
+        // 新装的 mod 带来新的功能
+        write("functions/x/look.json", "{\"id\": \"x/look\", \"version\": 1, \"title\": \"查看图片\", \"agent\": true,"
+                                       "\"description\": \"向用户展示一张图片。\", \"input\": {}}");
+        installMod("looker", "\"provides\": [\"x/look\"]", "Panel {}\n");
+        QTRY_VERIFY(item("agentGuide"));
+        QTRY_COMPARE(known(), before + 1);
+        QTRY_COMPARE(items("guideFunction").size(), before + 1);
+        QTest::qWait(50);
+        shot("guide-new");
+        QTest::keyClick(win_, Qt::Key_Tab);
+        QTest::keyClick(win_, Qt::Key_Tab);
+        QTest::keyClick(win_, Qt::Key_Return);  // 暂不
+        QTRY_VERIFY(!item("agentGuide"));
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray text = f.readAll();
+        QVERIFY(text.contains("diff.view") && !text.contains("x/look"));
+        QVERIFY(QDir(config() + "/mods/looker").removeRecursively() && QFile::remove(config() + "/functions/x/look.json"));
+        QVERIFY(QDir(claude).removeRecursively());
+        QTRY_VERIFY(!CerdrApi::of(engine_.get())->catalog()->mod("looker"));
+        QVERIFY2(problem().isEmpty(), qPrintable(problem()));
+    }
+
+    // 没有可以审阅的内容时直接告诉 agent；mod 不能用时不让它一直等
+    void reviewNotPossible() {
+        QTRY_VERIFY(findView());
+        const auto call = [&](const QStringList& args, const QString& function = "diff.view") {
+            QProcess p;
+            p.start(QCoreApplication::applicationDirPath() + "/cerdr", QStringList{"call", function, "--wait"} + args);
+            QEventLoop loop;
+            connect(&p, &QProcess::finished, &loop, &QEventLoop::quit);
+            QTimer::singleShot(8000, &loop, &QEventLoop::quit);
+            loop.exec();
+            return QString::fromUtf8(p.readAllStandardOutput() + p.readAllStandardError());
+        };
+        const QString repo = QFileInfo(dir_.path()).canonicalFilePath() + "/empty";
+        QDir().mkpath(repo);
+        QVERIFY(call({"--repo", repo}).contains("不在 git 仓库中"));
+        QCOMPARE(QProcess::execute("git", {"init", "-q", repo}), 0);
+        QVERIFY(call({"--repo", repo}).contains("没有改动"));
+        QVERIFY(call({"--repo", repo, "--base", "nothing"}).contains("没有版本 nothing"));
+        QVERIFY(!item("review"));
+
+        // 还没有任何提交的仓库
+        QFile f(repo + "/a.txt");
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write("内容\n") > 0);
+        f.close();
+        openPanel({{"function", "diff.view"}, {"input", QJsonObject{{"repo", repo}}}});
+        QTRY_VERIFY(item("about") && textOf("about").startsWith("1 个文件"));
+        click("button-review");
+        QTRY_VERIFY(!item("review"));
+
+        // 工具栏按钮：在子目录中时审阅整个仓库，不在仓库中时说明原因
+        QTRY_VERIFY(findView());
+        const QString shell = current();
+        QVERIFY(QDir().mkpath(repo + "/sub"));
+        type("cd '" + repo + "/sub'");
+        QTRY_COMPARE(info(shell)->repo(), repo);
+        click("button-review");
+        QTRY_VERIFY(item("review"));
+        QCOMPARE(item("review")->property("input").toMap()["repo"].toString(), repo);
+        QTRY_VERIFY(textOf("about").startsWith("1 个文件"));
+        click("button-review");
+        QTRY_VERIFY(!item("review"));
+        QTRY_VERIFY(findView());
+        type("cd /usr");
+        QTRY_COMPARE(info(shell)->repo(), QString());
+        click("button-review");
+        QTRY_VERIFY(problem().contains("不在 git 仓库中"));
+        QVERIFY(!item("review"));
+        win_->setProperty("problem", "");
+
+        installMod("broken", "\"provides\": [\"diff.view\"]", "Panel { nothing: 1 }\n");
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("broken"));
+        const QString only = call({"--repo", repo, "--with", "broken", "--base", "nothing"});
+        QVERIFY2(only.contains("没有版本 nothing"), qPrintable(only));  // 改用自带的
+        // 没有别的 mod 可以代替时，告诉调用者原因
+        write("functions/x/only.json", "{\"id\": \"x/only\", \"version\": 1, \"title\": \"只有一个\", \"description\": \"测试\", "
+                                       "\"input\": {}, \"output\": {}}");
+        installMod("broken", "\"provides\": [\"x/only\"]", "Panel { nothing: 1 }\n");
+        QTRY_COMPARE(CerdrApi::of(engine_.get())->catalog()->candidates({}, "x/only"), QStringList{"broken"});
+        const QString failed = call({}, "x/only");
+        QVERIFY2(failed.contains("\"failed\"") && failed.contains("nothing"), qPrintable(failed));
+        QVERIFY(QFile::remove(config() + "/functions/x/only.json"));
+        QVERIFY(QDir(config() + "/mods/broken").removeRecursively());
+        QTRY_VERIFY(!CerdrApi::of(engine_.get())->catalog()->mod("broken"));
+        win_->setProperty("problem", "");
+    }
+
     void onlyPublicInterface() {
         const QString dir = QCoreApplication::applicationDirPath() + "/../share/cerdr/mods";
         QDirIterator files(dir, {"*.qml", "*.mjs", "*.js"}, QDir::Files, QDirIterator::Subdirectories);

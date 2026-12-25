@@ -1,5 +1,6 @@
 // 每个 mod 的界面都以 Panel 为根元素。它是 mod 与 cerdr 之间的联系。
 #pragma once
+#include <QJSValue>
 #include <QPointer>
 #include <QQuickItem>
 #include <QVariantMap>
@@ -20,6 +21,9 @@ class Panel : public QQuickItem {
     Q_PROPERTY(QString title MEMBER title_ NOTIFY titleChanged)
     // 有未提交的内容，关闭前先询问用户
     Q_PROPERTY(bool dirty MEMBER dirty_ NOTIFY dirtyChanged)
+    // agent 或脚本在等这个面板的结果时，是这次调用的编号，完成时应调用 complete；没有人在等时为空。
+    // 面板已经打开时可能接到新的调用，内容也许已经变化，应在 onCallChanged 中重新读取
+    Q_PROPERTY(QString call READ call NOTIFY callChanged)
     // 可以保存为 JSON 的状态。重新打开窗口或 mod 更新后交还。修改时要整个重新赋值
     Q_PROPERTY(QVariant savedState READ savedState WRITE setSavedState NOTIFY savedStateChanged)
 public:
@@ -27,6 +31,14 @@ public:
 
     // 关闭面板，不再询问用户
     Q_INVOKABLE void close() { emit closeRequested(); }
+    // 工作完成，关闭面板。output 按功能定义中的 output 填写，交给正在等待的一方
+    Q_INVOKABLE void complete(const QVariantMap& output = {}) { emit completeRequested(output); }
+    // 无法完成，把原因告诉正在等待的一方。没有人在等时不起作用
+    Q_INVOKABLE void fail(const QString& message) { emit failRequested(message); }
+    // 在工作区所在的机器上运行命令。what 中是 argv（程序和参数）、cwd（默认为工作区的目录）、
+    // timeout（毫秒，默认 30 秒）。结束后调用 done，参数中是 code、out、err、truncated；
+    // 无法运行时 error 是原因，否则为空。面板关闭后不再调用
+    Q_INVOKABLE void exec(const QVariantMap& what, const QJSValue& done);
     // 重新运行面板中已经结束的终端
     Q_INVOKABLE void restart() { emit restartRequested(); }
 
@@ -41,6 +53,12 @@ public:
     QQuickItem* focusItem() const { return focusItem_; }
     QString title() const { return title_; }
     bool dirty() const { return dirty_; }
+    QString call() const { return call_; }
+    void setCall(const QString& c) {
+        if (c == call_) return;
+        call_ = c;
+        emit callChanged();
+    }
     QVariant savedState() const { return savedState_; }
     void setSavedState(const QVariant& v) {
         const QVariant plain = v.canConvert<QJSValue>() ? v.value<QJSValue>().toVariant() : v;
@@ -54,8 +72,11 @@ signals:
     void focusItemChanged();
     void titleChanged();
     void dirtyChanged();
+    void callChanged();
     void savedStateChanged();
     void closeRequested();
+    void completeRequested(const QVariantMap& output);
+    void failRequested(const QString& message);
     void restartRequested();
 
 private:
@@ -64,5 +85,6 @@ private:
     QPointer<QQuickItem> focusItem_;
     QString title_;
     bool dirty_ = false;
+    QString call_;
     QVariant savedState_;
 };

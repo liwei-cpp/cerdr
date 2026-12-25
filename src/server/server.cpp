@@ -23,7 +23,8 @@ Server::Server(std::string dir, std::vector<MachineSpec> machines)
     : dir_(std::move(dir)), files_(initLoop(&loop_)), machines_(&loop_, hub_, std::move(machines)),
       terminals_(&loop_, hub_, files_, dir_),
       catalog_(&loop_, hub_, {bundledDir(), configDir()}, stateDir() + "/state.json"),
-      workspaces_(hub_, catalog_, files_) {
+      workspaces_(hub_, catalog_, files_), calls_(&loop_, hub_, catalog_, workspaces_, dir_), commands_(&loop_, hub_),
+      guide_(&loop_, hub_, catalog_, claudeDir(), stateDir() + "/agent-guide.json") {
     machines_.focused = [this](const std::string& term) { terminals_.setCurrent(term); };
     hub_.onRequest("server.stop", [this](const Request& r) {
         r.ok();
@@ -67,6 +68,7 @@ bool Server::run() {
     uv_run(&loop_, UV_RUN_DEFAULT);
 
     terminals_.stop();
+    commands_.stop();
     machines_.stop();
     ::unlink(path.c_str());
     return true;

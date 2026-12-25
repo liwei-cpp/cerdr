@@ -118,6 +118,7 @@ void Catalog::announce(const Json& before) {
     if (now == before) return;
     now["t"] = "catalog.changed";
     hub_.broadcast(now);
+    for (const auto& f : listeners_) f();
 }
 
 void Catalog::watch() {

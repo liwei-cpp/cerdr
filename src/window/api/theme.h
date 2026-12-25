@@ -35,6 +35,8 @@ public:                                          \
     CERDR_COLOR(error, "#e06060")
     CERDR_COLOR(noticeBackground, "#35404a")
     CERDR_COLOR(warningBackground, "#6a4a20")
+    CERDR_COLOR(addedBackground, "#1d3526")  // 代码改动中增加和删除的行
+    CERDR_COLOR(removedBackground, "#43262a")
     CERDR_COLOR(scrollbar, "#80a0a0a0")
 #undef CERDR_COLOR
 

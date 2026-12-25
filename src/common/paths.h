@@ -14,6 +14,8 @@ std::string expandHome(const std::string& path);
 std::string configDir();
 // cerdr 自己记录的内容，例如 mod 的安装顺序，可用 CERDR_STATE_DIR 指定
 std::string stateDir();
+// Claude Code 的设置目录，可能不存在
+std::string claudeDir();
 // 随程序提供的 mod、功能和 layout
 std::string bundledDir();
 // 与当前程序同目录的另一个程序，找不到时返回名称本身，由 PATH 查找

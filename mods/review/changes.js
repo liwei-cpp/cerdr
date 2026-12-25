@@ -1,0 +1,97 @@
+.pragma library
+// 读取 git 仓库中的改动。
+
+// 依次输出：仓库的根目录，各个文件的统计，改动的内容。
+// 还没有加入 git 的文件也要列出，因此在索引的副本中登记它们，不改动仓库自己的索引
+const script = `
+root=$(git rev-parse --show-toplevel) && cd "$root" || exit 10
+if [ "$1" = HEAD ] && ! git rev-parse -q --verify HEAD > /dev/null
+then base=$(git hash-object -t tree /dev/null)
+else base=$(git rev-parse -q --verify "$1^{commit}") || exit 11
+fi
+dir=$(mktemp -d) || exit 12
+trap 'rm -rf "$dir"' EXIT
+cp "$(git rev-parse --git-path index)" "$dir/index" 2> /dev/null
+export GIT_INDEX_FILE="$dir/index"
+git add -N . 2> /dev/null
+changes() { git diff --no-color --no-ext-diff --no-textconv --no-relative --submodule=short -M "$@" "$base" --; }
+echo "$root"
+changes --numstat -z && printf '\\0\\0' && changes
+`
+
+const longest = 2000  // 一行最多显示的字数，压缩过的代码可能一行就有几兆
+
+function command(repo, base) {
+    return { argv: ["sh", "-c", script, "sh", base], cwd: repo, timeout: 60000 }
+}
+
+// 返回 { files, rows, last }，last 是最大的行号。rows 是从上到下的各行，kind 为 file、hunk、line 或 note
+function parse(out) {
+    const start = out.indexOf("\n") + 1, end = out.indexOf("\0\0", start)
+    const files = [], rows = []
+    if (end < 0) return { files: files, rows: rows, last: 0 }
+    const names = out.slice(start, end).split("\0")
+    for (let i = 0; i < names.length; ++i) {
+        const parts = names[i].split("\t")
+        if (parts.length < 3) continue
+        const f = { path: parts.slice(2).join("\t"), from: "", added: parseInt(parts[0]) || 0, removed: parseInt(parts[1]) || 0, row: -1 }
+        if (f.path === "") {  // 改名的写作：空，原来的名字，新的名字
+            f.from = names[++i]
+            f.path = names[++i]
+        }
+        files.push(f)
+    }
+    let at = end, file = null, index = -1, before = 0, after = 0, last = 0, inside = false
+    while (out.charCodeAt(at) === 0) ++at
+    for (const full of out.slice(at).split("\n")) {
+        if (full.startsWith("diff --git ")) {
+            file = files[++index]
+            if (!file) break
+            file.row = rows.length
+            inside = false
+            rows.push({ kind: "file", file: file.path, from: file.from, added: file.added, removed: file.removed })
+            continue
+        }
+        if (!file) continue
+        const hunk = full.startsWith("@@ ") && /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)/.exec(full)
+        if (hunk) {
+            inside = true
+            before = Number(hunk[1])
+            after = Number(hunk[2])
+            if (hunk[3] || after > 1) rows.push({ kind: "hunk", text: hunk[3] })
+            continue
+        }
+        if (!inside) {
+            if (full.startsWith("Binary files ")) rows.push({ kind: "note", text: "二进制文件，不显示内容" })
+            continue
+        }
+        const sign = full[0]
+        if (sign === "\\") rows.push({ kind: "note", text: "文件末尾没有换行" })
+        if (sign !== " " && sign !== "+" && sign !== "-") continue
+        const text = full.slice(1, longest + 1).replace(/\r$/, "") + (full.length > longest + 1 ? "…" : "")
+        rows.push({ kind: "line", file: file.path, sign: sign, text: text, side: sign === "-" ? "old" : "new",
+                    old: sign === "+" ? 0 : before, now: sign === "-" ? 0 : after, line: sign === "-" ? before : after })
+        if (sign !== "+") ++before
+        if (sign !== "-") ++after
+        last = Math.max(last, before, after)
+    }
+    return { files: files, rows: rows, last: last }
+}
+
+function keyOf(x) { return x.side + x.line + ":" + x.file }
+
+// 代码又有变化时，让意见跟着原来的那一行移动。找不到的标为 lost，仍然保留
+function relocate(comments, rows) {
+    const lines = rows.filter(r => r.kind === "line")
+    return comments.map(c => {
+        const same = lines.filter(r => r.file === c.file && r.side === c.side && r.text === c.code)
+        same.sort((a, b) => Math.abs(a.line - c.line) - Math.abs(b.line - c.line))
+        return Object.assign({}, c, { lost: same.length === 0, line: same.length ? same[0].line : c.line })
+    })
+}
+
+function asText(comments, summary) {
+    const list = comments.map(c => `- ${c.file} 第 ${c.line} 行${c.side === "old" ? "（已删除）" : ""} \`${c.code.trim()}\`：${c.text}`)
+    if (summary) list.push("- 总体：" + summary)
+    return "审阅意见：\n" + list.join("\n") + "\n"
+}

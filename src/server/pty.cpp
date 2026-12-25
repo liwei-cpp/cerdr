@@ -36,20 +36,23 @@ static bool belongsToAgent(std::string_view name) {
     return false;
 }
 
+std::vector<std::string> plainEnvironment() {
+    std::vector<std::string> out;
+    for (char** e = environ; *e; ++e) {
+        const char* eq = std::strchr(*e, '=');
+        if (eq && !belongsToAgent(std::string_view(*e, static_cast<std::size_t>(eq - *e)))) out.push_back(*e);
+    }
+    return out;
+}
+
 Pty openPty(const PtySpec& spec) {
     std::vector<std::string> argv = spec.argv;
     if (argv.empty()) argv.push_back(userShell());
 
     // fork 之后的子进程里不能分配内存，参数和环境都提前准备好
-    std::map<std::string, std::string> env;
-    for (char** e = environ; *e; ++e) {
-        const char* eq = std::strchr(*e, '=');
-        if (eq && belongsToAgent(std::string_view(*e, static_cast<std::size_t>(eq - *e)))) continue;
-        if (eq) env[std::string(*e, static_cast<std::size_t>(eq - *e))] = eq + 1;
-    }
-    for (const auto& [k, v] : spec.env) env[k] = v;
-    std::vector<std::string> envText;
-    for (const auto& [k, v] : env) envText.push_back(k + "=" + v);
+    std::vector<std::string> envText = plainEnvironment();
+    std::erase_if(envText, [&](const std::string& e) { return spec.env.contains(e.substr(0, e.find('='))); });
+    for (const auto& [k, v] : spec.env) envText.push_back(k + "=" + v);
 
     std::vector<char*> cargv, cenv;
     for (auto& a : argv) cargv.push_back(a.data());

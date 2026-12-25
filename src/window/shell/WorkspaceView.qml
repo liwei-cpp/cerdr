@@ -10,7 +10,10 @@ PanelArea {
     property PanelHost used: null  // 用户最近使用的面板，它关闭后自动变为空
 
     // 应当接收键盘输入的面板
-    function activeHost() { return used || hosts()[0] || null }
+    function activeHost() {
+        const all = hosts()  // 刚关闭的面板可能还没有删除，不能把焦点交给它
+        return all.includes(used) ? used : all[0] || null
+    }
 
     model: workspace.panels
     visible: Cerdr.workspaces.current === workspace

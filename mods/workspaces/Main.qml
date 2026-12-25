@@ -130,7 +130,7 @@ Panel {
                 Rectangle {
                     x: 12; y: 14
                     width: 9; height: 9; radius: 4.5
-                    color: root.stateColor(row.terminal)
+                    color: row.workspace.asks ? Cerdr.theme.waiting : root.stateColor(row.terminal)
                     border { width: color.a > 0 ? 0 : 1; color: Cerdr.theme.textDim }
                 }
                 Text {
@@ -170,8 +170,10 @@ Panel {
                     id: status
                     visible: !edit.visible
                     anchors { right: parent.right; rightMargin: 12; baseline: title.baseline }
-                    text: mouse.hovered ? "✕" : root.stateText(row.terminal) + root.elapsed(row.terminal)
-                    color: row.waiting && !mouse.hovered ? root.stateColor(row.terminal) : Cerdr.theme.textDim
+                    text: mouse.hovered ? "✕" : row.workspace.asks ? qsTr("等你处理")
+                          : root.stateText(row.terminal) + root.elapsed(row.terminal)
+                    color: !row.waiting || mouse.hovered ? Cerdr.theme.textDim
+                           : row.workspace.asks ? Cerdr.theme.waiting : root.stateColor(row.terminal)
                     font.pixelSize: Cerdr.theme.smallFontSize
                     TapHandler {
                         margin: 8
@@ -194,7 +196,7 @@ Panel {
                     anchors { left: title.left; right: parent.right; rightMargin: 12 }
                     y: 47
                     height: 18
-                    text: row.terminal ? row.terminal.message : ""
+                    text: row.workspace.asks ? qsTr("请你%1").arg(row.workspace.asks) : row.terminal ? row.terminal.message : ""
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: Cerdr.theme.textNote

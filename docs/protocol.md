@@ -42,6 +42,13 @@
 | `panel.close` | `panel` | |
 | `panel.restart` | `panel`、尺寸 | 用新的终端重新运行已结束的程序 |
 | `panel.save` | `panel`、`state` | 保存 mod 的状态，任意 JSON |
+| `command.run` | `argv`、`cwd`（默认为主目录）、`timeout`（毫秒，默认 30 秒，最多 10 分钟）、`machine` | `code`、`out`、`err`、`truncated`。没有标准输入；`out` 和 `err` 合计最多 4 MB，超过时结束命令，`truncated` 为真。超时返回错误 `timeout`。发起的连接断开时结束命令，在其它机器上运行的除外 |
+| `call.start` | `function`、`input`、`with`（指定 mod）、`term`（发起的终端）、`folder`（没有任何工作区时使用） | `call`：调用编号 |
+| `call.wait` | `call` | 结束后才应答，见“功能调用”。可以多次等待 |
+| `call.cancel` | `call` | |
+| `call.finish`、`call.fail` | `panel`；`output` 或 `message` | 由窗口发出：mod 报告完成，或者无法工作 |
+| `guide.get` | | 见“供 agent 阅读的说明” |
+| `guide.answer` | `choice`：`install`、`later`、`never`、`remove`；`revision`：用户看到的内容，省略时不检查 | 同 `guide.get` |
 
 - 尺寸：`cols`、`rows`、`cellWidth`、`cellHeight`（像素）。
 - `command` 是一行命令，由用户的 shell 运行，因此能用到其中设置的 `PATH`。`argv` 直接运行。
@@ -77,7 +84,7 @@
 ```json
 {"workspace":"w1","name":"","folder":"/home/me/app","project":"","repo":"",
  "panels":[{"panel":"p1","function":"terminal.open","mod":"terminal","area":"main","size":0,
-            "input":{"term":"local/t1"},"state":null}]}
+            "input":{"term":"local/t1"},"state":null,"call":"","asks":""}]}
 ```
 
 - 工作区和面板属于本机，不转发给其它机器；其中的终端可以在其它机器上。规则见 [mod-design.md](mod-design.md) 第 5 节。
@@ -85,6 +92,30 @@
 - 不是由工作区打开的终端，自动得到一个工作区。
 - `folder` 是新建时的目录；其中的终端都结束后，`folder`、`project` 和 `repo` 是最后一个终端所在的位置。
 - `size` 为 0 时使用默认大小，单位为像素。
+- `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。
+
+### 功能调用
+
+```json
+{"call":"c3","status":"completed","output":{"summary":"很好","comments":[]}}
+{"call":"c4","status":"cancelled"}
+{"call":"c5","status":"failed","message":"“审阅”有错误：Main.qml 第 3 行：…"}
+```
+
+- 每次调用恰好有一个结果。规则见 [mod-design.md](mod-design.md) 第 8 节。结束后仍可以用 `call.wait` 取得，保留最近的 100 个。
+- `call.start` 立即检查功能、输入和 mod，不合格时返回错误：`unknown_function`、`bad_input`、`no_provider`、`unsupported`。没有错误时总会有结果。
+- 功能没有 `output` 时，打开面板就算完成。
+- `call.finish` 的 `output` 不符合定义时返回错误 `bad_output`，调用仍在等待。
+- 调用在本机进行。其它机器上的终端还不能使用功能。
+
+### 供 agent 阅读的说明
+
+`guide.get` 的结果和 `guide.changed` 事件内容相同：
+
+- `agent`：名称，目前只有 Claude Code；`available`：是否已经安装；`file`：说明的位置。
+- `functions`：适合 agent 使用的功能，每项有 `id`、`title`、`description`、`mod`（提供它的 mod 的名称）、`approved`（用户已经同意）。
+- `ask`：需要询问用户；`installed`：文件存在；`edited`：文件中不是 cerdr 写入的内容。
+- `revision`：回答时交回。这期间功能有变化时，`guide.answer` 返回错误 `changed`。
 
 ### mod 和 layout
 
@@ -129,6 +160,7 @@
 | `workspace.info` | 工作区信息，新建或有变化时 |
 | `workspace.closed` | `workspace` |
 | `catalog.changed` | mod、功能、layout 或设置有变化，见上文 |
+| `guide.changed` | 供 agent 阅读的说明有变化，见上文 |
 
 ### 画面
 

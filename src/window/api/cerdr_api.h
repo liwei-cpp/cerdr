@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
 
+#include "agent_guide.h"
 #include "catalog.h"
 #include "server_link.h"
 #include "terminals.h"
@@ -19,6 +20,7 @@ class CerdrApi : public QObject {
     Q_PROPERTY(Workspaces* workspaces READ workspaces CONSTANT)
     Q_PROPERTY(Terminals* terminals READ terminals CONSTANT)
     Q_PROPERTY(Theme* theme READ theme CONSTANT)
+    Q_PROPERTY(AgentGuide* guide READ guide CONSTANT)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)  // 用户的 settings.json
     // 用户能打开的全部 mod，每项有 id、title、icon（可能为空）、multiple（能同时打开几个）和 scope
     Q_PROPERTY(QVariantList mods READ mods NOTIFY modsChanged)
@@ -32,7 +34,7 @@ public:
     static CerdrApi* of(const QObject* object);
     static CerdrApi* of(QQmlEngine* engine);
 
-    // 使用一个功能：由 cerdr 选择 mod，在当前工作区中打开面板。返回结果在 3.4 中加入
+    // 使用一个功能：由 cerdr 选择 mod，在当前工作区中打开面板
     Q_INVOKABLE void call(const QString& function, const QVariantMap& input = {});
     // 在当前工作区中打开一个 mod，并记为最近使用
     Q_INVOKABLE void open(const QString& mod);
@@ -48,6 +50,7 @@ public:
     Workspaces* workspaces() { return &workspaces_; }
     Terminals* terminals() { return &terminals_; }
     Theme* theme() { return &theme_; }
+    AgentGuide* guide() { return &guide_; }
     QVariantMap settings() const { return settings_; }
     QVariantList mods() const { return catalog_.openable(); }
     QVariantList toolbar() const { return catalog_.toolbar(); }
@@ -80,6 +83,7 @@ private:
     Terminals terminals_;
     Workspaces workspaces_;
     Theme theme_;
+    AgentGuide guide_;
     QVariantMap settings_;
     bool safe_ = false;
 };

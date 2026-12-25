@@ -23,6 +23,8 @@ class PanelInfo : public QObject {
     Q_PROPERTY(QVariantMap input READ input NOTIFY inputChanged)
     Q_PROPERTY(WorkspaceInfo* workspace READ workspace CONSTANT)
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
+    // 有调用在等这个面板的结果时，是请用户做的事；没有时为空
+    Q_PROPERTY(QString asks READ asks NOTIFY asksChanged)
 public:
     PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject* parent);
     void update(const QJsonObject& info);
@@ -34,6 +36,8 @@ public:
     int size() const { return size_; }
     QVariantMap input() const { return input_; }
     WorkspaceInfo* workspace() const { return workspace_; }
+    QString asks() const { return asks_; }
+    QString call() const { return call_; }
     QString title() const { return title_; }
     void setTitle(const QString& t) {
         if (t == title_) return;
@@ -47,11 +51,13 @@ signals:
     void inputChanged();
     void modChanged();
     void titleChanged();
+    void asksChanged();
+    void callChanged();
 
 private:
     WorkspaceInfo* const workspace_;
     QString title_;  // 由 mod 决定，没有时为 mod 的名称
-    QString id_, function_, mod_, area_;
+    QString id_, function_, mod_, area_, asks_, call_;
     int size_ = 0;
     QVariantMap input_;
 };
@@ -70,6 +76,8 @@ class WorkspaceInfo : public QObject {
     Q_PROPERTY(QString machine READ machine NOTIFY projectChanged)
     // 大于 0 表示需要用户处理，越大越紧急
     Q_PROPERTY(int urgency READ urgency NOTIFY urgencyChanged)
+    // agent 通过功能请用户做的事，例如“审阅代码改动”，没有时为空
+    Q_PROPERTY(QString asks READ asks NOTIFY asksChanged)
     // 其中的终端，可能没有。terminal 是最需要用户处理的那个
     Q_PROPERTY(TerminalInfo* terminal READ terminal NOTIFY terminalChanged)
     Q_PROPERTY(QList<TerminalInfo*> terminals READ terminals NOTIFY terminalsChanged)
@@ -88,8 +96,9 @@ public:
     QString branch() const { return branch_; }
     QString project() const { return project_; }
     QString machine() const { return machine_; }
-    int urgency() const { return terminal_ ? terminal_->urgency() : 0; }
-    double since() const { return terminal_ ? terminal_->since() : 0; }
+    int urgency() const;
+    double since() const;
+    QString asks() const { return asks_; }
     TerminalInfo* terminal() const { return terminal_; }
     QList<TerminalInfo*> terminals() const { return terminals_; }
     ObjectList* panels() { return &panels_; }
@@ -103,6 +112,7 @@ signals:
     void branchChanged();
     void projectChanged();
     void urgencyChanged();
+    void asksChanged();
     void terminalChanged();
     void terminalsChanged();
     void openModsChanged();
@@ -114,6 +124,8 @@ private:
     QString name_, label_, folder_, branch_, project_, machine_;
     QString lastFolder_, lastProject_, lastRepo_;  // 没有终端时使用
     QStringList openMods_;
+    QString asks_;
+    double asksSince_ = 0;
     int lastUrgency_ = 0;
     QPointer<TerminalInfo> terminal_;
     QList<TerminalInfo*> terminals_;

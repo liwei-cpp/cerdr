@@ -85,6 +85,8 @@ public:
 
     void accept(uv_stream_t* listener);
     Connection* client(std::uint64_t serial) const;
+    // 是否有这种身份的连接，例如 window
+    bool connected(const std::string& role) const;
     void broadcast(const Json& event);
 
 private:

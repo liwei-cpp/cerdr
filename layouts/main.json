@@ -7,10 +7,12 @@
     { "function": "terminal.open", "area": "main" }
   ],
   "toolbar": [
-    { "function": "terminal.open" }
+    { "function": "terminal.open" },
+    { "function": "diff.view" }
   ],
   "placements": [
     { "function": "workspace.new", "area": "main" },
-    { "function": "mod.menu", "area": "main" }
+    { "function": "mod.menu", "area": "main" },
+    { "function": "diff.view", "area": "right", "size": 760 }
   ]
 }

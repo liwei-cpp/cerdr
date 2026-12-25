@@ -30,6 +30,12 @@ Window {
         }
         problem = qsTr("这个版本的窗口不能执行 %1").arg(name)
     }
+    // 有新的功能可以给 agent 使用时询问用户，不与其它临时界面同时出现
+    function askAboutGuide() {
+        if (!Cerdr.guide.wanted || !Cerdr.workspaces.current || Shell.overlays.count > 0) return
+        Cerdr.guide.markShown()
+        Cerdr.call("agent.guide")
+    }
     function openNew() { Cerdr.call("workspace.new", { folder: folder }) }
     function closeOverlay() {
         if (Shell.overlays.count > 0) Shell.closePanel(Shell.overlays.items[0])
@@ -156,12 +162,20 @@ Window {
             win.closeOverlay()
             if (!Cerdr.workspaces.current && Cerdr.workspaces.ready) win.openNew()
             Qt.callLater(win.giveFocus)
+            Qt.callLater(win.askAboutGuide)
         }
         function onCloseRequested(workspace) { win.closeWorkspace(workspace) }
     }
     Connections {
         target: Shell.overlays
-        function onCountChanged() { Qt.callLater(win.giveFocus) }
+        function onCountChanged() {
+            Qt.callLater(win.giveFocus)
+            Qt.callLater(win.askAboutGuide)
+        }
+    }
+    Connections {
+        target: Cerdr.guide
+        function onChanged() { Qt.callLater(win.askAboutGuide) }
     }
 
     // ---- 界面 ----

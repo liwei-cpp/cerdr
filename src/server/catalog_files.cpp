@@ -9,6 +9,8 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "server/fields.h"
+
 namespace fs = std::filesystem;
 
 namespace cerdr {
@@ -109,7 +111,11 @@ public:
                 if (num(f, "version", 0) < 1) throw FormatError("缺少 version");
                 required(f, "title");
                 required(f, "description");
-                if (!f.contains("input") || !f["input"].is_object()) throw FormatError("缺少 input");
+                if (!f.contains("input")) throw FormatError("缺少 input");
+                for (const char* part : {"input", "output"})
+                    if (f.contains(part))
+                        if (const std::string wrong = fieldsProblem(f[part]); !wrong.empty())
+                            throw FormatError(std::string(part) + " 中的 " + wrong);
             } catch (const std::exception& e) {
                 problem(p, e.what());
                 const auto it = old_.functions.find(id);

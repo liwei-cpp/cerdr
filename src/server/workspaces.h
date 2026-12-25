@@ -20,12 +20,22 @@ class Workspaces {
 public:
     Workspaces(Hub& hub, const Catalog& catalog, Files& files);
 
+    // 以下供 calls 使用。面板的 call 是等待其结果的调用，打开面板时由参数指定
+    std::string of(const std::string& term) const;  // 终端所在的工作区，没有时为空
+    std::string current() const;                    // 用户最近查看的，没有工作区时为空
+    bool exists(const std::string& workspace) const;
+    void release(const std::string& panel);  // 不再有人等这个面板的结果
+    // 有人在等结果的面板被关闭时通知
+    void onCallDropped(std::function<void(const std::string& call)> f) { callDropped_ = std::move(f); }
+
 private:
     struct Panel {
         std::string id, function, mod, area;
         int size = 0;
         Json input = Json::object(), state;
         std::string term;  // 终端面板对应的终端
+        std::string call;  // 等待结果的调用，没有时为空
+        std::string asks;  // 调用请用户做什么，即功能的名称
         Json describe() const;
     };
     struct Workspace {
@@ -54,10 +64,12 @@ private:
     // 新建一个终端。完成之前不把新出现的终端当作无主的
     void startTerminal(const Request& r, Json params, std::function<void(const std::string& term, const RequestError*)> done);
     const Mod& choose(const std::string& function, const std::string& mod) const;
+    void setCall(Panel& p, const std::string& call) const;
     Panel makePanel(const std::string& function, const Mod& mod);
     Workspace& find(const Json& params);
     std::pair<Workspace*, std::size_t> findPanel(const std::string& id);
     bool owned(const std::string& term) const;
+    void dropCalls(const std::vector<std::string>& calls);
     void removePanel(Workspace& w, std::size_t index);
     void add(Workspace w);
     void publish(const Workspace& w);
@@ -70,6 +82,7 @@ private:
     std::string current_;              // 用户最近查看的
     std::map<std::string, Json> terms_;  // 所有已知的终端及其信息
     int starting_ = 0;
+    std::function<void(const std::string&)> callDropped_;
 };
 
 }  // namespace cerdr

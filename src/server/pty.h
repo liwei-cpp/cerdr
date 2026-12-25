@@ -29,6 +29,8 @@ struct Pty {
 Pty openPty(const PtySpec& spec);
 // 启动失败的原因，成功时为空。只能在 startFd 可读或子进程结束后调用一次，会关闭 startFd
 std::string startError(Pty& pty, const PtySpec& spec);
+// 当前的环境变量，去掉属于某个 agent 会话的。每项写作 名称=值
+std::vector<std::string> plainEnvironment();
 // 用户的登录 shell
 std::string userShell();
 void resizePty(int fd, int cols, int rows, int widthPx, int heightPx);

@@ -2,6 +2,7 @@
 #pragma once
 #include <uv.h>
 
+#include <functional>
 #include <map>
 #include <string>
 
@@ -16,6 +17,8 @@ public:
     // stateFile 记录 mod 的安装顺序和最近使用的 mod
     Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateFile);
     const CatalogData& data() const { return data_; }
+    bool safe() const { return safe_; }  // 只使用自带的内容
+    void onChanged(std::function<void()> f) { listeners_.push_back(std::move(f)); }
 
 private:
     void setSafe(bool safe);
@@ -37,6 +40,7 @@ private:
     bool safe_ = false, reading_ = false, again_ = false;
     std::map<CatalogData::Folder, Handle<uv_fs_event_t>> watches_;
     Handle<uv_timer_t> delay_;
+    std::vector<std::function<void()>> listeners_;
 };
 
 }  // namespace cerdr

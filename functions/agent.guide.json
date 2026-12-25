@@ -1,0 +1,7 @@
+{
+  "id": "agent.guide",
+  "version": 1,
+  "title": "让 agent 使用 cerdr 的功能",
+  "description": "列出 agent 可以使用的功能，用户同意后安装供 agent 阅读的说明。",
+  "input": {}
+}

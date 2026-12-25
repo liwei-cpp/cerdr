@@ -12,6 +12,16 @@ namespace {
 
 constexpr std::uint64_t kTickMs = 1000;  // 检查目录、分支和程序是否结束的间隔
 
+// 终端里的 agent 和脚本可以直接运行 cerdr 命令。放在最后，不影响用户已有的程序
+std::string pathWithCli() {
+    const std::string cli = siblingProgram("cerdr"), folder = cli.substr(0, cli.find_last_of('/') + 1);
+    const char* path = std::getenv("PATH");
+    const std::string old = path ? path : "/usr/local/bin:/usr/bin:/bin";
+    if (folder.empty()) return old;
+    const std::string own = folder.substr(0, folder.size() - 1);
+    return (":" + old + ":").find(":" + own + ":") == std::string::npos ? old + ":" + own : old;
+}
+
 int codeOf(int status) { return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status); }
 
 }  // namespace
@@ -117,7 +127,8 @@ void Terminals::create(const Request& r) {
     program.rows = o.size.rows;
     program.env = {{"TERM", "xterm-256color"}, {"COLORTERM", "truecolor"},
                    {"TERM_PROGRAM", "cerdr"},  {"TERM_PROGRAM_VERSION", "0.1.0"},
-                   {"CERDR_TERM", addr.str()}, {"CERDR_DIR", dir_}};
+                   {"CERDR_TERM", addr.str()}, {"CERDR_DIR", dir_},
+                   {"CERDR_CLI", siblingProgram("cerdr")}, {"PATH", pathWithCli()}};
 
     const std::string id = addr.id();
     auto started = [this, r, id](const std::string& error) {

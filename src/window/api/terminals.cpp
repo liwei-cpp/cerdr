@@ -35,7 +35,7 @@ void TerminalInfo::update(const QJsonObject& i) {
     const double since = double(QDateTime::currentMSecsSinceEpoch()) - age;
     if (entered || std::abs(since - since_) > 2000) set(since_, since, &TerminalInfo::sinceChanged);
     set(urgency_,
-        state == "blocked" ? 4 : state == "error" ? 3 : state == "done" ? 2 : notified_ ? 1 : 0,
+        state == "blocked" ? kBlocked : state == "error" ? 3 : state == "done" ? 2 : notified_ ? 1 : 0,
         &TerminalInfo::urgencyChanged);
     exitCode_ = i["exit"].toInt();
     set(ended_, i.contains("exit"), &TerminalInfo::endedChanged);
@@ -93,6 +93,10 @@ void Terminals::drop(TerminalInfo* t) {
 
 void Terminals::close(TerminalInfo* t) {
     if (t) request("term.close", {{"term", t->address()}});
+}
+
+void Terminals::paste(TerminalInfo* t, const QString& text) {
+    if (t) link_->send({{"t", "term.paste"}, {"term", t->address()}, {"text", text}});
 }
 
 void Terminals::rename(TerminalInfo* t, const QString& name) {

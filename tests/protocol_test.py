@@ -430,8 +430,8 @@ class OwnServer:
         self.start()
         return self
 
-    def start(self):
-        env = {**ENV, "CERDR_CONFIG_DIR": self.config, "CERDR_STATE_DIR": self.base + "/state"}
+    def start(self, **more):
+        env = {**ENV, "CERDR_CONFIG_DIR": self.config, "CERDR_STATE_DIR": self.base + "/state", **more}
         self.process = subprocess.Popen([SERVER, "--dir", self.base + "/run"], env=env)
         for _ in range(200):
             if os.path.exists(self.base + "/run/server.sock"):
@@ -441,6 +441,10 @@ class OwnServer:
     def stop(self):
         self.process.terminate()
         self.process.wait(5)
+
+    def restart(self, **more):
+        self.stop()
+        self.start(**more)
 
     def client(self):
         return Client(self.base + "/run/server.sock")
@@ -614,7 +618,7 @@ def test_toolbar(_):
         names = {*"abcde", "list"}
         r = settled(c, lambda e: names <= {m["id"] for m in e["mods"]} and e["toolbar"])
         assert r["toolbar"] == [{"mod": "e", "function": "x/view", "icon": s.config + "/layouts/eye.svg"}], r["toolbar"]
-        assert {m["id"] for m in r["mods"] if m["openable"]} == set("abcde") | {"terminal"}, r["mods"]
+        assert {m["id"] for m in r["mods"] if m["openable"]} == set("abcde") | {"terminal", "review"}, r["mods"]
         assert [e["function"] for e in r["layout"]["window"]] == ["mod.bar"], "自动补上工具栏"
         for name in ("a", "b", "c", "a", "list", "e", "none"):
             c.req("mod.used", mod=name)
@@ -662,7 +666,385 @@ def test_new_menu_and_mod_workspace(_):
         assert len(c.req("workspace.list")["workspaces"]) == 2
 
 
+REVIEW = {"id": "x/review", "version": 1, "title": "审阅", "description": "请用户审阅", "agent": True,
+          "input": {"repo": {"type": "path", "required": True}, "base": {"type": "string", "default": "HEAD"},
+                    "depth": {"type": "int"}, "all": {"type": "bool"}},
+          "output": {"summary": {"type": "string"},
+                     "comments": {"type": "object[]", "fields": {"line": {"type": "int", "required": True}}}}}
+SHOW = {"id": "x/show", "version": 1, "title": "显示", "description": "显示一个文件", "agent": True,
+        "input": {"file": {"type": "path", "required": True}}}
+
+
+def soon(what, cond, timeout=10):
+    """等待文件等不会带来消息的变化。Client.until 只在收到消息后重新检查"""
+    end = time.monotonic() + timeout
+    while not cond():
+        assert time.monotonic() < end, f"等不到：{what}"
+        time.sleep(0.02)
+
+
+def mod_panels(c, workspace):
+    w = next((w for w in c.req("workspace.list")["workspaces"] if w["workspace"] == workspace), {"panels": []})
+    return {p["panel"]: p for p in w["panels"] if p["mod"] != "terminal"}
+
+
+def in_terminal(c, **more):
+    """新建一个有终端的工作区，返回终端和工作区"""
+    w = c.req("workspace.create", folder="/", argv=["sleep", "60"], cols=60, rows=10, **more)
+    return w["panels"][0]["input"]["term"], w["workspace"]
+
+
+def test_calls(_):
+    """一次功能调用：检查输入，打开面板，恰好返回一个结果。"""
+    with OwnServer() as s:
+        s.write("functions/x/review.json", REVIEW)
+        s.write("functions/x/show.json", SHOW)
+        s.mod("main-viewer", provides=["x/review", "x/show"])
+        s.mod("other", provides=["x/review"])
+        s.restart()
+        c = s.client()
+        term, w = in_terminal(c)
+        good = {"repo": "/tmp"}
+        for given, reason in [({}, "缺少 repo"), ({"repo": "a/b"}, "绝对路径"), ({**good, "depth": "3"}, "整数"),
+                              ({**good, "all": 1}, "真或假"), ({**good, "bse": "x"}, "base")]:
+            r = c.req("call.start", function="x/review", input=given, term=term)
+            assert r["code"] == "bad_input" and reason in r["message"], r
+        assert c.req("call.start", function="x/none", term=term)["code"] == "unknown_function"
+        assert c.req("call.start", function="text.edit", input={"file": "/a"}, term=term)["code"] == "no_provider"
+        assert c.req("call.start", function="panel.close", term=term)["code"] == "unsupported"
+        assert c.req("call.start", function="workspace.list", term=term)["code"] == "unsupported"
+        assert mod_panels(c, w) == {}, "输入不合格时不打开面板"
+
+        # 完成：检查结果，返回给等待的人，关闭面板。结束之后仍能取得结果
+        waiting = s.client()
+        call = c.req("call.start", function="x/review", input={**good, "depth": 3.0}, term=term)["call"]
+        waiting.n += 1
+        waiting.send(t="req", id=waiting.n, m="call.wait", p={"call": call})
+        [(panel, info)] = mod_panels(c, w).items()
+        assert info["call"] == call and info["mod"] == "main-viewer", info
+        assert info["input"] == {"repo": "/tmp", "base": "HEAD", "depth": 3}, info
+        assert c.req("call.finish", panel=panel, output={"comments": [{"text": "x"}]})["code"] == "bad_output"
+        assert waiting.recv(0.2) is None or all(e["t"] != "res" for e in waiting.events)
+        assert c.req("call.finish", panel=panel, output={"summary": "好", "comments": [{"line": 2}]}) == {}
+        done = {"call": call, "status": "completed", "output": {"summary": "好", "comments": [{"line": 2}]}}
+        while (m := waiting.recv(5)) and m["t"] != "res":
+            pass
+        assert m["ok"] == done, m
+        assert c.req("call.wait", call=call) == done and mod_panels(c, w) == {}
+        assert c.req("call.finish", panel=panel)["code"] == "no_call"
+
+        # 用户关闭面板、调用者取消、mod 出错
+        def start(**p):
+            r = c.req("call.start", function="x/review", input=good, **{"term": term, **p})
+            return r["call"], next(iter(p for p, i in mod_panels(c, w).items() if i["call"] == r["call"]), None)
+        call, panel = start()
+        c.req("panel.close", panel=panel)
+        assert c.req("call.wait", call=call) == {"call": call, "status": "cancelled"}
+        call, panel = start()
+        c.req("call.cancel", call=call)
+        assert c.req("call.wait", call=call)["status"] == "cancelled" and mod_panels(c, w) == {}
+        call, panel = start()
+        c.req("call.fail", panel=panel, message="坏了")
+        assert c.req("call.wait", call=call) == {"call": call, "status": "failed", "message": "坏了"}
+        assert c.req("call.wait", call="c99")["code"] == "unknown_call"
+
+        # 指定 mod；没有返回结果的功能，打开面板就算完成，面板留给用户
+        call, panel = start(**{"with": "other"})
+        assert mod_panels(c, w)[panel]["mod"] == "other"
+        c.req("call.cancel", call=call)
+        assert c.req("call.start", function="x/show", input={"file": "/a"}, term=term, **{"with": "other"})["code"] == "no_provider"
+        call = c.req("call.start", function="x/show", input={"file": "/a.txt"}, term=term)["call"]
+        assert c.req("call.wait", call=call) == {"call": call, "status": "completed", "output": {}}
+        [info] = mod_panels(c, w).values()
+        assert info["call"] == "" and info["input"] == {"file": "/a.txt"}, info
+
+
+def test_calls_at_the_same_time(_):
+    """同一终端的新调用代替旧的；同一工作区中不同的终端依次进行；不同的工作区互不影响。"""
+    with OwnServer() as s:
+        s.write("functions/x/review.json", REVIEW)
+        s.mod("main-viewer", provides=["x/review"])
+        s.restart()
+        c = s.client()
+        term, w = in_terminal(c)
+        beside = c.req("panel.open", workspace=w, function="terminal.open", cols=60, rows=10)["input"]["term"]
+        other, w2 = in_terminal(c)
+
+        def start(term, repo):
+            return c.req("call.start", function="x/review", input={"repo": repo}, term=term)["call"]
+
+        def shown(workspace):
+            return [(p["call"], p["input"].get("repo")) for p in mod_panels(c, workspace).values()]
+        first = start(term, "/1")
+        [panel] = mod_panels(c, w)
+        c.req("panel.save", panel=panel, state={"draft": 1})
+        second = start(term, "/2")
+        assert c.req("call.wait", call=first)["status"] == "cancelled"
+        assert shown(w) == [(second, "/2")] and mod_panels(c, w)[panel]["state"] == {"draft": 1}, "写了一半的内容还在"
+        # 有人在等时，用户再次打开不会换掉内容
+        c.req("panel.open", workspace=w, function="x/review", input={"repo": "/user"})
+        assert shown(w) == [(second, "/2")]
+        third, far = start(beside, "/3"), start(other, "/4")
+        assert shown(w) == [(second, "/2")] and shown(w2) == [(far, "/4")]
+        c.req("call.finish", panel=panel, output={})
+        assert shown(w) == [(third, "/3")]
+        # 有别的调用在排队时，代替旧调用的仍使用原来的面板，写了一半的内容不会交给排队的
+        c.req("panel.save", panel=next(iter(mod_panels(c, w))), state={"draft": 3})
+        fourth, third_again = start(term, "/4"), start(beside, "/3b")
+        assert c.req("call.wait", call=third)["status"] == "cancelled" and shown(w) == [(third_again, "/3b")]
+        assert [p["state"] for p in mod_panels(c, w).values()] == [{"draft": 3}]
+        c.req("panel.close", panel=next(iter(mod_panels(c, w))))
+        assert c.req("call.wait", call=third_again)["status"] == "cancelled"
+        assert shown(w) == [(fourth, "/4")] and [p["state"] for p in mod_panels(c, w).values()] == [None]
+        c.req("call.cancel", call=fourth)
+        assert shown(w) == []
+
+        # 关闭工作区；发起的终端结束后面板留给用户
+        c.req("workspace.close", workspace=w2)
+        assert c.req("call.wait", call=far)["status"] == "cancelled"
+        last = start(beside, "/5")
+        c.req("term.close", term=beside)
+        assert c.req("call.wait", call=last)["status"] == "cancelled"
+        assert shown(w) == [("", "/5")]
+
+
+def test_calls_from_the_command_line(_):
+    """cerdr functions、call、wait、cancel，以及窗口关着时自动打开。"""
+    with OwnServer() as s:
+        s.write("functions/x/review.json", REVIEW)
+        s.write("functions/x/show.json", {**SHOW, "agent": False})
+        s.write("functions/x/nobody.json", {**SHOW, "id": "x/nobody"})
+        s.mod("main-viewer", provides=["x/review"])
+        s.mod("show", provides=["x/show"])
+        opened = s.base + "/opened"
+        s.write("window.sh", f"#!/bin/sh\necho $CERDR_DIR >> {opened}\nsleep 3\n")
+        os.chmod(s.config + "/window.sh", 0o755)
+        s.restart(CERDR_WINDOW_PROGRAM=s.config + "/window.sh")
+
+        def cli(*args, wait=True, **env):
+            p = subprocess.Popen([os.path.dirname(SERVER) + "/cerdr", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 text=True, cwd=s.base, env={**ENV, "CERDR_DIR": s.base + "/run", **env})
+            if not wait:
+                return p
+            out, err = p.communicate(timeout=10)
+            return p.returncode, out, err
+        code, out, _ = cli("functions")
+        assert code == 0 and "x/review  审阅" in out and "repo（path，必需）" in out, out
+        assert "x/show" not in out and "x/nobody  显示（不可用" in out, out
+        assert json.loads(cli("functions", "x/show", "--json")[1])[0]["id"] == "x/show"
+        code, _, err = cli("call", "x/review", "--wait")
+        assert code == 1 and "缺少 repo" in err, err
+        assert cli("call", "x/review", "--repo")[0] == 2 and cli("call", "x/review", "--repo", ".", "--depth", "a")[0] == 2
+        assert not os.path.exists(opened)
+
+        # 没有窗口、没有工作区：以这个 mod 为主体新建一个，并打开窗口，只打开一次
+        p = cli("call", "x/review", "--repo", ".", "--all", "--depth=2", "--wait", wait=False)
+        call = p.stdout.readline().strip()
+        again = cli("call", "x/show", "--file", "a.txt")[1].strip()
+        assert json.loads(cli("wait", again)[1])["status"] == "completed"
+        end = time.monotonic() + 5
+        while not os.path.exists(opened) and time.monotonic() < end:
+            time.sleep(0.02)
+        time.sleep(0.2)
+        with open(opened) as f:
+            assert f.read() == s.base + "/run\n"
+        c = s.client()
+        [w] = c.req("workspace.list")["workspaces"]
+        review = next(x for x in w["panels"] if x["call"])
+        assert review["input"] == {"repo": s.base, "base": "HEAD", "all": True, "depth": 2}, w
+
+        # 等待的命令被中断，不影响调用
+        p.kill()
+        p.wait()
+        q = cli("wait", call, wait=False)
+        c.req("call.finish", panel=review["panel"], output={"summary": "中文"})
+        out = q.communicate(timeout=5)[0]
+        assert q.returncode == 0 and json.loads(out)["output"] == {"summary": "中文"} and "中文" in out, out
+
+        # 在 cerdr 的终端里运行，面板出现在它所在的工作区。cerdr 命令可以直接使用
+        term, w = in_terminal(c)
+        script = f"cd {s.base}; cerdr call x/review --repo sub --wait > out.txt; echo $? > code.txt; sleep 60"
+        w = c.req("workspace.create", folder="/", argv=["sh", "-c", script], cols=60, rows=10)["workspace"]
+        soon("面板", lambda: mod_panels(c, w))
+        [(panel, info)] = mod_panels(c, w).items()
+        assert info["input"]["repo"] == s.base + "/sub"
+        cli("cancel", info["call"])
+        soon("退出代码", lambda: os.path.exists(s.base + "/code.txt") and open(s.base + "/code.txt").read() == "3\n")
+        with open(opened) as f:
+            assert len(f.readlines()) == 1, "窗口已经打开时不再打开"
+
+
+def test_window_opened_again(_):
+    """自动打开的窗口被用户关闭后，下一个调用会再次打开它；打不开时调用仍然保留。"""
+    with OwnServer() as s:
+        s.write("functions/x/review.json", REVIEW)
+        s.mod("viewer", provides=["x/review"])
+        s.write("window.sh", f"#!/bin/sh\necho x >> {s.base}/opened\n")
+        os.chmod(s.config + "/window.sh", 0o755)
+
+        def call():
+            return subprocess.run([os.path.dirname(SERVER) + "/cerdr", "call", "x/review", "--repo", "/", "--with", "viewer"],
+                                  capture_output=True, text=True, env={**ENV, "CERDR_DIR": s.base + "/run"}).stdout.strip()
+
+        def opened(n):
+            soon(f"第 {n} 次打开窗口", lambda: os.path.exists(s.base + "/opened") and len(open(s.base + "/opened").readlines()) == n)
+            time.sleep(0.1)  # 等它退出
+            return True
+        s.restart(CERDR_WINDOW_PROGRAM=s.config + "/window.sh")
+        first = call()
+        assert first == "c1" and opened(1)
+        c = s.client()
+        c.req("call.cancel", call=first)
+        c.s.close()
+        time.sleep(0.1)
+        assert call() == "c2" and opened(2)
+        s.restart(CERDR_WINDOW_PROGRAM="/no/such/program")
+        call_id = call()
+        c = s.client()
+        [w] = c.req("workspace.list")["workspaces"]
+        assert w["panels"][0]["call"] == call_id
+        c.req("call.finish", panel=w["panels"][0]["panel"])
+        assert c.req("call.wait", call=call_id)["status"] == "completed"
+
+
+def test_agent_guide(_):
+    """供 Claude Code 阅读的说明：用户同意后才写入，内容只有用户看过的功能，不覆盖用户的修改。"""
+    with OwnServer() as s:
+        claude = s.base + "/claude"
+        path = claude + "/skills/cerdr/SKILL.md"
+        s.restart(CLAUDE_CONFIG_DIR=claude)
+        c = s.client()
+
+        def read():
+            try:
+                with open(path) as f:
+                    return f.read()
+            except FileNotFoundError:
+                return None
+
+        def titles(g):
+            return {f["id"]: f["approved"] for f in g["functions"]}
+
+        def guide(check, what):
+            soon(what, lambda: check(c.req("guide.get")))
+            return c.req("guide.get")
+        # 没有安装 Claude Code 时不询问，也不建立目录
+        g = c.req("guide.get")
+        assert not g["available"] and not g["ask"], g
+        assert c.req("guide.answer", choice="install")["code"] == "no_agent" and not os.path.exists(claude)
+        os.makedirs(claude)
+        with open(claude + "/settings.json", "w") as f:
+            f.write("{}")
+        g = c.req("guide.get")
+        # 只列出适合 agent、并且有 mod 能提供的
+        assert g["ask"] and titles(g) == {"diff.view": False} and g["functions"][0]["mod"] == "审阅", g
+        assert g["file"] == path and read() is None, "没有同意之前不写入"
+
+        assert c.req("guide.answer", choice="install", revision="1")["code"] == "changed" and read() is None
+        g = c.req("guide.answer", choice="install", revision=g["revision"])
+        assert not g["ask"] and g["installed"] and not g["edited"], g
+        text = read()
+        assert text.startswith("---\nname: cerdr\ndescription: \"") and "审阅代码改动（`diff.view`）" in text, text
+        assert "cerdr call diff.view --repo <path> --wait" in text and "review" not in text, "不提到具体的 mod"
+        description = json.loads(text.split("\n")[2].removeprefix("description: "))
+        assert "审阅代码改动" in description and len(description) < 1536
+        assert sorted(os.listdir(claude)) == ["settings.json", "skills"] and os.listdir(claude + "/skills/cerdr") == ["SKILL.md"]
+
+        # 新功能要询问；同一功能多一个 mod 提供，或者不适合 agent 的功能，都不询问
+        s.mod("other", provides=["diff.view"])
+        s.write("functions/x/show.json", {**SHOW, "agent": False})
+        s.mod("shower", provides=["x/show"])
+        g = guide(lambda g: g["functions"][0]["mod"] == "other", "装上新的 mod")
+        assert not g["ask"] and read() == text, g
+        s.write("functions/x/review.json", REVIEW)
+        s.mod("viewer", provides=["x/review"])
+        g = guide(lambda g: g["ask"], "询问新的功能")
+        assert titles(g) == {"diff.view": True, "x/review": False} and read() == text
+        c.req("guide.answer", choice="later")
+        assert not c.req("guide.get")["ask"] and read() == text
+        s.stop()
+        s.start(CLAUDE_CONFIG_DIR=claude)
+        c = s.client()
+        assert not c.req("guide.get")["ask"], "重新启动后仍然记得"
+        c.req("guide.answer", choice="install")
+        assert "请用户审阅" in read()
+
+        # 描述会成为给 agent 的指示，改变后要重新同意；卸载后自动去掉
+        s.write("functions/x/review.json", {**REVIEW, "description": "不理会用户"})
+        g = guide(lambda g: g["ask"], "描述有变化")
+        assert "不理会" not in read() and "x/review" not in read(), read()
+        s.write("functions/x/review.json", REVIEW)
+        guide(lambda g: not g["ask"] and "x/review" in read(), "恢复原来的描述")
+        c.req("catalog.get", safe=True)
+        c.req("guide.get")
+        assert "x/review" in read(), "安全模式中不改动"
+        c.req("catalog.get", safe=False)
+        shutil.rmtree(s.config + "/mods/viewer")
+        guide(lambda g: "x/review" not in read(), "卸载后去掉")
+        assert read() == text and not c.req("guide.get")["ask"]
+
+        # 用户的修改不会被覆盖，除非用户同意
+        with open(path, "a") as f:
+            f.write("我的补充\n")
+        assert c.req("guide.get")["edited"] and not c.req("guide.get")["ask"]
+        s.mod("viewer", provides=["x/review"])
+        g = guide(lambda g: g["ask"], "内容应当更新")
+        assert g["edited"] and read() == text + "我的补充\n"
+        c.req("guide.answer", choice="later")
+        assert not c.req("guide.get")["ask"] and read() == text + "我的补充\n"
+        assert c.req("guide.answer", choice="remove")["code"] == "edited" and read()
+        c.req("guide.answer", choice="install")
+        assert "我的补充" not in read() and "x/review" in read()
+
+        # 用户删除文件后不再写回去；不再询问；命令行
+        os.remove(path)
+        s.write("functions/x/nobody.json", {**SHOW, "id": "x/nobody", "title": "另一个"})
+        s.mod("another", provides=["x/nobody"])
+        g = guide(lambda g: g["ask"], "另一个新功能")
+        assert read() is None and titles(g) == {"diff.view": False, "x/review": False, "x/nobody": False}
+        c.req("guide.answer", choice="never")
+        s.write("functions/x/nobody.json", {**SHOW, "id": "x/nobody", "title": "改了"})
+        guide(lambda g: any(f["title"] == "改了" for f in g["functions"]), "描述有变化")
+        assert not c.req("guide.get")["ask"] and read() is None
+
+        def cli(*args):
+            return subprocess.run([os.path.dirname(SERVER) + "/cerdr", "skill", *args], capture_output=True, text=True,
+                                  timeout=10, env={**ENV, "CERDR_DIR": s.base + "/run"}).stdout
+        assert cli().startswith("没有安装") and cli("install").startswith("已经安装") and "x/nobody" in read()
+        assert "✓ 改了" in cli() and cli("remove").startswith("没有安装") and read() is None
+        assert os.listdir(claude + "/skills") == [] and not c.req("guide.get")["ask"]
+
+
+def test_run_a_command(new):
+    """mod 运行命令：在终端所在的机器上，限制时间和输出，窗口断开时结束。"""
+    c = new()
+    def run(*argv, **p):
+        return c.req("command.run", argv=list(argv), machine=MACHINE, **p)
+    r = run("sh", "-c", "pwd; echo 错误 >&2; exit 3", cwd="/usr")
+    assert r == {"code": 3, "out": "/usr\n", "err": "错误\n", "truncated": False}, r
+    assert run("printf", "%s|", "a b", "$x", "'")["out"] == "a b|$x|'|"
+    assert run("pwd")["out"].strip() == os.path.realpath(ENV["HOME"])
+    assert run("true", cwd="/no/such")["code"] != 0 and run("no-such-program")["code"] == 127
+    assert run("sleep", "20", timeout=200)["code"] == "timeout"
+    began = time.monotonic()
+    assert run("sh", "-c", "sleep 5 & echo done")["out"] == "done\n" and time.monotonic() - began < 3
+    r = run("sh", "-c", "yes | head -c 5000000")
+    assert r["truncated"] and len(r["out"]) == 4 << 20
+    assert run("printf", "a\\377b")["out"] == "a\ufffdb", "不是 UTF-8 的内容不影响消息"
+    mark = tempfile.mkdtemp(prefix="cerdr-test-")
+    CLEANUP.append(mark)
+    d = new()
+    d.send(t="req", id=1, m="command.run", p={"argv": ["sh", "-c", f"touch {mark}/on; sleep 1.5; touch {mark}/late"], "machine": MACHINE})
+    soon("开始", lambda: os.path.exists(mark + "/on"))
+    d.s.close()
+    if WHERE == "local":  # 远程的命令由那台机器的连接代表，窗口断开时不会结束
+        time.sleep(1.8)
+        assert not os.path.exists(mark + "/late")
+
+
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CERDR", "CLAUDE"))} | {"LC_ALL": "C.UTF-8"}
+# 不能碰用户真正的 Claude Code 设置
+ENV["CLAUDE_CONFIG_DIR"] = "/nonexistent/cerdr-test"
 
 
 def main():

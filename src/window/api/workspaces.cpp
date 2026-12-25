@@ -1,5 +1,6 @@
 #include "workspaces.h"
 
+#include <QDateTime>
 #include <QJsonArray>
 #include <algorithm>
 
@@ -29,6 +30,14 @@ void PanelInfo::update(const QJsonObject& i) {
     if (input != input_) {
         input_ = input;
         emit inputChanged();
+    }
+    if (const QString asks = i["asks"].toString(); asks != asks_) {
+        asks_ = asks;
+        emit asksChanged();
+    }
+    if (const QString call = i["call"].toString(); call != call_) {
+        call_ = call;
+        emit callChanged();
     }
 }
 
@@ -67,6 +76,23 @@ void WorkspaceInfo::update(const QJsonObject& i) {
         openMods_ = mods;
         emit openModsChanged();
     }
+    QString asks;
+    for (QObject* p : panels_.items())
+        if (asks.isEmpty()) asks = static_cast<PanelInfo*>(p)->asks();
+    if (asks != asks_) {
+        asks_ = asks;
+        asksSince_ = double(QDateTime::currentMSecsSinceEpoch());
+        emit asksChanged();
+    }
+}
+
+int WorkspaceInfo::urgency() const {
+    const int byTerminal = terminal_ ? terminal_->urgency() : 0;
+    return asks_.isEmpty() ? byTerminal : std::max(byTerminal, TerminalInfo::kBlocked);
+}
+
+double WorkspaceInfo::since() const {
+    return !asks_.isEmpty() ? asksSince_ : terminal_ ? terminal_->since() : 0;
 }
 
 void WorkspaceInfo::refresh(const Terminals& all) {
@@ -261,7 +287,8 @@ void Workspaces::closeNow(WorkspaceInfo* w) {
 void Workspaces::closePanel(PanelInfo* p) { request("panel.close", {{"panel", p->id()}}); }
 
 void Workspaces::savePanel(PanelInfo* p) {
-    request("panel.save", {{"panel", p->id()}, {"state", QJsonValue::fromVariant(p->state)}});
+    // 面板可能刚刚关闭，这时已经不需要保存，因此忽略错误
+    link_->request("panel.save", {{"panel", p->id()}, {"state", QJsonValue::fromVariant(p->state)}}, nullptr);
 }
 
 void Workspaces::restart(PanelInfo* p) {

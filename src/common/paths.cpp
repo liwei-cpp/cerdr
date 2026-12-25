@@ -31,6 +31,11 @@ std::string expandHome(const std::string& path) {
 std::string configDir() { return userDir("CERDR_CONFIG_DIR", "XDG_CONFIG_HOME", "/.config/cerdr"); }
 std::string stateDir() { return userDir("CERDR_STATE_DIR", "XDG_STATE_HOME", "/.local/state/cerdr"); }
 
+std::string claudeDir() {
+    const char* d = std::getenv("CLAUDE_CONFIG_DIR");
+    return d && *d ? d : expandHome("~/.claude");
+}
+
 std::string bundledDir() {
     std::error_code ec;
     return (fs::read_symlink("/proc/self/exe", ec).parent_path().parent_path() / "share/cerdr").string();

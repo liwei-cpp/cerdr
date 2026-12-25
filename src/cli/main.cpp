@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "cli/functions.h"
 #include "common/launch.h"
 #include "common/paths.h"
 #include "common/protocol.h"
@@ -25,7 +26,13 @@ constexpr const char* kUsage =
     "  ls              列出终端及其状态\n"
     "  read <终端>     输出终端中的文字，例如 cerdr read local/t1\n"
     "  close <终端>    关闭终端\n"
-    "  stop            停止后台程序，所有终端随之结束\n";
+    "  stop            停止后台程序，所有终端随之结束\n"
+    "\n供终端里的 agent 和脚本使用：\n"
+    "  functions [功能] [--json]                       列出可以使用的功能\n"
+    "  call <功能> [--输入 值]... [--with mod] [--wait]  使用一个功能，--wait 等待用户完成并输出结果\n"
+    "  wait <调用编号>                                 等待已经发起的调用\n"
+    "  cancel <调用编号>                               取消调用\n"
+    "  skill [install|remove]                         供 Claude Code 阅读的说明：查看、安装或删除\n";
 
 class Client {
 public:
@@ -83,8 +90,9 @@ int main(int argc, char** argv) {
             throw std::runtime_error("无法启动 " + w + "：" + std::strerror(errno));
         }
         const std::string cmd = argv[1];
+        const bool function = cmd == "functions" || cmd == "call" || cmd == "wait" || cmd == "cancel" || cmd == "skill";
         const bool needsTerm = cmd == "read" || cmd == "close";
-        if ((cmd != "ls" && cmd != "stop" && !needsTerm) || argc != (needsTerm ? 3 : 2)) {
+        if (!function && ((cmd != "ls" && cmd != "stop" && !needsTerm) || argc != (needsTerm ? 3 : 2))) {
             const bool help = cmd == "--help" || cmd == "help";
             std::fputs(kUsage, help ? stdout : stderr);
             return help ? 0 : 2;
@@ -95,6 +103,10 @@ int main(int argc, char** argv) {
             return 1;
         }
         Client client(fd);
+        if (function)
+            return cerdr::functionCommand(cmd, {argv + 2, argv + argc}, [&](const std::string& method, cerdr::Json p) {
+                return client.request(method, std::move(p));
+            });
         if (cmd == "ls") {
             const Json r = client.request("term.list"), all = client.request("workspace.list");
             std::map<std::string, std::string> names;  // 终端 → 所在工作区的名字

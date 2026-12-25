@@ -39,6 +39,8 @@ private:
     void choose();
     QString load(const ModInfo& mod);  // 返回错误说明，成功时为空
     void save();
+    // 告诉正在等待结果的一方：完成或失败。没有人在等时返回 false
+    bool answer(const QString& method, const QString& key, const QJsonValue& value);
     void discard();
 
     QPointer<PanelInfo> info_;

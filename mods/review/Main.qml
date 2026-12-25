@@ -1,0 +1,318 @@
+import QtQuick
+import Cerdr
+import "changes.js" as Changes
+
+// 审阅 git 仓库中的改动。点击一行可以写意见；agent 在等结果时提交给它，否则填入它的终端。
+Panel {
+    id: root
+    objectName: "review"
+
+    property var files: []
+    property var rows: []
+    property int digits: 3         // 行号的位数
+    property bool loading: false
+    property string problem: ""
+    property int loads: 0          // 只使用最后一次读取的结果
+    property string checked: ""    // 已经读取过改动的调用
+
+    property var comments: []      // 每项有 file、line、side、code、text，lost 表示那一行已经不在了
+    property string summary: ""
+    property string editing: ""    // 正在哪一行写意见
+    property var target: null      // 那一行的内容
+    property int changing: -1      // 正在修改第几条，-1 表示新写一条
+    property string draft: ""
+    property bool takesFocus: false
+
+    readonly property var notesAt: {
+        const found = {}
+        comments.forEach((c, i) => {
+            const key = c.lost ? "lost" : Changes.keyOf(c)
+            found[key] = (found[key] || []).concat(i)
+        })
+        return found
+    }
+    readonly property string base: input.base || "HEAD"
+    readonly property int count: comments.length + (draft.trim() !== "" && changing < 0 ? 1 : 0)
+    readonly property bool empty: count === 0 && summary.trim() === ""
+    // 用户自己打开时，把意见交给这个工作区里的 agent
+    readonly property var agent: workspace ? workspace.terminals.find(t => t.state !== "") || null : null
+
+    title: qsTr("审阅")
+    dirty: !empty
+
+    Component.onCompleted: {
+        const s = savedState || {}
+        comments = s.comments || []
+        summary = s.summary || ""
+        overall.text = summary
+        load()
+    }
+    onInputChanged: Qt.callLater(load)
+    onCallChanged: if (call !== "") Qt.callLater(load)
+
+    function load() {
+        const mine = ++loads
+        loading = true
+        exec(Changes.command(input.repo || workspace.folder, base), r => {
+            if (mine !== loads) return
+            loading = false
+            problem = r.error ? r.error
+                    : r.code === 10 ? qsTr("%1 不在 git 仓库中").arg(input.repo || workspace.folder)
+                    : r.code === 11 ? qsTr("仓库中没有版本 %1").arg(base)
+                    : r.code !== 0 && !r.truncated ? r.err.trim() || qsTr("无法读取改动") : ""
+            const found = problem ? { files: [], rows: [] } : Changes.parse(r.out)
+            // 没有可以审阅的内容时直接告诉 agent，不打扰用户
+            const first = call !== "" && checked !== call
+            checked = call
+            if (first && empty && problem) return fail(problem)
+            if (first && empty && found.files.length === 0)
+                return fail(qsTr("与 %1 相比没有改动。如果已经提交，用 --base 指定更早的版本").arg(base))
+            if (r.truncated) found.rows.push({ kind: "note", text: qsTr("改动太多，后面的没有显示") })
+            const y = view.contentY
+            files = found.files
+            rows = found.rows
+            digits = Math.max(3, String(found.last || 0).length)
+            view.contentY = Math.max(view.originY, Math.min(y, view.originY + view.contentHeight - view.height))
+            if (comments.length > 0 && !problem) comments = Changes.relocate(comments, rows)
+        })
+    }
+    function save() { savedState = { comments: comments, summary: summary } }
+
+    // ---- 意见 ----
+
+    function begin(key, row, index, text) {
+        commit()
+        takesFocus = true
+        target = row
+        changing = index
+        draft = text
+        editing = key
+    }
+    function write(key, row) { if (editing !== key) begin(key, row, -1, "") }
+    function change(index) {
+        const c = comments[index]
+        begin(c.lost ? "lost" : Changes.keyOf(c), c, index, c.text)
+    }
+    function discard() {
+        editing = ""
+        draft = ""
+        changing = -1
+        target = null
+    }
+    // 保存正在写的意见，改为空时删除
+    function commit() {
+        if (editing === "") return
+        const text = draft.trim(), list = comments.slice(), t = target, i = changing
+        discard()
+        if (i >= 0 && text) list[i] = Object.assign({}, list[i], { text: text })
+        else if (i >= 0) list.splice(i, 1)
+        else if (text) list.push({ file: t.file, line: t.line, side: t.side, code: t.text, text: text, lost: false })
+        comments = list
+        save()
+    }
+    function remove(index) {
+        commit()
+        comments = comments.filter((c, i) => i !== index)
+        save()
+    }
+    function submit() {
+        commit()
+        const text = summary.trim()
+        const list = comments.map(c => ({ file: c.file, line: c.line, side: c.side, code: c.code, text: c.text }))
+        if (call !== "") return complete(text ? { summary: text, comments: list } : { comments: list })
+        if (empty) return
+        if (agent) {
+            Cerdr.terminals.paste(agent, Changes.asText(list, text))
+        } else {
+            clipboard.text = Changes.asText(list, text)
+            clipboard.selectAll()
+            clipboard.copy()
+            Cerdr.notify(qsTr("意见已经复制，可以粘贴给 agent"))
+        }
+        complete()
+    }
+
+    function reveal(index) {
+        Qt.callLater(() => {
+            view.forceLayout()
+            view.positionViewAtIndex(index, ListView.Contain)
+        })
+    }
+
+    // ---- 界面 ----
+
+    readonly property bool wide: width >= 640
+    readonly property int topFile: {  // 正在看的文件
+        const at = view.indexAt(10, view.contentY + 1)
+        let found = 0
+        files.forEach((f, i) => { if (f.row >= 0 && f.row <= at) found = i })
+        return found
+    }
+
+    TextEdit { id: clipboard; visible: false }
+    FontMetrics {
+        id: metrics
+        font { family: Cerdr.theme.terminalFont; pixelSize: Cerdr.theme.fontSize - 1 }
+    }
+
+    Rectangle {
+        id: head
+        width: parent.width
+        height: 34
+        color: Cerdr.theme.sidebar
+        Text {
+            id: about
+            objectName: "about"
+            anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+            text: root.loading && root.files.length === 0 ? qsTr("正在读取…")
+                  : qsTr("%1 个文件有改动").arg(root.files.length) + (root.base === "HEAD" ? "" : qsTr("，与 %1 比较").arg(root.base))
+            textFormat: Text.PlainText
+            color: Cerdr.theme.text
+            font.pixelSize: Cerdr.theme.fontSize
+        }
+        Counts {
+            anchors { left: about.right; leftMargin: 12; verticalCenter: parent.verticalCenter }
+            added: root.files.reduce((n, f) => n + f.added, 0)
+            removed: root.files.reduce((n, f) => n + f.removed, 0)
+        }
+        Text {
+            objectName: "refresh"
+            anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            text: qsTr("刷新")
+            color: again.hovered ? Cerdr.theme.textStrong : Cerdr.theme.textDim
+            font.pixelSize: Cerdr.theme.fontSize
+            HoverHandler { id: again }
+            TapHandler { onTapped: root.load() }
+        }
+    }
+
+    // 文件列表：面板较宽时在左边，否则在上面
+    Rectangle {
+        id: side
+        visible: root.files.length > 0
+        y: head.height
+        width: root.wide ? Math.min(240, root.width * 0.3) : root.width
+        height: !visible ? 0 : root.wide ? root.height - head.height - foot.height : Math.min(names.contentHeight, 5 * 26)
+        color: Cerdr.theme.sidebar
+        ListView {
+            id: names
+            objectName: "files"
+            anchors.fill: parent
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: root.files
+            delegate: Rectangle {
+                id: entry
+                required property var modelData
+                required property int index
+                objectName: "file"
+                width: names.width
+                height: 26
+                color: index === root.topFile ? Cerdr.theme.selected : over.hovered ? Cerdr.theme.hover : "transparent"
+                HoverHandler { id: over }
+                TapHandler { onTapped: view.positionViewAtIndex(entry.modelData.row, ListView.Beginning) }
+                Text {
+                    anchors { left: parent.left; leftMargin: 12; right: numbers.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: entry.modelData.path
+                    textFormat: Text.PlainText
+                    elide: Text.ElideLeft  // 文件名比目录重要
+                    color: Cerdr.theme.text
+                    font.pixelSize: Cerdr.theme.smallFontSize
+                }
+                Counts {
+                    id: numbers
+                    anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                    added: entry.modelData.added
+                    removed: entry.modelData.removed
+                }
+            }
+        }
+    }
+
+    ListView {
+        id: view
+        objectName: "changes"
+        x: root.wide && side.visible ? side.width : 0
+        y: root.wide ? head.height : side.y + side.height
+        width: root.width - x
+        height: foot.y - y
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        cacheBuffer: 600
+        model: root.rows
+        header: Column {  // 原来那一行已经不在的意见
+            width: view.width
+            Repeater {
+                model: root.notesAt["lost"] || []
+                Note {
+                    required property int modelData
+                    visible: root.changing !== modelData
+                    x: 12
+                    width: view.width - 24
+                    showPlace: true
+                    comment: root.comments[modelData] || ({ text: "" })
+                    onEdit: root.change(modelData)
+                    onRemove: root.remove(modelData)
+                }
+            }
+            Loader {
+                active: root.editing === "lost"
+                visible: active
+                x: 12
+                width: view.width - 24
+                sourceComponent: Editor { review: root }
+            }
+        }
+        delegate: ChangeRow {
+            width: view.width
+            review: root
+            numberWidth: metrics.advanceWidth("0") * root.digits
+        }
+    }
+    Text {
+        objectName: "nothing"
+        visible: !root.loading && root.rows.length === 0
+        anchors.centerIn: view
+        width: view.width - 48
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        text: root.problem || qsTr("没有改动")
+        textFormat: Text.PlainText
+        color: Cerdr.theme.textDim
+        font.pixelSize: Cerdr.theme.fontSize
+    }
+
+    Rectangle {
+        id: foot
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: Math.max(overall.height, 28) + 16
+        color: Cerdr.theme.sidebar
+        Field {
+            id: overall
+            objectName: "summary"
+            anchors { left: parent.left; leftMargin: 10; right: buttons.left; rightMargin: 10; bottom: parent.bottom; bottomMargin: 8 }
+            hint: root.width < 480 ? qsTr("总体意见") : qsTr("总体意见，可以不填")
+            onTextChanged: if (text !== root.summary) { root.summary = text; root.save() }
+            onAccepted: root.submit()
+        }
+        Grid {
+            id: buttons
+            anchors { right: parent.right; rightMargin: 10; bottom: parent.bottom; bottomMargin: 8 }
+            spacing: 8
+            Button {
+                visible: root.call !== ""
+                text: qsTr("取消")
+                onClicked: Cerdr.toggle("review")  // 写了意见时会先确认
+            }
+            Button {
+                objectName: "submit"
+                primary: true
+                enabled: root.call !== "" || !root.empty
+                text: root.call !== "" ? (root.empty ? qsTr("提交，没有意见") : root.count > 0 ? qsTr("提交 %1 条意见").arg(root.count) : qsTr("提交"))
+                      : root.agent ? qsTr("填入终端") : qsTr("复制意见")
+                onClicked: root.submit()
+            }
+        }
+    }
+}

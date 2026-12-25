@@ -35,6 +35,8 @@ class TerminalInfo : public QObject {
     Q_PROPERTY(bool ended READ ended NOTIFY endedChanged)       // 程序已结束，只保留画面
     Q_PROPERTY(int exitCode READ exitCode NOTIFY endedChanged)
 public:
+    static constexpr int kBlocked = 4;  // agent 在等用户时的 urgency
+
     TerminalInfo(QString address, QObject* parent) : QObject(parent), address_(std::move(address)) {}
     void update(const QJsonObject& info);
 
@@ -106,6 +108,8 @@ public:
     Q_INVOKABLE TerminalInfo* find(const QString& address) const;
     Q_INVOKABLE void close(TerminalInfo* t);
     Q_INVOKABLE void rename(TerminalInfo* t, const QString& name);
+    // 与用户粘贴相同，不会自动按回车
+    Q_INVOKABLE void paste(TerminalInfo* t, const QString& text);
 
 signals:
     void newSizeChanged();

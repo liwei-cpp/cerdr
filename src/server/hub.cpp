@@ -1,5 +1,7 @@
 #include "server/hub.h"
 
+#include <algorithm>
+
 #include "common/address.h"
 
 namespace cerdr {
@@ -37,6 +39,10 @@ void Hub::accept(uv_stream_t* listener) {
 Connection* Hub::client(std::uint64_t serial) const {
     const auto it = clients_.find(serial);
     return it != clients_.end() ? it->second : nullptr;
+}
+
+bool Hub::connected(const std::string& role) const {
+    return std::ranges::any_of(clients_, [&](const auto& c) { return c.second->greeted && c.second->role == role; });
 }
 
 void Hub::broadcast(const Json& event) {

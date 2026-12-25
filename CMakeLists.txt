@@ -34,7 +34,9 @@ add_executable(cerdr-server
   src/server/main.cpp src/server/server.cpp src/server/connection.cpp
   src/server/terminal.cpp src/server/pty.cpp src/server/status.cpp src/server/git_place.cpp
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
-  src/server/files.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/workspaces.cpp)
+  src/server/files.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/workspaces.cpp
+  src/server/calls.cpp src/server/commands.cpp src/server/fields.cpp
+  src/server/agent_guide.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)
 
 # 自带的 mod、功能和 layout 是普通文件，与用户安装的用同样的方式加载。
@@ -55,7 +57,7 @@ add_custom_command(OUTPUT ${bundled}/.copied
 add_custom_target(bundled ALL DEPENDS ${bundled}/.copied)
 add_dependencies(cerdr-server bundled)
 
-add_executable(cerdr src/cli/main.cpp)
+add_executable(cerdr src/cli/main.cpp src/cli/functions.cpp)
 target_link_libraries(cerdr PRIVATE cerdr_common)
 
 # 没有图形界面的机器可以关闭，只构建 server 和命令行
@@ -83,7 +85,7 @@ if(CERDR_WINDOW)
   # 公开接口：mod 只能使用这个模块
   cerdr_qml_module(cerdr_api Cerdr src/window/api SOURCES
     cerdr_api.h cerdr_api.cpp theme.h object_list.h terminals.h terminals.cpp workspaces.h workspaces.cpp
-    panel.h terminal_view.h terminal_view.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
+    agent_guide.h agent_guide.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
     links.h links.cpp)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   # 窗口框架，mod 不能使用
