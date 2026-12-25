@@ -8,8 +8,8 @@
 
 // ---- 面板 ----
 
-PanelInfo::PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject* parent)
-    : QObject(parent), workspace_(workspace), id_(info["panel"].toString()) {
+PanelInfo::PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject* parent, PanelInfo* target)
+    : QObject(parent), workspace_(workspace), target_(target), id_(info["panel"].toString()) {
     update(info);
 }
 
@@ -22,8 +22,16 @@ void PanelInfo::update(const QJsonObject& i) {
         size_ = size;
         emit placeChanged();
     }
+    const bool other = function != function_;
     function_ = function;
-    setMod(mod, i["state"].toVariant());
+    if (mod != mod_)
+        setMod(mod, i["state"].toVariant());
+    else if (other)
+        emit modChanged();
+    if (const bool titled = i["titled"].toBool(); titled != titled_) {
+        titled_ = titled;
+        emit titledChanged();
+    }
     if (input != input_) {
         input_ = input;
         emit inputChanged();
@@ -34,6 +42,7 @@ void PanelInfo::update(const QJsonObject& i) {
     }
     if (const QString call = i["call"].toString(); call != call_) {
         call_ = call;
+        if (!call.isEmpty()) reveal();  // 有新的请求等用户处理，不能被挡住
         emit callChanged();
     }
 }
@@ -45,7 +54,26 @@ void PanelInfo::setMod(const QString& mod, const QVariant& saved) {
     emit modChanged();
 }
 
+void PanelInfo::setMaximized(bool on) {
+    if (on == maximized_ || !workspace_) return;
+    if (on)
+        for (QObject* p : workspace_->panels()->items()) static_cast<PanelInfo*>(p)->setMaximized(false);
+    maximized_ = on;
+    emit maximizedChanged();
+}
+
 // ---- 工作区 ----
+
+bool PanelInfo::reveal() {
+    if (maximized_ || !workspace_) return false;
+    bool hidden = false;
+    for (QObject* o : workspace_->panels()->items()) {
+        auto* p = static_cast<PanelInfo*>(o);
+        hidden = hidden || p->maximized_;
+        p->setMaximized(false);
+    }
+    return hidden;
+}
 
 void WorkspaceInfo::update(const QJsonObject& i) {
     lastFolder_ = i["folder"].toString();
@@ -67,6 +95,7 @@ void WorkspaceInfo::update(const QJsonObject& i) {
         } else {
             auto* p = new PanelInfo(o, this, this);
             connect(p, &PanelInfo::titleChanged, this, &WorkspaceInfo::updateLabel);
+            p->reveal();
             panels_.append(p);
         }
     }
@@ -289,6 +318,10 @@ void Workspaces::closeNow(WorkspaceInfo* w) {
 }
 
 void Workspaces::closePanel(PanelInfo* p) { request("panel.close", {{"panel", p->id()}}); }
+
+void Workspaces::usePanel(PanelInfo* p, const QString& mod) {
+    request("panel.use", {{"panel", p->id()}, {"mod", mod}});
+}
 
 void Workspaces::savePanel(PanelInfo* p, const QString& mod, const QVariant& state) {
     // 面板可能刚刚关闭，这时已经不需要保存，因此忽略错误

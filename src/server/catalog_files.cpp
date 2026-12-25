@@ -139,7 +139,7 @@ public:
             m.placement = text(j, "placement", "right");
             m.scope = text(j, "scope", "workspace");
             check(m.placement, kAreas, "placement");
-            check(m.scope, {"workspace", "window"}, "scope");
+            check(m.scope, {"workspace", "window", "panel"}, "scope");
             if (const auto it = j.find("provides"); it != j.end()) {
                 if (!it->is_array()) throw FormatError("provides 应为数组");
                 for (const Json& f : *it)
@@ -147,6 +147,7 @@ public:
             }
             m.multiple = flag(j, "multiple");
             m.background = flag(j, "background");
+            m.bar = !j.contains("bar") || flag(j, "bar");
             m.bundled = bundled;
             m.dir = dir.string();
             if (!fs::exists(dir / m.main)) throw FormatError("找不到 " + m.main);
@@ -274,8 +275,8 @@ public:
                     problem(file, "newMenu 中的每一项都要有 title");
                 else if (!id.empty() && !m && !safe)
                     problem(file, "newMenu 中的“" + title + "”：没有安装名为 " + id + " 的 mod");
-                else if (m && m->perWindow())
-                    problem(file, "newMenu 中的“" + title + "”：" + id + " 由整个窗口共用，不能作为工作区的主体");
+                else if (m && !m->inWorkspace())
+                    problem(file, "newMenu 中的“" + title + "”：" + id + " 是窗口框架的一部分，不能作为工作区的主体");
                 else if (id.empty() || m)
                     menu.push_back(e);
             }

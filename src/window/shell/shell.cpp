@@ -9,6 +9,7 @@ Shell::Shell(QQmlEngine* engine, CerdrApi* api) : api_(api) {
     connect(api->catalog(), &Catalog::aboutToReplace, engine, [engine] { engine->clearComponentCache(); });
     connect(api->catalog(), &Catalog::changed, this, [this] {
         placePanels();
+        updateBars();
         emit catalogChanged();
     });
     connect(api, &CerdrApi::windowPanelOpened, this, [this](const QJsonObject& info) {
@@ -33,6 +34,18 @@ void Shell::placePanels() {
     }
     clear(panels_);
     for (const auto& entry : layout) panels_.append(new PanelInfo(entry.toObject(), nullptr, this));
+}
+
+PanelInfo* Shell::bar(PanelInfo* p) {
+    auto* bar = p->findChild<PanelInfo*>(Qt::FindDirectChildrenOnly);
+    if (!bar) bar = new PanelInfo({{"function", "panel.bar"}, {"mod", api_->catalog()->bar()}}, p->workspace(), p, p);
+    return bar;
+}
+
+void Shell::updateBars() {
+    for (QObject* w : api_->workspaces()->items())
+        for (QObject* p : static_cast<WorkspaceInfo*>(w)->panels()->items())
+            if (auto* bar = p->findChild<PanelInfo*>(Qt::FindDirectChildrenOnly)) bar->setMod(api_->catalog()->bar());
 }
 
 QVariantList Shell::shortcuts() const {

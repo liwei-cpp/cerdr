@@ -34,7 +34,20 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
     });
     hub.onLocalRequest("mod.used", [this](const Request& r) {
         const Json before = describe();
-        choices_.markUsed(text(r.params, "mod"));
+        const std::string function = text(r.params, "function"), mod = text(r.params, "mod");
+        if (function.empty())
+            choices_.markUsed(mod);
+        else
+            choices_.markChosen(function, mod);
+        saveState();
+        announce(before);
+        r.ok();
+    });
+    hub.onLocalRequest("function.pin", [this](const Request& r) {
+        const Json before = describe();
+        const std::string function = text(r.params, "function"), mod = text(r.params, "mod");
+        if (!mod.empty()) choose(function, mod);  // 检查能否提供
+        choices_.pin(function, mod);
         saveState();
         announce(before);
         r.ok();
@@ -71,9 +84,12 @@ Json Catalog::describe() const {
         Json f = definition;
         f["providers"] = Json::array();
         for (const Mod* p : choices_.providers(id)) f["providers"].push_back(p->id);
+        f["pinned"] = choices_.pinned(id);
         functions.push_back(std::move(f));
     }
     layout["window"] = choices_.window();
+    const Mod* bar = choices_.choose("panel.bar");
+    layout["bar"] = bar ? bar->id : "";
     for (const auto& p : data_.problems) problems.push_back(p);
     return {{"mods", mods}, {"functions", functions}, {"layout", layout}, {"toolbar", choices_.toolbar()},
             {"triggers", data_.triggers}, {"settings", data_.settings}, {"problems", problems}, {"safe", safe_}};

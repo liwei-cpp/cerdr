@@ -79,14 +79,14 @@ void PanelHost::setProblem(const QString& p) {
 
 // 由后台决定换成哪个 mod。仍在显示它的上一个版本时不必换，只记下原因
 void PanelHost::report(const ModInfo& mod, const QString& message) {
-    const bool kept = panel_ && mod_ == mod.id, inWorkspace = info_->workspace();
+    const bool kept = panel_ && mod_ == mod.id, inWorkspace = !info_->id().isEmpty();
     QJsonObject p{{"mod", mod.id}, {"revision", mod.revision}, {"message", message}, {"function", info_->function()}};
     if (kept) p["kept"] = true;
     if (inWorkspace && !kept) {
         p["panel"] = info_->id();
         return api_->link()->request("panel.failed", p, nullptr);
     }
-    // 整个窗口共用的面板由窗口自己保存，因此自己换
+    // 整个窗口共用的面板和标题栏由窗口自己保存，因此自己换
     api_->link()->request("mod.failed", p, [info = info_](const QJsonObject& ok, const QString&) {
         if (const QString other = ok["mod"].toString(); info && !other.isEmpty()) info->setMod(other);
     });
@@ -120,6 +120,7 @@ QString PanelHost::load(const ModInfo& mod) {
         // 这时各个绑定还没有计算。不发出信号，这样 onInputChanged 只在以后真正变化时执行
         const QSignalBlocker quiet(panel);
         panel->setWorkspace(info_->workspace());
+        panel->setTarget(info_->target());
         panel->setInput(info_->input());
         panel->setSavedState(info_->state);
         panel->setCall(info_->call());
@@ -163,6 +164,6 @@ QString PanelHost::load(const ModInfo& mod) {
 
 void PanelHost::save() {
     saveDelay_.stop();
-    if (info_ && api_ && panel_ && info_->workspace())
+    if (info_ && api_ && panel_ && !info_->id().isEmpty())
         api_->workspaces()->savePanel(info_, mod_, panel_->savedState());
 }

@@ -12,7 +12,7 @@
 class ServerLink;
 class WorkspaceInfo;
 
-// 一个面板的位置和内容。由窗口框架使用，mod 使用的是 Panel
+// 一个面板的位置和内容。由窗口框架使用；标题栏通过 Panel.target 使用，其它 mod 使用的是 Panel
 class PanelInfo : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -25,8 +25,14 @@ class PanelInfo : public QObject {
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
     // 有调用在等这个面板的结果时，是请用户做的事；没有时为空
     Q_PROPERTY(QString asks READ asks NOTIFY asksChanged)
+    Q_PROPERTY(QString function READ function NOTIFY modChanged)  // 直接打开的 mod 为空
+    Q_PROPERTY(QString mod READ mod NOTIFY modChanged)
+    Q_PROPERTY(bool titled READ titled NOTIFY titledChanged)  // 上方有标题栏
+    // 暂时占满整个工作区。同时只有一个；打开新的面板时还原
+    Q_PROPERTY(bool maximized READ maximized WRITE setMaximized NOTIFY maximizedChanged)
 public:
-    PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject* parent);
+    // target 是标题栏所属的面板
+    PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject* parent, PanelInfo* target = nullptr);
     void update(const QJsonObject& info);
     void setMod(const QString& mod, const QVariant& saved = {});  // saved 是它以前保存的内容
 
@@ -39,6 +45,12 @@ public:
     WorkspaceInfo* workspace() const { return workspace_; }
     QString asks() const { return asks_; }
     QString call() const { return call_; }
+    bool titled() const { return titled_; }
+    PanelInfo* target() const { return target_; }
+    bool maximized() const { return maximized_; }
+    void setMaximized(bool on);
+    // 被另一个占满工作区的面板挡住时，还原那一个，使它显示出来。返回之前是不是被挡住
+    Q_INVOKABLE bool reveal();
     QString title() const { return title_; }
     void setTitle(const QString& t) {
         if (t == title_) return;
@@ -54,12 +66,16 @@ signals:
     void titleChanged();
     void asksChanged();
     void callChanged();
+    void titledChanged();
+    void maximizedChanged();
 
 private:
     WorkspaceInfo* const workspace_;
+    PanelInfo* const target_;
     QString title_;  // 由 mod 决定，没有时为 mod 的名称
     QString id_, function_, mod_, area_, asks_, call_;
     int size_ = 0;
+    bool titled_ = false, maximized_ = false;
     QVariantMap input_;
 };
 
@@ -166,6 +182,7 @@ public:
     // 以下只供窗口框架使用
     void closeNow(WorkspaceInfo* w);
     void closePanel(PanelInfo* p);
+    void usePanel(PanelInfo* p, const QString& mod);  // 换用另一个 mod
     // 保存 mod 在这个面板中的内容
     void savePanel(PanelInfo* p, const QString& mod, const QVariant& state);
     void restart(PanelInfo* p);

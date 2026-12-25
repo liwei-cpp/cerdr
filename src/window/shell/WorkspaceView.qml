@@ -12,6 +12,8 @@ PanelArea {
     // 应当接收键盘输入的面板
     function activeHost() {
         const all = hosts()  // 刚关闭的面板可能还没有删除，不能把焦点交给它
+        const large = all.find(h => h.info.maximized)
+        if (large) return large
         return all.includes(used) ? used : all[0] || null
     }
 

@@ -558,7 +558,8 @@ def test_panels_without_terminal(_):
         p = c.req("panel.open", workspace=w["workspace"], function="terminal.open")
         assert p["input"]["term"] == c.req("term.list")["terms"][0]["term"], p
         assert c.req("panel.open", workspace=w["workspace"], function="no.such")["code"] == "no_provider"
-        assert c.req("panel.open", function="workspace.new", input={"folder": "/"})["scope"] == "window"
+        p = c.req("panel.open", function="workspace.new", input={"folder": "/"})
+        assert p["scope"] == "window" and p["panel"] == "", p
 
 
 def settled(c, check, what="读取完成"):
@@ -883,6 +884,70 @@ def test_failed_mods(_):
         s.write("layouts/mine.json", {"window": [{"function": "workspace.list", "mod": "gone"}]})
         s.write("settings.json", {"layout": "mine"})
         soon("换用新的 layout", lambda: [e["mod"] for e in catalog()["layout"]["window"]] == ["list", "toolbar"])
+
+
+def test_chosen_and_pinned_mods(_):
+    """用户换用另一个 mod 以后优先使用它；固定使用的最优先。等待结果的调用不受影响。"""
+    with OwnServer() as s:
+        s.write("functions/x/review.json", REVIEW)
+        c = s.client()
+        term, w = in_terminal(c)
+        review = lambda: next((f for f in c.req("catalog.get")["functions"] if f["id"] == "x/review"), {"providers": []})
+        order = lambda: review()["providers"]
+        for id_ in ("one", "two", "three"):  # 逐个安装，顺序就确定了
+            s.mod(id_, provides=["x/review"], bar=id_ != "three")
+            soon("装上 " + id_, lambda: id_ in order())
+        assert order() == ["one", "two", "three"] and review()["pinned"] == ""
+
+        call = c.req("call.start", function="x/review", input={"repo": "/"}, term=term)["call"]
+        [(p, x)] = mod_panels(c, w).items()
+        assert x["mod"] == "one" and x["titled"], x
+        c.req("panel.save", panel=p, state="one")
+        assert c.req("panel.use", panel=p, mod="two") == {}
+        now = mod_panels(c, w)[p]
+        assert (now["mod"], now["call"], now["input"], now["state"]) == ("two", call, x["input"], None), now
+        assert order() == ["two", "one", "three"]
+        assert c.req("panel.use", panel=p, mod="gone")["code"] == "no_mod"
+        assert c.req("panel.use", panel=p, mod="workspaces")["code"] == "no_provider"
+        c.req("panel.use", panel=p, mod="one")
+        assert mod_panels(c, w)[p]["state"] == "one" and order() == ["one", "two", "three"]
+        c.req("panel.use", panel=p, mod="three")
+        assert not mod_panels(c, w)[p]["titled"], "这个 mod 不要标题栏"
+        assert c.req("call.finish", panel=p, output={"summary": "好"}) == {}
+        assert c.req("call.wait", call=call)["status"] == "completed" and mod_panels(c, w) == {}
+
+        # 固定以后，临时换用别的不影响下次
+        assert c.req("function.pin", function="x/review", mod="workspaces")["code"] == "no_provider"
+        assert c.req("function.pin", function="x/review", mod="two") == {} and review()["pinned"] == "two"
+        p = c.req("panel.open", workspace=w, function="x/review", input={"repo": "/"})
+        assert p["mod"] == "two"
+        c.req("panel.use", panel=p["panel"], mod="one")
+        assert order() == ["two", "one", "three"]
+        # 工作区中已经打开的，不能再打开一个
+        c.req("panel.open", workspace=w, function="x/review", input={"repo": "/"})
+        assert c.req("panel.use", panel=p["panel"], mod="two")["code"] == "already_open"
+        # 有错误的不能选
+        revision = next(m["revision"] for m in c.req("catalog.get")["mods"] if m["id"] == "three")
+        c.req("mod.failed", mod="three", revision=revision, message="坏了")
+        assert c.req("panel.use", panel=p["panel"], mod="three")["code"] == "broken_mod"
+        # 直接打开的面板没有功能，不能切换
+        s.mod("notes")
+        soon("装上 notes", lambda: any(m["id"] == "notes" for m in c.req("catalog.get")["mods"]))
+        p = c.req("panel.open", workspace=w, mod="notes")
+        assert not p["titled"] and c.req("panel.use", panel=p["panel"], mod="one")["code"] == "bad_request"
+        assert c.req("panel.open", workspace=w, mod="panel-bar")["code"] == "bad_request"
+
+        s.restart()
+        c = s.client()
+        assert order() == ["two", "one", "three"] and review()["pinned"] == "two", "重新启动后仍然记得"
+        assert c.req("catalog.get", safe=True)["problems"] == [], "安全模式下没有加载，不算卸载"
+        c.req("catalog.get", safe=False)
+        shutil.rmtree(s.config + "/mods/two")
+        soon("卸载固定使用的", lambda: order() == ["one", "three"])
+        [problem] = c.req("catalog.get")["problems"]
+        assert review()["pinned"] == "two" and "two 已经卸载" in problem, problem
+        assert c.req("function.pin", function="x/review", mod="") == {} and review()["pinned"] == ""
+        assert c.req("catalog.get")["problems"] == []
 
 
 def test_calls_from_the_command_line(_):

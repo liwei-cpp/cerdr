@@ -103,7 +103,7 @@ void Calls::start(const Request& r) {
     const std::string with = text(r.params, "with");
     c.given = !with.empty();
     const Mod& mod = catalog_.choose(c.function, with);
-    if (mod.perWindow()) throw RequestError("unsupported", c.function + " 属于窗口框架，不能这样调用");
+    if (!mod.inWorkspace()) throw RequestError("unsupported", c.function + " 属于窗口框架，不能这样调用");
 
     c.id = "c" + std::to_string(next_++);
     c.mod = mod.id;

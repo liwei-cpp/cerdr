@@ -36,6 +36,7 @@ private:
         std::string mod;     // 正在显示它的 mod
         std::string wanted;  // 打开时选中的 mod，它打不开时与 mod 不同
         int size = 0;
+        bool titled = false;  // 上方有标题栏
         Json input = Json::object();
         std::map<std::string, Json> states;  // 各个 mod 自己保存的内容
         std::string term;  // 终端面板对应的终端
@@ -70,10 +71,12 @@ private:
     // 新建一个终端。完成之前不把新出现的终端当作无主的
     void startTerminal(const Request& r, Json params, std::function<void(const std::string& term, const RequestError*)> done);
     void setCall(Panel& p, const std::string& call) const;
+    void setMod(Panel& p, const Mod& mod) const;
     // what 中是 function 或 mod，可以有 input 和 call
     Panel makePanel(const Json& what);
     // 面板需要终端时先启动它，terminal 是启动的参数
     void prepare(const Request& r, Panel panel, Json terminal, std::function<void(Panel panel, const RequestError*)> done);
+    void usePanel(const Request& r);
     void panelFailed(const Request& r);
     // failed 是刚刚不能显示的面板
     void settle(const std::string& reason, const std::string& failed = {});

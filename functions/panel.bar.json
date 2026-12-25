@@ -1,0 +1,7 @@
+{
+  "id": "panel.bar",
+  "version": 1,
+  "title": "面板的标题栏",
+  "description": "显示在面板上方，用来换用别的 mod、放大和关闭。",
+  "input": {}
+}

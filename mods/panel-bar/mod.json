@@ -1,0 +1,7 @@
+{
+  "id": "panel-bar",
+  "title": "面板的标题栏",
+  "main": "Main.qml",
+  "provides": ["panel.bar"],
+  "scope": "panel"
+}

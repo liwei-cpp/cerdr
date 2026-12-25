@@ -6,6 +6,7 @@
   { "on": "key:ctrl+shift+down", "call": "workspace.next" },
   { "on": "key:ctrl+shift+up", "call": "workspace.previous" },
   { "on": "key:ctrl+shift+w", "call": "panel.close" },
+  { "on": "key:ctrl+shift+m", "call": "panel.maximize" },
   { "on": "key:ctrl+shift+p", "call": "mod.menu" },
 
   // 终端自己使用的，mod 不能占用

@@ -77,11 +77,20 @@ void CerdrApi::toggle(const QString& mod, const QString& function) {
     WorkspaceInfo* w = workspaces_.current();
     if (w && info && !info->multiple)
         for (QObject* o : w->panels()->items())
-            if (auto* p = static_cast<PanelInfo*>(o); p->mod() == mod) return emit panelCloseRequested(p);
+            if (auto* p = static_cast<PanelInfo*>(o); p->mod() == mod) {
+                if (p->reveal()) return emit panelOpened(p->id());  // 刚才看不见，用户是想看它
+                return emit panelCloseRequested(p);
+            }
     if (function.isEmpty()) return open(mod);
     for (const QJsonObject& t : catalog_.triggers())
         if (t["on"] == "button" && t["call"] == function) return run(t, {});
     call(function);
+}
+
+void CerdrApi::pin(const QString& function, const QString& mod) {
+    link_.request("function.pin", {{"function", function}, {"mod", mod}}, [this](const QJsonObject&, const QString& error) {
+        if (!error.isEmpty()) emit notified(error);
+    });
 }
 
 // ---- 触发规则 ----

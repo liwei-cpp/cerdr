@@ -32,7 +32,7 @@ struct Workspaces::Building {
 Json Workspaces::Panel::describe() const {
     const auto state = states.find(mod);
     return {{"panel", id}, {"function", function}, {"mod", mod}, {"area", area}, {"size", size}, {"input", input},
-            {"state", state != states.end() ? state->second : Json()}, {"call", call}, {"asks", asks}};
+            {"state", state != states.end() ? state->second : Json()}, {"call", call}, {"asks", asks}, {"titled", titled}};
 }
 
 void Workspaces::Panel::show(const std::string& terminal) {
@@ -86,6 +86,7 @@ Workspaces::Workspaces(Hub& hub, Catalog& catalog, Files& files)
         w->panels[i].states[text(r.params, "mod", w->panels[i].mod)] = r.params.value("state", Json());
         r.ok();
     });
+    hub.onLocalRequest("panel.use", [this](const Request& r) { usePanel(r); });
     hub.onLocalRequest("panel.failed", [this](const Request& r) { panelFailed(r); });
     catalog.onChanged([this] { settle("显示它的 mod 已经卸载"); });
     hub.onEvent([this](const Json& e) { onEvent(e); });
@@ -100,8 +101,8 @@ void Workspaces::create(const Request& r) {
     b->workspace.folder = text(r.params, "folder", "~");
     const std::string function = text(r.params, "function"), mod = text(r.params, "mod");
     if (!function.empty() || !mod.empty()) {  // 指定了主体，不使用 layout
-        if (catalog_.choose(function, mod).perWindow())
-            throw RequestError("bad_request", "整个窗口共用的 mod 不能作为工作区的主体");
+        if (!catalog_.choose(function, mod).inWorkspace())
+            throw RequestError("bad_request", "组成窗口框架的 mod 不能作为工作区的主体");
         b->rest = {{{"function", function}, {"mod", mod}, {"area", "main"}}};
         if (const auto it = r.params.find("input"); it != r.params.end() && it->is_object()) b->rest[0]["input"] = *it;
         b->rest[0]["call"] = text(r.params, "call");
@@ -208,7 +209,8 @@ Workspaces::Panel Workspaces::makePanel(const Json& what) {
     p.id = "p" + std::to_string(nextPanel_++);
     // 直接打开终端 mod 时，与通过功能打开相同
     p.function = function.empty() && mod.canProvide(kTerminal) ? kTerminal : function;
-    p.mod = p.wanted = mod.id;
+    p.wanted = mod.id;
+    setMod(p, mod);
     const Placement place = catalog_.choices().place(p.function, mod);
     p.area = place.area;
     p.size = place.size;
@@ -233,15 +235,22 @@ void Workspaces::setCall(Panel& p, const std::string& call) const {
     p.asks = call.empty() || f == catalog_.data().functions.end() ? "" : text(f->second, "title");
 }
 
+void Workspaces::setMod(Panel& p, const Mod& mod) const {
+    p.mod = mod.id;
+    p.titled = catalog_.choices().titled(p.function, mod);
+}
+
 void Workspaces::openPanel(const Request& r) {
     Panel panel = makePanel(r.params);
     const Mod& mod = *catalog_.data().mod(panel.mod);
-    // 整个窗口共用的面板由窗口自己保存
+    // 整个窗口共用的面板由窗口自己保存，没有编号
     if (mod.perWindow()) {
+        panel.id.clear();
         Json d = panel.describe();
         d["scope"] = "window";
         return r.ok(std::move(d));
     }
+    if (!mod.inWorkspace()) throw RequestError("bad_request", mod.title + "不能单独打开");
     Workspace& w = find(r.params);
     const auto same = std::ranges::find(w.panels, mod.id, &Panel::mod);
     if (!mod.multiple && panel.function != kTerminal && same != w.panels.end()) {
@@ -249,6 +258,7 @@ void Workspaces::openPanel(const Request& r) {
         if (same->call.empty() || !panel.call.empty()) {
             same->input = panel.input;
             same->function = panel.function;
+            same->titled = panel.titled;
             setCall(*same, panel.call);
             publish(w);
         }
@@ -269,6 +279,26 @@ void Workspaces::openPanel(const Request& r) {
         publish(*it);
         r.ok(it->panels.back().describe());
     });
+}
+
+// 用户换用另一个 mod 显示面板。输入和等待它的调用不变
+void Workspaces::usePanel(const Request& r) {
+    const auto [w, i] = findPanel(text(r.params, "panel"));
+    Panel& p = w->panels[i];
+    if (p.function.empty()) throw RequestError("bad_request", "这个面板不是通过功能打开的，不能换用别的 mod");
+    const Mod& mod = catalog_.choose(p.function, text(r.params, "mod"));
+    if (!catalog_.choices().usable(mod.id)) throw RequestError("broken_mod", "“" + mod.title + "”有错误，修好以后才能使用");
+    if (!mod.multiple && p.mod != mod.id && std::ranges::count(w->panels, mod.id, &Panel::mod))
+        throw RequestError("already_open", "“" + mod.title + "”已经在这个工作区中打开，请先关闭它");
+    const bool moved = p.mod != mod.id;
+    const std::string function = p.function, call = p.call, id = mod.id;
+    p.wanted = id;
+    setMod(p, mod);
+    if (moved) publish(*w);
+    // 以下可能打开或关闭别的面板，不能再使用 p
+    if (moved && !call.empty() && callMoved_) callMoved_(call, id);
+    hub_.call(0, "mod.used", {{"mod", id}, {"function", function}}, [](const Json&, const RequestError*) {});
+    r.ok();
 }
 
 // 窗口不能用这个 mod 显示面板，换成别的
@@ -299,7 +329,7 @@ void Workspaces::settle(const std::string& reason, const std::string& failed) {
                 next = choices.instead(p.function, p.wanted);
             if (!next && !p.call.empty()) stuck.push_back(p.id);
             if (!next || next->id == p.mod) continue;
-            p.mod = next->id;
+            setMod(p, *next);
             changed = true;
             if (!p.call.empty()) moved.emplace_back(p.call, p.mod);
         }

@@ -14,7 +14,10 @@ Window {
     property bool safe: false
     property string folder: ""         // 启动时所在的目录
     property string problem: ""
-    property QtObject closing: null    // 等待用户确认关闭的工作区或面板；它自行结束时自动变为空
+    // 等待用户确认的事。asking 是有关的工作区或面板，它自行结束时自动变为空，不再询问
+    property QtObject asking: null
+    property string question: ""
+    property var agreed: null          // 用户同意后执行
 
     // ---- 打开和关闭 ----
 
@@ -27,6 +30,7 @@ Window {
         case "workspace.next": return Cerdr.workspaces.selectNext(1)
         case "workspace.previous": return Cerdr.workspaces.selectNext(-1)
         case "workspace.waiting": return Cerdr.workspaces.selectWaiting()
+        case "panel.maximize": return maximize()
         }
         problem = qsTr("这个版本的窗口不能执行 %1").arg(name)
     }
@@ -51,7 +55,7 @@ Window {
         return (terminal && ["working", "blocked"].includes(terminal.state)) || (host.panel && host.panel.dirty)
     }
     function closeWorkspace(workspace) {
-        if (viewOf(workspace).hosts().some(unfinished)) closing = workspace
+        if (viewOf(workspace).hosts().some(unfinished)) askToClose(workspace, workspace.label, () => Shell.closeWorkspace(workspace))
         else Shell.closeWorkspace(workspace)
     }
     function closeActive() {
@@ -65,27 +69,43 @@ Window {
     function closePanel(info) {
         const host = viewOf(info.workspace).hosts().find(h => h.info === info)
         if (info.workspace.panels.count === 1) closeWorkspace(info.workspace)
-        else if (host && unfinished(host)) closing = info
+        else if (host && unfinished(host)) askToClose(info, info.title, () => Shell.closePanel(info))
         else Shell.closePanel(info)
+    }
+    function maximize() {
+        const host = Cerdr.workspaces.current ? viewOf(Cerdr.workspaces.current).activeHost() : null
+        if (host) host.info.maximized = !host.info.maximized
+    }
+    function switchMod(info, mod) {
+        const host = viewOf(info.workspace).hosts().find(h => h.info === info)
+        const use = () => Shell.usePanel(info, mod)
+        if (info.mod === mod || !host || !host.panel || !host.panel.dirty) use()
+        else ask(info, qsTr("“%1”里还没有提交的内容不会带过去。回车切换，Esc 取消").arg(short(info.title)), use)
     }
     // 用户打开的面板需要键盘时，直接可以输入
     function useOpened(id) {
         const view = viewOf(Cerdr.workspaces.current)
         const host = view && view.hosts().find(h => h.info.id === id)
+        if (host) host.info.reveal()
         if (host && host.panel && host.panel.focusItem) view.used = host
         Qt.callLater(giveFocus)
     }
-    function confirmClosing() {
-        if (closing instanceof PanelInfo) Shell.closePanel(closing)
-        else Shell.closeWorkspace(closing)
-        closing = null
+    function short(title) { return title.slice(0, 30) }
+    function ask(about, text, action) {
+        question = text
+        agreed = action
+        asking = about
     }
-    function closingLabel() {
-        return closing instanceof PanelInfo ? closing.title : closing.label
+    function askToClose(about, title, action) {
+        ask(about, qsTr("“%1”还没有结束。回车关闭，Esc 取消").arg(short(title)), action)
+    }
+    function agree() {
+        asking = null
+        agreed()
     }
 
     // ---- 键盘焦点 ----
-    // 依次给：确认关闭的提示、盖在上面的面板、当前工作区里最近使用的面板。
+    // 依次给：请用户确认的提示、盖在上面的面板、当前工作区里最近使用的面板。
     // 不需要键盘的面板（例如列表）被点击后，焦点仍回到原处；其中的输入框可以自己取得焦点。
 
     function hostOf(item) {
@@ -95,7 +115,7 @@ Window {
     function giveFocus() {
         const view = viewOf(Cerdr.workspaces.current), overlay = overlays.itemAt(0)
         const host = overlay ? overlay.host : view ? view.activeHost() : null
-        if (closing) confirm.forceActiveFocus()
+        if (asking) confirm.forceActiveFocus()
         else if (host) host.takeFocus()
     }
     function checkFocus() {
@@ -103,9 +123,9 @@ Window {
         const host = hostOf(activeFocusItem)
         const inside = host && activeFocusItem.visible && activeFocusItem !== host && activeFocusItem !== host.panel
         if (!inside) return giveFocus()
-        closing = null
+        asking = null
         const view = host.info && viewOf(host.info.workspace)
-        if (view) view.used = host
+        if (view && view.hosts().includes(host)) view.used = host
     }
     onActiveFocusItemChanged: Qt.callLater(checkFocus)
     Connections {  // 隐藏的元素仍会保留焦点，例如改名用的输入框
@@ -113,7 +133,7 @@ Window {
         function onVisibleChanged() { Qt.callLater(win.checkFocus) }
     }
     onActiveChanged: Qt.callLater(checkFocus)
-    onClosingChanged: Qt.callLater(giveFocus)
+    onAskingChanged: Qt.callLater(giveFocus)
 
     // ---- 与后台程序的联系 ----
 
@@ -138,6 +158,7 @@ Window {
         function onOperationRequested(name, input) { win.operate(name, input) }
         function onPanelOpened(id) { win.useOpened(id) }
         function onPanelCloseRequested(info) { win.closePanel(info) }
+        function onModSwitchRequested(info, mod) { win.switchMod(info, mod) }
     }
     Connections {
         target: Shell
@@ -158,7 +179,7 @@ Window {
         }
         function onCurrentChanged() {
             win.problem = ""
-            win.closing = null
+            win.asking = null
             win.closeOverlay()
             if (!Cerdr.workspaces.current && Cerdr.workspaces.ready) win.openNew()
             Qt.callLater(win.giveFocus)
@@ -194,7 +215,10 @@ Window {
         Repeater {
             id: views
             model: Cerdr.workspaces
-            WorkspaceView { anchors.fill: parent }
+            WorkspaceView {
+                anchors.fill: parent
+                onMaximizedChanged: Qt.callLater(win.giveFocus)
+            }
         }
         Repeater {
             id: overlays
@@ -209,12 +233,12 @@ Window {
             readonly property string message:
                 Shell.error
                 || (!Shell.connected && Cerdr.workspaces.count ? qsTr("与后台程序的连接已断开，按回车重新连接") : "")
-                || (win.closing ? qsTr("“%1”还没有结束。回车关闭，Esc 取消").arg(win.closingLabel().slice(0, 30)) : "")
+                || (win.asking ? win.question : "")
                 || win.problem
             visible: message !== ""
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
             height: 32
-            color: win.closing ? Cerdr.theme.warningBackground : Cerdr.theme.noticeBackground
+            color: win.asking ? Cerdr.theme.warningBackground : Cerdr.theme.noticeBackground
             Text {
                 anchors.centerIn: parent
                 width: Math.min(implicitWidth, parent.width - 24)
@@ -226,13 +250,13 @@ Window {
             }
             TapHandler { onTapped: win.problem = "" }
         }
-        // 确认关闭时接收键盘输入
+        // 请用户确认时接收键盘输入
         Item {
             id: confirm
             Keys.onPressed: e => {
                 e.accepted = true
-                if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) win.confirmClosing()
-                if (e.key === Qt.Key_Escape) win.closing = null
+                if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) win.agree()
+                if (e.key === Qt.Key_Escape) win.asking = null
             }
         }
     }

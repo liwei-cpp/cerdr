@@ -15,6 +15,8 @@ class Panel : public QQuickItem {
     Q_PROPERTY(QVariantMap input READ input NOTIFY inputChanged)
     // 所属的工作区。整个窗口共用的面板为空，应使用 Cerdr.workspaces.current
     Q_PROPERTY(WorkspaceInfo* workspace READ workspace CONSTANT)
+    // 标题栏所属的面板，只用于提供 panel.bar 的 mod，其它的为空
+    Q_PROPERTY(PanelInfo* target READ target CONSTANT)
     // 得到键盘焦点时由哪个元素接收输入。不设置表示不需要键盘
     Q_PROPERTY(QQuickItem* focusItem MEMBER focusItem_ NOTIFY focusItemChanged)
     // 显示在列表等处的名称，不设置时使用 mod 的名称
@@ -50,6 +52,8 @@ public:
     }
     WorkspaceInfo* workspace() const { return workspace_; }
     void setWorkspace(WorkspaceInfo* w) { workspace_ = w; }
+    PanelInfo* target() const { return target_; }
+    void setTarget(PanelInfo* t) { target_ = t; }
     QQuickItem* focusItem() const { return focusItem_; }
     QString title() const { return title_; }
     bool dirty() const { return dirty_; }
@@ -82,6 +86,7 @@ signals:
 private:
     QVariantMap input_;
     QPointer<WorkspaceInfo> workspace_;
+    QPointer<PanelInfo> target_;
     QPointer<QQuickItem> focusItem_;
     QString title_;
     bool dirty_ = false;

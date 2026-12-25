@@ -57,13 +57,13 @@ class WindowTest : public QObject {
         return w && w->terminal() ? w->terminal() : &none;
     }
     QString closing() const {
-        return idOf(qobject_cast<WorkspaceInfo*>(win_->property("closing").value<QObject*>()));
+        return idOf(qobject_cast<WorkspaceInfo*>(win_->property("asking").value<QObject*>()));
     }
     QString closingPanel() const {
-        const auto* p = qobject_cast<PanelInfo*>(win_->property("closing").value<QObject*>());
+        const auto* p = qobject_cast<PanelInfo*>(win_->property("asking").value<QObject*>());
         return p ? p->id() : QString();
     }
-    void setClosing(WorkspaceInfo* w) { win_->setProperty("closing", QVariant::fromValue<QObject*>(w)); }
+    void setClosing(WorkspaceInfo* w) { win_->setProperty("asking", QVariant::fromValue<QObject*>(w)); }
     QString problem() const { return win_->property("problem").toString(); }
     // Repeater 创建的元素没有 QObject 上的父子关系，因此沿画面的层次查找
     QList<QQuickItem*> items(const QString& name, QQuickItem* from = nullptr) const {
@@ -667,10 +667,10 @@ private slots:
         // 用工具栏的按钮关闭，同样先确认
         QTRY_VERIFY(item("button-my-notes"));
         click("button-my-notes");
-        QTRY_VERIFY(!win_->property("closing").isNull() && win_->property("closing").value<QObject*>());
+        QTRY_VERIFY(!win_->property("asking").isNull() && win_->property("asking").value<QObject*>());
         QCOMPARE(textOf("notes"), "draft");
         QTest::keyClick(win_, Qt::Key_Escape);
-        QTRY_VERIFY(!win_->property("closing").value<QObject*>());
+        QTRY_VERIFY(!win_->property("asking").value<QObject*>());
         QCOMPARE(workspace(agent)->panels()->count(), 2);
 
         // agent 结束后面板仍在，关闭它之后工作区消失
@@ -737,6 +737,210 @@ private slots:
         const auto panel = static_cast<PanelInfo*>(workspaces_->current()->panels()->items().value(1));
         workspaces_->closePanel(panel);
         QTRY_COMPARE(workspaces_->current()->panels()->count(), 1);
+        QTRY_VERIFY(findView());
+    }
+
+    // 标题栏：换用另一个 mod、固定使用、放大。agent 一直在等的那次审阅不受影响
+    void panelBar() {
+        const QString shell = current(), repo = dir_.path() + "/bar/repo";
+        QVERIFY(QDir().mkpath(repo));
+        const auto git = [&](const QStringList& args) {
+            QProcess p;
+            p.setWorkingDirectory(repo);
+            p.start("git", QStringList{"-c", "user.name=t", "-c", "user.email=t@example.com"} + args);
+            QVERIFY(p.waitForFinished(5000) && p.exitCode() == 0);
+        };
+        const auto put = [&](const QString& name, const QByteArray& content) {
+            QFile f(repo + '/' + name);
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(content) == content.size());
+        };
+        QByteArray code;
+        for (int i = 1; i <= 30; ++i) code += "int value" + QByteArray::number(i) + " = " + QByteArray::number(i) + ";\n";
+        put("main.cpp", code);
+        git({"init", "-q"});
+        git({"add", "."});
+        git({"commit", "-qm", "1"});
+        put("main.cpp", code.replace("int value12 = 12;", "int value12 = compute(12);").replace("int value20 = 20;\n", ""));
+        const QString longLine = QString("很长的一行，").repeated(20) + "到这里结束";
+        put("新的说明.md", "第一行\n" + longLine.toUtf8() + "\n");
+
+        // 只有一个 mod 能做时，标题栏上只有标题
+        openPanel({{"function", "diff.view"}, {"input", QJsonObject{{"repo", repo}}}});
+        QTRY_VERIFY(item("review") && item("panelBar"));
+        QCOMPARE(items("panelBar").size(), 1);  // 终端没有
+        QVERIFY(!item("use-review") || !item("use-review")->isVisible());
+        QVERIFY(!item("pin")->isVisible() && item("maximize")->isVisible());
+        QTRY_VERIFY(textOf("about").startsWith("2 个文件"));
+        QTest::qWait(50);
+        shot("bar");
+
+        // 装上另一个之后，正在显示的不变，标题栏上可以切换
+        for (const char* name : {"Main.qml", "mod.json", "diff.js", "columns.svg"}) {
+            QFile f(QStringLiteral(CERDR_EXAMPLES "/mods/side-by-side/") + name);
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            write(QStringLiteral("mods/side-by-side/") + name, QString::fromUtf8(f.readAll()));
+        }
+        QTRY_VERIFY(item("use-review") && item("use-review")->isVisible() && item("use-side-by-side"));
+        QVERIFY(item("review"));
+        click("closePanel");
+        QTRY_VERIFY(!item("review") && !item("panelBar"));
+        QTRY_VERIFY(findView());
+
+        // agent 发起，先由新安装的显示
+        run("cd '" + repo + "'; cerdr call diff.view --repo . --wait > ../out.txt; cerdr call diff.view --repo . --wait > ../again.txt; read x");
+        const QString agent = current();
+        QTRY_VERIFY(item("sideBySide"));
+        QTRY_COMPARE(item("columns")->property("count").toInt(), 21);
+        QTest::qWait(50);
+        // 太长的行自动换行，全部看得见
+        const auto texts = allItems(item("columns"));
+        const auto wrapped = std::ranges::find_if(texts, [&](QQuickItem* i) { return i->property("text") == longLine; });
+        QVERIFY(wrapped != texts.end());
+        QVERIFY((*wrapped)->property("lineCount").toInt() > 1 && !(*wrapped)->property("truncated").toBool());
+        QVERIFY((*wrapped)->property("contentWidth").toReal() <= (*wrapped)->width());
+        QVERIFY((*wrapped)->parentItem()->height() >= (*wrapped)->property("contentHeight").toReal());
+        shot("side-by-side");
+        QTest::mouseClick(win_, Qt::LeftButton, {}, middle("opinion"));
+        QTRY_VERIFY(item("opinion")->hasActiveFocus());
+        for (const char c : QByteArray("half")) QTest::keyClick(win_, c);
+
+        // 有没提交的内容，先确认
+        click("use-review");
+        QTRY_VERIFY(!closingPanel().isEmpty());
+        QTest::qWait(50);
+        shot("bar-ask");
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(closingPanel().isEmpty());
+        QVERIFY(item("sideBySide"));
+        QTRY_VERIFY(item("opinion")->hasActiveFocus());
+        click("use-review");
+        QTRY_VERIFY(!closingPanel().isEmpty());
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_VERIFY(item("review") && !item("sideBySide"));
+        QTRY_VERIFY(textOf("about").startsWith("2 个文件"));
+        QCOMPARE(workspace(agent)->asks(), "审阅代码改动");
+        QCOMPARE(item("review")->property("call").toString().isEmpty(), false);
+        // 换回来时，写了一半的还在
+        click("use-side-by-side");
+        QTRY_COMPARE(textOf("opinion"), "half");
+        const auto call = [&] { return item("sideBySide") ? item("sideBySide")->property("call").toString() : QString(); };
+        const QString first = call();
+        QTest::mouseClick(win_, Qt::LeftButton, {}, middle("done"));
+        const auto result = [&](const char* name) {
+            QFile f(repo + "/../" + name);
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        };
+        QTRY_VERIFY2(result("out.txt").contains("half"), qPrintable(result("out.txt")));
+
+        // 固定使用：临时换用别的，下次仍是固定的
+        QTRY_VERIFY(!call().isEmpty() && call() != first);  // 第二次发起，最近选的是它
+        click("use-review");
+        QTRY_VERIFY(item("review"));
+        click("pin");
+        const Catalog* catalog = CerdrApi::of(engine_.get())->catalog();
+        QTRY_COMPARE(catalog->function("diff.view")->pinned, "review");
+        QTest::qWait(50);
+        shot("bar-pinned");
+        click("use-side-by-side");
+        QTRY_VERIFY(item("sideBySide"));
+        QCOMPARE(catalog->function("diff.view")->providers.value(0), "review");
+
+        // 放大：占满工作区，终端不显示，尺寸不变；打开新的面板时还原
+        const int columns = view_->columns();
+        const qreal before = item("sideBySide")->width();
+        QTRY_VERIFY(item("maximize") && item("maximize")->isVisible());
+        click("maximize");
+        QTRY_COMPARE(item("sideBySide")->width(), item("sideBySide")->window()->width() - 250.0);
+        QVERIFY(!view_->isVisible());
+        QTRY_VERIFY(item("opinion")->hasActiveFocus());
+        QTest::qWait(50);
+        shot("bar-maximized");
+        QTest::keyClick(win_, Qt::Key_M, kCtrlShift);
+        QTRY_COMPARE(item("sideBySide")->width(), before);
+        QTRY_VERIFY(view_->isVisible());
+        QCOMPARE(view_->columns(), columns);
+        QTest::keyClick(win_, Qt::Key_M, kCtrlShift);
+        QTRY_VERIFY(!view_->isVisible());
+        openPanel({{"function", "terminal.open"}});
+        QTRY_VERIFY(view_->isVisible() && item("sideBySide")->width() == before);
+        // 被放大的终端挡住时，点工具栏上的按钮是显示它，不是关闭它
+        const auto hide = [&] {
+            for (QObject* o : workspace(agent)->panels()->items())
+                if (auto* p = static_cast<PanelInfo*>(o); p->function() == "terminal.open") return p->setMaximized(true);
+        };
+        const auto shown = [&](const char* name) { return item(name) && item(name)->isVisible(); };
+        hide();
+        QTRY_VERIFY(!shown("sideBySide"));
+        CerdrApi::of(engine_.get())->toggle("side-by-side", {});
+        QTRY_VERIFY(shown("sideBySide") && item("opinion")->hasActiveFocus());
+        // 终端没有标题栏，用快捷键放大
+        QTRY_COMPARE(view_ && workspace(agent)->panels()->count() == 3, true);
+        click("closePanel");
+        QTRY_VERIFY(!item("sideBySide"));
+        QTRY_VERIFY(result("again.txt").contains("cancelled"));
+        QTRY_VERIFY(findView());
+        const int narrow = view_->columns();
+        QTest::keyClick(win_, Qt::Key_M, kCtrlShift);
+        QTRY_VERIFY(view_->columns() > narrow * 1.8);
+        QTest::keyClick(win_, Qt::Key_M, kCtrlShift);
+        QTRY_COMPARE(view_->columns(), narrow);
+        QVERIFY2(problem().isEmpty(), qPrintable(problem()));
+
+        // 换成一个打不开的：说明原因，仍显示原来的，写了一半的内容不受影响
+        installMod("bad", "\"provides\": [\"diff.view\"]", "Panel { oops: 1 }\n");
+        QTRY_VERIFY(catalog->mod("bad"));
+        openPanel({{"function", "diff.view"}, {"input", QJsonObject{{"repo", repo}}}});
+        QTRY_VERIFY(item("review") && item("use-bad"));
+        click("use-bad");
+        QTRY_VERIFY2(problem().contains("“bad”有错误"), qPrintable(problem()));
+        QTRY_VERIFY(workspace(agent)->openMods().contains("review"));
+        QVERIFY(item("review"));
+        win_->setProperty("problem", "");
+        click("use-bad");
+        QTRY_VERIFY2(problem().contains("修好以后才能使用"), qPrintable(problem()));
+        QVERIFY(QDir(config() + "/mods/bad").removeRecursively());
+        QTRY_VERIFY(!item("use-bad"));
+        win_->setProperty("problem", "");
+
+        // 已经打开的面板被挡住时，用户再次打开、agent 有新的请求，都要显示出来
+        hide();
+        QTRY_VERIFY(!shown("review"));
+        CerdrApi::of(engine_.get())->call("diff.view", {{"repo", repo}});
+        QTRY_VERIFY(shown("review"));
+        hide();
+        QTRY_VERIFY(!shown("review"));
+        CerdrApi::of(engine_.get())->link()->request(
+            "call.start", {{"function", "diff.view"}, {"input", QJsonObject{{"repo", repo}}},
+                           {"term", workspace(agent)->terminals().constFirst()->address()}}, nullptr);
+        QTRY_VERIFY(shown("review"));
+        QCOMPARE(workspace(agent)->asks(), "审阅代码改动");
+
+        // 标题栏也可以换成用户的。改坏时仍显示之前的版本；一开始就打不开的，改用自带的
+        const QString frame = "\"provides\": [\"panel.bar\"], \"scope\": \"panel\"";
+        installMod("my-bar", frame, "Panel { objectName: \"myBar\"; implicitHeight: 40\n"
+                                    "Text { objectName: \"myTitle\"; text: target.title } }\n");
+        QTRY_VERIFY(item("myBar") && !item("panelBar"));
+        QCOMPARE(textOf("myTitle"), item("review")->property("title").toString());
+        QTRY_COMPARE(item("myBar")->height(), 40.0);
+        installMod("my-bar", frame, "Panel { oops: 1 }\n");
+        QTRY_VERIFY2(problem().contains("“my-bar”有错误"), qPrintable(problem()));
+        QVERIFY(item("myBar") && !item("panelBar"));
+        QVERIFY(QDir(config() + "/mods/my-bar").removeRecursively());
+        QTRY_VERIFY(item("panelBar") && !item("myBar"));
+        installMod("bad-bar", frame, "Panel { oops: 1 }\n");
+        QTRY_VERIFY2(problem().contains("“bad-bar”有错误"), qPrintable(problem()));
+        QTRY_VERIFY(item("panelBar") && item("panelBar")->height() == 28);
+        QVERIFY(shown("review"));
+        QVERIFY(QDir(config() + "/mods/bad-bar").removeRecursively());
+        QTRY_VERIFY(!catalog->mod("bad-bar"));
+        win_->setProperty("problem", "");
+
+        CerdrApi::of(engine_.get())->pin("diff.view", "");
+        QVERIFY(QDir(config() + "/mods/side-by-side").removeRecursively());
+        QTRY_COMPARE(catalog->function("diff.view")->providers, QStringList{"review"});
+        QCOMPARE(catalog->function("diff.view")->pinned, QString());
+        CerdrApi::of(engine_.get())->link()->request("workspace.close", {{"workspace", agent}}, nullptr);
+        QTRY_COMPARE(order(), QStringList{shell});
         QTRY_VERIFY(findView());
     }
 

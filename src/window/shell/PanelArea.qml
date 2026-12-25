@@ -11,6 +11,7 @@ Item {
     default property alias content: center.data
     property bool hasContent: false
 
+    readonly property int maximized: root.model.items.findIndex(p => p.maximized)  // 占满整个区域的面板
     readonly property var places: {
         const groups = { left: [], right: [], top: [], bottom: [], main: [] }
         const items = root.model.items
@@ -38,6 +39,7 @@ Item {
         split("top", Qt.rect(left, 0, width - left, top), true)
         split("bottom", Qt.rect(middle.x, height - bottom, middle.width, bottom), false)
         const first = split("main", middle, false)
+        if (maximized >= 0) rects[maximized] = Qt.rect(0, 0, width, height)
         return { rects: rects, center: Qt.rect(middle.x, middle.y, first, middle.height), lines: right || top || bottom || groups.main.length > 1 }
     }
 
@@ -67,6 +69,7 @@ Item {
         PanelSlot {
             required property int index
             readonly property rect place: root.places.rects[index] || Qt.rect(0, 0, 0, 0)
+            visible: root.maximized < 0 || root.maximized === index
             x: place.x
             y: place.y
             width: place.width

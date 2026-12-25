@@ -21,6 +21,7 @@ struct FunctionInfo {
     QString title;
     QStringList providers, required;  // 能提供它的 mod；必需的输入
     bool builtin = false;             // 由 cerdr 自己提供
+    QString pinned;                   // 固定使用的 mod，可能已经卸载
 };
 
 class Catalog : public QObject {
@@ -32,6 +33,8 @@ public:
     bool safe() const { return safe_; }
     const ModInfo* mod(const QString& id) const;
     const FunctionInfo* function(const QString& id) const;
+    QVariantMap functions() const;               // 供 mod 使用
+    QString bar() const { return bar_; }  // 显示面板标题栏的 mod
     // 用户能打开的全部 mod，以及工具栏上的按钮，供 mod 使用
     QVariantList openable() const { return openable_; }
     QVariantList toolbar() const { return toolbar_; }
@@ -58,5 +61,6 @@ private:
     QJsonArray windowLayout_;
     QVariantMap settings_;
     QStringList problems_;
+    QString bar_;
     bool safe_ = false;
 };

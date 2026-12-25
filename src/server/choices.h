@@ -18,7 +18,8 @@ class Choices {
 public:
     explicit Choices(const CatalogData& data) : data_(data) {}
 
-    // 能提供某个功能的 mod，应当优先使用的在前，打不开的在最后
+    // 能提供某个功能的 mod，应当优先使用的在前：固定使用的、最近为它选过的、按安装顺序的、自带的。
+    // 打不开的在最后
     std::vector<const Mod*> providers(const std::string& function) const;
     // 由哪个 mod 提供功能。指定了 mod 时就是它。没有安装，或者它不提供这个功能时为空
     const Mod* choose(const std::string& function, const std::string& mod = {}) const;
@@ -27,6 +28,8 @@ public:
     // 已经安装，并且没有发现打不开
     bool usable(const std::string& mod) const;
     Placement place(const std::string& function, const Mod& mod) const;
+    // 面板上方有没有标题栏。直接打开的 mod 没有可以切换的，不需要
+    bool titled(const std::string& function, const Mod& mod) const { return !function.empty() && mod.bar; }
     // 用户能否从工具栏和菜单中打开。组成窗口框架的不能，例如列表
     bool openable(const Mod& mod) const;
     Json toolbar() const;
@@ -35,9 +38,14 @@ public:
 
     // 用户主动打开了一个 mod
     void markUsed(const std::string& mod);
+    // 用户选择由它提供某个功能
+    void markChosen(const std::string& function, const std::string& mod);
+    // 以后总用它提供某个功能，为空时取消
+    void pin(const std::string& function, const std::string& mod);
+    std::string pinned(const std::string& function) const;
     // 窗口打不开某个版本的 mod。kept 表示仍在显示它的上一个版本，不必换成别的
     void markFailed(const std::string& mod, const std::string& revision, const std::string& message, bool kept);
-    std::vector<std::string> problems() const;  // 打不开的原因，供用户查看
+    std::vector<std::string> problems() const;  // 打不开的、固定使用但已经卸载的，供用户查看
 
     void load(const Json& state);
     void save(Json& state) const;
@@ -57,6 +65,8 @@ private:
 
     const CatalogData& data_;
     std::vector<Recent> recent_;
+    std::map<std::string, std::vector<std::string>> chosen_;  // 功能 → 为它选过的 mod，最近的在前
+    std::map<std::string, std::string> pinned_;               // 功能 → 固定使用的 mod，卸载后仍保留
     std::map<std::string, Failure> failures_;
 };
 

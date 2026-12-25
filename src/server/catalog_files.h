@@ -16,9 +16,12 @@ struct Mod {
     std::string revision;  // 目录中的文件有变化时随之变化
     std::vector<std::string> provides;
     bool multiple = false, background = false, bundled = false;
+    bool bar = true;  // 通过功能打开时，上方有标题栏
 
     bool canProvide(const std::string& function) const;
     bool perWindow() const { return scope == "window"; }
+    // 能作为工作区中的面板。其余的组成窗口框架：整个窗口共用的，以及每个面板的标题栏
+    bool inWorkspace() const { return scope == "workspace"; }
 };
 
 struct CatalogDirs {

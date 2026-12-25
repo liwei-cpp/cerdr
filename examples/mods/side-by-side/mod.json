@@ -1,0 +1,8 @@
+{
+  "id": "side-by-side",
+  "title": "左右对照",
+  "main": "Main.qml",
+  "icon": "columns.svg",
+  "provides": ["diff.view"],
+  "placement": "right"
+}

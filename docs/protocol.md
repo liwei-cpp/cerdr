@@ -32,17 +32,19 @@
 | `term.copy` | `term` | `text`：选中的文字 |
 | `term.read` | `term` | `text`：全部文字，包括历史输出 |
 | `server.stop` | | |
-| `mod.used` | `mod`：用户主动打开的 mod | |
+| `mod.used` | `mod`：用户主动打开的 mod；有 `function` 时表示用户选择由它提供这个功能 | |
+| `function.pin` | `function`、`mod`（为空时取消） | 以后总用这个 mod 提供该功能 |
 | `mod.failed` | `mod`、`revision`、`message`、`function`；`kept`：仍在显示它的上一个版本 | 由窗口发出：打不开一个 mod。`mod`：应当换成哪个，可能为空。文件修改之前不再选它，`kept` 时除外；`message` 列入 `problems` |
 | `catalog.get` | `safe`：是否只使用自带的内容，省略时不改变 | 见“mod 和 layout” |
 | `workspace.create` | `folder`、`name`、`command` 或 `argv`、`machine`、尺寸、`attach`；后几项用于其中的第一个终端。指定 `mod` 或 `function`（以及 `input`）时以它为主体，不使用 layout，没有终端 | 工作区信息 |
 | `workspace.list` | | `workspaces`：工作区信息的数组；`current`：用户最近查看的工作区 |
 | `workspace.select`、`workspace.close` | `workspace` | |
 | `workspace.rename` | `workspace`、`name` | 工作区信息 |
-| `panel.open` | `workspace`；`function` 或 `mod`；`input`、尺寸 | 面板信息。mod 由整个窗口共用时，带有 `"scope":"window"`，由窗口自己显示，server 不保存 |
+| `panel.open` | `workspace`；`function` 或 `mod`；`input`、尺寸 | 面板信息。mod 由整个窗口共用时，带有 `"scope":"window"`，`panel` 为空，由窗口自己显示，server 不保存 |
 | `panel.close` | `panel` | |
 | `panel.restart` | `panel`、尺寸 | 用新的终端重新运行已结束的程序 |
 | `panel.save` | `panel`、`mod`（默认为正在显示的）、`state` | 保存 mod 的状态，任意 JSON。每个 mod 各有一份 |
+| `panel.use` | `panel`、`mod` | 用户换用另一个 mod 显示面板，输入和等待结果的调用不变，并记为最近选过的。错误：`already_open` 已经在这个工作区中打开；`broken_mod` 打不开，还没有修好 |
 | `panel.failed` | `panel`、`mod`、`revision`、`message` | 由窗口发出：不能用这个 mod 显示面板。server 换成别的 mod，修好以后再换回来；没有别的可用时，等待结果的调用失败 |
 | `command.run` | `argv`、`cwd`（默认为主目录）、`timeout`（毫秒，默认 30 秒，最多 10 分钟）、`machine` | `code`、`out`、`err`、`truncated`。没有标准输入；`out` 和 `err` 合计最多 4 MB，超过时结束命令，`truncated` 为真。超时返回错误 `timeout`。发起的连接断开时结束命令，在其它机器上运行的除外 |
 | `call.start` | `function`、`input`、`with`（指定 mod）、`term`（发起的终端）、`folder`（没有任何工作区时使用） | `call`：调用编号 |
@@ -86,7 +88,7 @@
 ```json
 {"workspace":"w1","name":"","folder":"/home/me/app","project":"","repo":"",
  "panels":[{"panel":"p1","function":"terminal.open","mod":"terminal","area":"main","size":0,
-            "input":{"term":"local/t1"},"state":null,"call":"","asks":""}]}
+            "input":{"term":"local/t1"},"state":null,"call":"","asks":"","titled":false}]}
 ```
 
 - 工作区和面板属于本机，不转发给其它机器；其中的终端可以在其它机器上。规则见 [mod-design.md](mod-design.md) 第 5 节。
@@ -94,7 +96,7 @@
 - 不是由工作区打开的终端，自动得到一个工作区。
 - `folder` 是新建时的目录；其中的终端都结束后，`folder`、`project` 和 `repo` 是最后一个终端所在的位置。
 - `size` 为 0 时使用默认大小，单位为像素。
-- `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。
+- `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。`titled` 表示上方有标题栏。
 
 ### 功能调用
 
@@ -124,8 +126,8 @@
 `catalog.get` 的结果和 `catalog.changed` 事件内容相同：
 
 - `mods`：`id`、`title`、`icon`、`main`、`dir`、`scope`、`provides`、`multiple`、`background`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开），以及 `revision`，文件有变化时随之变化。
-- `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前。
-- `layout`、`settings`：文件的内容。没有工具栏的 layout 会补上；`layout.window` 中的每一项都补上由哪个 `mod` 显示（没有时为空）和 `area`；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
+- `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前；`pinned`：固定使用的 mod，没有时为空，可能已经卸载。
+- `layout`、`settings`：文件的内容。没有工具栏的 layout 会补上；`layout.window` 中的每一项都补上由哪个 `mod` 显示（没有时为空）和 `area`；`layout.bar` 是显示面板标题栏的 mod；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
 - `toolbar`：按钮，每项有 `mod`、`function`（layout 按功能指定时）和 `icon`（layout 指定的图标，绝对路径，可能为空）。先是 layout 指定的，然后是最近使用的三个。
 - `triggers`：合并后的触发规则，每项有 `on`、`call`、`input`、`match`，优先的在前。每个快捷键只有一条。
 - `problems`：打不开的 mod，以及文件中的错误，供用户查看。有错误的文件继续使用上一个可用版本。

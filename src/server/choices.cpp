@@ -9,6 +9,7 @@ namespace fs = std::filesystem;
 namespace cerdr {
 namespace {
 constexpr std::size_t kRecent = 3;  // 工具栏上最近使用的 mod 的个数
+constexpr std::size_t kChosen = 8;  // 每个功能记住几个选过的 mod
 }
 
 // ---- 由哪个 mod 提供功能 ----
@@ -28,8 +29,37 @@ std::vector<const Mod*> Choices::providers(const std::string& function) const {
     std::vector<const Mod*> found;
     for (const Mod& m : data_.mods)
         if (m.canProvide(function)) found.push_back(&m);
-    std::ranges::stable_partition(found, [this](const Mod* m) { return usable(m->id); });
+    // data_.mods 已经按安装顺序排列，自带的在最后
+    const auto last = chosen_.find(function);
+    const std::string fixed = pinned(function);
+    const auto rank = [&](const Mod* m) {
+        if (!usable(m->id)) return std::pair(2, std::ptrdiff_t{0});
+        if (m->id == fixed) return std::pair(0, std::ptrdiff_t{-1});
+        if (last == chosen_.end()) return std::pair(1, std::ptrdiff_t{0});
+        const auto it = std::ranges::find(last->second, m->id);
+        return std::pair(it != last->second.end() ? 0 : 1, it != last->second.end() ? it - last->second.begin() : 0);
+    };
+    std::ranges::stable_sort(found, {}, rank);
     return found;
+}
+
+void Choices::markChosen(const std::string& function, const std::string& mod) {
+    auto& list = chosen_[function];
+    std::erase(list, mod);
+    list.insert(list.begin(), mod);
+    if (list.size() > kChosen) list.resize(kChosen);
+}
+
+void Choices::pin(const std::string& function, const std::string& mod) {
+    if (mod.empty())
+        pinned_.erase(function);
+    else
+        pinned_[function] = mod;
+}
+
+std::string Choices::pinned(const std::string& function) const {
+    const auto it = pinned_.find(function);
+    return it != pinned_.end() ? it->second : "";
 }
 
 const Mod* Choices::choose(const std::string& function, const std::string& mod) const {
@@ -62,6 +92,12 @@ std::vector<std::string> Choices::problems() const {
     std::vector<std::string> out;
     for (const auto& [mod, _] : failures_)
         if (const Failure* f = failure(mod)) out.push_back(f->message);
+    // 安全模式或者 mod.json 有错误时，它仍算作已经安装
+    for (const auto& [function, mod] : pinned_) {
+        const auto f = data_.functions.find(function);
+        if (f == data_.functions.end() || data_.mod(mod) || std::ranges::count(data_.installed, mod)) continue;
+        out.push_back("固定用于“" + text(f->second, "title") + "”的 " + mod + " 已经卸载，暂时改用别的");
+    }
     return out;
 }
 
@@ -95,7 +131,7 @@ Json Choices::window() const {
 bool Choices::openable(const Mod& mod) const {
     if (mod.background) return false;
     return std::ranges::none_of(data_.mods, [&](const Mod& frame) {
-        return frame.bundled && frame.perWindow() &&
+        return frame.bundled && !frame.inWorkspace() &&
                std::ranges::any_of(frame.provides, [&](const auto& f) { return mod.canProvide(f); });
     });
 }
@@ -139,11 +175,18 @@ void Choices::markUsed(const std::string& id) {
 void Choices::load(const Json& state) {
     for (const Json& r : state.value("recent", Json::array()))
         if (r.is_object()) recent_.push_back({text(r, "mod"), num(r, "used", 0)});
+    for (const auto& [function, mods] : state.value("chosen", Json::object()).items())
+        for (const Json& m : mods)
+            if (m.is_string()) chosen_[function].push_back(m);
+    for (const auto& [function, mod] : state.value("pinned", Json::object()).items())
+        if (mod.is_string()) pinned_[function] = mod;
 }
 
 void Choices::save(Json& state) const {
     state["recent"] = Json::array();
     for (const Recent& r : recent_) state["recent"].push_back({{"mod", r.mod}, {"used", r.used}});
+    state["chosen"] = chosen_;
+    state["pinned"] = pinned_;
 }
 
 }  // namespace cerdr

@@ -43,7 +43,7 @@ void Catalog::apply(const QJsonObject& m) {
     functions_.clear();
     for (const auto& v : m["functions"].toArray()) {
         const QJsonObject o = v.toObject(), input = o["input"].toObject();
-        FunctionInfo f{o["title"].toString(), o["providers"].toVariant().toStringList(), {}, o["builtin"].toBool()};
+        FunctionInfo f{o["title"].toString(), o["providers"].toVariant().toStringList(), {}, o["builtin"].toBool(), o["pinned"].toString()};
         for (auto it = input.begin(); it != input.end(); ++it)
             if (it.value().toObject()["required"].toBool()) f.required.append(it.key());
         functions_.insert(o["id"].toString(), f);
@@ -51,6 +51,7 @@ void Catalog::apply(const QJsonObject& m) {
     triggers_.clear();
     for (const auto& v : m["triggers"].toArray()) triggers_.append(v.toObject());
     windowLayout_ = m["layout"].toObject()["window"].toArray();
+    bar_ = m["layout"].toObject()["bar"].toString();
     settings_ = m["settings"].toObject().toVariantMap();
     problems_ = m["problems"].toVariant().toStringList();
     safe_ = m["safe"].toBool();
@@ -77,4 +78,11 @@ QKeySequence Catalog::keysOf(const QJsonObject& trigger) {
 const FunctionInfo* Catalog::function(const QString& id) const {
     const auto it = functions_.constFind(id);
     return it != functions_.constEnd() ? &*it : nullptr;
+}
+
+QVariantMap Catalog::functions() const {
+    QVariantMap all;
+    for (auto it = functions_.begin(); it != functions_.end(); ++it)
+        all.insert(it.key(), QVariantMap{{"title", it->title}, {"providers", it->providers}, {"pinned", it->pinned}});
+    return all;
 }

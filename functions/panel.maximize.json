@@ -1,0 +1,8 @@
+{
+  "id": "panel.maximize",
+  "version": 1,
+  "title": "放大面板",
+  "description": "正在使用的面板暂时占满整个工作区，再次使用时还原。",
+  "builtin": true,
+  "input": {}
+}

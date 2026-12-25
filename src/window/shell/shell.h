@@ -42,6 +42,9 @@ public:
         emit activePanelChanged();
     }
     Q_INVOKABLE void closePanel(PanelInfo* p);
+    // 面板的标题栏，由提供 panel.bar 的 mod 显示
+    Q_INVOKABLE PanelInfo* bar(PanelInfo* p);
+    Q_INVOKABLE void usePanel(PanelInfo* p, const QString& mod) { api_->workspaces()->usePanel(p, mod); }
     Q_INVOKABLE void closeWorkspace(WorkspaceInfo* w) { api_->workspaces()->closeNow(w); }
     Q_INVOKABLE void restartPanel(PanelInfo* p) { api_->workspaces()->restart(p); }
 
@@ -53,6 +56,7 @@ signals:
 
 private:
     void placePanels();
+    void updateBars();
     static void clear(ObjectList& list);
 
     CerdrApi* api_;
