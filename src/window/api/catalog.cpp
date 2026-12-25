@@ -24,7 +24,8 @@ void Catalog::apply(const QJsonObject& m) {
         ModInfo i{o["id"].toString(), o["title"].toString(), o["revision"].toString(),
                   QUrl::fromLocalFile(dir + o["main"].toString()), icon.isEmpty() ? QUrl() : QUrl::fromLocalFile(dir + icon),
                   o["openable"].toBool(), o["multiple"].toBool()};
-        if (i.openable) openable_.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"icon", i.icon}, {"multiple", i.multiple}});
+        if (i.openable) openable_.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"icon", i.icon}, {"multiple", i.multiple},
+                                                  {"scope", o["scope"].toString()}});
         const ModInfo* before = mod(i.id);
         replaced |= before && (before->revision != i.revision || before->main != i.main);
         mods.insert(i.id, i);

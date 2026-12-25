@@ -15,6 +15,7 @@ Panel {
 
     focusItem: field
     onFoundChanged: selected = 0
+    onSelectedChanged: list.positionViewAtIndex(selected, ListView.Contain)
 
     function run(index) {
         const mod = found[index]
@@ -70,15 +71,20 @@ Panel {
                 }
             }
             Item { width: 1; height: 4 }
-            Repeater {
+            ListView {
+                id: list
+                width: parent.width
+                height: Math.min(root.found.length * 34, root.height - 60)  // 放不下时可以滚动
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
                 model: root.found
-                Rectangle {
+                delegate: Rectangle {
                     id: row
                     required property var modelData
                     required property int index
                     readonly property bool open: !modelData.multiple && root.workspace !== null && root.workspace.openMods.includes(modelData.id)
                     objectName: "mod-" + modelData.id
-                    width: content.width
+                    width: list.width
                     height: 34
                     radius: 4
                     color: root.selected === index ? Cerdr.theme.accentBackground : hover.hovered ? Cerdr.theme.hover : "transparent"

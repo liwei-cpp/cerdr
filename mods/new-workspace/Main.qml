@@ -2,6 +2,7 @@ import QtQuick
 import Cerdr
 
 // 新建菜单：选择要运行的程序，或者作为主体的 mod。目录默认与当前终端相同，按 Tab 可以修改。
+// 菜单里只有用户指定的几项，其余的 mod 在“更多…”中查找。
 Panel {
     id: root
     objectName: "newWorkspace"
@@ -9,19 +10,35 @@ Panel {
     // 由用户的 settings.json 决定，每项有 title，以及 command 或 mod；都没有时打开 shell
     readonly property var choices: Cerdr.settings.newMenu
     readonly property bool canClose: Cerdr.workspaces.count > 0
+    property bool more: false  // 正在从全部 mod 中选择
+    // 整个窗口共用的 mod 不能作为工作区的主体
+    readonly property var mods: Cerdr.mods.filter(m => m.scope !== "window")
+    readonly property var rows: {
+        if (!more) return choices.concat([{ title: qsTr("更多…"), more: true }])
+        const wanted = filter.text.trim().toLowerCase()
+        return mods.filter(m => (m.title + " " + m.id).toLowerCase().includes(wanted))
+    }
     property int selected: 0
     property string folder: "~"
     property bool editing: false  // 正在修改目录
     property bool busy: false
     property string problem: ""
 
-    focusItem: editing ? field : menu
+    focusItem: editing ? field : more ? filter : menu
+    onRowsChanged: selected = 0
+    onSelectedChanged: list.positionViewAtIndex(selected, ListView.Contain)
     Component.onCompleted: {
         const current = Cerdr.workspaces.current
         folder = input.folder || (current && current.folder) || "~"
     }
 
-    function move(step) { selected = (selected + step + choices.length) % choices.length }
+    function move(step) { if (rows.length > 0) selected = (selected + step + rows.length) % rows.length }
+    function showMore(on) {
+        filter.text = ""
+        more = on
+        if (!on) selected = rows.length - 1
+        focusItem.forceActiveFocus()
+    }
     function edit(text) {
         editing = true
         field.text = text
@@ -29,11 +46,13 @@ Panel {
         field.selectAll()
     }
     function run(index) {
-        if (busy) return
+        const row = rows[index]
+        if (busy || !row) return
+        if (row.more) return showMore(true)
         selected = index
         busy = true
         const where = editing ? field.text.trim() : folder
-        Cerdr.workspaces.create(Object.assign({}, choices[index], { folder: where }), error => {
+        Cerdr.workspaces.create(Object.assign({}, more ? { mod: row.id } : row, { folder: where }), error => {
             busy = false
             if (!error) return close()
             problem = error
@@ -81,28 +100,98 @@ Panel {
             x: 8; y: 8
             width: parent.width - 16
 
-            Repeater {
-                model: root.choices
-                Rectangle {
+            Rectangle {
+                visible: root.more
+                width: parent.width
+                height: 34
+                radius: 4
+                color: Cerdr.theme.input
+                TextInput {
+                    id: filter
+                    objectName: "newFilter"
+                    anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: Cerdr.theme.textStrong
+                    selectionColor: Cerdr.theme.accentBackground
+                    font.pixelSize: Cerdr.theme.fontSize
+                    clip: true
+                    Keys.onUpPressed: root.move(-1)
+                    Keys.onDownPressed: root.move(1)
+                    Keys.onTabPressed: root.edit(root.folder)
+                    Keys.onEscapePressed: root.showMore(false)
+                    onAccepted: root.run(root.selected)
+                }
+                Text {
+                    visible: filter.text === "" && filter.preeditText === ""
+                    anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                    text: qsTr("查找 mod")
+                    color: Cerdr.theme.textDim
+                    font.pixelSize: Cerdr.theme.fontSize
+                }
+            }
+            Item { visible: root.more; width: 1; height: 4 }
+            ListView {
+                id: list
+                width: parent.width
+                // 筛选时高度不变，菜单不会跳动；放不下时可以滚动
+                height: Math.min((root.more ? root.mods.length : root.rows.length) * 36,
+                                 Math.max(108, root.height - (root.editing ? 360 : 180)))
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: root.rows
+                Text {
+                    visible: root.rows.length === 0
+                    x: 12
+                    height: 36
+                    verticalAlignment: Text.AlignVCenter
+                    text: qsTr("没有找到")
+                    color: Cerdr.theme.textDim
+                    font.pixelSize: Cerdr.theme.fontSize
+                }
+                delegate: Rectangle {
                     id: choice
                     required property var modelData
                     required property int index
-                    objectName: "program"
-                    width: content.width
+                    objectName: root.more ? "new-" + modelData.id : "program"
+                    width: list.width
                     height: 36
                     radius: 4
                     color: root.selected === index ? Cerdr.theme.accentBackground : hover.hovered ? Cerdr.theme.hover : "transparent"
                     HoverHandler { id: hover }
                     TapHandler { onTapped: root.run(choice.index) }
+                    Item {
+                        id: icon
+                        visible: root.more
+                        x: 12
+                        width: visible ? 26 : 0
+                        height: parent.height
+                        Image {
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: choice.modelData.icon || ""
+                            sourceSize: Qt.size(16, 16)
+                        }
+                        Text {
+                            visible: !choice.modelData.icon || choice.modelData.icon.toString() === ""
+                            width: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            horizontalAlignment: Text.AlignHCenter
+                            text: choice.modelData.title.slice(0, 1)
+                            textFormat: Text.PlainText
+                            color: Cerdr.theme.textDim
+                            font.pixelSize: Cerdr.theme.fontSize
+                        }
+                    }
                     Text {
-                        anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                        anchors { left: icon.right; right: number.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                         text: choice.modelData.title
                         textFormat: Text.PlainText
-                        color: Cerdr.theme.textStrong
+                        elide: Text.ElideRight
+                        color: choice.modelData.more ? Cerdr.theme.text : Cerdr.theme.textStrong
                         font.pixelSize: Cerdr.theme.fontSize
                     }
                     Text {
-                        visible: choice.index < 9
+                        id: number
+                        visible: !root.more && !choice.modelData.more && choice.index < 9
                         anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                         text: choice.index + 1
                         color: Cerdr.theme.textDim

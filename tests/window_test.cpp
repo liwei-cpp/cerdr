@@ -447,7 +447,8 @@ private slots:
         // 修改目录：有错误时说明原因，改正后可以继续；Esc 先回到菜单，再关闭
         QTest::keyClick(win_, Qt::Key_N, kCtrlShift);
         QTRY_VERIFY(item("newWorkspace") && !view_->hasActiveFocus());
-        QTest::keyClick(win_, Qt::Key_Up);  // 选择最后一项：终端
+        QTest::keyClick(win_, Qt::Key_Up);  // 最后两项是“更多…”和终端
+        QTest::keyClick(win_, Qt::Key_Up);
         QTest::keyClick(win_, Qt::Key_Tab);
         QTRY_VERIFY(item("folder")->hasActiveFocus());
         QCOMPARE(item("folder")->property("text").toString(), "/usr/share");
@@ -759,7 +760,8 @@ private slots:
             return CerdrApi::of(engine_.get())->catalog()->mod(id); }));
         QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
         QTRY_VERIFY(item("modFilter") && item("modFilter")->hasActiveFocus());
-        QVERIFY(item("mod-notes") && item("mod-terminal") && !item("mod-workspaces"));
+        QTRY_VERIFY(item("mod-notes") && item("mod-terminal"));  // 列表到绘制时才创建各行
+        QVERIFY(!item("mod-workspaces"));
         QTest::qWait(50);
         shot("mod-menu");
         for (const char c : QByteArray("note")) QTest::keyClick(win_, c);
@@ -823,6 +825,74 @@ private slots:
         workspaces_->closeNow(workspaces_->current());
         QTRY_VERIFY(current() == shell && findView());
         QVERIFY(QFile::remove(config() + "/triggers.json"));
+    }
+
+    // 不在新建菜单中的 mod，从“更多…”中找到并新建以它为主体的工作区
+    void moreMods() {
+        const QString shell = current();
+        for (int i = 10; i < 50; ++i)
+            installMod(QStringLiteral("many-%1").arg(i), "\"placement\": \"right\"",
+                       QStringLiteral("Panel { objectName: \"many-%1\" }\n").arg(i));
+        installMod("shared", "\"scope\": \"window\"", "Panel {}\n");
+        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 42);  // 还有终端和 shared
+        QTRY_VERIFY(findView());
+        const auto inside = [&](const QString& name) {  // 在窗口之内，没有被截掉
+            const QPoint p = middle(name);
+            return p.y() > 0 && p.y() < win_->height();
+        };
+
+        QTest::keyClick(win_, Qt::Key_N, kCtrlShift);
+        QTRY_VERIFY(item("newWorkspace") && !view_->hasActiveFocus());
+        QTRY_COMPARE(items("program").size(), 3);  // Claude Code、终端、更多…
+        QTest::keyClick(win_, Qt::Key_Up);
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_VERIFY(item("newFilter")->hasActiveFocus());
+        QTest::keyClick(win_, Qt::Key_Up);  // 转到最后一项，列表随之滚动
+        QTRY_VERIFY(inside("new-terminal"));
+        QVERIFY(item("new-many-49") && !item("new-shared"));  // 整个窗口共用的不能作为主体
+        shot("new-more");
+        for (const char c : QByteArray("many-37")) QTest::keyClick(win_, c);
+        QTRY_VERIFY(item("new-many-37") && !item("new-terminal"));
+        QTest::keyClick(win_, Qt::Key_Escape);  // 先回到菜单，再打开时重新开始
+        QTRY_COMPARE(items("program").size(), 3);
+        QTRY_VERIFY(!item("newFilter")->isVisible() && !item("newFilter")->hasActiveFocus());
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_VERIFY(item("newFilter")->hasActiveFocus() && textOf("newFilter").isEmpty());
+        for (const char c : QByteArray("many-37")) QTest::keyClick(win_, c);
+        QTest::keyClick(win_, Qt::Key_Tab);  // 同样可以换目录
+        QTRY_VERIFY(item("folder")->hasActiveFocus());
+        item("folder")->setProperty("text", "/usr");
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_VERIFY(!item("newWorkspace") && current() != shell && item("many-37"));
+        QCOMPARE(workspace(current())->folder(), "/usr");
+        QCOMPARE(workspace(current())->terminals().size(), 0);
+        workspaces_->closeNow(workspaces_->current());
+        QTRY_VERIFY(current() == shell && findView());
+
+        // 从这里选终端，与菜单中的终端相同
+        QTest::keyClick(win_, Qt::Key_N, kCtrlShift);
+        QTRY_VERIFY(item("newWorkspace") && !view_->hasActiveFocus());
+        QMetaObject::invokeMethod(item("newWorkspace"), "showMore", QVariant(true));
+        QTRY_VERIFY(item("newFilter")->hasActiveFocus());
+        for (const char c : QByteArray("terminal")) QTest::keyClick(win_, c);
+        QTRY_VERIFY(item("new-terminal"));
+        click("new-terminal");
+        QTRY_VERIFY(!item("newWorkspace") && current() != shell && findView());
+        QTRY_VERIFY(shows("$"));
+        workspaces_->closeNow(workspaces_->current());
+        QTRY_VERIFY(current() == shell && findView());
+
+        // 工具栏的菜单同样可以滚动
+        QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
+        QTRY_VERIFY(item("modFilter") && item("modFilter")->hasActiveFocus());
+        for (int i = 0; i < 41; ++i) QTest::keyClick(win_, Qt::Key_Down);
+        QTRY_VERIFY(inside("mod-terminal"));
+        shot("mod-menu-many");
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("modMenu") && findView());
+        for (const QString& id : QDir(config() + "/mods").entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            QVERIFY(QDir(config() + "/mods/" + id).removeRecursively());
+        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 1);
     }
 
     // 用 PDF 阅读器验收：从新建菜单打开，没有终端；重新打开窗口后还在原来那一页；点击终端里的文件名打开

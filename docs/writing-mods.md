@@ -64,7 +64,7 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 ## 怎样打开
 
 - 工具栏右边的 `⋯`，或 Ctrl+Shift+P：列出全部 mod，在当前工作区中打开。最近使用的有自己的按钮，再按一次关闭。
-- 新建菜单（Ctrl+Shift+N）：在 `~/.config/cerdr/settings.json` 的 `newMenu` 中加一项 `{ "title": "PDF", "mod": "pdf-reader" }`，以它为主体新建工作区。
+- 新建菜单（Ctrl+Shift+N）的“更多…”：列出同样的 mod，以选中的为主体新建工作区。常用的可以直接显示在菜单中：在 `~/.config/cerdr/settings.json` 的 `newMenu` 中加一项 `{ "title": "PDF", "mod": "pdf-reader" }`。
 - 快捷键：在 `~/.config/cerdr/triggers.json` 中加一条规则，例如 `{ "on": "key:ctrl+shift+o", "call": "pdf.view", "input": { "file": "/path/a.pdf" } }`。
 
 ## Panel
@@ -91,7 +91,7 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 | `.close(w)`、`.rename(w, name)` | 关闭（需要时先请用户确认）、改名 |
 | `Cerdr.terminals` | 所有终端，可以作为模型，每项的 `terminal` 是一个 `Terminal`；`.find(address)`、`.close(t)`、`.rename(t, name)` |
 | `Cerdr.call(功能, 输入)` | 使用一个功能，由 cerdr 选择 mod 并打开面板 |
-| `Cerdr.mods` | 用户能打开的全部 mod，每项有 `id`、`title`、`icon`、`multiple` |
+| `Cerdr.mods` | 用户能打开的全部 mod，每项有 `id`、`title`、`icon`、`multiple`、`scope` |
 | `Cerdr.toolbar` | 工具栏上的按钮，每项有 `mod`、`function`、`title`、`icon`、`multiple` |
 | `Cerdr.shortcuts` | 功能对应的快捷键，用来显示，例如 `Cerdr.shortcuts["workspace.new"]` 为 `Ctrl+Shift+N`；没有时为空 |
 | `Cerdr.open(mod)`、`Cerdr.toggle(mod, 功能)` | 在当前工作区中打开；没有显示时打开，已经显示时关闭 |
