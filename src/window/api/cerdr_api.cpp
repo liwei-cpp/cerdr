@@ -1,5 +1,6 @@
 #include "cerdr_api.h"
 
+#include <QDir>
 #include <QQmlEngine>
 
 CerdrApi::CerdrApi(QObject* parent)
@@ -21,6 +22,11 @@ CerdrApi::CerdrApi(QObject* parent)
         if (const qreal size = settings_["fontSize"].toReal(); size > 0) theme_.setTerminalFontSize(size);
         emit settingsChanged();
     });
+}
+
+QString CerdrApi::shortPath(const QString& path) const {
+    const QString home = QDir::homePath();
+    return path == home || path.startsWith(home + '/') ? '~' + path.mid(home.size()) : path;
 }
 
 void CerdrApi::open(bool safe) {

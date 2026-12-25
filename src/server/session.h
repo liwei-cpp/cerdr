@@ -51,7 +51,7 @@ public:
     void close();
     void signal(int number);
     void tick();
-    void setBranch(const std::string& folder, const std::string& branch);
+    void setGit(const std::string& folder, const GitPlace& git);
     void publish();  // 终端信息有变化时通知所有窗口
 
     // 子进程已经退出。返回是否保留画面；启动失败时返回空，started 已经得到通知
@@ -102,7 +102,8 @@ private:
     std::map<std::uint64_t, Viewer> viewers_;
     std::set<std::uint64_t> focused_;  // 用户正在其中查看此终端的窗口
 
-    std::string name_, folder_, branch_;  // folder_ 是前台程序所在的目录
+    std::string name_, folder_;  // folder_ 是前台程序所在的目录
+    GitPlace git_;
     StatusBook status_;
     bool speaksStatus_ = false;  // 程序会主动报告状态，不再参考响铃等间接信号
     pid_t reporter_ = 0;         // 报告状态的进程组

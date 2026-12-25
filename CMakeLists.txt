@@ -32,7 +32,7 @@ target_include_directories(cerdr_common SYSTEM PUBLIC third_party)
 
 add_executable(cerdr-server
   src/server/main.cpp src/server/server.cpp src/server/connection.cpp
-  src/server/terminal.cpp src/server/pty.cpp src/server/status.cpp src/server/git_branch.cpp
+  src/server/terminal.cpp src/server/pty.cpp src/server/status.cpp src/server/git_place.cpp
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
   src/server/files.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/workspaces.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)

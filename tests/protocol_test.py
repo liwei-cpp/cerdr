@@ -254,10 +254,34 @@ def test_folder_branch_and_name(new):
         c.open("sh", "-c", f"cd {base}/repo/sub; exec sleep 60")
         c.until("目录和分支", lambda: c.info().get("branch") == "feature/login")
         assert c.info()["cwd"] == base + "/repo/sub", c.info()
+        assert c.info()["project"] == base + "/repo", c.info()
         assert c.req("term.rename", term=c.term, name="登录\n页面")["name"] == "登录 页面"
         c.until("名字", lambda: c.info()["name"] == "登录 页面")
     finally:
         shutil.rmtree(base)
+
+
+def test_project_of_a_folder(new):
+    """同一仓库的 worktree 属于同一个项目，子模块是单独的项目。"""
+    c, base = new(), os.path.realpath(tempfile.mkdtemp(prefix="cerdr-test-"))
+    CLEANUP.append(base)
+    git = lambda *a, cwd: subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "protocol.file.allow=always", *a],
+        cwd=cwd, check=True, capture_output=True, env={**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null"})
+    os.makedirs(base + "/app/src")
+    os.makedirs(base + "/lib")
+    os.makedirs(base + "/plain")
+    for repo in ("/lib", "/app"):
+        git("init", "-q", "-b", "main", cwd=base + repo)
+        git("commit", "-q", "--allow-empty", "-m", "x", cwd=base + repo)
+    git("worktree", "add", "-q", "-b", "fix", base + "/app-fix", cwd=base + "/app")
+    git("submodule", "add", "-q", base + "/lib", "lib", cwd=base + "/app")
+    c.open("sh")
+    for folder, project, branch in (("/app/src", "/app", "main"), ("/app-fix", "/app", "fix"),
+                                    ("/app/lib", "/app/lib", "main"), ("/plain", "", "")):
+        c.to("text", text=f"cd {base}{folder}\n")
+        want = (base + folder, project and base + project, branch)
+        c.until(folder, lambda: (c.info()["cwd"], c.info()["project"], c.info()["branch"]) == want)
 
 
 def test_unresponsive_folder(new):

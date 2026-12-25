@@ -19,6 +19,8 @@ class TerminalInfo : public QObject {
     Q_PROPERTY(QString command READ command NOTIFY commandChanged)
     Q_PROPERTY(QString cwd READ cwd NOTIFY cwdChanged)
     Q_PROPERTY(QString branch READ branch NOTIFY branchChanged)
+    // 所属的项目：git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 cwd 相同
+    Q_PROPERTY(QString project READ project NOTIFY projectChanged)
     // agent 的状态：idle、working、done、blocked、error；没有报告时为空
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     // blocked 时在等什么：permission、question、auth，或为空
@@ -40,6 +42,7 @@ public:
     QString command() const { return command_; }
     QString cwd() const { return cwd_; }
     QString branch() const { return branch_; }
+    QString project() const { return project_; }
     QString state() const { return state_; }
     QString waitingFor() const { return waitingFor_; }
     QString message() const { return message_; }
@@ -56,6 +59,7 @@ signals:
     void commandChanged();
     void cwdChanged();
     void branchChanged();
+    void projectChanged();
     void stateChanged();
     void waitingForChanged();
     void messageChanged();
@@ -75,7 +79,7 @@ private:
     }
 
     const QString address_;
-    QString name_, label_, command_, cwd_, branch_, state_, waitingFor_, message_;
+    QString name_, label_, command_, cwd_, branch_, project_, state_, waitingFor_, message_;
     int progress_ = -1, urgency_ = 0, exitCode_ = 0;
     bool notified_ = false, ended_ = false;
     double since_ = 0;

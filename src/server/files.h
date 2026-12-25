@@ -11,25 +11,27 @@
 #include <map>
 #include <string>
 
+#include "server/git_place.h"
+
 namespace cerdr {
 
 class Files {
 public:
     explicit Files(uv_loop_t* loop) : loop_(loop) {}
 
-    // 目录所在 git 仓库的当前分支。立即返回已知的结果，需要时在后台更新
-    std::string branch(const std::string& folder);
-    std::function<void(const std::string& folder, const std::string& branch)> branchChanged;
+    // 目录所在的 git 仓库和分支。立即返回已知的结果，需要时在后台更新
+    GitPlace git(const std::string& folder);
+    std::function<void(const std::string& folder, const GitPlace& git)> gitChanged;
 
 private:
     struct Entry {
-        std::string branch;
+        GitPlace git;
         std::uint64_t checked = 0, asked = 0;
         // 每个目录最多有一次读取在进行，没有响应的目录只占用一个线程
         bool pending = false;
     };
     uv_loop_t* loop_;
-    std::map<std::string, Entry> branches_;
+    std::map<std::string, Entry> folders_;
 };
 
 }  // namespace cerdr

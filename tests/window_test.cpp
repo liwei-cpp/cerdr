@@ -112,11 +112,23 @@ class WindowTest : public QObject {
     }
     static bool onBattery() {
         QDirIterator supplies("/sys/class/power_supply", QDir::Dirs | QDir::NoDotAndDotDot);
-        while (supplies.hasNext()) {
-            QFile f(supplies.next() + "/status");
-            if (f.open(QIODevice::ReadOnly) && f.readAll().trimmed() == "Discharging") return true;
+        const auto read = [](const QString& path) {
+            QFile f(path);
+            return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed() : QByteArray();
+        };
+        while (supplies.hasNext()) {  // USB 接口也会列在这里，只看电池
+            const QString d = supplies.next();
+            if (read(d + "/type") == "Battery" && read(d + "/status") == "Discharging") return true;
         }
         return false;
+    }
+    // 列表中各组的标题，从上到下
+    QStringList headings() const {
+        QList<QQuickItem*> found = items("group");
+        std::ranges::sort(found, {}, [](const QQuickItem* i) { return i->y(); });
+        QStringList out;
+        for (const QQuickItem* i : found) out << i->property("text").toString();
+        return out;
     }
     QString config() const { return dir_.path() + "/config"; }
     void write(const QString& path, const QString& content) const {
@@ -337,7 +349,10 @@ private slots:
         QCOMPARE(order(), QStringList({a, b, shell}));
         QCOMPARE(info(a)->message(), "rm -rf build");
         QCOMPARE(current(), shell);  // 不打断用户
-        QTRY_VERIFY(item("row-" + a)->y() == 0 && item("row-" + shell)->y() > item("row-" + b)->y());
+        // 两个等待处理的在最上面，其余的在自己项目的标题下面
+        QTRY_COMPARE(headings(), QStringList({"等你处理", "cerdr"}));
+        QTRY_VERIFY(item("row-" + a)->y() < item("row-" + b)->y() && item("row-" + b)->y() < item("row-" + shell)->y());
+        QTest::qWait(200);  // 等移动的动画结束
         shot("agents");
 
         QTest::keyClick(win_, Qt::Key_J, kCtrlShift);
@@ -381,15 +396,39 @@ private slots:
         QTRY_COMPARE(workspace(shell)->name(), "main-shell");
         QTRY_VERIFY(findView());
 
-        // 目录错误时留在新建界面并说明原因，改正后可以继续
+        // 不需要指定目录：在当前终端所在的目录中新建，直接按数字选择程序
+        QTRY_VERIFY(shows("$"));
+        type("cd /usr/share");
+        QTRY_COMPARE(info(shell)->cwd(), "/usr/share");
         QTest::keyClick(win_, Qt::Key_N, kCtrlShift);
-        QTRY_VERIFY(item("folder") && item("folder")->hasActiveFocus());
-        item("folder")->setProperty("text", "/no/such/dir");
-        QTest::keyClick(win_, Qt::Key_Up);  // 选择最后一项：终端
+        QTRY_VERIFY(item("newWorkspace"));
+        QTRY_VERIFY(!view_->hasActiveFocus());
+        QCOMPARE(textOf("place"), "在 /usr/share");
+        QTest::qWait(50);
         shot("create");
-        QTRY_COMPARE(item("row-" + shell)->y(), 0.0);  // 其它终端都已结束，移到最上面
+        QTest::keyClick(win_, Qt::Key_2);
+        QTRY_VERIFY(!item("newWorkspace") && current() != shell && findView());
+        QTRY_COMPARE(info(current())->cwd(), "/usr/share");
+        QTRY_VERIFY(shows("$"));
+        type("exit");
+        QTRY_VERIFY(current() == shell && findView());
+
+        // 修改目录：有错误时说明原因，改正后可以继续；Esc 先回到菜单，再关闭
+        QTest::keyClick(win_, Qt::Key_N, kCtrlShift);
+        QTRY_VERIFY(item("newWorkspace") && !view_->hasActiveFocus());
+        QTest::keyClick(win_, Qt::Key_Up);  // 选择最后一项：终端
+        QTest::keyClick(win_, Qt::Key_Tab);
+        QTRY_VERIFY(item("folder")->hasActiveFocus());
+        QCOMPARE(item("folder")->property("text").toString(), "/usr/share");
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("folder")->isVisible() && !item("folder")->hasActiveFocus());
+        QTest::keyClick(win_, Qt::Key_Tab);
+        QTRY_VERIFY(item("folder")->hasActiveFocus());
+        item("folder")->setProperty("text", "/no/such/dir");
         QTest::keyClick(win_, Qt::Key_Return);
         QTRY_VERIFY(item("newWorkspace")->property("problem").toString().contains("/no/such/dir"));
+        QTest::qWait(50);
+        shot("create-folder");
         item("folder")->setProperty("text", "/usr");
         QTest::keyClick(win_, Qt::Key_Return);
         QTRY_VERIFY(!item("newWorkspace") && current() != shell && findView());
@@ -397,6 +436,58 @@ private slots:
         QTRY_VERIFY(shows("$"));
         type("exit");
         QTRY_VERIFY(current() == shell && findView());
+        QTest::keyClick(win_, Qt::Key_N, kCtrlShift);
+        QTRY_VERIFY(item("newWorkspace") && !view_->hasActiveFocus());
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("newWorkspace") && findView());
+    }
+
+    // 同一项目的终端排在一起，跟随终端当前所在的目录
+    void projects() {
+        const QString shell = current(), base = QFileInfo(dir_.path()).canonicalFilePath() + "/code";
+        for (const char* repo : {"/web/app", "/old/app"}) {
+            QVERIFY(QDir().mkpath(base + repo + "/.git") && QDir().mkpath(base + repo + "/src"));
+            QFile head(base + repo + "/.git/HEAD");
+            QVERIFY(head.open(QIODevice::WriteOnly));
+            head.write("ref: refs/heads/main\n");
+        }
+        const auto open = [&](const QString& folder) {
+            const QString before = current();
+            workspaces_->create({{"folder", folder}});
+            QTRY_VERIFY(current() != before && findView());
+            QTRY_VERIFY(shows("$"));
+        };
+        type("cd /");
+        QTRY_COMPARE(headings(), QStringList{"/"});
+        open(base + "/web/app");
+        const QString app = current();
+        QTRY_COMPARE(headings(), QStringList({"/", "app"}));
+        open("/");
+        const QString moved = current();
+        QTRY_COMPARE(order(), QStringList({shell, moved, app}));
+        QTRY_VERIFY(item("row-" + moved)->y() < item("row-" + app)->y());
+
+        // 进入项目的子目录后，移到那个项目的组
+        type("cd " + base + "/web/app/src");
+        QTRY_COMPARE(order(), QStringList({shell, app, moved}));
+        QCOMPARE(workspace(moved)->project(), base + "/web/app");
+        QTRY_COMPARE(headings(), QStringList({"/", "app"}));
+        QTest::keyClick(win_, Qt::Key_Up, kCtrlShift);  // 切换的顺序与看到的一致
+        QTRY_VERIFY(current() == app && findView());
+
+        open(base + "/old/app");  // 名字相同的两个项目，加上所在的目录来区分
+        const QString old = current();
+        QTRY_COMPARE(headings(), QStringList({"/", "web/app", "old/app"}));
+        QTest::qWait(150);
+        shot("projects");
+        for (const QString& id : {old, moved, app}) {
+            workspaces_->select(workspace(id));
+            QTRY_VERIFY(findView());
+            type("exit");
+            QTRY_VERIFY(!order().contains(id));
+        }
+        QTRY_VERIFY(current() == shell && findView());
+        QCOMPARE(headings(), QStringList{"/"});
     }
 
     // 换掉自带的列表，改坏，修好，再卸载
@@ -525,8 +616,8 @@ private slots:
             type("echo only-" + v->term().section('/', -1) + " 中文");
             QTRY_VERIFY(shows("\nonly-" + v->term().section('/', -1) + " 中文"));
         }
-        QVERIFY(!views[0]->plainText().contains("only-" + views[1]->term().section('/', -1)));
-        QVERIFY(!views[1]->plainText().contains("only-" + views[0]->term().section('/', -1)));
+        QVERIFY(!views[0]->plainText().contains("only-" + views[1]->term().section('/', -1) + ' '));
+        QVERIFY(!views[1]->plainText().contains("only-" + views[0]->term().section('/', -1) + ' '));
         shot("two-terminals");
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);  // 只关闭有焦点的面板
         QTRY_COMPARE(workspaces_->current()->terminals().size(), 1);

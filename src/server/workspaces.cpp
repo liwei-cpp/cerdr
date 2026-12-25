@@ -28,12 +28,15 @@ struct Workspaces::Building {
     bool started = false;    // 已经有一个终端
 };
 
+Json Workspaces::Panel::describe() const {
+    return {{"panel", id}, {"function", function}, {"mod", mod}, {"area", area},
+            {"size", size}, {"input", input}, {"state", state}};
+}
+
 Json Workspaces::Workspace::describe() const {
     Json list = Json::array();
-    for (const Panel& p : panels)
-        list.push_back({{"panel", p.id}, {"function", p.function}, {"mod", p.mod}, {"area", p.area},
-                        {"size", p.size}, {"input", p.input}, {"state", p.state}});
-    return {{"workspace", id}, {"name", name}, {"folder", folder}, {"panels", list}};
+    for (const Panel& p : panels) list.push_back(p.describe());
+    return {{"workspace", id}, {"name", name}, {"folder", folder}, {"project", project}, {"panels", list}};
 }
 
 Workspaces::Workspaces(Hub& hub, const Catalog& catalog) : hub_(hub), catalog_(catalog) {
@@ -204,7 +207,7 @@ void Workspaces::openPanel(const Request& r) {
     if (r.params.contains("input") && r.params["input"].is_object()) panel.input = r.params["input"];
     // 整个窗口共用的面板由窗口自己保存
     if (mod.perWindow()) {
-        Json d = Workspace{{}, {}, {}, {panel}}.describe()["panels"][0];
+        Json d = panel.describe();
         d["scope"] = "window";
         return r.ok(std::move(d));
     }
@@ -314,10 +317,15 @@ void Workspaces::onEvent(const Json& e) {
 }
 
 void Workspaces::termEnded(const std::string& term) {
-    terms_.erase(term);
+    const auto info = terms_.extract(term);
     for (Workspace& w : workspaces_) {
         const auto it = std::ranges::find(w.panels, term, &Panel::term);
-        if (it != w.panels.end()) return removePanel(w, static_cast<std::size_t>(it - w.panels.begin()));
+        if (it == w.panels.end()) continue;
+        if (info) {
+            w.folder = text(info.mapped(), "cwd", w.folder);
+            w.project = text(info.mapped(), "project");
+        }
+        return removePanel(w, static_cast<std::size_t>(it - w.panels.begin()));
     }
 }
 

@@ -35,7 +35,8 @@ void PanelInfo::update(const QJsonObject& i) {
 // ---- 工作区 ----
 
 void WorkspaceInfo::update(const QJsonObject& i) {
-    openedIn_ = i["folder"].toString();
+    lastFolder_ = i["folder"].toString();
+    lastProject_ = i["project"].toString();
     if (const QString name = i["name"].toString(); name != name_) {
         name_ = name;
         emit nameChanged();
@@ -84,8 +85,15 @@ void WorkspaceInfo::refresh(const Terminals& all) {
         lastUrgency_ = urgency();
         emit urgencyChanged();
     }
-    set(folder_, first ? first->cwd() : openedIn_, &WorkspaceInfo::folderChanged);
+    set(folder_, first ? first->cwd() : lastFolder_, &WorkspaceInfo::folderChanged);
     set(branch_, first ? first->branch() : QString(), &WorkspaceInfo::branchChanged);
+    const QString project = first ? first->project() : lastProject_.isEmpty() ? folder_ : lastProject_;
+    const QString machine = first ? first->address().section('/', 0, 0) : QStringLiteral("local");
+    if (project != project_ || machine != machine_) {
+        project_ = project;
+        machine_ = machine;
+        emit projectChanged();
+    }
     const QString base = folder_.section('/', -1);
     set(label_, !name_.isEmpty() ? name_ : first ? first->label() : base.isEmpty() ? tr("工作区") : base,
         &WorkspaceInfo::labelChanged);
@@ -163,10 +171,15 @@ void Workspaces::refresh() {
 
 void Workspaces::sort() {
     QList<WorkspaceInfo*> waiting, rest;
+    QStringList projects;
+    const auto projectOf = [](const WorkspaceInfo* w) { return QString(w->machine() + w->project()); };
     for (QObject* o : items()) {
         auto* w = static_cast<WorkspaceInfo*>(o);
         (w->urgency() > 0 ? waiting : rest).append(w);
+        // 等待处理的也计入，否则它移到最上面时，其余项目的顺序会跟着变
+        if (!projects.contains(projectOf(w))) projects.append(projectOf(w));
     }
+    std::ranges::stable_sort(rest, {}, [&](const WorkspaceInfo* w) { return projects.indexOf(projectOf(w)); });
     std::ranges::stable_sort(waiting, [](const WorkspaceInfo* a, const WorkspaceInfo* b) {
         return a->urgency() != b->urgency() ? a->urgency() > b->urgency() : a->since() < b->since();
     });

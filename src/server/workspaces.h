@@ -25,9 +25,12 @@ private:
         int size = 0;
         Json input = Json::object(), state;
         std::string term;  // 终端面板对应的终端
+        Json describe() const;
     };
     struct Workspace {
-        std::string id, name, folder;
+        std::string id, name;
+        // 其中的终端都结束后，仍记住最后所在的目录和项目
+        std::string folder, project;
         std::vector<Panel> panels;
         Json describe() const;
     };

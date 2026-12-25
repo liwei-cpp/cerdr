@@ -155,7 +155,10 @@ Window {
         Repeater {
             id: overlays
             model: Shell.overlays
-            PanelSlot { anchors.fill: parent }
+            PanelSlot {
+                anchors.fill: parent
+                color: "transparent"  // 是否遮住后面的内容由 mod 决定
+            }
         }
 
         Rectangle {

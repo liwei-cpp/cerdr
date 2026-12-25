@@ -55,6 +55,9 @@ class WorkspaceInfo : public QObject {
     Q_PROPERTY(QString label READ label NOTIFY labelChanged)  // 用来显示的名字
     Q_PROPERTY(QString folder READ folder NOTIFY folderChanged)
     Q_PROPERTY(QString branch READ branch NOTIFY branchChanged)
+    // 所属的项目，见 Terminal。路径相同但机器不同的，不是同一个项目
+    Q_PROPERTY(QString project READ project NOTIFY projectChanged)
+    Q_PROPERTY(QString machine READ machine NOTIFY projectChanged)
     // 大于 0 表示需要用户处理，越大越紧急
     Q_PROPERTY(int urgency READ urgency NOTIFY urgencyChanged)
     // 其中的终端，可能没有。terminal 是最需要用户处理的那个
@@ -71,6 +74,8 @@ public:
     QString label() const { return label_; }
     QString folder() const { return folder_; }
     QString branch() const { return branch_; }
+    QString project() const { return project_; }
+    QString machine() const { return machine_; }
     int urgency() const { return terminal_ ? terminal_->urgency() : 0; }
     double since() const { return terminal_ ? terminal_->since() : 0; }
     TerminalInfo* terminal() const { return terminal_; }
@@ -82,13 +87,15 @@ signals:
     void labelChanged();
     void folderChanged();
     void branchChanged();
+    void projectChanged();
     void urgencyChanged();
     void terminalChanged();
     void terminalsChanged();
 
 private:
     const QString id_;
-    QString name_, label_, folder_, branch_, openedIn_;
+    QString name_, label_, folder_, branch_, project_, machine_;
+    QString lastFolder_, lastProject_;  // 没有终端时使用
     int lastUrgency_ = 0;
     QPointer<TerminalInfo> terminal_;
     QList<TerminalInfo*> terminals_;
@@ -102,7 +109,8 @@ class Workspaces : public ObjectList {
     QML_UNCREATABLE("使用 Cerdr.workspaces")
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)  // 已经得到全部内容
     Q_PROPERTY(WorkspaceInfo* current READ current NOTIFY currentChanged)  // 正在显示的，可能为空
-    // 显示的顺序：需要处理的在前，其余保持新建的顺序，避免列表频繁变动
+    // 显示的顺序：需要处理的在前，其余的同一项目排在一起。项目之间、项目之内都保持新建的
+    // 顺序，避免列表频繁变动
     Q_PROPERTY(QList<WorkspaceInfo*> order READ order NOTIFY orderChanged)
     // 需要用户处理的，最紧急、等得最久的在前
     Q_PROPERTY(QList<WorkspaceInfo*> waiting READ waiting NOTIFY orderChanged)

@@ -50,7 +50,7 @@
 ### 终端信息
 
 ```json
-{"term":"local/t1","name":"","title":"修改登录页面","command":"claude","cwd":"/home/me/app","branch":"main",
+{"term":"local/t1","name":"","title":"修改登录页面","command":"claude","cwd":"/home/me/app","branch":"main","project":"/home/me/app",
  "cols":120,"rows":40,
  "status":{"state":"blocked","kind":"permission","message":"approve Bash: rm -rf build","app":"claude-code",
            "title":"","progress":-1,"age":5200},
@@ -59,6 +59,7 @@
 
 - `name` 是用户起的名字，`title` 是程序设置的标题，已去掉开头的转动符号。
 - `cwd` 和 `branch` 是前台程序所在的目录及其 git 分支，每秒检查一次。
+- `project` 是所在的 git 仓库的目录：各个 worktree 都算主仓库，子模块是单独的项目；不在仓库中，或者还没有读到时为空。
 - `status` 来自程序自己的报告（OSC 7501），没有报告时为 `null`。cerdr 不根据画面上的文字猜测。
   - `state`：`idle`、`working`、`done`、`blocked`、`error`。`kind` 说明在等什么：`permission`、`question`、`auth` 或为空。
   - 程序同时报告多件事时，有任何一件在等用户就给出它，否则给出程序自身的状态。
@@ -72,7 +73,7 @@
 ### 工作区信息
 
 ```json
-{"workspace":"w1","name":"","folder":"/home/me/app",
+{"workspace":"w1","name":"","folder":"/home/me/app","project":"",
  "panels":[{"panel":"p1","function":"terminal.open","mod":"terminal","area":"main","size":0,
             "input":{"term":"local/t1"},"state":null}]}
 ```
@@ -80,6 +81,7 @@
 - 工作区和面板属于本机，不转发给其它机器；其中的终端可以在其它机器上。规则见 [mod-design.md](mod-design.md) 第 5 节。
 - 终端面板的 `input.term` 是它的终端。终端结束时面板关闭，最后一个面板关闭时工作区关闭。
 - 不是由工作区打开的终端，自动得到一个工作区。
+- `folder` 是新建时的目录；其中的终端都结束后，`folder` 和 `project` 是最后一个终端所在的位置。
 - `size` 为 0 时使用默认大小，单位为像素。
 
 ### mod 和 layout

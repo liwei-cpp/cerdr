@@ -69,22 +69,24 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义。
 | 成员 | 说明 |
 |---|---|
 | `Cerdr.workspaces` | 所有工作区，可以直接作为模型，每项的 `workspace` 是一个 `Workspace` |
-| `.current`、`.order`、`.waiting`、`.count` | 当前的；按显示顺序排列的；等待用户处理的；数量 |
+| `.current`、`.order`、`.waiting`、`.count` | 当前的；按显示顺序排列的（等待处理的在前，其余的同一项目排在一起）；等待用户处理的；数量 |
 | `.select(w)`、`.selectNext(1)`、`.selectWaiting()` | 切换 |
 | `.create({folder, command, name}, error => …)` | 新建。`command` 为空时打开 shell；`error` 为空表示成功 |
 | `.close(w)`、`.rename(w, name)` | 关闭（需要时先请用户确认）、改名 |
 | `Cerdr.terminals` | 所有终端，可以作为模型，每项的 `terminal` 是一个 `Terminal`；`.find(address)`、`.close(t)`、`.rename(t, name)` |
 | `Cerdr.call(功能, 输入)` | 使用一个功能，由 cerdr 选择 mod 并打开面板 |
 | `Cerdr.notify(文字)` | 在窗口底部显示提示 |
+| `Cerdr.shortPath(路径)` | 用来显示的路径，用户目录写成 `~` |
 | `Cerdr.theme` | 颜色 `background`、`sidebar`、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`scrollbar`；`fontSize`、`smallFontSize`（像素） |
 | `Cerdr.settings` | 用户的 `settings.json` |
 
-- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`urgency`（大于 0 表示需要处理）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
-- `Terminal`：`address`、`label`、`command`、`cwd`、`branch`、`state`（`idle`、`working`、`done`、`blocked`、`error` 或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`ended`、`exitCode`。
+- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`urgency`（大于 0 表示需要处理）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
+- `Terminal`：`address`、`label`、`command`、`cwd`、`branch`、`project`、`state`（`idle`、`working`、`done`、`blocked`、`error` 或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`ended`、`exitCode`。
 - `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。
 
 ## 注意
 
+- 由 `workspace.new` 等功能临时打开、盖住工作区的面板，背景是透明的，需要自己画背景并接住点击。
 - 只引用 `Cerdr` 和 Qt 的模块，不引用 `Cerdr.Shell`。颜色和字体使用 `Cerdr.theme`。
 - Repeater 或 ListView 直接使用 `Cerdr.workspaces` 时，项目增减不会重建其余的项；使用 `.order` 时顺序变化会重建全部。
 - 有错误时，窗口底部显示文件和行号，并继续使用上一个可用版本；从未成功过时改用下一个能提供该功能的 mod。

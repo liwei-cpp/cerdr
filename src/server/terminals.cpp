@@ -69,8 +69,8 @@ Terminals::Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir)
     for (const char* type : {"term.screen", "clipboard.write"})
         hub.allowRemoteEvent(type, Hub::Audience::Viewers);
 
-    files.branchChanged = [this](const std::string& folder, const std::string& branch) {
-        for (auto& [id, s] : sessions_) s->setBranch(folder, branch);
+    files.gitChanged = [this](const std::string& folder, const GitPlace& git) {
+        for (auto& [id, s] : sessions_) s->setGit(folder, git);
     };
     ticker_.reset(new uv_timer_t);
     uv_timer_init(loop_, ticker_.get());

@@ -1,24 +1,45 @@
 import QtQuick
 import Cerdr
 
-// 工作区列表。需要处理的排在前面，每一项显示其中 agent 的状态。
+// 工作区列表。需要处理的单独排在最上面，其余的按项目分组，每一项显示其中 agent 的状态。
 Panel {
     id: root
 
     property Workspace editing: null  // 正在改名的工作区
     property real now: Date.now()
 
+    // 每一项的位置和各组的标题。order 中同一项目的已经排在一起
     readonly property var places: {
-        const y = {}
-        let next = 0
-        for (const w of Cerdr.workspaces.order) {
+        const y = {}, headers = [], order = Cerdr.workspaces.order
+        const projects = Array.from(new Set(order.map(w => w.project)))
+        let next = 0, last = null
+        for (const w of order) {
+            const group = w.urgency > 0 ? "" : w.machine + w.project
+            if (group !== last)
+                headers.push({ y: next, waiting: group === "", text: group === "" ? qsTr("等你处理") : projectName(w.project, projects) })
+            if (group !== last) next += headerHeight
+            last = group
             y[w.id] = next
             next += rowHeight(w)
         }
-        return { y: y, height: next }
+        return { y: y, headers: headers, height: next }
     }
+    readonly property int headerHeight: 30
 
-    function rowHeight(w) { return w.urgency > 0 ? 72 : 52 }
+    function rowHeight(w) { return w.urgency > 0 ? 72 : detail(w) ? 52 : 34 }
+    // 项目的目录名。有同名的项目时加上所在的目录，以便区分
+    function projectName(path, all) {
+        const short = Cerdr.shortPath(path), parts = short.split("/"), name = parts.pop() || "/"
+        const same = all.some(p => p !== path && p.split("/").pop() === path.split("/").pop())
+        return same && parts.length > 0 ? (parts.pop() || "") + "/" + name : name
+    }
+    // 名字下面的一行：在项目中的位置和分支
+    function detail(w) {
+        const inside = w.folder.startsWith(w.project + "/")
+        const place = inside ? w.folder.slice(w.project.length + 1) : w.folder === w.project ? "" : w.folder.split("/").pop()
+        const project = w.urgency > 0 ? projectName(w.project, []) : ""
+        return [project, place, w.branch].filter(s => s).join("  ·  ")
+    }
     // 以下的 t 是工作区中最需要处理的终端，没有终端时为空
     function stateColor(t) {
         const theme = Cerdr.theme
@@ -70,6 +91,21 @@ Panel {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
+        Repeater {
+            model: root.places.headers
+            Text {
+                required property var modelData
+                objectName: "group"
+                x: 12
+                y: modelData.y + root.headerHeight - height - 4  // 靠近下面的内容
+                width: root.width - 24
+                text: modelData.text
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: modelData.waiting ? Cerdr.theme.waiting : Cerdr.theme.textDim
+                font.pixelSize: Cerdr.theme.smallFontSize
+            }
+        }
         Repeater {
             model: Cerdr.workspaces
             Rectangle {
@@ -147,7 +183,7 @@ Panel {
                     anchors { left: title.left; right: parent.right; rightMargin: 12 }
                     y: 28
                     height: 18
-                    text: [row.workspace.folder.split("/").pop() || "/", row.workspace.branch].filter(s => s).join("  ·  ")
+                    text: root.detail(row.workspace)
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: Cerdr.theme.textDim

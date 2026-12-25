@@ -28,6 +28,8 @@ public:
 
     // 使用一个功能：由 cerdr 选择 mod，在当前工作区中打开面板。返回结果在 3.4 中加入
     Q_INVOKABLE void call(const QString& function, const QVariantMap& input = {});
+    // 用来显示的路径，用户目录写成 ~
+    Q_INVOKABLE QString shortPath(const QString& path) const;
     // 在窗口底部显示一条提示
     Q_INVOKABLE void notify(const QString& message) { emit notified(message); }
 

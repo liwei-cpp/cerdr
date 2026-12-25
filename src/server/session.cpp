@@ -58,7 +58,7 @@ bool Session::resolveStart(const std::string& error) {
         uv_poll_init(loop_, poll_.get(), pty_.fd);
         poll_->data = this;
         updatePoll();
-        branch_ = files_.branch(folder_);
+        git_ = files_.git(folder_);
     }
     const Started started = std::exchange(started_, nullptr);
     started(error);
@@ -105,7 +105,8 @@ Json Session::describe() const {
            {"name", name_},
            {"title", cleanTitle(terminal_->title())},
            {"cwd", folder_},
-           {"branch", branch_},
+           {"branch", git_.branch},
+           {"project", git_.project},
            {"command", options_.command},
            {"cols", terminal_->size().cols},
            {"rows", terminal_->size().rows},
@@ -167,9 +168,9 @@ void Session::rename(const std::string& name) {
     publish();
 }
 
-void Session::setBranch(const std::string& folder, const std::string& branch) {
+void Session::setGit(const std::string& folder, const GitPlace& git) {
     if (folder != folder_ || ended() || starting()) return;
-    branch_ = branch;
+    git_ = git;
     publish();
 }
 
@@ -197,7 +198,7 @@ void Session::tick() {
     std::string folder = folderOf(::tcgetpgrp(pty_.fd));
     if (folder.empty()) folder = folderOf(pty_.pid);
     if (!folder.empty()) folder_ = folder;
-    branch_ = files_.branch(folder_);
+    git_ = files_.git(folder_);
     publish();
 }
 
