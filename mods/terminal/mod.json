@@ -1,0 +1,8 @@
+{
+  "id": "terminal",
+  "title": "终端",
+  "main": "Main.qml",
+  "provides": ["terminal.open"],
+  "placement": "main",
+  "multiple": true
+}

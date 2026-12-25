@@ -1,0 +1,8 @@
+{
+  "id": "workspaces",
+  "title": "工作区列表",
+  "main": "Main.qml",
+  "provides": ["workspace.list"],
+  "placement": "left",
+  "scope": "window"
+}

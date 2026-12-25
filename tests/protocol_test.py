@@ -325,10 +325,218 @@ def test_flood_with_stalled_window(new):
     print(f"    恢复读取后 {time.monotonic() - t:.2f} 秒追上，共收到 {received / 1e6:.2f} MB")
 
 
+def panels(client, workspace):
+    """工作区中的面板，工作区已关闭时为 None"""
+    found = [w for w in client.req("workspace.list")["workspaces"] if w["workspace"] == workspace]
+    return found[0]["panels"] if found else None
+
+
+def test_workspace_and_its_terminal(new):
+    c = new()
+    w = c.req("workspace.create", machine=MACHINE, folder="/tmp", argv=["cat"], cols=60, rows=10, attach=True)
+    assert w["folder"] == "/tmp" and [p["function"] for p in w["panels"]] == ["terminal.open"], w
+    c.term = w["panels"][0]["input"]["term"]
+    assert c.term.startswith(MACHINE + "/") and w["panels"][0]["mod"] == "terminal", w
+    c.to("text", text="hello\n")
+    c.until("能够输入", lambda: "hello" in c.screen())
+    c.req("workspace.rename", workspace=w["workspace"], name="审阅")
+    c.req("workspace.select", workspace=w["workspace"])
+    d = new()  # 重新打开窗口后内容不变
+    again = d.req("workspace.list")
+    assert next(x for x in again["workspaces"] if x["workspace"] == w["workspace"])["name"] == "审阅"
+    # 一个终端只属于一个工作区
+    owners = [x["workspace"] for x in again["workspaces"] for p in x["panels"] if p["input"].get("term") == c.term]
+    assert owners == [w["workspace"]], owners
+    c.to("key", key="d", mods=CTRL, base=100)
+    c.until("程序结束后工作区关闭", lambda: any(
+        e["t"] == "workspace.closed" and e["workspace"] == w["workspace"] for e in c.events))
+    assert panels(c, w["workspace"]) is None
+
+
+def test_workspace_errors(new):
+    c = new()
+    before = {w["workspace"] for w in c.req("workspace.list")["workspaces"]}
+    r = c.req("workspace.create", machine=MACHINE, folder="/no/such/dir")
+    assert "/no/such/dir" in r.get("message", ""), r
+    mine = [e for e in c.events if e["t"] == "workspace.info" and e["folder"] == "/no/such/dir"]
+    assert not mine, mine
+    assert before is not None and c.req("workspace.close", workspace="w9999")["code"] == "unknown_workspace"
+    assert c.req("panel.close", panel="p9999")["code"] == "unknown_panel"
+
+
+def test_terminal_from_elsewhere_gets_a_workspace(new):
+    c = new()
+    term = c.open("cat")
+
+    def owner():
+        return [e for e in c.events if e["t"] == "workspace.info" and e["panels"]
+                and e["panels"][0]["input"].get("term") == term]
+    c.until("得到自己的工作区", owner)
+    c.req("workspace.close", workspace=owner()[0]["workspace"])
+    c.until("关闭工作区时终端也结束", lambda: any(e["t"] == "term.exit" and e["term"] == term for e in c.events))
+    c.until("工作区关闭", lambda: any(e["t"] == "workspace.closed" and e["workspace"] == owner()[0]["workspace"]
+                                  for e in c.events))
+
+
+def test_restart_in_the_same_panel(new):
+    c = new()
+    w = c.req("workspace.create", machine=MACHINE, folder="/tmp", command="echo broken; exit 7", cols=60, rows=10)
+    panel, old = w["panels"][0]["panel"], w["panels"][0]["input"]["term"]
+    c.until("出错后保留", lambda: any(e["t"] == "term.info" and e["term"] == old and e.get("exit") == 7
+                                 for e in c.events))
+    r = c.req("panel.restart", panel=panel, cols=60, rows=10)
+    fresh = r["panels"][0]
+    assert fresh["panel"] == panel and fresh["input"]["term"] != old, r
+    c.until("旧的终端消失", lambda: any(e["t"] == "term.exit" and e["term"] == old and not e["kept"] for e in c.events))
+    assert [p["panel"] for p in panels(c, w["workspace"])] == [panel]
+    c.until("再次出错", lambda: any(e["t"] == "term.info" and e["term"] == fresh["input"]["term"] and e.get("exit") == 7
+                                for e in c.events))
+    c.req("panel.close", panel=panel)
+    c.until("关闭", lambda: any(e["t"] == "workspace.closed" and e["workspace"] == w["workspace"] for e in c.events))
+
+
+class OwnServer:
+    """使用单独设置的 server，测试 mod、功能和 layout 时不影响其它测试"""
+
+    def __enter__(self):
+        self.base = tempfile.mkdtemp(prefix="cerdr-test-")
+        self.config = self.base + "/config"
+        self.start()
+        return self
+
+    def start(self):
+        env = {**ENV, "CERDR_CONFIG_DIR": self.config, "CERDR_STATE_DIR": self.base + "/state"}
+        self.process = subprocess.Popen([SERVER, "--dir", self.base + "/run"], env=env)
+        for _ in range(200):
+            if os.path.exists(self.base + "/run/server.sock"):
+                break
+            time.sleep(0.02)
+
+    def stop(self):
+        self.process.terminate()
+        self.process.wait(5)
+
+    def client(self):
+        return Client(self.base + "/run/server.sock")
+
+    def write(self, path, content):
+        full = f"{self.config}/{path}"
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w") as f:
+            f.write(content if isinstance(content, str) else json.dumps(content))
+
+    def mod(self, id_, **fields):
+        self.write(f"mods/{id_}/Main.qml", "import Cerdr\nPanel {}\n")
+        self.write(f"mods/{id_}/mod.json", {"id": id_, "title": id_, "main": "Main.qml", **fields})
+
+    def __exit__(self, *_):
+        self.stop()
+        shutil.rmtree(self.base, ignore_errors=True)
+
+
+def providers(catalog, function):
+    return next((f["providers"] for f in catalog["functions"] if f["id"] == function), None)
+
+
+def test_choice_of_mods(_):
+    """安装、卸载、出错和安全模式。后安装的排在先安装的之后，自带的排在最后。"""
+    with OwnServer() as s:
+        c = s.client()
+
+        def latest():
+            return next((e for e in reversed(c.events) if e["t"] == "catalog.changed"), {"functions": []})
+
+        def wait(what, order):
+            c.until(what, lambda: providers(latest(), "workspace.list") == order, 5)
+
+        assert providers(c.req("catalog.get"), "workspace.list") == ["workspaces"]
+        s.mod("z-list", provides=["workspace.list"], scope="window")
+        wait("发现新安装的 mod", ["z-list", "workspaces"])
+        s.mod("a-list", provides=["workspace.list"], scope="window")
+        wait("按安装顺序", ["z-list", "a-list", "workspaces"])
+        revision = next(m["revision"] for m in latest()["mods"] if m["id"] == "a-list")
+        s.write("mods/a-list/parts/Row.qml", "import QtQuick\nItem {}\n")
+        c.until("修改后版本变化", lambda: next(m["revision"] for m in latest()["mods"] if m["id"] == "a-list") != revision, 5)
+
+        s.write("mods/z-list/mod.json", '{\n"id": "z-list",\n oops\n}')
+        c.until("指出错误的位置", lambda: any("z-list" in p and "第 3 行" in p for p in latest()["problems"]), 5)
+        assert providers(latest(), "workspace.list") == ["z-list", "a-list", "workspaces"], "应继续使用上一个可用版本"
+
+        s.stop()  # 重新启动后仍记得安装顺序
+        s.mod("z-list", provides=["workspace.list"], scope="window")
+        s.start()
+        c = s.client()
+        assert providers(c.req("catalog.get"), "workspace.list") == ["z-list", "a-list", "workspaces"]
+        safe = c.req("catalog.get", safe=True)
+        assert providers(safe, "workspace.list") == ["workspaces"] and all(m["bundled"] for m in safe["mods"])
+        assert providers(c.req("catalog.get", safe=False), "workspace.list") == ["z-list", "a-list", "workspaces"]
+
+        shutil.rmtree(s.config + "/mods/z-list")
+        c.events.clear()
+        wait("卸载后改用下一个", ["a-list", "workspaces"])
+        s.mod("terminal", provides=["terminal.open"])  # 不能冒充自带的 mod
+        c.until("名称冲突", lambda: any("已有名为 terminal" in p for p in latest()["problems"]), 5)
+        assert providers(latest(), "terminal.open") == ["terminal"]
+        assert next(m for m in latest()["mods"] if m["id"] == "terminal")["bundled"]
+
+
+def test_function_files(_):
+    with OwnServer() as s:
+        define = {"id": "acme/db.query", "version": 1, "title": "查询", "description": "查询数据库", "input": {}}
+        s.write("functions/acme/db.query.json", define)
+        s.mod("db", provides=["acme/db.query", "acme/other"])
+        s.write("mods/db/functions/acme/other.json", {**define, "id": "acme/other"})
+        s.write("mods/db/functions/acme/db.query.json", {**define, "title": "不同的定义"})
+        s.write("functions/bad.json", {"id": "wrong", "version": 1})
+        c = s.client()
+        c.until("读取完成", lambda: any(e["t"] == "catalog.changed" and len(e["problems"]) == 2 for e in c.events), 5)
+        r = c.req("catalog.get")
+        assert providers(r, "acme/db.query") == ["db"] and providers(r, "acme/other") == ["db"], r["functions"]
+        assert any("bad.json" in p and "文件名" in p for p in r["problems"]), r["problems"]
+        assert any("不同的定义" in p for p in r["problems"]), r["problems"]
+
+
+def test_panels_without_terminal(_):
+    """不含终端的 layout，以及终端结束后仍有其它面板的工作区。"""
+    with OwnServer() as s:
+        s.mod("notes", placement="bottom")
+        s.write("layouts/plain.json", {"workspace": [], "placements": [{"mod": "notes", "area": "right", "size": 300}]})
+        c = s.client()
+        c.until("发现 mod", lambda: any(e["t"] == "catalog.changed" and any(m["id"] == "notes" for m in e["mods"])
+                                      for e in c.events), 5)
+        w = c.req("workspace.create", folder="/tmp", argv=["cat"])
+        term = w["panels"][0]["input"]["term"]
+        p = c.req("panel.open", workspace=w["workspace"], mod="notes", input={"a": 1})
+        assert p["area"] == "bottom" and p["input"] == {"a": 1}, p
+        assert c.req("panel.open", workspace=w["workspace"], mod="notes", input={"a": 2})["panel"] == p["panel"]
+        c.req("panel.save", panel=p["panel"], state={"text": "草稿"})
+        c.req("term.close", term=term)
+        c.until("终端结束", lambda: any(e["t"] == "term.exit" for e in c.events))
+        left = panels(s.client(), w["workspace"])
+        assert [(x["mod"], x["state"]) for x in left] == [("notes", {"text": "草稿"})], left
+        c.req("panel.close", panel=p["panel"])
+        assert panels(c, w["workspace"]) is None
+
+        c.events.clear()
+        s.write("settings.json", '{ "layout": "plain" } // 可以写注释\n')
+        c.until("换用新的 layout", lambda: any(e["t"] == "catalog.changed" and e["layout"].get("workspace") == []
+                                        for e in c.events), 5)
+        w = c.req("workspace.create", folder="/tmp")
+        assert w["panels"] == [] and c.req("term.list")["terms"] == [], w
+        p = c.req("panel.open", workspace=w["workspace"], mod="notes")
+        assert (p["area"], p["size"]) == ("right", 300), p
+        p = c.req("panel.open", workspace=w["workspace"], function="terminal.open")
+        assert p["input"]["term"] == c.req("term.list")["terms"][0]["term"], p
+        assert c.req("panel.open", workspace=w["workspace"], function="no.such")["code"] == "no_provider"
+        assert c.req("panel.open", function="workspace.new", input={"folder": "/"})["scope"] == "window"
+
+
+ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CERDR", "CLAUDE"))} | {"LC_ALL": "C.UTF-8"}
+
+
 def main():
     base = tempfile.mkdtemp(prefix="cerdr-test-")
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("CERDR", "CLAUDE"))}
-    env["LC_ALL"] = "C.UTF-8"
+    env = {**ENV, "CERDR_CONFIG_DIR": base + "/config", "CERDR_STATE_DIR": base + "/state"}
     args = [SERVER, "--dir", base + "/a"]
     if WHERE == "remote":
         link = [sys.executable, "-I", HERE + "/delay_relay.py", "100", SERVER, "--stdio", "--dir", base + "/b"]

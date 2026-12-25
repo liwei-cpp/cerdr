@@ -19,7 +19,7 @@ class Machines : public Hub::Remote {
 public:
     Machines(uv_loop_t* loop, Hub& hub, std::vector<MachineSpec> specs);
     ~Machines() override;
-    void forwardRequest(Connection& c, const std::string& machine, Json message) override;
+    void forwardRequest(const Request& r, const std::string& machine, const std::string& method) override;
     void forwardInput(Connection& c, const std::string& machine, Json message) override;
     void stop();
 

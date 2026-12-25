@@ -2,7 +2,6 @@
 
 #include <QDateTime>
 #include <QJsonArray>
-#include <algorithm>
 #include <cmath>
 
 #include "server_link.h"
@@ -39,40 +38,16 @@ void TerminalInfo::update(const QJsonObject& i) {
     set(ended_, i.contains("exit"), &TerminalInfo::endedChanged);
 }
 
-Terminals::Terminals(ServerLink* link, QObject* parent) : QAbstractListModel(parent), link_(link) {
+Terminals::Terminals(ServerLink* link, QObject* parent) : ObjectList("terminal", parent), link_(link) {
     connect(link, &ServerLink::message, this, &Terminals::received);
-    connect(link, &ServerLink::readyChanged, this, [this] {
-        if (link_->ready()) return load();
-        ready_ = false;
-        emit readyChanged();
-    });
 }
-
-int Terminals::rowCount(const QModelIndex& parent) const { return parent.isValid() ? 0 : count(); }
-
-QVariant Terminals::data(const QModelIndex& index, int role) const {
-    if (role != Qt::UserRole || index.row() < 0 || index.row() >= all_.size()) return {};
-    return QVariant::fromValue(all_[index.row()]);
-}
-
-QHash<int, QByteArray> Terminals::roleNames() const { return {{Qt::UserRole, "terminal"}}; }
-
-// ---- 与 server 保持一致 ----
 
 void Terminals::load() {
     link_->request("term.list", {}, [this](const QJsonObject& ok, const QString& error) {
         if (!error.isEmpty()) return emit failed(error);
-        QList<TerminalInfo*> now;
-        for (const auto& t : ok["terms"].toArray()) now.append(put(t.toObject()));
-        const auto known = all_;
-        for (TerminalInfo* t : known)
-            if (!now.contains(t)) drop(t);
-        if (!current_) {
-            TerminalInfo* last = find(ok["current"].toString());
-            setCurrent(last ? last : now.isEmpty() ? nullptr : now.last());
-        }
-        ready_ = true;
-        emit readyChanged();
+        QList<QObject*> gone = items();
+        for (const auto& t : ok["terms"].toArray()) gone.removeOne(put(t.toObject()));
+        for (QObject* t : gone) drop(static_cast<TerminalInfo*>(t));
     });
 }
 
@@ -83,15 +58,16 @@ void Terminals::received(const QJsonObject& m) {
     } else if (type == "term.exit") {
         if (!m["kept"].toBool()) drop(find(m["term"].toString()));
     } else if (type == "machine.offline") {
-        const auto known = all_;
-        for (TerminalInfo* t : known)
-            if (t->address().startsWith(m["machine"].toString() + '/')) drop(t);
+        const auto known = items();
+        for (QObject* o : known)
+            if (auto* t = static_cast<TerminalInfo*>(o); t->address().startsWith(m["machine"].toString() + '/')) drop(t);
     }
 }
 
 TerminalInfo* Terminals::find(const QString& address) const {
-    const auto it = std::ranges::find(all_, address, &TerminalInfo::address);
-    return it != all_.end() ? *it : nullptr;
+    for (QObject* o : items())
+        if (auto* t = static_cast<TerminalInfo*>(o); t->address() == address) return t;
+    return nullptr;
 }
 
 TerminalInfo* Terminals::put(const QJsonObject& info) {
@@ -100,89 +76,16 @@ TerminalInfo* Terminals::put(const QJsonObject& info) {
     const bool isNew = !t;
     if (isNew) t = new TerminalInfo(address, this);
     t->update(info);
-    if (isNew) {
-        beginInsertRows({}, count(), count());
-        all_.append(t);
-        endInsertRows();
-    }
-    sort();
+    if (isNew) append(t);
+    emit changed();
     return t;
 }
 
 void Terminals::drop(TerminalInfo* t) {
     if (!t) return;
-    if (t == current_) {
-        const qsizetype i = order_.indexOf(t);
-        setCurrent(i + 1 < order_.size() ? order_[i + 1] : i > 0 ? order_[i - 1] : nullptr);
-    }
-    const int row = int(all_.indexOf(t));
-    beginRemoveRows({}, row, row);
-    all_.removeAt(row);
-    endRemoveRows();
-    sort();
+    take(t);
+    emit changed();
     t->deleteLater();
-}
-
-void Terminals::sort() {
-    QList<TerminalInfo*> waiting, rest;
-    for (TerminalInfo* t : std::as_const(all_)) (t->urgency() > 0 ? waiting : rest).append(t);
-    std::ranges::stable_sort(waiting, [](const TerminalInfo* a, const TerminalInfo* b) {
-        return a->urgency() != b->urgency() ? a->urgency() > b->urgency() : a->since() < b->since();
-    });
-    const QList<TerminalInfo*> order = waiting + rest;
-    if (order == order_ && waiting == waiting_) return;
-    order_ = order;
-    waiting_ = waiting;
-    emit orderChanged();
-}
-
-// ---- 操作 ----
-
-void Terminals::setCurrent(TerminalInfo* t) {
-    if (current_ == t) return;
-    current_ = t;
-    emit currentChanged();
-}
-
-void Terminals::select(TerminalInfo* t) {
-    if (t) setCurrent(t);
-}
-
-void Terminals::selectNext(int step) {
-    const qsizetype n = order_.size();
-    if (n > 0) setCurrent(order_[(order_.indexOf(current_) + step + n) % n]);
-}
-
-void Terminals::selectWaiting() {
-    if (!waiting_.isEmpty()) setCurrent(waiting_[(waiting_.indexOf(current_) + 1) % waiting_.size()]);
-}
-
-void Terminals::start(const QVariantMap& what, std::function<void(const QString&)> done) {
-    QVariantMap p = newSize_;
-    p.insert(what);
-    link_->request("term.create", QJsonObject::fromVariantMap(p),
-                   [this, done = std::move(done)](const QJsonObject& ok, const QString& error) {
-                       if (error.isEmpty()) setCurrent(put(ok));
-                       done(error);
-                   });
-}
-
-void Terminals::create(const QVariantMap& what, const QJSValue& done) {
-    start(what, [this, done](const QString& error) {
-        if (done.isCallable())
-            done.call({error});
-        else if (!error.isEmpty())
-            emit failed(error);
-    });
-}
-
-void Terminals::restart(TerminalInfo* t) {
-    if (!t) return;
-    const QString old = t->address();
-    start({{"command", t->command()}, {"cwd", t->cwd()}, {"name", t->name()}}, [this, old](const QString& error) {
-        if (!error.isEmpty()) return emit failed(error);
-        close(find(old));
-    });
 }
 
 void Terminals::close(TerminalInfo* t) {

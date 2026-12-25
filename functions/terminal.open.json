@@ -1,0 +1,11 @@
+{
+  "id": "terminal.open",
+  "version": 1,
+  "title": "打开终端",
+  "description": "打开一个终端并运行程序，例如一个 agent。",
+  "input": {
+    "command": { "type": "string", "description": "要运行的一行命令，省略时打开 shell" },
+    "cwd": { "type": "path", "description": "工作目录，默认为工作区的目录" },
+    "term": { "type": "string", "description": "终端的地址，由 cerdr 填写" }
+  }
+}

@@ -34,8 +34,25 @@ add_executable(cerdr-server
   src/server/main.cpp src/server/server.cpp src/server/connection.cpp
   src/server/terminal.cpp src/server/pty.cpp src/server/status.cpp src/server/git_branch.cpp
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
-  src/server/files.cpp)
+  src/server/files.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/workspaces.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)
+
+# 自带的 mod、功能和 layout 是普通文件，与用户安装的用同样的方式加载。
+# 复制而不是链接，这样修改到一半的源文件不会影响正在使用的程序
+set(bundled ${CMAKE_BINARY_DIR}/share/cerdr)
+file(GLOB_RECURSE bundled_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/mods/* ${CMAKE_SOURCE_DIR}/functions/*
+  ${CMAKE_SOURCE_DIR}/layouts/*)
+add_custom_command(OUTPUT ${bundled}/.copied
+  COMMAND ${CMAKE_COMMAND} -E rm -rf ${bundled}.new
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/mods ${bundled}.new/mods
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/functions ${bundled}.new/functions
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/layouts ${bundled}.new/layouts
+  COMMAND ${CMAKE_COMMAND} -E touch ${bundled}.new/.copied
+  COMMAND ${CMAKE_COMMAND} -E rm -rf ${bundled}
+  COMMAND ${CMAKE_COMMAND} -E rename ${bundled}.new ${bundled}
+  DEPENDS ${bundled_files})
+add_custom_target(bundled ALL DEPENDS ${bundled}/.copied)
+add_dependencies(cerdr-server bundled)
 
 add_executable(cerdr src/cli/main.cpp)
 target_link_libraries(cerdr PRIVATE cerdr_common)
@@ -64,12 +81,13 @@ if(CERDR_WINDOW)
 
   # 公开接口：mod 只能使用这个模块
   cerdr_qml_module(cerdr_api Cerdr src/window/api SOURCES
-    cerdr_api.h cerdr_api.cpp theme.h terminals.h terminals.cpp terminal_view.h terminal_view.cpp
-    server_link.h server_link.cpp keys.h keys.cpp)
+    cerdr_api.h cerdr_api.cpp theme.h object_list.h terminals.h terminals.cpp workspaces.h workspaces.cpp
+    panel.h terminal_view.h terminal_view.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   # 窗口框架，mod 不能使用
-  cerdr_qml_module(cerdr_shell Cerdr.Shell src/window/shell SOURCES shell.h
-    QML Main Workspace AgentList NewAgent)
+  cerdr_qml_module(cerdr_shell Cerdr.Shell src/window/shell SOURCES
+    shell.h shell.cpp panel_host.h panel_host.cpp
+    QML Main PanelArea PanelSlot WorkspaceView)
   target_link_libraries(cerdr_shell PUBLIC cerdr_api)
   set(window_libraries cerdr_shell cerdr_shellplugin cerdr_api cerdr_apiplugin)
 
@@ -78,6 +96,7 @@ if(CERDR_WINDOW)
 
   qt_add_executable(window_test tests/window_test.cpp)
   target_link_libraries(window_test PRIVATE ${window_libraries} Qt6::Test)
+  target_compile_definitions(window_test PRIVATE CERDR_EXAMPLES="${CMAKE_SOURCE_DIR}/examples")
 endif()
 
 enable_testing()

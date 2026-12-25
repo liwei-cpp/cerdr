@@ -100,33 +100,30 @@ void Machines::connect(Machine& m) {
     link->send(helloMessage());
 }
 
-void Machines::forwardRequest(Connection& c, const std::string& machine, Json msg) {
+void Machines::forwardRequest(const Request& r, const std::string& machine, const std::string& method) {
     const auto found = machines_.find(machine);
     if (found == machines_.end())
         throw RequestError("unknown_machine", "没有名为 " + machine + " 的机器");
     Machine& m = *found->second;
     if (!m.link) connect(m);
 
-    Json& p = msg["p"];
-    if (!p.is_object()) p = Json::object();
-    const Request request(hub_, c.serial, msg.contains("id") ? msg["id"] : Json(), p);
-    const std::string method = text(msg, "m"), term = text(p, "term");
+    Json p = r.params;
+    const std::string term = text(p, "term");
     p.erase("machine");
     renameMachine(p, std::string(kLocalMachine));
-    if (method == "term.attach") {
-        m.viewers[term].insert(c.serial);
+    if (method == "term.attach" && r.client()) {
+        m.viewers[term].insert(r.clientSerial());
         if (flag(p, "focused") && focused) focused(term);
     }
     if (method == "term.detach") {
         auto& viewers = m.viewers[term];
-        viewers.erase(c.serial);
-        if (!viewers.empty()) return request.ok();  // 还有其它窗口在显示它
+        viewers.erase(r.clientSerial());
+        if (!viewers.empty()) return r.ok();  // 还有其它窗口在显示它
         m.viewers.erase(term);
     }
     const std::uint64_t id = m.nextId++;
-    m.pending.emplace(id, Machine::Pending{request, method == "term.create" && flag(p, "attach")});
-    msg["id"] = id;
-    m.link->send(msg);
+    m.pending.emplace(id, Machine::Pending{r, method == "term.create" && flag(p, "attach")});
+    m.link->send({{"t", "req"}, {"id", id}, {"m", method}, {"p", std::move(p)}});
 }
 
 void Machines::forwardInput(Connection&, const std::string& machine, Json msg) {

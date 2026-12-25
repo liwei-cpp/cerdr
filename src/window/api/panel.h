@@ -1,0 +1,63 @@
+// 每个 mod 的界面都以 Panel 为根元素。它是 mod 与 cerdr 之间的联系。
+#pragma once
+#include <QPointer>
+#include <QQuickItem>
+#include <QVariantMap>
+#include <QtQml/qqmlregistration.h>
+
+#include "workspaces.h"
+
+class Panel : public QQuickItem {
+    Q_OBJECT
+    QML_ELEMENT
+    // 打开时传入的内容，创建时已经就绪，之后可能变化；没有时为空对象
+    Q_PROPERTY(QVariantMap input READ input NOTIFY inputChanged)
+    // 所属的工作区。整个窗口共用的面板为空，应使用 Cerdr.workspaces.current
+    Q_PROPERTY(WorkspaceInfo* workspace READ workspace CONSTANT)
+    // 得到键盘焦点时由哪个元素接收输入。不设置表示不需要键盘
+    Q_PROPERTY(QQuickItem* focusItem MEMBER focusItem_ NOTIFY focusItemChanged)
+    // 有未提交的内容，关闭前先询问用户
+    Q_PROPERTY(bool dirty MEMBER dirty_ NOTIFY dirtyChanged)
+    // 可以保存为 JSON 的状态。重新打开窗口或 mod 更新后交还。修改时要整个重新赋值
+    Q_PROPERTY(QVariant savedState READ savedState WRITE setSavedState NOTIFY savedStateChanged)
+public:
+    explicit Panel(QQuickItem* parent = nullptr) : QQuickItem(parent) { setFlag(ItemIsFocusScope); }
+
+    // 关闭面板，不再询问用户
+    Q_INVOKABLE void close() { emit closeRequested(); }
+    // 重新运行面板中已经结束的终端
+    Q_INVOKABLE void restart() { emit restartRequested(); }
+
+    QVariantMap input() const { return input_; }
+    void setInput(const QVariantMap& v) {
+        if (v == input_) return;
+        input_ = v;
+        emit inputChanged();
+    }
+    WorkspaceInfo* workspace() const { return workspace_; }
+    void setWorkspace(WorkspaceInfo* w) { workspace_ = w; }
+    QQuickItem* focusItem() const { return focusItem_; }
+    bool dirty() const { return dirty_; }
+    QVariant savedState() const { return savedState_; }
+    void setSavedState(const QVariant& v) {
+        const QVariant plain = v.canConvert<QJSValue>() ? v.value<QJSValue>().toVariant() : v;
+        if (plain == savedState_) return;
+        savedState_ = plain;
+        emit savedStateChanged();
+    }
+
+signals:
+    void inputChanged();
+    void focusItemChanged();
+    void dirtyChanged();
+    void savedStateChanged();
+    void closeRequested();
+    void restartRequested();
+
+private:
+    QVariantMap input_;
+    QPointer<WorkspaceInfo> workspace_;
+    QPointer<QQuickItem> focusItem_;
+    bool dirty_ = false;
+    QVariant savedState_;
+};

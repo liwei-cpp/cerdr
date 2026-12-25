@@ -32,6 +32,15 @@
 | `term.copy` | `term` | `text`：选中的文字 |
 | `term.read` | `term` | `text`：全部文字，包括历史输出 |
 | `server.stop` | | |
+| `catalog.get` | `safe`：是否只使用自带的内容，省略时不改变 | 见“mod 和 layout” |
+| `workspace.create` | `folder`、`name`、`command` 或 `argv`、`machine`、尺寸、`attach`；后几项用于其中的第一个终端 | 工作区信息 |
+| `workspace.list` | | `workspaces`：工作区信息的数组；`current`：用户最近查看的工作区 |
+| `workspace.select`、`workspace.close` | `workspace` | |
+| `workspace.rename` | `workspace`、`name` | 工作区信息 |
+| `panel.open` | `workspace`；`function` 或 `mod`；`input`、尺寸 | 面板信息。mod 由整个窗口共用时，带有 `"scope":"window"`，由窗口自己显示，server 不保存 |
+| `panel.close` | `panel` | |
+| `panel.restart` | `panel`、尺寸 | 用新的终端重新运行已结束的程序 |
+| `panel.save` | `panel`、`state` | 保存 mod 的状态，任意 JSON |
 
 - 尺寸：`cols`、`rows`、`cellWidth`、`cellHeight`（像素）。
 - `command` 是一行命令，由用户的 shell 运行，因此能用到其中设置的 `PATH`。`argv` 直接运行。
@@ -59,6 +68,29 @@
 - `exit`：程序已经结束、只保留画面时的退出代码；仍在运行时没有这一项。
 
 用 `command` 或 `argv` 启动的程序出错退出时，画面保留到 `term.close` 为止，供用户查看原因。正常退出、被 Ctrl+C 结束以及普通 shell 退出时，终端直接消失。
+
+### 工作区信息
+
+```json
+{"workspace":"w1","name":"","folder":"/home/me/app",
+ "panels":[{"panel":"p1","function":"terminal.open","mod":"terminal","area":"main","size":0,
+            "input":{"term":"local/t1"},"state":null}]}
+```
+
+- 工作区和面板属于本机，不转发给其它机器；其中的终端可以在其它机器上。规则见 [mod-design.md](mod-design.md) 第 5 节。
+- 终端面板的 `input.term` 是它的终端。终端结束时面板关闭，最后一个面板关闭时工作区关闭。
+- 不是由工作区打开的终端，自动得到一个工作区。
+- `size` 为 0 时使用默认大小，单位为像素。
+
+### mod 和 layout
+
+`catalog.get` 的结果和 `catalog.changed` 事件内容相同：
+
+- `mods`：`id`、`title`、`icon`、`main`、`dir`、`scope`、`provides`、`multiple`、`background`、`bundled`（自带的），以及 `revision`，文件有变化时随之变化。
+- `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前。
+- `layout`、`settings`：文件的内容。
+- `problems`：文件中的错误，供用户查看。有错误的文件继续使用上一个可用版本。
+- `safe`：是否处于安全模式。
 
 ## 输入（没有应答）
 
@@ -88,6 +120,9 @@
 | `term.bell` | 响铃 |
 | `term.exit` | `code`：退出代码，被信号结束时为 128 加信号编号；`kept`：是否保留画面。保留的终端在关闭时会再发送一次，`kept` 为假 |
 | `machine.offline` | `machine` |
+| `workspace.info` | 工作区信息，新建或有变化时 |
+| `workspace.closed` | `workspace` |
+| `catalog.changed` | mod、功能、layout 或设置有变化，见上文 |
 
 ### 画面
 

@@ -1,29 +1,28 @@
 import QtQuick
 import Cerdr
 
-// 左侧的 agent 列表。只使用 Cerdr 提供的内容和下面的信号，3.2 中改为自带的 mod。
-Rectangle {
+// 工作区列表。需要处理的排在前面，每一项显示其中 agent 的状态。
+Panel {
     id: root
 
-    property Terminal editing: null  // 正在改名的终端
+    property Workspace editing: null  // 正在改名的工作区
     property real now: Date.now()
-
-    signal createRequested()
-    signal closeRequested(terminal: Terminal)
 
     readonly property var places: {
         const y = {}
         let next = 0
-        for (const t of Cerdr.terminals.order) {
-            y[t.address] = next
-            next += rowHeight(t)
+        for (const w of Cerdr.workspaces.order) {
+            y[w.id] = next
+            next += rowHeight(w)
         }
         return { y: y, height: next }
     }
 
-    function rowHeight(t) { return t.urgency > 0 ? 72 : 52 }
+    function rowHeight(w) { return w.urgency > 0 ? 72 : 52 }
+    // 以下的 t 是工作区中最需要处理的终端，没有终端时为空
     function stateColor(t) {
         const theme = Cerdr.theme
+        if (!t) return "transparent"
         switch (t.state) {
         case "blocked": return theme.waiting
         case "error": return theme.error
@@ -33,6 +32,7 @@ Rectangle {
         return t.notified ? theme.waiting : "transparent"
     }
     function stateText(t) {
+        if (!t) return ""
         if (t.ended) return qsTr("已结束")
         switch (t.state) {
         case "blocked":
@@ -46,12 +46,16 @@ Rectangle {
         return t.notified ? qsTr("有通知") : ""
     }
     function elapsed(t) {
+        if (!t) return ""
         const minutes = Math.floor((now - t.since) / 60000)
         if (minutes < 1 || (t.urgency === 0 && t.state !== "working")) return ""
         return " " + (minutes < 60 ? qsTr("%1 分钟").arg(minutes) : qsTr("%1 小时").arg(Math.floor(minutes / 60)))
     }
 
-    color: Cerdr.theme.sidebar
+    Rectangle {
+        anchors.fill: parent
+        color: Cerdr.theme.sidebar
+    }
 
     Timer {
         interval: 15000
@@ -67,23 +71,24 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
 
         Repeater {
-            model: Cerdr.terminals
+            model: Cerdr.workspaces
             Rectangle {
                 id: row
-                required property Terminal terminal
-                readonly property bool current: Cerdr.terminals.current === terminal
-                readonly property bool waiting: terminal.urgency > 0
-                objectName: "row-" + terminal.address
+                required property Workspace workspace
+                readonly property Terminal terminal: workspace.terminal
+                readonly property bool current: Cerdr.workspaces.current === workspace
+                readonly property bool waiting: workspace.urgency > 0
+                objectName: "row-" + workspace.id
                 width: root.width
-                height: root.rowHeight(terminal)
-                y: root.places.y[terminal.address] || 0
+                height: root.rowHeight(workspace)
+                y: root.places.y[workspace.id] || 0
                 color: current ? Cerdr.theme.selected : mouse.hovered ? Cerdr.theme.hover : "transparent"
                 Behavior on y { NumberAnimation { duration: 120 } }
 
                 HoverHandler { id: mouse }
                 TapHandler {
-                    onTapped: Cerdr.terminals.select(row.terminal)
-                    onDoubleTapped: root.editing = row.terminal
+                    onTapped: Cerdr.workspaces.select(row.workspace)
+                    onDoubleTapped: root.editing = row.workspace
                 }
 
                 Rectangle {
@@ -100,7 +105,7 @@ Rectangle {
                     height: 22
                     verticalAlignment: Text.AlignVCenter
                     font.pixelSize: Cerdr.theme.fontSize
-                    text: row.terminal.label
+                    text: row.workspace.label
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: row.waiting || row.current ? Cerdr.theme.textStrong : Cerdr.theme.text
@@ -108,20 +113,20 @@ Rectangle {
                 }
                 TextInput {
                     id: edit
-                    visible: root.editing === row.terminal
+                    visible: root.editing === row.workspace
                     anchors { left: title.left; right: parent.right; rightMargin: 12; baseline: title.baseline }
                     color: Cerdr.theme.textStrong
                     font.pixelSize: Cerdr.theme.fontSize
                     clip: true
                     onVisibleChanged: if (visible) {
-                        text = row.terminal.name
+                        text = row.workspace.name
                         forceActiveFocus()
                         selectAll()
                     }
                     onActiveFocusChanged: if (!activeFocus && visible) root.editing = null
                     Keys.onEscapePressed: root.editing = null
                     onAccepted: {
-                        Cerdr.terminals.rename(row.terminal, text)
+                        Cerdr.workspaces.rename(row.workspace, text)
                         root.editing = null
                     }
                 }
@@ -135,14 +140,14 @@ Rectangle {
                     TapHandler {
                         margin: 8
                         gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: root.closeRequested(row.terminal)
+                        onTapped: Cerdr.workspaces.close(row.workspace)
                     }
                 }
                 Text {
                     anchors { left: title.left; right: parent.right; rightMargin: 12 }
                     y: 28
                     height: 18
-                    text: [row.terminal.cwd.split("/").pop() || "/", row.terminal.branch].filter(s => s).join("  ·  ")
+                    text: [row.workspace.folder.split("/").pop() || "/", row.workspace.branch].filter(s => s).join("  ·  ")
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: Cerdr.theme.textDim
@@ -153,7 +158,7 @@ Rectangle {
                     anchors { left: title.left; right: parent.right; rightMargin: 12 }
                     y: 47
                     height: 18
-                    text: row.terminal.message
+                    text: row.terminal ? row.terminal.message : ""
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: Cerdr.theme.textNote
@@ -169,9 +174,9 @@ Rectangle {
         Rectangle { width: parent.width; height: 1; color: Cerdr.theme.border }
         Repeater {
             model: [
-                { text: qsTr("跳到等待处理的"), keys: "Ctrl+Shift+J", on: Cerdr.terminals.waiting.some(t => t !== Cerdr.terminals.current),
-                  run: () => Cerdr.terminals.selectWaiting() },
-                { text: qsTr("新建"), keys: "Ctrl+Shift+N", on: true, run: () => root.createRequested() }
+                { text: qsTr("跳到等待处理的"), keys: "Ctrl+Shift+J", on: Cerdr.workspaces.waiting.some(w => w !== Cerdr.workspaces.current),
+                  run: () => Cerdr.workspaces.selectWaiting() },
+                { text: qsTr("新建"), keys: "Ctrl+Shift+N", on: true, run: () => Cerdr.call("workspace.new") }
             ]
             Rectangle {
                 id: button

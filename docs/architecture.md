@@ -1,6 +1,6 @@
 # cerdr 整体架构与远程支持计划
 
-状态：第 1、2 步和 3.1 已实现，其余为计划。更新：2026-12-24。协议的具体格式见 [protocol.md](protocol.md)。
+状态：第 1、2 步和 3.1、3.2 已实现，其余为计划。更新：2026-12-24。协议的具体格式见 [protocol.md](protocol.md)。
 
 功能、mod、layout 和触发规则见 [mod-design.md](mod-design.md)，开发顺序见 [roadmap.md](roadmap.md)。本文说明程序如何划分，以及如何保证以后能顺利加入远程机器。
 
@@ -38,7 +38,8 @@
 
 - 每个模块向 `hub` 登记自己处理的请求和发出的事件，并说明事件发给谁。`hub` 不认识具体的请求。
 - 依赖只有一个方向：`calls` 使用 `catalog` 和 `workspaces`，`terminals` 通过 `files` 得到 git 分支，所有模块使用 `hub`。其余模块互不依赖，需要配合时由 `server` 连接。
-- 目前已有 `hub`、`machines`、`terminals` 和只提供 git 分支的 `files`，其余模块在用到时增加。
+- `workspaces` 只通过 `hub` 向终端发请求、收事件，不直接引用 `terminals`，因此工作区里的终端可以在其它机器上。
+- 目前已有 `hub`、`machines`、`terminals`、`catalog`、`workspaces` 和只提供 git 分支的 `files`，其余模块在用到时增加。
 - 终端内容（`Terminal`）、状态（`StatusBook`）和 `catalog` 只有逻辑，不涉及网络和进程，可以单独测试。
 
 ### 窗口的模块

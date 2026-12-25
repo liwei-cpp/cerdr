@@ -1,0 +1,155 @@
+// 工作区。内容由 server 保存，这里转换为 QML 可以使用的对象。
+#pragma once
+#include <QJSValue>
+#include <QJsonObject>
+#include <QPointer>
+#include <QVariantMap>
+#include <functional>
+
+#include "object_list.h"
+#include "terminals.h"
+
+class ServerLink;
+class WorkspaceInfo;
+
+// 一个面板的位置和内容。由窗口框架使用，mod 使用的是 Panel
+class PanelInfo : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("由 cerdr 建立")
+    Q_PROPERTY(QString area READ area NOTIFY placeChanged)
+    Q_PROPERTY(int size READ size NOTIFY placeChanged)
+    Q_PROPERTY(QVariantMap input READ input NOTIFY inputChanged)
+    Q_PROPERTY(WorkspaceInfo* workspace READ workspace CONSTANT)
+public:
+    PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject* parent);
+    void update(const QJsonObject& info);
+
+    QString id() const { return id_; }  // 整个窗口共用的面板没有编号
+    QString function() const { return function_; }
+    QString mod() const { return mod_; }
+    QString area() const { return area_; }
+    int size() const { return size_; }
+    QVariantMap input() const { return input_; }
+    WorkspaceInfo* workspace() const { return workspace_; }
+    QVariant state;  // mod 要求保存的内容
+
+signals:
+    void placeChanged();
+    void inputChanged();
+    void modChanged();
+
+private:
+    WorkspaceInfo* const workspace_;
+    QString id_, function_, mod_, area_;
+    int size_ = 0;
+    QVariantMap input_;
+};
+
+class WorkspaceInfo : public QObject {
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Workspace)
+    QML_UNCREATABLE("从 Cerdr.workspaces 取得")
+    Q_PROPERTY(QString id READ id CONSTANT)
+    Q_PROPERTY(QString name READ name NOTIFY nameChanged)      // 用户起的名字，可能为空
+    Q_PROPERTY(QString label READ label NOTIFY labelChanged)  // 用来显示的名字
+    Q_PROPERTY(QString folder READ folder NOTIFY folderChanged)
+    Q_PROPERTY(QString branch READ branch NOTIFY branchChanged)
+    // 大于 0 表示需要用户处理，越大越紧急
+    Q_PROPERTY(int urgency READ urgency NOTIFY urgencyChanged)
+    // 其中的终端，可能没有。terminal 是最需要用户处理的那个
+    Q_PROPERTY(TerminalInfo* terminal READ terminal NOTIFY terminalChanged)
+    Q_PROPERTY(QList<TerminalInfo*> terminals READ terminals NOTIFY terminalsChanged)
+    Q_PROPERTY(ObjectList* panels READ panels CONSTANT)
+public:
+    WorkspaceInfo(QString id, QObject* parent) : QObject(parent), id_(std::move(id)) {}
+    void update(const QJsonObject& info);
+    void refresh(const Terminals& all);  // 终端有变化时重新计算
+
+    QString id() const { return id_; }
+    QString name() const { return name_; }
+    QString label() const { return label_; }
+    QString folder() const { return folder_; }
+    QString branch() const { return branch_; }
+    int urgency() const { return terminal_ ? terminal_->urgency() : 0; }
+    double since() const { return terminal_ ? terminal_->since() : 0; }
+    TerminalInfo* terminal() const { return terminal_; }
+    QList<TerminalInfo*> terminals() const { return terminals_; }
+    ObjectList* panels() { return &panels_; }
+
+signals:
+    void nameChanged();
+    void labelChanged();
+    void folderChanged();
+    void branchChanged();
+    void urgencyChanged();
+    void terminalChanged();
+    void terminalsChanged();
+
+private:
+    const QString id_;
+    QString name_, label_, folder_, branch_, openedIn_;
+    int lastUrgency_ = 0;
+    QPointer<TerminalInfo> terminal_;
+    QList<TerminalInfo*> terminals_;
+    ObjectList panels_{"panel", this};
+};
+
+// 作为模型时按新建的顺序排列，每项的 workspace 是一个 Workspace
+class Workspaces : public ObjectList {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("使用 Cerdr.workspaces")
+    Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)  // 已经得到全部内容
+    Q_PROPERTY(WorkspaceInfo* current READ current NOTIFY currentChanged)  // 正在显示的，可能为空
+    // 显示的顺序：需要处理的在前，其余保持新建的顺序，避免列表频繁变动
+    Q_PROPERTY(QList<WorkspaceInfo*> order READ order NOTIFY orderChanged)
+    // 需要用户处理的，最紧急、等得最久的在前
+    Q_PROPERTY(QList<WorkspaceInfo*> waiting READ waiting NOTIFY orderChanged)
+public:
+    Workspaces(ServerLink* link, Terminals* terminals, QObject* parent);
+    void load();
+
+    bool ready() const { return ready_; }
+    WorkspaceInfo* current() const { return current_; }
+    QList<WorkspaceInfo*> order() const { return order_; }
+    QList<WorkspaceInfo*> waiting() const { return waiting_; }
+
+    Q_INVOKABLE void select(WorkspaceInfo* w);
+    Q_INVOKABLE void selectNext(int step);
+    Q_INVOKABLE void selectWaiting();
+    // what：folder、command（为空时打开 shell）、name。完成后调用 done(错误说明)，成功时为空
+    Q_INVOKABLE void create(const QVariantMap& what, const QJSValue& done = {});
+    // 其中有未完成的工作时，先由窗口请用户确认
+    Q_INVOKABLE void close(WorkspaceInfo* w);
+    Q_INVOKABLE void rename(WorkspaceInfo* w, const QString& name);
+
+    // 以下只供窗口框架使用
+    void closeNow(WorkspaceInfo* w);
+    void closePanel(PanelInfo* p);
+    void savePanel(PanelInfo* p);
+    void restart(PanelInfo* p);
+
+signals:
+    void readyChanged();
+    void currentChanged();
+    void orderChanged();
+    void closeRequested(WorkspaceInfo* workspace);
+    void failed(const QString& message);
+
+private:
+    void received(const QJsonObject& m);
+    WorkspaceInfo* find(const QString& id) const;
+    WorkspaceInfo* put(const QJsonObject& info);
+    void drop(WorkspaceInfo* w);
+    void setCurrent(WorkspaceInfo* w);
+    void refresh();
+    void sort();
+    void request(const QString& method, const QJsonObject& params);
+
+    ServerLink* link_;
+    Terminals* terminals_;
+    QList<WorkspaceInfo*> order_, waiting_;
+    WorkspaceInfo* current_ = nullptr;
+    bool ready_ = false;
+};

@@ -1,18 +1,14 @@
 import QtQuick
 import Cerdr
 
-// 一个终端占据的界面。3.2 中改为工作区和自带的 terminal mod。
-Item {
+// 终端面板，agent 在其中运行。
+Panel {
     id: root
 
-    required property Terminal terminal
-    // 键盘输入归这个终端
-    property bool acceptsInput: true
-    readonly property bool active: visible && acceptsInput
-    onActiveChanged: if (active) view.forceActiveFocus()
-    Component.onCompleted: if (active) view.forceActiveFocus()
+    readonly property Terminal terminal: Cerdr.terminals.find(root.input.term)
+    readonly property bool ended: terminal !== null && terminal.ended
 
-    visible: Cerdr.terminals.current === terminal
+    focusItem: view
 
     Rectangle {
         anchors.fill: parent
@@ -23,10 +19,9 @@ Item {
         id: view
         objectName: "terminal"
         anchors { fill: parent; margins: 6; bottomMargin: bar.visible ? bar.height + 6 : 6 }
-        focus: true
-        term: root.terminal.address
+        term: root.input.term
         Keys.onReturnPressed: e => {
-            if (root.terminal.ended) Cerdr.terminals.restart(root.terminal)
+            if (root.ended) root.restart()
             else e.accepted = false
         }
     }
@@ -45,13 +40,13 @@ Item {
 
     Rectangle {
         id: bar
-        visible: root.terminal.ended
+        visible: root.ended
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: 32
         color: Cerdr.theme.noticeBackground
         Text {
             anchors.centerIn: parent
-            text: qsTr("程序已结束（代码 %1）。回车重新运行，Ctrl+Shift+W 关闭").arg(root.terminal.exitCode)
+            text: root.ended ? qsTr("程序已结束（代码 %1）。回车重新运行，Ctrl+Shift+W 关闭").arg(root.terminal.exitCode) : ""
             color: Cerdr.theme.text
             font.pixelSize: Cerdr.theme.fontSize
         }

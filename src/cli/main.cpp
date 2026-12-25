@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
@@ -20,6 +21,7 @@ using Json = nlohmann::json;
 constexpr const char* kUsage =
     "用法：cerdr [命令]\n"
     "  （无参数）      打开窗口，新终端位于当前目录\n"
+    "  --safe          打开窗口，只加载自带的 mod。装上的 mod 有问题时使用\n"
     "  ls              列出终端及其状态\n"
     "  read <终端>     输出终端中的文字，例如 cerdr read local/t1\n"
     "  close <终端>    关闭终端\n"
@@ -74,9 +76,10 @@ private:
 
 int main(int argc, char** argv) {
     try {
-        if (argc == 1) {
+        const bool safe = argc == 2 && std::strcmp(argv[1], "--safe") == 0;
+        if (argc == 1 || safe) {
             const std::string w = cerdr::siblingProgram("cerdr-window");
-            ::execlp(w.c_str(), w.c_str(), nullptr);
+            ::execlp(w.c_str(), w.c_str(), safe ? "--safe" : nullptr, nullptr);
             throw std::runtime_error("无法启动 " + w + "：" + std::strerror(errno));
         }
         const std::string cmd = argv[1];
@@ -93,12 +96,18 @@ int main(int argc, char** argv) {
         }
         Client client(fd);
         if (cmd == "ls") {
-            const Json r = client.request("term.list");
-            for (const Json& t : r["terms"])
+            const Json r = client.request("term.list"), all = client.request("workspace.list");
+            std::map<std::string, std::string> names;  // 终端 → 所在工作区的名字
+            for (const Json& w : all["workspaces"])
+                for (const Json& p : w["panels"]) names[p["input"].value("term", "")] = w.value("name", "");
+            for (const Json& t : r["terms"]) {
+                std::string name = names[t.value("term", "")];
+                for (const char* k : {"name", "title"})
+                    if (name.empty()) name = t.value(k, "");
                 std::printf("%s\t%s\t%s\t%s\n", t.value("term", "").c_str(),
-                            t["status"].is_object() ? t["status"].value("state", "").c_str() : "-",
-                            (t.value("name", "").empty() ? t.value("title", "") : t.value("name", "")).c_str(),
+                            t["status"].is_object() ? t["status"].value("state", "").c_str() : "-", name.c_str(),
                             t.value("cwd", "").c_str());
+            }
         } else if (cmd == "stop") {
             client.request("server.stop");
         } else {

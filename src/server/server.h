@@ -6,10 +6,12 @@
 #include <string>
 #include <vector>
 
+#include "server/catalog.h"
 #include "server/files.h"
 #include "server/hub.h"
 #include "server/machines.h"
 #include "server/terminals.h"
+#include "server/workspaces.h"
 
 namespace cerdr {
 
@@ -30,6 +32,8 @@ private:
     Files files_;
     Machines machines_;
     Terminals terminals_;
+    Catalog catalog_;
+    Workspaces workspaces_;
 };
 
 }  // namespace cerdr

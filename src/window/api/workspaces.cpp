@@ -1,0 +1,244 @@
+#include "workspaces.h"
+
+#include <QJsonArray>
+#include <algorithm>
+
+#include "server_link.h"
+
+// ---- 面板 ----
+
+PanelInfo::PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject* parent)
+    : QObject(parent), state(info["state"].toVariant()), workspace_(workspace), id_(info["panel"].toString()) {
+    update(info);
+}
+
+void PanelInfo::update(const QJsonObject& i) {
+    const QString area = i["area"].toString("right"), function = i["function"].toString(), mod = i["mod"].toString();
+    const int size = i["size"].toInt();
+    const QVariantMap input = i["input"].toObject().toVariantMap();
+    if (area != area_ || size != size_) {
+        area_ = area;
+        size_ = size;
+        emit placeChanged();
+    }
+    if (function != function_ || mod != mod_) {
+        function_ = function;
+        mod_ = mod;
+        emit modChanged();
+    }
+    if (input != input_) {
+        input_ = input;
+        emit inputChanged();
+    }
+}
+
+// ---- 工作区 ----
+
+void WorkspaceInfo::update(const QJsonObject& i) {
+    openedIn_ = i["folder"].toString();
+    if (const QString name = i["name"].toString(); name != name_) {
+        name_ = name;
+        emit nameChanged();
+    }
+    QList<QObject*> gone = panels_.items();
+    for (const auto& v : i["panels"].toArray()) {
+        const QJsonObject o = v.toObject();
+        const auto it = std::ranges::find_if(panels_.items(), [&](QObject* p) {
+            return static_cast<PanelInfo*>(p)->id() == o["panel"].toString();
+        });
+        if (it != panels_.items().end()) {
+            gone.removeOne(*it);
+            static_cast<PanelInfo*>(*it)->update(o);
+        } else {
+            panels_.append(new PanelInfo(o, this, this));
+        }
+    }
+    for (QObject* p : gone) {
+        panels_.take(p);
+        p->deleteLater();
+    }
+}
+
+void WorkspaceInfo::refresh(const Terminals& all) {
+    QList<TerminalInfo*> terminals;
+    for (QObject* p : panels_.items())
+        if (TerminalInfo* t = all.find(static_cast<PanelInfo*>(p)->input()["term"].toString())) terminals.append(t);
+    TerminalInfo* urgent = nullptr;
+    for (TerminalInfo* t : std::as_const(terminals))
+        if (!urgent || t->urgency() > urgent->urgency()) urgent = t;
+    TerminalInfo* first = terminals.value(0);
+    const auto set = [this](QString& field, const QString& value, void (WorkspaceInfo::*changed)()) {
+        if (field == value) return;
+        field = value;
+        emit(this->*changed)();
+    };
+    if (terminals != terminals_) {
+        terminals_ = terminals;
+        emit terminalsChanged();
+    }
+    if (urgent != terminal_) {
+        terminal_ = urgent;
+        emit terminalChanged();
+    }
+    if (urgency() != lastUrgency_) {
+        lastUrgency_ = urgency();
+        emit urgencyChanged();
+    }
+    set(folder_, first ? first->cwd() : openedIn_, &WorkspaceInfo::folderChanged);
+    set(branch_, first ? first->branch() : QString(), &WorkspaceInfo::branchChanged);
+    const QString base = folder_.section('/', -1);
+    set(label_, !name_.isEmpty() ? name_ : first ? first->label() : base.isEmpty() ? tr("工作区") : base,
+        &WorkspaceInfo::labelChanged);
+}
+
+// ---- 全部工作区 ----
+
+Workspaces::Workspaces(ServerLink* link, Terminals* terminals, QObject* parent)
+    : ObjectList("workspace", parent), link_(link), terminals_(terminals) {
+    connect(link, &ServerLink::message, this, &Workspaces::received);
+    connect(terminals, &Terminals::changed, this, &Workspaces::refresh);
+    connect(link, &ServerLink::readyChanged, this, [this] {
+        if (link_->ready() || !ready_) return;
+        ready_ = false;
+        emit readyChanged();
+    });
+}
+
+void Workspaces::load() {
+    link_->request("workspace.list", {}, [this](const QJsonObject& ok, const QString& error) {
+        if (!error.isEmpty()) return emit failed(error);
+        QList<QObject*> gone = items();
+        for (const auto& w : ok["workspaces"].toArray()) gone.removeOne(put(w.toObject()));
+        for (QObject* w : gone) drop(static_cast<WorkspaceInfo*>(w));
+        if (!current_) {
+            WorkspaceInfo* last = find(ok["current"].toString());
+            setCurrent(last ? last : static_cast<WorkspaceInfo*>(items().value(count() - 1)));
+        }
+        ready_ = true;
+        emit readyChanged();
+    });
+}
+
+void Workspaces::received(const QJsonObject& m) {
+    const QString type = m["t"].toString();
+    if (type == "workspace.info")
+        put(m);
+    else if (type == "workspace.closed")
+        drop(find(m["workspace"].toString()));
+}
+
+WorkspaceInfo* Workspaces::find(const QString& id) const {
+    for (QObject* w : items())
+        if (static_cast<WorkspaceInfo*>(w)->id() == id) return static_cast<WorkspaceInfo*>(w);
+    return nullptr;
+}
+
+WorkspaceInfo* Workspaces::put(const QJsonObject& info) {
+    const QString id = info["workspace"].toString();
+    WorkspaceInfo* w = find(id);
+    const bool isNew = !w;
+    if (isNew) w = new WorkspaceInfo(id, this);
+    w->update(info);
+    w->refresh(*terminals_);
+    if (isNew) append(w);
+    sort();
+    return w;
+}
+
+void Workspaces::drop(WorkspaceInfo* w) {
+    if (!w) return;
+    if (w == current_) {
+        const qsizetype i = order_.indexOf(w);
+        setCurrent(i + 1 < order_.size() ? order_[i + 1] : i > 0 ? order_[i - 1] : nullptr);
+    }
+    take(w);
+    sort();
+    w->deleteLater();
+}
+
+void Workspaces::refresh() {
+    for (QObject* w : items()) static_cast<WorkspaceInfo*>(w)->refresh(*terminals_);
+    sort();
+}
+
+void Workspaces::sort() {
+    QList<WorkspaceInfo*> waiting, rest;
+    for (QObject* o : items()) {
+        auto* w = static_cast<WorkspaceInfo*>(o);
+        (w->urgency() > 0 ? waiting : rest).append(w);
+    }
+    std::ranges::stable_sort(waiting, [](const WorkspaceInfo* a, const WorkspaceInfo* b) {
+        return a->urgency() != b->urgency() ? a->urgency() > b->urgency() : a->since() < b->since();
+    });
+    const QList<WorkspaceInfo*> order = waiting + rest;
+    if (order == order_ && waiting == waiting_) return;
+    order_ = order;
+    waiting_ = waiting;
+    emit orderChanged();
+}
+
+// ---- 操作 ----
+
+void Workspaces::setCurrent(WorkspaceInfo* w) {
+    if (current_ == w) return;
+    current_ = w;
+    if (w && link_->ready()) link_->request("workspace.select", {{"workspace", w->id()}}, nullptr);
+    emit currentChanged();
+}
+
+void Workspaces::select(WorkspaceInfo* w) {
+    if (w) setCurrent(w);
+}
+
+void Workspaces::selectNext(int step) {
+    const qsizetype n = order_.size();
+    if (n > 0) setCurrent(order_[(order_.indexOf(current_) + step + n) % n]);
+}
+
+void Workspaces::selectWaiting() {
+    if (!waiting_.isEmpty()) setCurrent(waiting_[(waiting_.indexOf(current_) + 1) % waiting_.size()]);
+}
+
+void Workspaces::create(const QVariantMap& what, const QJSValue& done) {
+    QVariantMap p = terminals_->newSize();
+    p.insert(what);
+    link_->request("workspace.create", QJsonObject::fromVariantMap(p),
+                   [this, done](const QJsonObject& ok, const QString& error) {
+                       // 先通知调用者：切换工作区时，它所在的面板可能会关闭
+                       if (done.isCallable())
+                           done.call({error});
+                       else if (!error.isEmpty())
+                           emit failed(error);
+                       if (error.isEmpty()) setCurrent(put(ok));
+                   });
+}
+
+void Workspaces::close(WorkspaceInfo* w) {
+    if (w) emit closeRequested(w);
+}
+
+void Workspaces::rename(WorkspaceInfo* w, const QString& name) {
+    if (w) request("workspace.rename", {{"workspace", w->id()}, {"name", name}});
+}
+
+void Workspaces::closeNow(WorkspaceInfo* w) {
+    if (w) request("workspace.close", {{"workspace", w->id()}});
+}
+
+void Workspaces::closePanel(PanelInfo* p) { request("panel.close", {{"panel", p->id()}}); }
+
+void Workspaces::savePanel(PanelInfo* p) {
+    request("panel.save", {{"panel", p->id()}, {"state", QJsonValue::fromVariant(p->state)}});
+}
+
+void Workspaces::restart(PanelInfo* p) {
+    QJsonObject params = QJsonObject::fromVariantMap(terminals_->newSize());
+    params["panel"] = p->id();
+    request("panel.restart", params);
+}
+
+void Workspaces::request(const QString& method, const QJsonObject& params) {
+    link_->request(method, params, [this](const QJsonObject&, const QString& error) {
+        if (!error.isEmpty()) emit failed(error);
+    });
+}

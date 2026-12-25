@@ -1,0 +1,11 @@
+{
+  "window": [
+    { "function": "workspace.list", "area": "left", "size": 250 }
+  ],
+  "workspace": [
+    { "function": "terminal.open", "area": "main" }
+  ],
+  "placements": [
+    { "function": "workspace.new", "area": "main" }
+  ]
+}

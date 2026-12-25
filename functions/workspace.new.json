@@ -1,0 +1,9 @@
+{
+  "id": "workspace.new",
+  "version": 1,
+  "title": "新建工作区",
+  "description": "请用户选择目录和要运行的程序，新建一个工作区。",
+  "input": {
+    "folder": { "type": "path", "description": "预先填入的目录" }
+  }
+}

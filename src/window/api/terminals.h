@@ -1,11 +1,10 @@
 // 所有终端及其中 agent 的状态。协议的 JSON 只在这里转换，不提供给 mod。
 #pragma once
-#include <QAbstractListModel>
-#include <QJSValue>
 #include <QJsonObject>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
-#include <functional>
+
+#include "object_list.h"
 
 class ServerLink;
 
@@ -82,63 +81,35 @@ private:
     double since_ = 0;
 };
 
-// 作为模型时按新建的顺序排列，每项的 terminal 是一个 Terminal
-class Terminals : public QAbstractListModel {
+// 作为模型时按新建的顺序排列，每项的 terminal 是一个 Terminal。
+// 新建终端通过工作区进行，见 Cerdr.workspaces
+class Terminals : public ObjectList {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("使用 Cerdr.terminals")
-    Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)  // 已经得到终端列表
-    Q_PROPERTY(int count READ count NOTIFY orderChanged)
-    Q_PROPERTY(TerminalInfo* current READ current NOTIFY currentChanged)  // 正在显示的，可能为空
-    // 显示的顺序：需要处理的在前，其余保持新建的顺序，避免列表频繁变动
-    Q_PROPERTY(QList<TerminalInfo*> order READ order NOTIFY orderChanged)
-    // 需要用户处理的，最紧急、等得最久的在前
-    Q_PROPERTY(QList<TerminalInfo*> waiting READ waiting NOTIFY orderChanged)
     // 新终端的尺寸，由窗口设置，避免程序启动后马上重排
     Q_PROPERTY(QVariantMap newSize MEMBER newSize_ NOTIFY newSizeChanged)
 public:
     Terminals(ServerLink* link, QObject* parent);
+    void load();
+    QVariantMap newSize() const { return newSize_; }
 
-    bool ready() const { return ready_; }
-    int count() const { return int(all_.size()); }
-    TerminalInfo* current() const { return current_; }
-    QList<TerminalInfo*> order() const { return order_; }
-    QList<TerminalInfo*> waiting() const { return waiting_; }
-
-    Q_INVOKABLE void select(TerminalInfo* t);
-    Q_INVOKABLE void selectNext(int step);
-    Q_INVOKABLE void selectWaiting();
-    // what：command（为空时打开 shell）、cwd、name。完成后调用 done(错误说明)，成功时为空
-    Q_INVOKABLE void create(const QVariantMap& what, const QJSValue& done = {});
+    // 没有这个终端时返回空
+    Q_INVOKABLE TerminalInfo* find(const QString& address) const;
     Q_INVOKABLE void close(TerminalInfo* t);
     Q_INVOKABLE void rename(TerminalInfo* t, const QString& name);
-    Q_INVOKABLE void restart(TerminalInfo* t);
-
-    int rowCount(const QModelIndex& parent = {}) const override;
-    QVariant data(const QModelIndex& index, int role) const override;
-    QHash<int, QByteArray> roleNames() const override;
 
 signals:
-    void readyChanged();
-    void currentChanged();
-    void orderChanged();
     void newSizeChanged();
-    void failed(const QString& message);  // 某个操作没有成功
+    void changed();  // 任何一个终端的信息有变化
+    void failed(const QString& message);
 
 private:
-    void load();
     void received(const QJsonObject& m);
-    TerminalInfo* find(const QString& address) const;
     TerminalInfo* put(const QJsonObject& info);
     void drop(TerminalInfo* t);
-    void setCurrent(TerminalInfo* t);
-    void sort();
-    void start(const QVariantMap& what, std::function<void(const QString& error)> done);
     void request(const QString& method, const QJsonObject& params);
 
     ServerLink* link_;
-    QList<TerminalInfo*> all_, order_, waiting_;
-    TerminalInfo* current_ = nullptr;
     QVariantMap newSize_;
-    bool ready_ = false;
 };

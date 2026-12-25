@@ -1,0 +1,92 @@
+# 编写 mod
+
+供人和 agent 阅读。只写目前已经实现的内容，完整设计见 [mod-design.md](mod-design.md)。
+
+## 开始
+
+一个 mod 是一个目录，放在 `~/.config/cerdr/mods/<id>/`，至少有两个文件。保存后立即生效，不需要重新打开窗口。
+
+`mod.json`：
+
+```json
+{
+  "id": "compact-list",
+  "title": "紧凑列表",
+  "main": "Main.qml",
+  "provides": ["workspace.list"],
+  "placement": "left",
+  "scope": "window"
+}
+```
+
+`Main.qml` 的根元素必须是 `Panel`：
+
+```qml
+import QtQuick
+import Cerdr
+
+Panel {
+    Text {
+        text: Cerdr.workspaces.current ? Cerdr.workspaces.current.label : ""
+        color: Cerdr.theme.text
+    }
+}
+```
+
+可以运行的例子：[examples/mods/compact-list](../examples/mods/compact-list)，以及自带的三个 [mods](../mods)。复制到上面的目录就能使用，换一个 `id` 就能修改：
+
+```sh
+mkdir -p ~/.config/cerdr/mods     # 后台程序第一次启动时也会建立
+cp -r examples/mods/compact-list ~/.config/cerdr/mods/
+```
+
+## mod.json
+
+| 字段 | 说明 |
+|---|---|
+| `id`、`title`、`main` | 必需。`id` 与目录名相同，不能与自带的 mod 重名 |
+| `provides` | 提供的功能。现有 `terminal.open`、`workspace.list`、`workspace.new` |
+| `placement` | `left`、`main`、`right`（默认）、`bottom` |
+| `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份 |
+| `multiple` | `true` 表示同一个工作区中可以打开多个 |
+
+mod 也可以在自己的 `functions/` 目录中附带功能定义。
+
+## Panel
+
+| 成员 | 说明 |
+|---|---|
+| `input` | 打开时传入的内容，总是一个对象 |
+| `workspace` | 所属的工作区。`scope` 为 `window` 时为空，应使用 `Cerdr.workspaces.current` |
+| `focusItem` | 得到键盘焦点时由哪个元素接收输入。不设置表示不需要键盘，点击后焦点回到原处 |
+| `dirty` | 有未提交的内容时设为 `true`，用户关闭前会先确认 |
+| `savedState` | 可以保存为 JSON 的状态，重新打开窗口或 mod 更新后交还。修改时要整个重新赋值，例如 `savedState = { text: "…" }` |
+| `close()` | 关闭面板 |
+| `restart()` | 重新运行面板中已结束的终端 |
+
+## Cerdr
+
+| 成员 | 说明 |
+|---|---|
+| `Cerdr.workspaces` | 所有工作区，可以直接作为模型，每项的 `workspace` 是一个 `Workspace` |
+| `.current`、`.order`、`.waiting`、`.count` | 当前的；按显示顺序排列的；等待用户处理的；数量 |
+| `.select(w)`、`.selectNext(1)`、`.selectWaiting()` | 切换 |
+| `.create({folder, command, name}, error => …)` | 新建。`command` 为空时打开 shell；`error` 为空表示成功 |
+| `.close(w)`、`.rename(w, name)` | 关闭（需要时先请用户确认）、改名 |
+| `Cerdr.terminals` | 所有终端，可以作为模型，每项的 `terminal` 是一个 `Terminal`；`.find(address)`、`.close(t)`、`.rename(t, name)` |
+| `Cerdr.call(功能, 输入)` | 使用一个功能，由 cerdr 选择 mod 并打开面板 |
+| `Cerdr.notify(文字)` | 在窗口底部显示提示 |
+| `Cerdr.theme` | 颜色 `background`、`sidebar`、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`scrollbar`；`fontSize`、`smallFontSize`（像素） |
+| `Cerdr.settings` | 用户的 `settings.json` |
+
+- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`urgency`（大于 0 表示需要处理）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
+- `Terminal`：`address`、`label`、`command`、`cwd`、`branch`、`state`（`idle`、`working`、`done`、`blocked`、`error` 或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`ended`、`exitCode`。
+- `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。
+
+## 注意
+
+- 只引用 `Cerdr` 和 Qt 的模块，不引用 `Cerdr.Shell`。颜色和字体使用 `Cerdr.theme`。
+- Repeater 或 ListView 直接使用 `Cerdr.workspaces` 时，项目增减不会重建其余的项；使用 `.order` 时顺序变化会重建全部。
+- 有错误时，窗口底部显示文件和行号，并继续使用上一个可用版本；从未成功过时改用下一个能提供该功能的 mod。
+- `cerdr --safe` 只加载自带的 mod。
+- 还不能使用：运行命令和读写文件、返回结果（3.4）；工具栏、快捷键（3.3）；C++ 动态库（3.5）。

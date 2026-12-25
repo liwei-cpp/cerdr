@@ -1,0 +1,7 @@
+{
+  "id": "workspace.list",
+  "version": 1,
+  "title": "工作区列表",
+  "description": "列出所有工作区及其中 agent 的状态，用来切换。",
+  "input": {}
+}

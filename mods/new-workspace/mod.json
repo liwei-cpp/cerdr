@@ -1,0 +1,8 @@
+{
+  "id": "new-workspace",
+  "title": "新建工作区",
+  "main": "Main.qml",
+  "provides": ["workspace.new"],
+  "placement": "main",
+  "scope": "window"
+}

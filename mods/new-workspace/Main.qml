@@ -1,32 +1,34 @@
 import QtQuick
 import Cerdr
 
-// 新建 agent：选择目录和要运行的程序。上下键选择程序，回车确定。
-Rectangle {
+// 新建工作区：选择目录和要运行的程序。上下键选择程序，回车确定。
+Panel {
     id: root
+    objectName: "newWorkspace"
 
-    required property var programs  // [{ name, command }]，command 为空表示 shell
+    // [{ name, command }]，command 为空表示 shell
+    readonly property var programs: (Cerdr.settings.agents || [{ name: "Claude Code", command: "claude" }])
+                                        .concat([{ name: qsTr("终端"), command: "" }])
     property int selected: 0
     property string problem: ""
-    property bool cancellable: true
 
-    signal closed()
-
-    function open(folder) {
-        field.text = folder
-        selected = 0
-        problem = ""
+    focusItem: field
+    Component.onCompleted: {
+        const current = Cerdr.workspaces.current
+        field.text = input.folder || (current && current.folder) || "~"
     }
+
     function run(index) {
         selected = index
-        Cerdr.terminals.create({ command: programs[index].command, cwd: field.text.trim() },
-                               error => error ? problem = error : closed())
+        Cerdr.workspaces.create({ command: programs[index].command, folder: field.text.trim() },
+                                error => error ? problem = error : close())
     }
 
-    color: Cerdr.theme.background
-    onVisibleChanged: if (visible) field.forceActiveFocus()
-
-    MouseArea { anchors.fill: parent }  // 不让点击落到后面的终端上
+    Rectangle {
+        anchors.fill: parent
+        color: Cerdr.theme.background
+    }
+    MouseArea { anchors.fill: parent }  // 不让点击落到后面的界面上
 
     Column {
         anchors.centerIn: parent
@@ -48,19 +50,18 @@ Rectangle {
                 color: Cerdr.theme.textStrong
                 font.pixelSize: Cerdr.theme.fontSize
                 clip: true
-                focus: true
                 Keys.onUpPressed: root.selected = (root.selected + root.programs.length - 1) % root.programs.length
                 Keys.onDownPressed: root.selected = (root.selected + 1) % root.programs.length
-                Keys.onEscapePressed: if (root.cancellable) root.closed()
+                Keys.onEscapePressed: if (Cerdr.workspaces.count > 0) root.close()
                 onAccepted: root.run(root.selected)
             }
         }
-        // 已有终端所在的目录，点击即可填入
+        // 已有工作区的目录，点击即可填入
         Flow {
             width: parent.width
             spacing: 6
             Repeater {
-                model: Array.from(new Set(Cerdr.terminals.order.map(t => t.cwd)))
+                model: Array.from(new Set(Cerdr.workspaces.order.map(w => w.folder)))
                            .filter(f => f && f !== field.text).slice(0, 6)
                 Rectangle {
                     id: chip
