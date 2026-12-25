@@ -24,7 +24,7 @@ build/bin/cerdr                       # 打开窗口
 | `src/common` | 协议常量、地址、路径、启动 server |
 | `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和选择的规则）；`workspaces` 工作区和面板；`calls` 功能调用，`fields` 按定义检查输入和输出；`commands` 替 mod 运行命令；`agent_guide` 供 Claude Code 阅读的说明 |
 | `src/cli` | `cerdr` 命令，`functions` 是供 agent 使用的部分 |
-| `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`workspaces`、`terminals`，`theme` 颜色和字体，`terminal_view` 绘制和输入，`links` 找出文字中的网址和路径，`agent_guide` 供 agent 阅读的说明；`server_link` 连接和 `catalog` 不提供给 mod |
+| `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`workspaces`、`terminals`，`theme` 颜色和字体，`terminal_view` 显示一个终端并处理输入，`terminal_painter` 绘制，`links` 找出文字中的网址和路径，`agent_guide` 供 agent 阅读的说明；`server_link` 连接和 `catalog` 不提供给 mod |
 | `src/window/shell` | QML 模块 `Cerdr.Shell`，窗口框架：`Main` 焦点、cerdr 自己的操作和提示，`PanelArea` 摆放面板，`panel_host` 加载 mod |
 | `mods`、`functions`、`layouts`、`triggers.json` | 自带的 mod、功能、layout 和触发规则（包括全部快捷键），构建时复制到 `build/share/cerdr` |
 | `examples/mods` | 示例 mod，由窗口测试检查能否使用 |

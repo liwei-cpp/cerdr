@@ -85,7 +85,8 @@ if(CERDR_WINDOW)
   # 公开接口：mod 只能使用这个模块
   cerdr_qml_module(cerdr_api Cerdr src/window/api SOURCES
     cerdr_api.h cerdr_api.cpp theme.h object_list.h terminals.h terminals.cpp workspaces.h workspaces.cpp
-    agent_guide.h agent_guide.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
+    agent_guide.h agent_guide.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
+    terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
     links.h links.cpp)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   # 窗口框架，mod 不能使用
