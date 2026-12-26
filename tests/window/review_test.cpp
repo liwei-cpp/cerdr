@@ -523,7 +523,7 @@ private slots:
         QCOMPARE(QProcess::execute("git", {"init", "-q", repo}), 0);
         QVERIFY(call({"--repo", repo}).contains("没有改动"));
         QVERIFY(call({"--repo", repo, "--base", "nothing"}).contains("没有版本 nothing"));
-        QVERIFY(!item("review"));
+        QTRY_VERIFY(!item("review"));
 
         // 还没有任何提交的仓库
         QFile f(repo + "/a.txt");
@@ -551,7 +551,7 @@ private slots:
         QTRY_COMPARE(info(shell)->repo(), QString());
         click("button-review");
         QTRY_VERIFY(problem().contains("不在 git 仓库中"));
-        QVERIFY(!item("review"));
+        QTRY_VERIFY(!item("review"));
         win_->setProperty("problem", "");
 
         installMod("broken", "\"provides\": [\"diff.view\"]", "Panel { nothing: 1 }\n");

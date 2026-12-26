@@ -470,10 +470,13 @@ class OwnServer:
     def start(self, **more):
         env = {**ENV, "CERDR_CONFIG_DIR": self.config, "CERDR_STATE_DIR": self.base + "/state", **more}
         self.process = subprocess.Popen([SERVER, "--dir", self.base + "/run"], env=env)
-        for _ in range(200):
-            if os.path.exists(self.base + "/run/server.sock"):
+        for _ in range(200):  # 文件出现以后，还要等它开始接受连接
+            try:
+                with socket.socket(socket.AF_UNIX) as probe:
+                    probe.connect(self.base + "/run/server.sock")
                 break
-            time.sleep(0.02)
+            except OSError:
+                time.sleep(0.02)
 
     def stop(self):
         self.process.terminate()
