@@ -20,6 +20,7 @@ void PanelInfo::update(const QJsonObject& i) {
     const bool other = function != function_ || i["switchable"].toBool() != switchable_;
     function_ = function;
     switchable_ = i["switchable"].toBool();
+    confirms_ = i["confirms"].toBool();
     if (mod != mod_)
         setMod(mod, i["state"].toVariant());
     else if (other)
@@ -172,7 +173,8 @@ void WorkspaceInfo::update(const QJsonObject& i) {
     updateTabs();
     for (PanelInfo* p : std::as_const(added)) p->reveal();
     QStringList mods;
-    for (QObject* p : panels_.items()) mods.append(static_cast<PanelInfo*>(p)->mod());
+    for (QObject* o : panels_.items())
+        if (const auto* p = static_cast<PanelInfo*>(o); !p->confirms()) mods.append(p->mod());
     if (mods != openMods_) {
         openMods_ = mods;
         emit openModsChanged();

@@ -3,7 +3,8 @@ import Cerdr
 import "diff.js" as Diff
 
 // 把 git 仓库中的改动左右对照显示，左边是改动前。只能填写总体意见，用来示范：
-// 同一个功能（diff.view）可以由几个 mod 提供，用户在标题栏上切换。
+// 同一个功能（diff.view）可以由几个 mod 提供，用户在标题栏上切换；一个 mod 也可以提供几个功能，
+// 这里还有 edit.confirm：agent 准备写入一个文件时，请用户决定。
 Panel {
     id: root
     objectName: "sideBySide"
@@ -13,9 +14,13 @@ Panel {
     property bool loading: false
     property int loads: 0  // 只使用最后一次读取的结果
 
+    // 确认写入。用户决定以后面板还会留着，等待下一处修改
+    readonly property bool confirming: input.after !== undefined
+    readonly property bool idle: confirming && call === ""
+
     title: qsTr("左右对照")
     focusItem: opinion
-    dirty: opinion.text.trim() !== ""
+    dirty: opinion.text.trim() !== "" && !idle
     dirtyReason: qsTr("意见还没有提交")
 
     Component.onCompleted: {
@@ -23,9 +28,19 @@ Panel {
         load()
     }
     onInputChanged: Qt.callLater(load)
-    onCallChanged: if (call !== "") Qt.callLater(load)
+    onCallChanged: {
+        if (confirming) opinion.text = ""  // 意见只针对一次修改
+        if (call !== "") Qt.callLater(load)
+    }
 
     function load() {
+        if (confirming) {
+            problem = ""
+            const folder = (input.folder || workspace.folder) + "/"
+            const name = input.file.startsWith(folder) ? input.file.slice(folder.length) : input.file
+            rows = Diff.parse("diff --git a b/" + name + "\n" + Cerdr.compare(input.before, input.after))
+            return
+        }
         const mine = ++loads
         loading = true
         exec({ argv: ["sh", "-c", Diff.script, "sh", input.base || "HEAD"], cwd: input.repo || workspace.folder }, r => {
@@ -39,6 +54,8 @@ Panel {
     }
     function submit() {
         const text = opinion.text.trim()
+        if (idle) return
+        if (confirming) return complete(text ? { accept: false, summary: text } : { accept: true })
         if (call !== "" || !text) return complete(text ? { summary: text } : {})
         // 用户自己打开的，把意见填入这个工作区里 agent 的终端
         const agent = workspace.terminals.find(t => t.state !== "")
@@ -161,7 +178,7 @@ Panel {
                 color: Cerdr.theme.text
                 font.pixelSize: Cerdr.theme.fontSize
                 onTextEdited: root.savedState = { opinion: text }
-                onAccepted: root.submit()
+                onAccepted: if (!root.confirming || text.trim() !== "") root.submit()  // 同意写入要点击按钮
                 Text {
                     visible: opinion.text === "" && opinion.preeditText === ""
                     anchors.verticalCenter: parent.verticalCenter
@@ -179,11 +196,13 @@ Panel {
             height: 28
             radius: 4
             color: Cerdr.theme.accentBackground
+            visible: !root.idle
             TapHandler { onTapped: root.submit() }
             Text {
                 id: label
                 anchors.centerIn: parent
-                text: opinion.text.trim() !== "" ? qsTr("提交意见") : root.call !== "" ? qsTr("没有意见") : qsTr("关闭")
+                text: root.confirming ? (opinion.text.trim() !== "" ? qsTr("不写入，提交意见") : qsTr("同意，写入"))
+                      : opinion.text.trim() !== "" ? qsTr("提交意见") : root.call !== "" ? qsTr("没有意见") : qsTr("关闭")
                 color: Cerdr.theme.textStrong
                 font.pixelSize: Cerdr.theme.fontSize
             }

@@ -7,10 +7,12 @@
 #include <exception>
 #include <map>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
 #include "cli/functions.h"
+#include "cli/hook.h"
 #include "common/launch.h"
 #include "common/paths.h"
 #include "common/protocol.h"
@@ -32,7 +34,8 @@ constexpr const char* kUsage =
     "  call <功能> [--输入 值]... [--with mod] [--wait]  使用一个功能，--wait 等待用户完成并输出结果\n"
     "  wait <调用编号>                                 等待已经发起的调用\n"
     "  cancel <调用编号>                               取消调用\n"
-    "  skill [install|remove]                         供 Claude Code 阅读的说明：查看、安装或删除\n";
+    "  skill [install|remove]                         供 Claude Code 阅读的说明：查看、安装或删除\n"
+    "  confirm [on|off]                               Claude Code 修改文件之前，先在窗口中显示对比，由你决定\n";
 
 class Client {
 public:
@@ -90,7 +93,22 @@ int main(int argc, char** argv) {
             throw std::runtime_error("无法启动 " + w + "：" + std::strerror(errno));
         }
         const std::string cmd = argv[1];
-        const bool function = cmd == "functions" || cmd == "call" || cmd == "wait" || cmd == "cancel" || cmd == "skill";
+        if (cmd == "hook") {
+            // 出现任何问题都不能影响 Claude Code，由它自己询问用户
+            try {
+                std::optional<Client> client;
+                cerdr::hookCommand([&]() -> cerdr::SendRequest {
+                    const int fd = cerdr::connectServer(cerdr::runtimeDir());
+                    if (fd < 0) throw std::runtime_error("后台程序没有运行");
+                    client.emplace(fd);
+                    return [&](const std::string& method, cerdr::Json p) { return client->request(method, std::move(p)); };
+                });
+            } catch (const std::exception&) {
+            }
+            return 0;
+        }
+        const bool function = cmd == "functions" || cmd == "call" || cmd == "wait" || cmd == "cancel" || cmd == "skill" ||
+                              cmd == "confirm";
         const bool needsTerm = cmd == "read" || cmd == "close";
         if (!function && ((cmd != "ls" && cmd != "stop" && !needsTerm) || argc != (needsTerm ? 3 : 2))) {
             const bool help = cmd == "--help" || cmd == "help";

@@ -1,0 +1,118 @@
+#include "cli/hook.h"
+
+#include <unistd.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <optional>
+
+#include "common/process.h"
+
+namespace fs = std::filesystem;
+
+namespace cerdr {
+namespace {
+
+constexpr std::uintmax_t kMaxSize = 1 << 20;  // 更大的文件不显示对比
+
+struct Change {
+    std::string file, before, after;
+    bool create = false;
+};
+
+std::string removeReturns(std::string s) {
+    std::erase(s, '\r');
+    return s;
+}
+
+// Claude Code 准备怎样修改。看不懂时为空
+std::optional<Change> changeOf(const Json& hook) {
+    const std::string tool = hook.value("tool_name", "");
+    const Json& input = hook.at("tool_input");
+    Change c;
+    c.file = (fs::path(hook.value("cwd", "")) / input.at("file_path").get<std::string>()).lexically_normal().string();
+    std::error_code ec;
+    const auto kind = fs::status(c.file, ec);
+    c.create = !fs::exists(kind);
+    if (!c.create) {
+        if (!fs::is_regular_file(kind) || fs::file_size(c.file, ec) > kMaxSize || ec) return {};
+        std::ifstream in(c.file, std::ios::binary);
+        c.before.assign(std::istreambuf_iterator<char>(in), {});
+        if (!in.good() && !in.eof()) return {};
+    }
+    if (tool == "Write") {
+        c.after = input.at("content").get<std::string>();
+    } else if (tool == "Edit") {
+        const std::string from = input.at("old_string"), to = input.at("new_string");
+        if (from.empty()) {
+            if (!c.before.empty()) return {};
+            c.after = to;
+        } else {
+            // 它看到的内容中换行总是 \n
+            if (!c.before.contains(from)) c.before = removeReturns(c.before);
+            c.after = c.before;
+            auto at = c.after.find(from);
+            if (at == std::string::npos) return {};
+            for (; at != std::string::npos; at = c.after.find(from, at + to.size())) {
+                c.after.replace(at, from.size(), to);
+                if (!input.value("replace_all", false)) break;
+            }
+        }
+    } else {
+        return {};
+    }
+    if (c.after.size() > kMaxSize || c.before.contains('\0') || c.after.contains('\0')) return {};
+    return c;
+}
+
+// 交给 Claude 的意见
+std::string asText(const Json& output) {
+    std::string list;
+    if (const std::string summary = output.value("summary", ""); !summary.empty()) list += "\n- 总体：" + summary;
+    for (const Json& c : output.value("comments", Json::array())) {
+        list += "\n- " + std::string(c.value("side", "new") == "old" ? "原来的" : "修改后的") + "第 " + std::to_string(c.value("line", 0)) + " 行";
+        if (const std::string code = c.value("code", ""); !code.empty()) list += " `" + code + "`";
+        list += "：" + c.value("text", "");
+    }
+    return list;
+}
+
+Json decisionOf(const Json& output) {
+    if (output.value("accept", false)) return {{"behavior", "allow"}};
+    const std::string opinions = asText(output);
+    // 没有写意见时与在终端里选择“No”相同：停下来，等用户说明
+    if (opinions.empty()) return {{"behavior", "deny"}, {"message", "用户没有同意这次修改"}, {"interrupt", true}};
+    return {{"behavior", "deny"}, {"message", "用户看过这次修改后没有同意，并写了意见，请按意见修改后再次提交：" + opinions}};
+}
+
+}  // namespace
+
+void hookCommand(const std::function<SendRequest()>& connect) {
+    const char* term = std::getenv("CERDR_TERM");
+    if (!term || !*term) return;
+    // hook 自己没有终端，从它往上找到的是 Claude Code 所在的
+    const std::uint64_t terminal = terminalAbove(::getppid());
+    if (!terminal) return;
+    const SendRequest request = connect();
+    if (!request("term.owns", {{"term", term}, {"terminal", terminal}}).value("owns", false)) return;
+
+    const Json hook = Json::parse(std::cin);
+    const auto change = changeOf(hook);
+    if (!change) return;
+    const std::string folder = hook.value("cwd", "");
+    Json input{{"file", change->file}, {"before", change->before}, {"after", change->after}, {"create", change->create}, {"agent", "Claude Code"}};
+    if (folder.starts_with('/')) input["folder"] = folder;
+    const std::string call =
+        request("call.start", {{"function", "edit.confirm"}, {"term", term}, {"folder", folder}, {"input", std::move(input)}}).value("call", "");
+    // 用户在终端里回答，或者关闭了面板时，没有结果
+    const Json result = request("call.wait", {{"call", call}});
+    if (result.value("status", "") != "completed") return;
+    std::printf("%s\n", Json{{"hookSpecificOutput", {{"hookEventName", "PermissionRequest"}, {"decision", decisionOf(result["output"])}}}}
+                            .dump().c_str());
+}
+
+}  // namespace cerdr

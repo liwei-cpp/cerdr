@@ -22,6 +22,7 @@ struct FunctionInfo {
     QStringList providers, required;  // 能提供它的 mod；必需的输入
     bool builtin = false;             // 由 cerdr 自己提供
     QString pinned;                   // 固定使用的 mod，可能已经卸载
+    bool confirms = false;            // 代替 agent 在终端里的询问，用户不能自己打开
 };
 
 class Catalog : public QObject {
@@ -38,7 +39,7 @@ public:
     // 用户能打开的全部 mod，以及工具栏上的按钮，供 mod 使用
     QVariantList openable() const { return openable_; }
     QVariantList toolbar() const { return toolbar_; }
-    QStringList functionsOf(const QString& mod) const;  // 它能提供的功能
+    QStringList functionsOf(const QString& mod) const;  // 它能提供、用户能打开的功能
     // 优先的在前
     const QList<QJsonObject>& triggers() const { return triggers_; }
     // Qt 能识别的写法，不是快捷键时为空

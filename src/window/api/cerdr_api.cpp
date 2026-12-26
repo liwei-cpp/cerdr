@@ -7,7 +7,7 @@
 
 CerdrApi::CerdrApi(QObject* parent)
     : QObject(parent), link_(this), catalog_(&link_, this), terminals_(&link_, this),
-      workspaces_(&link_, &terminals_, this), theme_(this), guide_(&link_, this) {
+      workspaces_(&link_, &terminals_, this), theme_(this), guide_(&link_, this), confirm_(&link_, this) {
     // 依次请求，工作区的内容到达时，它用到的终端和 mod 都已经就绪
     connect(&link_, &ServerLink::readyChanged, this, [this] {
         if (!link_.ready()) return;
@@ -15,6 +15,7 @@ CerdrApi::CerdrApi(QObject* parent)
         terminals_.load();
         workspaces_.load();
         guide_.load();
+        confirm_.load();
     });
     connect(&terminals_, &Terminals::failed, this, &CerdrApi::notified);
     connect(&workspaces_, &Workspaces::failed, this, &CerdrApi::notified);
@@ -65,6 +66,7 @@ PanelInfo* CerdrApi::panelFor(const QString& mod) const {
     PanelInfo* other = nullptr;  // 正在做它能做的事
     for (QObject* o : w->panels()->items()) {
         auto* p = static_cast<PanelInfo*>(o);
+        if (p->confirms()) continue;  // 不是用户打开的
         if (p->mod() == mod) return p;
         const FunctionInfo* f = p->switchable() ? catalog_.function(p->function()) : nullptr;
         if (f && !other && f->providers.contains(mod)) other = p;

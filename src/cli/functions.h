@@ -1,4 +1,4 @@
-// 使用功能的命令：functions、call、wait、cancel、skill。主要供 agent 使用，因此输出要能直接读懂。
+// 使用功能的命令：functions、call、wait、cancel、skill、confirm。主要供 agent 使用，因此输出要能直接读懂。
 #pragma once
 #include <functional>
 #include <nlohmann/json.hpp>

@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "common/paths.h"
+#include "common/process.h"
 
 namespace cerdr {
 namespace {
@@ -55,6 +56,7 @@ Terminals::Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir)
             s.close();
         r.ok();
     });
+    hub.onRequest("term.owns", [this](const Request& r) { r.ok({{"owns", owns(r.params)}}); });
     hub.onRequest("term.rename", [this](const Request& r) {
         Session& s = find(r.params);
         s.rename(text(r.params, "name"));
@@ -102,6 +104,15 @@ Session& Terminals::find(const Json& p) const {
     if (it == sessions_.end() || it->second->starting())
         throw RequestError("unknown_term", "没有终端 " + text(p, "term"));
     return *it->second;
+}
+
+// 一个程序是不是真的在这个终端里。环境变量 CERDR_TERM 会被继承，例如从 cerdr 的终端中打开的编辑器，
+// 其中的终端也有它，因此还要核对内核给出的终端编号
+bool Terminals::owns(const Json& p) const {
+    const auto it = p.find("terminal");
+    const std::uint64_t given = it != p.end() && it->is_number_unsigned() ? it->get<std::uint64_t>() : 0;
+    const Session& s = find(p);
+    return given != 0 && !s.ended() && terminalOf(s.pid()) == given;
 }
 
 void Terminals::create(const Request& r) {

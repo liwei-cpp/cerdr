@@ -2,7 +2,8 @@ import QtQuick
 import Cerdr
 import "changes.js" as Changes
 
-// 审阅 git 仓库中的改动。点击一行可以写意见；agent 在等结果时提交给它，否则填入它的终端。
+// 审阅 git 仓库中的改动（diff.view）。点击一行可以写意见；agent 在等结果时提交给它，否则填入它的终端。
+// 也用来确认 agent 准备写入的一个文件（edit.confirm）：同意，或者写下意见让它重改。
 Panel {
     id: root
     objectName: "review"
@@ -14,6 +15,10 @@ Panel {
     property string problem: ""
     property int loads: 0          // 只使用最后一次读取的结果
     property string checked: ""    // 已经读取过改动的调用
+    // 确认写入。用户决定以后面板还会留着，等待下一处修改；outcome 说明上一处的结果
+    readonly property bool confirming: input.after !== undefined
+    readonly property bool idle: confirming && call === ""
+    property string outcome: ""
 
     property var comments: []      // 每项有 file、line、side、code、text，lost 表示那一行已经不在了
     property string summary: ""
@@ -37,21 +42,49 @@ Panel {
     // 用户自己打开时，把意见交给这个工作区里的 agent
     readonly property var agent: workspace ? workspace.terminals.find(t => t.state !== "") || null : null
 
-    title: qsTr("审阅")
-    dirty: !empty
+    title: confirming ? qsTr("确认文件修改") : qsTr("审阅")
+    dirty: !empty && !idle
     dirtyReason: count > 0 ? qsTr("有 %1 条意见还没有提交").arg(count) : qsTr("总体意见还没有提交")
 
     Component.onCompleted: {
-        const s = savedState || {}
+        const s = savedState && (!confirming || savedState.call === call) ? savedState : {}
+        checked = confirming ? call : ""
         comments = s.comments || []
         summary = s.summary || ""
         overall.text = summary
         load()
     }
     onInputChanged: Qt.callLater(load)
-    onCallChanged: if (call !== "") Qt.callLater(load)
+    onCallChanged: {
+        if (call !== "") Qt.callLater(load)
+        else if (confirming) forget()
+    }
+
+    // 意见只针对这一次修改
+    function forget() {
+        discard()
+        comments = []
+        overall.text = ""
+        save()
+    }
+    function loadChange() {
+        if (call !== "" && checked !== call) {
+            checked = call
+            outcome = ""
+            forget()
+        }
+        const folder = (input.folder || workspace.folder) + "/"
+        const found = Changes.single(input.file.startsWith(folder) ? input.file.slice(folder.length) : Cerdr.shortPath(input.file),
+                                     Cerdr.compare(input.before, input.after))
+        problem = ""
+        files = found.files
+        rows = found.rows
+        digits = Math.max(3, String(found.last || 0).length)
+        view.positionViewAtBeginning()
+    }
 
     function load() {
+        if (confirming) return loadChange()
         const mine = ++loads
         loading = true
         exec(Changes.command(input.repo || workspace.folder, base), r => {
@@ -77,7 +110,7 @@ Panel {
             if (comments.length > 0 && !problem) comments = Changes.relocate(comments, rows)
         })
     }
-    function save() { savedState = { comments: comments, summary: summary } }
+    function save() { savedState = { comments: comments, summary: summary, call: confirming ? call : "" } }
 
     // ---- 意见 ----
 
@@ -89,7 +122,7 @@ Panel {
         draft = text
         editing = key
     }
-    function write(key, row) { if (editing !== key) begin(key, row, -1, "") }
+    function write(key, row) { if (editing !== key && !idle) begin(key, row, -1, "") }
     function change(index) {
         const c = comments[index]
         begin(c.lost ? "lost" : Changes.keyOf(c), c, index, c.text)
@@ -116,7 +149,18 @@ Panel {
         comments = comments.filter((c, i) => i !== index)
         save()
     }
+    // 决定是否写入。写了意见时不写入，交给 agent 重改
+    function decide(accept) {
+        commit()
+        const text = summary.trim(), output = { accept: accept && empty }
+        if (text) output.summary = text
+        if (comments.length > 0) output.comments = comments.map(c => ({ line: c.line, side: c.side, code: c.code, text: c.text }))
+        outcome = output.accept ? qsTr("已经同意") : empty ? qsTr("已经拒绝") : qsTr("意见已经交给 %1").arg(input.agent)
+        complete(output)
+    }
     function submit() {
+        // 按 Ctrl+回车时只提交写好的意见，同意写入要点击按钮
+        if (confirming) return empty || idle ? undefined : decide(false)
         commit()
         const text = summary.trim()
         const list = comments.map(c => ({ file: c.file, line: c.line, side: c.side, code: c.code, text: c.text }))
@@ -165,7 +209,8 @@ Panel {
             id: about
             objectName: "about"
             anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-            text: root.loading && root.files.length === 0 ? qsTr("正在读取…")
+            text: root.confirming ? (root.input.create ? qsTr("%1 准备新建这个文件") : qsTr("%1 准备修改这个文件")).arg(root.input.agent)
+                  : root.loading && root.files.length === 0 ? qsTr("正在读取…")
                   : qsTr("%1 个文件有改动").arg(root.files.length) + (root.base === "HEAD" ? "" : qsTr("，与 %1 比较").arg(root.base))
             textFormat: Text.PlainText
             color: Cerdr.theme.text
@@ -178,6 +223,7 @@ Panel {
         }
         Text {
             objectName: "refresh"
+            visible: !root.confirming
             anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
             text: qsTr("刷新")
             color: again.hovered ? Cerdr.theme.textStrong : Cerdr.theme.textDim
@@ -190,7 +236,7 @@ Panel {
     // 文件列表：面板较宽时在左边，否则在上面
     Rectangle {
         id: side
-        visible: root.files.length > 0
+        visible: root.files.length > 0 && !root.confirming
         y: head.height
         width: root.wide ? Math.min(240, root.width * 0.3) : root.width
         height: !visible ? 0 : root.wide ? root.height - head.height - foot.height : Math.min(names.contentHeight, 5 * 26)
@@ -293,24 +339,51 @@ Panel {
             id: overall
             objectName: "summary"
             anchors { left: parent.left; leftMargin: 10; right: buttons.left; rightMargin: 10; bottom: parent.bottom; bottomMargin: 8 }
-            hint: root.width < 480 ? qsTr("总体意见") : qsTr("总体意见，可以不填")
+            visible: !root.idle
+            hint: root.confirming ? (root.width < 560 ? qsTr("意见") : qsTr("不同意时，可以写下意见")) : root.width < 480 ? qsTr("总体意见") : qsTr("总体意见，可以不填")
             onTextChanged: if (text !== root.summary) { root.summary = text; root.save() }
             onAccepted: root.submit()
         }
+        Text {
+            objectName: "outcome"
+            visible: root.idle
+            anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            text: (root.outcome || qsTr("已经在终端里回答")) + qsTr("，等待下一处修改")
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: Cerdr.theme.textDim
+            font.pixelSize: Cerdr.theme.fontSize
+        }
         Grid {
             id: buttons
+            visible: !root.idle
             anchors { right: parent.right; rightMargin: 10; bottom: parent.bottom; bottomMargin: 8 }
             spacing: 8
             Button {
-                visible: root.call !== ""
+                objectName: "reject"
+                visible: root.confirming && root.empty
+                text: qsTr("拒绝")
+                onClicked: root.decide(false)
+            }
+            Button {
+                objectName: "accept"
+                visible: root.confirming && root.empty
+                primary: true
+                text: qsTr("同意，写入")
+                onClicked: root.decide(true)
+            }
+            Button {
+                visible: root.call !== "" && !root.confirming
                 text: qsTr("取消")
                 onClicked: Cerdr.toggle("review")  // 写了意见时会先确认
             }
             Button {
                 objectName: "submit"
+                visible: !root.confirming || !root.empty
                 primary: true
                 enabled: root.call !== "" || !root.empty
-                text: root.call !== "" ? (root.empty ? qsTr("提交，没有意见") : root.count > 0 ? qsTr("提交 %1 条意见").arg(root.count) : qsTr("提交"))
+                text: root.confirming ? (root.count > 0 ? qsTr("不写入，提交 %1 条意见").arg(root.count) : qsTr("不写入，提交意见"))
+                      : root.call !== "" ? (root.empty ? qsTr("提交，没有意见") : root.count > 0 ? qsTr("提交 %1 条意见").arg(root.count) : qsTr("提交"))
                       : root.agent ? qsTr("填入终端") : qsTr("复制意见")
                 onClicked: root.submit()
             }

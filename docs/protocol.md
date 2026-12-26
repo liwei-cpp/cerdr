@@ -28,6 +28,7 @@
 | `term.list` | `machine` | `terms`：终端信息的数组；`current`：用户最近查看的终端 |
 | `term.attach` | `term`、尺寸、`focused` | 终端信息，随后发送完整画面 |
 | `term.detach`、`term.close` | `term` | |
+| `term.owns` | `term`；`terminal`：一个程序所在的终端，是内核给出的编号 | `owns`：是不是这个终端 |
 | `term.rename` | `term`、`name`（为空时恢复显示标题） | 终端信息 |
 | `term.copy` | `term` | `text`：选中的文字 |
 | `term.read` | `term` | `text`：全部文字，包括历史输出 |
@@ -56,6 +57,8 @@
 | `call.wait` | `call` | 结束后才应答，见“功能调用”。可以多次等待 |
 | `call.cancel` | `call` | |
 | `call.finish`、`call.fail` | `panel`；`output` 或 `message` | 由窗口发出：mod 报告完成，或者无法工作 |
+| `confirm.get` | | 见“写入之前确认” |
+| `confirm.set` | `on` | 同 `confirm.get`。用户同意后才能发出 |
 | `guide.get` | | 见“供 agent 阅读的说明” |
 | `guide.answer` | `choice`：`install`、`later`、`never`、`remove`；`revision`：用户看到的内容，省略时不检查 | 同 `guide.get` |
 
@@ -94,7 +97,7 @@
 ```json
 {"workspace":"w1","name":"","folder":"/home/me/app","project":"","repo":"",
  "panels":[{"panel":"p1","function":"terminal.open","mod":"terminal","input":{"term":"local/t1"},
-            "state":null,"call":"","asks":"","titled":false,"switchable":false}],
+            "state":null,"call":"","asks":"","titled":false,"switchable":false,"confirms":false}],
  "tree":{"panel":"p1"},"adjusted":false}
 ```
 
@@ -104,7 +107,7 @@
 - `folder` 是新建时的目录；其中的终端都结束后，`folder`、`project` 和 `repo` 是最后一个终端所在的位置。
 - `tree` 是怎样摆放这些面板，见下文“切分树”。没有面板时为 `{}`。`adjusted`：用户调整过这个工作区。
 - 用户用 `workspace.resize` 和 `panel.move` 所做的调整由 server 保存，以后打开的面板和新建的工作区照此摆放，规则见 [mod-design.md](mod-design.md) 第 5 节“保存在哪里”。
-- `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。`titled` 表示上方有标题栏，做同一件事的面板有几个时总是有；`switchable` 表示打开另一个能做同一件事的 mod 时，由它代替这个面板。
+- `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。`titled` 表示上方有标题栏，做同一件事的面板有几个时总是有；`switchable` 表示打开另一个能做同一件事的 mod 时，由它代替这个面板；`confirms` 表示它代替 agent 在终端里的询问，不是用户打开的。
 
 **切分树**
 
@@ -133,6 +136,7 @@
 - 功能没有 `output` 时，打开面板就算完成。
 - `call.finish` 的 `output` 不符合定义时返回错误 `bad_output`，调用仍在等待。
 - 调用在本机进行。其它机器上的终端还不能使用功能。
+- 功能定义中有 `"confirm": true` 的调用代替 agent 在终端里的询问：发起的连接断开，或者那个终端不再等待许可时，结果为 `cancelled`。
 
 ### 供 agent 阅读的说明
 
@@ -142,6 +146,13 @@
 - `functions`：适合 agent 使用的功能，每项有 `id`、`title`、`description`、`mod`（提供它的 mod 的名称）、`approved`（用户已经同意）。
 - `ask`：需要询问用户；`installed`：文件存在；`edited`：文件中不是 cerdr 写入的内容。
 - `revision`：回答时交回。这期间功能有变化时，`guide.answer` 返回错误 `changed`。
+
+### 写入之前确认
+
+`confirm.get` 的结果和 `confirm.changed` 事件内容相同：
+
+- `agent`：名称，目前只有 Claude Code；`available`：是否已经安装；`file`：开关写在哪个设置文件里。
+- `on`：已经开启；`ask`：用户还没有决定，需要询问。
 
 ### mod 和 layout
 
@@ -187,6 +198,7 @@
 | `workspace.closed` | `workspace` |
 | `catalog.changed` | mod、功能、layout 或设置有变化，见上文 |
 | `guide.changed` | 供 agent 阅读的说明有变化，见上文 |
+| `confirm.changed` | “写入之前确认”的开关有变化，见上文 |
 
 ### 画面
 

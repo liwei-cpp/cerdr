@@ -2,9 +2,9 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
 #include <memory>
-#include <sstream>
+
+#include "server/text_file.h"
 
 namespace fs = std::filesystem;
 
@@ -48,32 +48,14 @@ std::string render(const std::string& titles, const std::string& list) {
 )" + list;
 }
 
-std::optional<std::string> readFile(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return std::nullopt;
-    std::ostringstream out;
-    out << in.rdbuf();
-    return out.str();
-}
-
+// 内容为空时删除
 std::string replaceFile(const std::string& path, const std::string& content) {
+    if (!content.empty()) return writeText(path, content);
     std::error_code ec;
-    const fs::path folder = fs::path(path).parent_path();
-    if (content.empty()) {
-        fs::remove(path, ec);
-        if (ec) return "无法删除 " + path + "：" + ec.message();
-        std::error_code ignored;
-        fs::remove(folder, ignored);  // 其中还有别的文件时不会删除
-        return {};
-    }
-    fs::create_directories(folder, ec);
-    const std::string temporary = path + ".new";
-    std::ofstream out(temporary, std::ios::binary);
-    out << content;
-    out.close();
-    if (!out) return "无法写入 " + path;
-    fs::rename(temporary, path, ec);
-    return ec ? "无法写入 " + path + "：" + ec.message() : "";
+    fs::remove(path, ec);
+    if (ec) return "无法删除 " + path + "：" + ec.message();
+    fs::remove(fs::path(path).parent_path(), ec);  // 其中还有别的文件时不会删除
+    return {};
 }
 
 }  // namespace
@@ -81,13 +63,13 @@ std::string replaceFile(const std::string& path, const std::string& content) {
 AgentGuide::AgentGuide(uv_loop_t* loop, Hub& hub, Catalog& catalog, std::string agentDir, std::string stateFile)
     : loop_(loop), hub_(hub), catalog_(catalog), agentDir_(std::move(agentDir)),
       file_(agentDir_ + "/skills/cerdr/SKILL.md"), stateFile_(std::move(stateFile)) {
-    if (std::ifstream in(stateFile_); in) state_ = Json::parse(in, nullptr, false);
+    if (const auto saved = readText(stateFile_)) state_ = Json::parse(*saved, nullptr, false);
     if (!state_.is_object()) state_ = Json::object();
     for (const char* list : {"approved", "declined"})
         if (!state_.contains(list) || !state_[list].is_object()) state_[list] = Json::object();
 
     hub.onLocalRequest("guide.get", [this](const Request& r) {
-        inTurn([this, r](Step done) {
+        turns_.add([this, r](Step done) {
             check([this, r, done] {
                 r.ok(describe());
                 done();
@@ -95,7 +77,7 @@ AgentGuide::AgentGuide(uv_loop_t* loop, Hub& hub, Catalog& catalog, std::string 
         });
     });
     hub.onLocalRequest("guide.answer", [this](const Request& r) { answer(r); });
-    const auto again = [this] { inTurn([this](Step done) { check(done); }); };
+    const auto again = [this] { turns_.add([this](Step done) { check(done); }); };
     catalog.onChanged(again);
     again();
 }
@@ -154,11 +136,12 @@ void AgentGuide::check(Step done) {
         std::optional<std::string> content;
     };
     auto found = std::make_shared<Found>();
-    background(
+    inBackground(
+        loop_,
         [found, dir = agentDir_, file = file_] {
             std::error_code ec;
             found->installed = fs::is_directory(dir, ec);
-            if (found->installed) found->content = readFile(file);
+            if (found->installed) found->content = readText(file);
         },
         [this, found, done] {
             installed_ = found->installed;
@@ -194,8 +177,8 @@ void AgentGuide::decide(Step done) {
 
 void AgentGuide::write(const std::string& content, std::function<void(const std::string&)> done) {
     auto error = std::make_shared<std::string>();
-    background([error, content, file = file_] { *error = replaceFile(file, content); },
-               [this, error, content, done] {
+    inBackground(loop_, [error, content, file = file_] { *error = replaceFile(file, content); },
+                 [this, error, content, done] {
                    if (error->empty()) {
                        state_["written"] = content;
                        current_ = content.empty() ? std::nullopt : std::optional(content);
@@ -209,7 +192,7 @@ void AgentGuide::answer(const Request& r) {
     const std::string choice = text(r.params, "choice");
     if (choice != "install" && choice != "later" && choice != "never" && choice != "remove")
         throw RequestError("bad_request", "choice 应为 install、later、never 或 remove");
-    inTurn([this, r, choice](Step done) {
+    turns_.add([this, r, choice](Step done) {
         check([this, r, choice, done] {
             const auto refuse = [&](const char* code, const std::string& message) {
                 r.fail(code, message);
@@ -252,42 +235,8 @@ void AgentGuide::answer(const Request& r) {
     });
 }
 
-// ---- 工作线程 ----
-
-void AgentGuide::inTurn(std::function<void(Step)> step) {
-    steps_.push_back(std::move(step));
-    if (!busy_) next();
-}
-
-void AgentGuide::next() {
-    busy_ = !steps_.empty();
-    if (!busy_) return;
-    const auto step = std::move(steps_.front());
-    steps_.pop_front();
-    step([this] { next(); });
-}
-
-void AgentGuide::background(Step work, Step then) {
-    struct Work {
-        uv_work_t req;
-        Step work, then;
-    };
-    auto* w = new Work{{}, std::move(work), std::move(then)};
-    w->req.data = w;
-    uv_queue_work(
-        loop_, &w->req, [](uv_work_t* r) { static_cast<Work*>(r->data)->work(); },
-        [](uv_work_t* r, int) {
-            const std::unique_ptr<Work> w(static_cast<Work*>(r->data));
-            w->then();
-        });
-}
-
 void AgentGuide::saveState() const {
-    std::error_code ec;
-    fs::create_directories(fs::path(stateFile_).parent_path(), ec);
-    const std::string temporary = stateFile_ + ".new";
-    std::ofstream(temporary) << state_.dump(2, ' ', false, Json::error_handler_t::replace) << '\n';
-    fs::rename(temporary, stateFile_, ec);
+    writeText(stateFile_, state_.dump(2, ' ', false, Json::error_handler_t::replace) + "\n");
 }
 
 void AgentGuide::announce() {

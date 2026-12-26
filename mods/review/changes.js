@@ -78,6 +78,12 @@ function parse(out) {
     return { files: files, rows: rows, last: last }
 }
 
+// 一个文件准备怎样修改，hunks 是 Cerdr.compare 的结果。返回的内容与 parse 相同
+function single(name, hunks) {
+    const lines = hunks.split("\n"), count = sign => lines.filter(l => l[0] === sign).length
+    return parse(`\n${count("+")}\t${count("-")}\t${name}\0\0\0diff --git \n${hunks}`)
+}
+
 function keyOf(x) { return x.side + x.line + ":" + x.file }
 
 // 代码又有变化时，让意见跟着原来的那一行移动。找不到的标为 lost，仍然保留

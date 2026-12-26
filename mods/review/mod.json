@@ -3,6 +3,6 @@
   "title": "审阅",
   "main": "Main.qml",
   "icon": "review.svg",
-  "provides": ["diff.view"],
+  "provides": ["diff.view", "edit.confirm"],
   "placement": "right"
 }

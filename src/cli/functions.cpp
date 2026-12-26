@@ -131,6 +131,18 @@ int skill(const std::vector<std::string>& args, const SendRequest& request) {
     return 0;
 }
 
+// Claude Code 修改文件之前，先在窗口中显示对比
+int confirm(const std::vector<std::string>& args, const SendRequest& request) {
+    if (args.size() > 1 || (args.size() == 1 && args[0] != "on" && args[0] != "off"))
+        throw UsageError("用法：cerdr confirm [on|off]");
+    const Json c = args.empty() ? request("confirm.get", Json::object()) : request("confirm.set", {{"on", args[0] == "on"}});
+    if (!c.value("available", false))
+        std::printf("没有找到 Claude Code\n");
+    else
+        std::printf("%s。设置在 %s\n", c.value("on", false) ? "已经开启" : "没有开启", c.value("file", "").c_str());
+    return 0;
+}
+
 }  // namespace
 
 int functionCommand(const std::string& command, const std::vector<std::string>& args, const SendRequest& request) {
@@ -140,6 +152,7 @@ int functionCommand(const std::string& command, const std::vector<std::string>& 
             return command == "call" ? call(args, functions, request) : list(args, functions);
         }
         if (command == "skill") return skill(args, request);
+        if (command == "confirm") return confirm(args, request);
         if (args.size() != 1) throw UsageError("用法：cerdr " + command + " <调用编号>");
         const Json r = request("call." + command, {{"call", args[0]}});
         return command == "wait" ? report(r) : 0;

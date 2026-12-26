@@ -26,7 +26,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(UV REQUIRED IMPORTED_TARGET libuv)
 
 # 公共部分：协议、地址、路径。不依赖 Qt
-add_library(cerdr_common STATIC src/common/paths.cpp src/common/launch.cpp)
+add_library(cerdr_common STATIC src/common/paths.cpp src/common/launch.cpp src/common/process.cpp)
 target_include_directories(cerdr_common PUBLIC src)
 target_include_directories(cerdr_common SYSTEM PUBLIC third_party)
 
@@ -36,7 +36,7 @@ add_executable(cerdr-server
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
   src/server/files.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspaces.cpp
   src/server/calls.cpp src/server/commands.cpp src/server/fields.cpp
-  src/server/agent_guide.cpp)
+  src/server/agent_guide.cpp src/server/claude_hook.cpp src/server/background.cpp src/server/text_file.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)
 
 # 自带的 mod、功能和 layout 是普通文件，与用户安装的用同样的方式加载。
@@ -57,7 +57,7 @@ add_custom_command(OUTPUT ${bundled}/.copied
 add_custom_target(bundled ALL DEPENDS ${bundled}/.copied)
 add_dependencies(cerdr-server bundled)
 
-add_executable(cerdr src/cli/main.cpp src/cli/functions.cpp)
+add_executable(cerdr src/cli/main.cpp src/cli/functions.cpp src/cli/hook.cpp)
 target_link_libraries(cerdr PRIVATE cerdr_common)
 
 # 没有图形界面的机器可以关闭，只构建 server 和命令行
@@ -85,7 +85,7 @@ if(CERDR_WINDOW)
   # 公开接口：mod 只能使用这个模块
   cerdr_qml_module(cerdr_api Cerdr src/window/api SOURCES
     cerdr_api.h cerdr_api.cpp theme.h object_list.h terminals.h terminals.cpp workspaces.h workspaces.cpp
-    agent_guide.h agent_guide.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
+    agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
     terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
     links.h links.cpp)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)

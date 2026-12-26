@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "server/agent_guide.h"
+#include "server/claude_hook.h"
 #include "server/calls.h"
 #include "server/catalog.h"
 #include "server/commands.h"
@@ -40,6 +41,7 @@ private:
     Calls calls_;
     Commands commands_;
     AgentGuide guide_;
+    ClaudeHook hook_;
 };
 
 }  // namespace cerdr

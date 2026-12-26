@@ -43,7 +43,7 @@ void Catalog::apply(const QJsonObject& m) {
     functions_.clear();
     for (const auto& v : m["functions"].toArray()) {
         const QJsonObject o = v.toObject(), input = o["input"].toObject();
-        FunctionInfo f{o["title"].toString(), o["providers"].toVariant().toStringList(), {}, o["builtin"].toBool(), o["pinned"].toString()};
+        FunctionInfo f{o["title"].toString(), o["providers"].toVariant().toStringList(), {}, o["builtin"].toBool(), o["pinned"].toString(), o["confirm"].toBool()};
         for (auto it = input.begin(); it != input.end(); ++it)
             if (it.value().toObject()["required"].toBool()) f.required.append(it.key());
         functions_.insert(o["id"].toString(), f);
@@ -84,7 +84,7 @@ const FunctionInfo* Catalog::function(const QString& id) const {
 QStringList Catalog::functionsOf(const QString& mod) const {
     QStringList all;
     for (auto it = functions_.begin(); it != functions_.end(); ++it)
-        if (it->providers.contains(mod)) all.append(it.key());
+        if (!it->confirms && it->providers.contains(mod)) all.append(it.key());
     return all;
 }
 

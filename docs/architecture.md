@@ -36,9 +36,11 @@
 | `workspaces` | 工作区及其保存 |
 | `calls` | 一次功能调用从发起到返回结果的过程；窗口关着时打开它 |
 | `agent_guide` | 供 agent 阅读的说明：什么时候询问用户，写入和更新文件 |
+| `claude_hook` | “写入之前确认”的开关，写在 Claude Code 的设置里。显示和回答由 `cerdr hook` 与 `calls` 完成 |
+| `background`、`text_file` | 在工作线程中运行，依次运行；读写整个文件。供其它模块使用 |
 
 - 每个模块向 `hub` 登记自己处理的请求和发出的事件，并说明事件发给谁。`hub` 不认识具体的请求。
-- 依赖只有一个方向：`calls` 使用 `catalog` 和 `workspaces`，`workspaces` 和 `agent_guide` 使用 `catalog`，`terminals` 和 `workspaces` 通过 `files` 得到所属的项目和 git 分支，所有模块使用 `hub`。其余模块互不依赖，需要配合时由 `server` 连接。
+- 依赖只有一个方向：`calls` 使用 `catalog` 和 `workspaces`，`workspaces`、`agent_guide` 和 `claude_hook` 使用 `catalog`，`terminals` 和 `workspaces` 通过 `files` 得到所属的项目和 git 分支，所有模块使用 `hub`。其余模块互不依赖，需要配合时由 `server` 连接。
 - `workspaces` 只通过 `hub` 向终端发请求、收事件，不直接引用 `terminals`，因此工作区里的终端可以在其它机器上。
 - 目前 `files` 只提供 git 信息，读写文件在用到时增加。
 - 终端内容（`Terminal`）、状态（`StatusBook`）、`catalog_files`、`choices` 和 `arrangement` 只有逻辑，不涉及网络和进程，可以单独测试。

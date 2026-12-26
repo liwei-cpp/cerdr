@@ -6,6 +6,8 @@
 
 #include "agent_guide.h"
 #include "catalog.h"
+#include "compare.h"
+#include "edit_confirm.h"
 #include "server_link.h"
 #include "terminals.h"
 #include "theme.h"
@@ -21,6 +23,7 @@ class CerdrApi : public QObject {
     Q_PROPERTY(Terminals* terminals READ terminals CONSTANT)
     Q_PROPERTY(Theme* theme READ theme CONSTANT)
     Q_PROPERTY(AgentGuide* guide READ guide CONSTANT)
+    Q_PROPERTY(EditConfirm* confirm READ confirm CONSTANT)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)  // 用户的 settings.json
     // 用户能打开的全部 mod，每项有 id、title、icon（可能为空）、multiple（能同时打开几个）和 scope
     Q_PROPERTY(QVariantList mods READ mods NOTIFY modsChanged)
@@ -61,6 +64,8 @@ public:
     Q_INVOKABLE void trigger(const QString& on, const QVariantMap& values);
     // 用来显示的路径，用户目录写成 ~
     Q_INVOKABLE QString shortPath(const QString& path) const;
+    // 按行比较两段文字，结果与 git diff 中 @@ 开头的各段格式相同。相同时为空
+    Q_INVOKABLE QString compare(const QString& before, const QString& after) const { return compareLines(before, after); }
     // 在窗口底部显示一条提示
     Q_INVOKABLE void notify(const QString& message) { emit notified(message); }
 
@@ -68,6 +73,7 @@ public:
     Terminals* terminals() { return &terminals_; }
     Theme* theme() { return &theme_; }
     AgentGuide* guide() { return &guide_; }
+    EditConfirm* confirm() { return &confirm_; }
     QVariantMap settings() const { return settings_; }
     QVariantList mods() const { return catalog_.openable(); }
     QVariantList toolbar() const { return catalog_.toolbar(); }
@@ -107,6 +113,7 @@ private:
     Workspaces workspaces_;
     Theme theme_;
     AgentGuide guide_;
+    EditConfirm confirm_;
     QVariantMap settings_;
     bool safe_ = false;
 };

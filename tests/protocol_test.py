@@ -1,8 +1,8 @@
-"""通过协议测试 server。用法：protocol_test.py <cerdr-server> <local|remote>
+"""通过协议测试 server。用法：protocol_test.py <cerdr-server> <local|remote> [名字中含有的词]
 
 remote：第二个 server 充当另一台机器，中间加入延迟。两种方式运行相同的测试。
 """
-import base64, concurrent.futures, json, os, shutil, socket, subprocess, sys, tempfile, time, traceback
+import base64, concurrent.futures, json, os, shutil, signal, socket, subprocess, sys, tempfile, time, traceback
 
 SERVER, WHERE = os.path.abspath(sys.argv[1]), sys.argv[2]
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1587,6 +1587,246 @@ def test_agent_guide(_):
         assert os.listdir(claude + "/skills") == [] and not c.req("guide.get")["ask"]
 
 
+def test_confirm_switch(_):
+    """写入之前确认的开关：用户同意后才登记到 Claude Code 的设置，只增加自己的一条，撤销后与原来一致。"""
+    with OwnServer() as s:
+        claude = s.base + "/claude"
+        path = claude + "/settings.json"
+        s.restart(CLAUDE_CONFIG_DIR=claude)
+        c = s.client()
+        r = c.req("confirm.get")
+        assert not r["available"] and not r["ask"] and not r["on"], r
+        assert c.req("confirm.set", on=True)["code"] == "failed" and not os.path.exists(claude)
+        os.makedirs(claude)
+        assert c.req("confirm.get")["ask"] and not os.path.exists(path), "没有同意之前不写入"
+
+        def text(content=None):
+            if content is not None:
+                with open(path, "w") as f:
+                    f.write(content)
+            with open(path) as f:
+                return f.read()
+
+        def switch(on):
+            return c.req("confirm.set", on=on)
+        # 与 Claude Code 自己写入的格式相同，其余内容、顺序和权限不变
+        plain = {"theme": "dark", "model": "x", "permissions": {"allow": ["Bash(ls:*)"], "deny": []}, "名字": "中文"}
+        mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo mine"}]}
+        for before in [plain, {**plain, "hooks": {"Stop": [mine]}}, {"hooks": {"PermissionRequest": [mine], "Stop": [mine]}, **plain}]:
+            for indent, end in [(2, ""), (2, "\n"), (4, "\n")]:
+                original = text(json.dumps(before, ensure_ascii=False, indent=indent) + end)
+                os.chmod(path, 0o600)
+                r = switch(True)
+                assert r["on"] and not r["ask"], r
+                now = json.loads(text())
+                [ours] = [h for g in now["hooks"]["PermissionRequest"] for h in g["hooks"] if "CERDR_CLI" in h["command"]]
+                assert ours["timeout"] > 3600 and s.base not in ours["command"] and "/cerdr" not in ours["command"], ours
+                again = text()
+                assert switch(True)["on"] and text() == again, "再次开启时不重复"
+                assert not switch(False)["on"] and text() == original, text()
+                assert os.stat(path).st_mode & 0o777 == 0o600
+        # 设置文件是链接时，改它指向的文件
+        os.rename(path, s.base + "/real.json")
+        os.symlink(s.base + "/real.json", path)
+        assert switch(True)["on"] and os.path.islink(path) and "CERDR_CLI" in text() and not switch(False)["on"]
+        os.remove(path)
+        assert switch(True)["on"] and switch(False)["on"] is False and json.loads(text()) == {}
+        # 看不懂的内容不改
+        for wrong, reason in [('{\n "a": 1,\n oops\n}', "第 3 行"), ("[]", "对象"), ('{"hooks": []}', "hooks")]:
+            text(wrong)
+            r = switch(True)
+            assert reason in r["message"] and text() == wrong, r
+        # 用户自己去掉以后，不再询问，也不写回去。重新启动后仍记得
+        text("{}")
+        switch(True)
+        text("{}")
+        assert not c.req("confirm.get")["ask"] and not c.req("confirm.get")["on"] and text() == "{}"
+        s.stop()
+        s.start(CLAUDE_CONFIG_DIR=claude)
+        c = s.client()
+        assert not c.req("confirm.get")["ask"]
+
+        def cli(*args):
+            return subprocess.run([os.path.dirname(SERVER) + "/cerdr", "confirm", *args], capture_output=True, text=True,
+                                  timeout=10, env={**ENV, "CERDR_DIR": s.base + "/run"}).stdout
+        assert cli().startswith("没有开启") and cli("on").startswith("已经开启") and "CERDR_CLI" in text()
+        assert cli("off").startswith("没有开启") and text().split() == ["{}"]
+
+
+def test_confirm(_):
+    """agent 准备修改文件时请用户确认：结果交给它，在终端里回答时收回，面板留到它停下来。"""
+    with OwnServer() as s:
+        c = s.client()
+        opened = c.req("workspace.create", folder="/", argv=["sh"], cols=100, rows=20)
+        term, w = opened["panels"][0]["input"]["term"], opened["workspace"]
+        cli = os.path.dirname(SERVER) + "/cerdr"
+        work = s.base + "/work"
+        os.makedirs(work)
+
+        def put(name, content):
+            with open(f"{work}/{name}", "w", newline="") as f:
+                f.write(content)
+
+        def say(state, message=""):
+            """agent 报告自己的状态"""
+            put("say", osc(f"state={state}:kind=permission:msg={base64.b64encode(message.encode()).decode()}"))
+            c.send(t="term.text", term=term, text=f". {work}/say\r")
+            soon("状态 " + state, lambda: status() == state)
+
+        def status():
+            t = next(t for t in c.req("term.list")["terms"] if t["term"] == term)
+            return (t["status"] or {}).get("state")
+
+        def ask(tool, **given):
+            """在终端里运行 hook。与 Claude Code 一样，它自己没有控制终端"""
+            for f in ("out", "code"):
+                if os.path.exists(f"{work}/{f}"):
+                    os.remove(f"{work}/{f}")
+            put("in", json.dumps({"hook_event_name": "PermissionRequest", "cwd": work, "tool_name": tool, "tool_input": given}))
+            c.send(t="term.text", term=term, text=f'(setsid -w sh -c \'echo $$ > {work}/pid; exec "$CERDR_CLI" hook\' < {work}/in > {work}/out; echo $? > {work}/code) &\r')
+
+        def ended(what="hook 结束"):
+            soon(what, lambda: os.path.exists(work + "/code") and open(work + "/code").read().strip())
+            out = open(work + "/out").read()
+            return json.loads(out)["hookSpecificOutput"]["decision"] if out else None
+
+        def shown(all_=False):
+            return next(((p, i) for p, i in mod_panels(c, w).items() if i["confirms"] and (all_ or i["call"])), (None, None))
+
+        def waiting():
+            soon("显示对比", lambda: shown()[0])
+            return shown()
+
+        # 用户自己打开的审阅不受影响
+        c.req("panel.open", workspace=w, function="diff.view", input={"repo": work})
+        [mine] = mod_panels(c, w)
+        c.req("panel.save", panel=mine, state={"draft": 1})
+        put("a.txt", "one\ntwo\none\n")
+        say("working")
+        ask("Edit", file_path=work + "/a.txt", old_string="one", new_string="1", replace_all=False)
+        panel, info = waiting()
+        assert info["mod"] == "review" and info["function"] == "edit.confirm" and panel != mine
+        assert info["input"] == {"file": work + "/a.txt", "before": "one\ntwo\none\n", "after": "1\ntwo\none\n",
+                                 "create": False, "folder": work, "agent": "Claude Code"}, info
+        say("blocked", "a.txt")
+        c.req("call.finish", panel=panel, output={"accept": True})
+        assert ended() == {"behavior": "allow"} and open(work + "/a.txt").read() == "one\ntwo\none\n", "由 agent 自己写入"
+        say("working")
+
+        # 接连修改时使用同一个面板。意见交给它
+        ask("Edit", file_path=work + "/a.txt", old_string="one", new_string="1", replace_all=True)
+        again, info = waiting()
+        assert again == panel and info["input"]["after"] == "1\ntwo\n1\n", info
+        say("blocked", "a.txt")
+        c.req("call.finish", panel=panel, output={"accept": False, "summary": "再想想", "comments": [
+            {"line": 3, "code": "1", "text": "不要改这一行"}, {"line": 2, "side": "old", "text": "留着"}]})
+        r = ended()
+        assert r["behavior"] == "deny" and "interrupt" not in r, r
+        for part in ("- 总体：再想想", "- 修改后的第 3 行 `1`：不要改这一行", "- 原来的第 2 行：留着"):
+            assert part in r["message"], r
+        say("working")
+        ask("Write", file_path=work + "/new.txt", content="new\n")
+        _, info = waiting()
+        assert info["input"]["create"] is True and info["input"]["before"] == "" and info["input"]["after"] == "new\n"
+        c.req("call.finish", panel=panel, output={"accept": False})
+        r = ended()
+        assert r["behavior"] == "deny" and r["interrupt"] is True, r
+
+        # 用户先在终端里回答：收回，不输出任何内容。状态稍晚一些才变化，或者先于询问变化，都不能弄错
+        ask("Write", file_path=work + "/new.txt", content="new\n")
+        waiting()
+        say("blocked", "new.txt")
+        time.sleep(1)
+        assert shown()[0] == panel, "还没有回答时不收回"
+        say("working")
+        assert ended("在终端里回答以后") is None and shown(True)[0] == panel, "面板留着"
+        say("blocked", "b")  # 前一个询问还没有消失时就开始下一个
+        ask("Write", file_path=work + "/b.txt", content="b\n")
+        waiting()
+        say("working")
+        say("blocked", "c")
+        time.sleep(1)
+        assert shown()[0] == panel
+        say("blocked", "d")  # 换成了另一个询问，说明这一个已经回答过
+        assert ended() is None
+        # 按 Esc：Claude Code 结束 hook
+        say("working")
+        ask("Write", file_path=work + "/b.txt", content="b\n")
+        waiting()
+        os.kill(int(open(work + "/pid").read()), signal.SIGTERM)
+        soon("取消", lambda: not shown()[0])
+        ended()
+        # 用户关闭面板时，终端里的询问仍然有效
+        ask("Write", file_path=work + "/b.txt", content="b\n")
+        c.req("panel.close", panel=waiting()[0])
+        assert ended() is None and not shown(True)[0]
+        ask("Write", file_path=work + "/b.txt", content="b\n")
+        panel, _ = waiting()
+        c.req("call.finish", panel=panel, output={"accept": True})
+        assert ended() == {"behavior": "allow"} and shown(True)[0] == panel
+        say("done")
+        soon("agent 停下来以后收回面板", lambda: not shown(True)[0])
+        assert mod_panels(c, w)[mine]["state"] == {"draft": 1} and list(mod_panels(c, w)) == [mine]
+
+        # 换行为 \r\n 的文件；看不懂或不适合显示的，由 agent 照常询问
+        say("working")
+        put("dos.txt", "a\r\nb\r\n")
+        ask("Edit", file_path=work + "/dos.txt", old_string="a\nb", new_string="c", replace_all=False)
+        panel, info = waiting()
+        assert info["input"]["before"] == "a\nb\n" and info["input"]["after"] == "c\n"
+        c.req("call.finish", panel=panel, output={"accept": True})
+        ended()
+        put("big.txt", "x" * (2 << 20))
+        put("zero.txt", "a\0b")
+        with open(work + "/latin.txt", "wb") as f:
+            f.write(b"caf\xe9\n")
+        for tool, given in [("Edit", {"file_path": work + "/a.txt", "old_string": "none", "new_string": "x"}),
+                            ("Edit", {"file_path": work + "/big.txt", "old_string": "x", "new_string": "y"}),
+                            ("Edit", {"file_path": work + "/zero.txt", "old_string": "a", "new_string": "y"}),
+                            ("Edit", {"file_path": work + "/latin.txt", "old_string": "caf", "new_string": "y"}),
+                            ("Write", {"file_path": work, "content": "y"}), ("Bash", {"command": "ls"}), ("Write", {})]:
+            ask(tool, **given)
+            assert ended() is None and open(work + "/code").read().strip() == "0" and not shown()[0], (tool, given)
+        # mod 打不开
+        ask("Write", file_path=work + "/b.txt", content="b\n")
+        panel, _ = waiting()
+        revision = next(m["revision"] for m in c.req("catalog.get")["mods"] if m["id"] == "review")
+        c.req("panel.failed", panel=panel, mod="review", revision=revision, message="坏了")
+        assert ended() is None
+
+        # 不在 cerdr 的终端里时什么都不做：没有变量；变量是继承来的，例如从 cerdr 中打开的编辑器；后台程序已经停止
+        put("in", json.dumps({"cwd": work, "tool_name": "Write", "tool_input": {"file_path": work + "/b.txt", "content": "b"}}))
+
+        def outside(**env):
+            master, slave = os.openpty()
+            began = time.monotonic()
+            with open(work + "/in") as given:
+                p = subprocess.run([sys.executable, "-I", "-c",
+                                    "import fcntl,os,subprocess,sys,termios; os.setsid(); fcntl.ioctl(int(sys.argv[1]), termios.TIOCSCTTY, 0);"
+                                    "p = subprocess.run([sys.argv[2], 'hook'], start_new_session=True, capture_output=True);"
+                                    "print(p.returncode, p.stdout, p.stderr)", str(slave), cli],
+                                   stdin=given, capture_output=True, text=True, timeout=10, pass_fds=[slave], env={**ENV, **env})
+            os.close(master)
+            os.close(slave)
+            assert p.stdout == "0 b'' b''\n", (p.stdout, p.stderr)
+            return time.monotonic() - began
+        inherited = {"CERDR_TERM": term, "CERDR_DIR": s.base + "/run", "CERDR_CLI": cli}
+        before = c.req("workspace.list")
+        outside()
+        outside(**inherited)
+        outside(**{**inherited, "CERDR_TERM": "local/t99"})
+        assert c.req("workspace.list") == before
+        s.stop()
+        outside(**inherited)
+        s.start()
+        c = s.client()
+        # 登记在设置中的那条命令，在各种情况下都正常结束
+        command = '[ -x "$CERDR_CLI" ] && exec "$CERDR_CLI" hook; exit 0'
+        for env in ({}, {"CERDR_CLI": "/nonexistent/cerdr"}, inherited):
+            p = subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True, timeout=10, env={**ENV, **env})
+            assert (p.returncode, p.stdout, p.stderr) == (0, "", ""), (env, p)
+
+
 def test_run_a_command(new):
     """mod 运行命令：在终端所在的机器上，限制时间和输出，窗口断开时结束。"""
     c = new()
@@ -1654,7 +1894,7 @@ def main():
                     c.s.close()
 
         # 各项测试使用各自的终端，同时运行也顺便检验它们互不影响
-        tests = [(k, v) for k, v in globals().items() if k.startswith("test_")]
+        tests = [(k, v) for k, v in globals().items() if k.startswith("test_") and "".join(sys.argv[3:]) in k]
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
             failed = list(pool.map(lambda t: run(*t), tests)).count(False)
         assert server.poll() is None, "server 异常退出"

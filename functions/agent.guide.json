@@ -2,6 +2,8 @@
   "id": "agent.guide",
   "version": 1,
   "title": "让 agent 使用 cerdr 的功能",
-  "description": "列出 agent 可以使用的功能，用户同意后安装供 agent 阅读的说明。",
-  "input": {}
+  "description": "询问用户是否让 agent 与 cerdr 配合：安装一份说明，让它知道可以使用哪些功能；写入文件之前先请用户确认。",
+  "input": {
+    "about": { "type": "string", "default": "functions", "description": "询问哪一件：functions 或 confirm" }
+  }
 }

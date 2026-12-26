@@ -25,6 +25,7 @@ Column {
         height: 32
         color: Cerdr.theme.raised
         Text {
+            objectName: "fileName"
             anchors { left: parent.left; leftMargin: 10; right: counts.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
             text: root.row.from ? root.row.from + " → " + root.row.file : root.row.file || ""
             textFormat: Text.PlainText

@@ -53,6 +53,7 @@ public:
     QString call() const { return call_; }
     bool titled() const { return titled_; }
     bool switchable() const { return switchable_; }  // 打开能做同一件事的 mod 时，由它代替
+    bool confirms() const { return confirms_; }  // agent 准备修改文件，请用户确认。不是用户打开的
     PanelInfo* target() const { return target_; }
     bool maximized() const { return maximized_; }
     void setMaximized(bool on);
@@ -97,7 +98,7 @@ private:
     PanelInfo* const target_;
     QString title_;  // 由 mod 决定，没有时为 mod 的名称
     QString id_, function_, mod_, asks_, call_;
-    bool titled_ = false, switchable_ = false, maximized_ = false;
+    bool titled_ = false, switchable_ = false, maximized_ = false, confirms_ = false;
     QVariantMap input_;
 };
 
@@ -123,7 +124,7 @@ class WorkspaceInfo : public QObject {
     Q_PROPERTY(ObjectList* panels READ panels CONSTANT)
     Q_PROPERTY(QJsonObject tree READ tree NOTIFY treeChanged)  // panels 怎样摆放，供窗口框架使用
     Q_PROPERTY(bool adjusted READ adjusted NOTIFY adjustedChanged)  // 用户调整过面板的摆放
-    // 已经打开的 mod
+    // 用户打开的 mod
     Q_PROPERTY(QStringList openMods READ openMods NOTIFY openModsChanged)
 public:
     WorkspaceInfo(QString id, QObject* parent) : QObject(parent), id_(std::move(id)) {}

@@ -24,6 +24,7 @@ public:
     std::string of(const std::string& term) const;  // 终端所在的工作区，没有时为空
     std::string current() const;                    // 用户最近查看的，没有工作区时为空
     bool exists(const std::string& workspace) const;
+    std::string modOf(const std::string& panel) const;  // 正在显示它的 mod，已经关闭时为空
     void release(const std::string& panel);  // 不再有人等这个面板的结果
     // 有人在等结果的面板被关闭时通知
     void onCallDropped(std::function<void(const std::string& call)> f) { callDropped_ = std::move(f); }
@@ -36,6 +37,7 @@ private:
         std::string mod;     // 正在显示它的 mod
         std::string wanted;  // 打开时选中的 mod，它打不开时与 mod 不同
         bool titled = false, switchable = false;  // 见 Choices
+        bool confirms = false;  // 代替 agent 在终端里的询问，见 Choices::confirms
         std::string area;  // mod 建议的位置
         Json input = Json::object();
         std::map<std::string, Json> states;  // 各个 mod 自己保存的内容

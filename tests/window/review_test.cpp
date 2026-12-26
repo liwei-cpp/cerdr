@@ -2,13 +2,244 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QClipboard>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 
+#include <QRandomGenerator>
+#include <QRegularExpression>
+
+#include "compare.h"
 #include "window_test.h"
 
 class ReviewTest : public WindowTest {
     Q_OBJECT
+    // 把 compareLines 的结果套用到原来的内容上，同时检查行号和没有改动的部分
+    static QString applied(const QString& before, const QString& hunks) {
+        const QStringList old = before.split('\n');
+        QStringList now;
+        qsizetype at = 0;
+        for (const QString& line : hunks.split('\n')) {
+            static const QRegularExpression head("^@@ -(\\d+),(\\d+) \\+(\\d+),(\\d+) @@$");
+            if (const auto m = head.match(line); m.hasMatch()) {
+                const qsizetype from = m.captured(1).toInt() - (m.captured(2).toInt() > 0);
+                while (at < from) now.append(old[at++]);
+                if (now.size() != m.captured(3).toInt() - (m.captured(4).toInt() > 0)) return "行号不对：" + line;
+            } else if (line.startsWith('+')) {
+                now.append(line.mid(1));
+            } else if (!line.isEmpty()) {
+                if (old.value(at) != line.mid(1)) return "内容不对：" + line;
+                if (line[0] == ' ') now.append(old[at]);
+                ++at;
+            }
+        }
+        while (at < old.size()) now.append(old[at++]);
+        return now.join('\n');
+    }
+
+    // 点击改动中的一行。看不见时先滚动过去
+    void clickItem(QQuickItem* i) {
+        QVERIFY(i);
+        QMetaObject::invokeMethod(item("changes"), "positionViewAtIndex", i->parentItem()->property("index").toInt(), 1);
+        win_->grabWindow();
+        clickOn(i);
+    }
+    void clickOn(QQuickItem* i) {
+        QVERIFY(i);
+        QTest::mouseClick(win_, Qt::LeftButton, {}, i->mapToScene({i->width() / 2, i->height() / 2}).toPoint());
+    }
+    void compose(const QString& text) {  // 用输入法在有焦点的输入框中写
+        QInputMethodEvent commit("", {});
+        commit.setCommitString(text);
+        QCoreApplication::sendEvent(win_->activeFocusItem(), &commit);
+    }
+
 private slots:
+    void compare() {
+        QCOMPARE(compareLines("a\nb\n", "a\nb\n"), "");
+        QCOMPARE(compareLines("", ""), "");
+        QCOMPARE(compareLines("", "a\nb\n"), "@@ -0,0 +1,2 @@\n+a\n+b\n");
+        QCOMPARE(compareLines("a\n", ""), "@@ -1,1 +0,0 @@\n-a\n");
+        QCOMPARE(compareLines("1\n2\n3\n4\n5\n6\n7\n8\n", "1\n2\n3\n4\nfive\n6\n7\n8\n"),
+                 "@@ -2,7 +2,7 @@\n 2\n 3\n 4\n-5\n+five\n 6\n 7\n 8\n");
+        QCOMPARE(compareLines("a\nb", "a\nb\n"), "@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n");
+        QCOMPARE(compareLines("a\nb", "x\nb"), "@@ -1,2 +1,2 @@\n-a\n+x\n b\n\\ No newline at end of file\n");
+        // 与 git 的结果比较：能还原，并且改动不会更多
+        QRandomGenerator random(7);
+        const QString place = dir_.path() + "/compare";
+        QVERIFY(QDir().mkpath(place));
+        const auto put = [&](const QString& name, const QString& text) {
+            QFile f(place + '/' + name);
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(text.toUtf8()) == text.size());
+        };
+        for (int round = 0; round < 60; ++round) {
+            QStringList old, now;
+            const int count = random.bounded(60), kinds = 2 + random.bounded(12);
+            for (int i = 0; i < count; ++i) old.append(QString::number(random.bounded(kinds)));
+            for (const QString& line : std::as_const(old)) {
+                const int what = random.bounded(8);
+                if (what == 0) now.append(QString::number(random.bounded(kinds)));  // 换掉
+                if (what == 1) now << line << "new";
+                if (what > 2) now.append(line);
+            }
+            const QString a = old.isEmpty() ? "" : old.join('\n') + '\n', b = now.isEmpty() ? "" : now.join('\n') + '\n';
+            const QString hunks = compareLines(a, b);
+            QCOMPARE(applied(a, hunks), b);
+            const auto changes = [](const QString& text) {
+                return std::ranges::count_if(text.split('\n'), [](const QString& l) {
+                    return (l.startsWith('+') || l.startsWith('-')) && !l.startsWith("+++") && !l.startsWith("---");
+                });
+            };
+            put("a", a);
+            put("b", b);
+            QProcess git;
+            git.start("git", {"diff", "--no-index", "--minimal", place + "/a", place + "/b"});
+            QVERIFY(git.waitForFinished(5000));
+            QCOMPARE(changes(hunks), changes(QString::fromUtf8(git.readAllStandardOutput())));
+        }
+        // 很大而且完全不同的文件，也不能让窗口停住
+        QString large, other;
+        for (int i = 0; i < 40000; ++i) {
+            large += "line " + QString::number(i) + '\n';
+            other += "other " + QString::number(i) + '\n';
+        }
+        QElapsedTimer t;
+        t.start();
+        const QString all = compareLines(large, other);
+        QVERIFY2(t.elapsed() < 1500, qPrintable(QString::number(t.elapsed())));
+        QCOMPARE(applied(large, all), other);
+    }
+
+    // 写入之前确认：agent 准备修改文件时显示对比。键盘留在终端里；写下的意见交给它；接连几个文件用同一个面板
+    void confirm() {
+        QTRY_VERIFY(findView());
+        const QString shell = current(), place = QFileInfo(dir_.path()).canonicalFilePath() + "/confirm";
+        QVERIFY(QDir().mkpath(place));
+        const auto put = [&](const QString& name, const QString& text) {
+            QFile f(place + '/' + name);
+            const QByteArray bytes = text.toUtf8();
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size());
+        };
+        const auto got = [&](const QString& name) {
+            QFile f(place + '/' + name);
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        };
+        QString code;
+        for (int i = 1; i <= 30; ++i) code += QStringLiteral("int value%1 = %1;\n").arg(i);
+        put("main.cpp", code);
+        QCOMPARE(QProcess::execute("git", {"init", "-q", place}), 0);
+        const auto edit = [&](const QString& name, const QString& file, const QString& from, const QString& to) {
+            put(name, QJsonDocument(QJsonObject{{"cwd", place}, {"tool_name", from.isEmpty() ? "Write" : "Edit"},
+                {"tool_input", from.isEmpty() ? QJsonObject{{"file_path", place + '/' + file}, {"content", to}}
+                    : QJsonObject{{"file_path", place + '/' + file}, {"old_string", from}, {"new_string", to}}}}).toJson());
+        };
+        edit("1", "main.cpp", "int value12 = 12;\n", "int value12 = compute(12);\nint more = 1;\n");
+        edit("2", "main.cpp", "int value12 = 12;\n", "int value12 = compute(12);\n");
+        edit("3", "notes.md", "", "第一行\n第二行\n");
+        edit("4", "other.md", "", "另一个\n");
+        // 模拟 agent：报告自己的状态，准备修改时运行 hook。go 文件出现时表示用户在终端里回答了
+        put("agent.sh", "say() { printf '\\033]7501;state=%s:kind=permission:msg=%s\\007' $1 $2; }\n"
+                        "for i in 1 2 3 4; do say working; [ $i = 4 ] && while [ ! -e next ]; do sleep 0.05; done\n"
+                        "\"$CERDR_CLI\" hook < $i > out$i & say blocked $i\n"
+                        "if [ $i = 3 ]; then while [ ! -e go ]; do sleep 0.05; done; say working; fi\n"
+                        "wait; echo end >> out$i; done; say working; read x; say done; read y\n");
+        run("cd '" + place + "'; sh agent.sh");
+        const QString agent = current();
+        const auto panel = [&] {
+            for (QQuickItem* i : items("review"))
+                if (i->property("confirming").toBool()) return i;
+            return static_cast<QQuickItem*>(nullptr);
+        };
+        const auto in = [&](const QString& name) { return items(name, panel()).value(0); };
+        const auto clickIn = [&](const QString& name) { clickOn(in(name)); };
+        const auto line = [&](const QString& text) {
+            for (QQuickItem* i : items("line", panel()))
+                if (i->isVisible() && i->property("row").toMap()["text"] == text) return i;
+            return static_cast<QQuickItem*>(nullptr);
+        };
+        QTRY_VERIFY(panel() && line("int more = 1;"));
+        QVERIFY(findView());  // 用户可能正在打字
+        QCOMPARE(in("about")->property("text").toString(), "Claude Code 准备修改这个文件");
+        QVERIFY(line("int value12 = 12;") && !line("int value1 = 1;"));
+        QCOMPARE(items("fileName", panel()).value(0)->property("text").toString(), "main.cpp");
+        QVERIFY(in("accept")->isVisible() && in("reject")->isVisible() && !in("submit")->isVisible());
+        QVERIFY(item("button-review") && !item("button-review")->property("open").toBool());
+        QTest::qWait(50);
+        shot("confirm");
+
+        // 写下意见以后，只能提交意见
+        QQuickItem* const first = panel();
+        clickItem(line("int more = 1;"));
+        QTRY_VERIFY(in("commentEdit") && in("commentEdit")->hasActiveFocus());
+        compose("不需要这一行");
+        QTRY_COMPARE(in("submit")->property("text").toString(), "不写入，提交 1 条意见");
+        QVERIFY(in("submit")->isVisible() && !in("accept")->isVisible() && !in("reject")->isVisible());
+        QTest::qWait(50);
+        shot("confirm-comment");
+        clickIn("submit");
+        QTRY_VERIFY(got("out1").contains("end"));
+        QVERIFY2(got("out1").contains("deny") && got("out1").contains("修改后的第 13 行 `int more = 1;`：不需要这一行"), qPrintable(got("out1")));
+
+        // 改好再来：同一个面板，不留下前一次的意见
+        QTRY_VERIFY(panel() && !panel()->property("idle").toBool() && !line("int more = 1;") && line("int value12 = compute(12);"));
+        QCOMPARE(panel(), first);
+        QVERIFY(panel()->property("empty").toBool() && in("accept")->isVisible());
+        QCOMPARE(workspace(agent)->asks(), "确认文件修改");
+        clickIn("accept");
+        QTRY_VERIFY(got("out2").contains("end"));
+        QVERIFY2(got("out2").contains("\"allow\""), qPrintable(got("out2")));
+
+        // 新建的文件。自己打开的审阅与它互不影响
+        QTRY_VERIFY(line("第二行"));
+        QCOMPARE(in("about")->property("text").toString(), "Claude Code 准备新建这个文件");
+        QTRY_COMPARE(workspace(agent)->project(), place);  // 后台每秒检查一次目录
+        click("button-review");
+        QTRY_COMPARE(items("review").size(), 2);
+        QTRY_VERIFY(item("button-review")->property("open").toBool());
+        QVERIFY(panel() == first && !panel()->property("idle").toBool());
+        QTest::qWait(50);
+        shot("confirm-both");
+        click("button-review");
+        QTRY_COMPARE(items("review").size(), 1);
+        QVERIFY(panel() == first && !panel()->property("idle").toBool());
+
+        // 先在终端里回答：面板留着等下一处
+        put("go", "");
+        QTRY_VERIFY(got("out3").contains("end"));
+        QCOMPARE(got("out3").trimmed(), "end");
+        QTRY_VERIFY(panel() && panel()->property("idle").toBool());
+        QVERIFY(in("outcome")->isVisible() && in("outcome")->property("text").toString().startsWith("已经在终端里回答"));
+        QTest::qWait(50);
+        shot("confirm-idle");
+
+        // 换用另一个 mod
+        for (const char* name : {"Main.qml", "mod.json", "diff.js", "columns.svg"}) {
+            QFile f(QStringLiteral(CERDR_EXAMPLES "/mods/side-by-side/") + name);
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            write(QStringLiteral("mods/side-by-side/") + name, QString::fromUtf8(f.readAll()));
+        }
+        QTRY_VERIFY(item("use-side-by-side") && item("use-side-by-side")->isVisible());
+        put("next", "");
+        QTRY_VERIFY(panel() && line("另一个"));
+        click("use-side-by-side");
+        QTRY_VERIFY(item("sideBySide") && item("columns")->property("count").toInt() == 3);
+        QTest::qWait(50);
+        shot("confirm-side-by-side");
+        click("done");
+        QTRY_VERIFY(got("out4").contains("end"));
+        QVERIFY2(got("out4").contains("\"allow\""), qPrintable(got("out4")));
+        QVERIFY(item("sideBySide"));
+
+        // agent 停下来以后收回面板，键盘回到终端
+        CerdrApi::of(engine_.get())->link()->send({{"t", "term.text"}, {"term", info(agent)->address()}, {"text", "\r"}});
+        QTRY_VERIFY(!item("sideBySide"));
+        QTRY_VERIFY(findView());
+        QVERIFY(QDir(config() + "/mods/side-by-side").removeRecursively());
+        QTRY_VERIFY(!CerdrApi::of(engine_.get())->catalog()->mod("side-by-side"));
+        workspaces_->closeNow(workspace(agent));
+        QTRY_COMPARE(current(), shell);
+        QTRY_VERIFY(findView());
+    }
+
     // 标题栏：换用另一个 mod、固定使用、放大。agent 一直在等的那次审阅不受影响
     void panelBar() {
         const QString shell = current(), repo = dir_.path() + "/bar/repo";
@@ -295,17 +526,6 @@ private slots:
                 if (i->isVisible() && i->property("row").toMap()["text"].toString().contains(text)) return i;
             return static_cast<QQuickItem*>(nullptr);
         };
-        const auto clickItem = [&](QQuickItem* i) {
-            QVERIFY(i);
-            QMetaObject::invokeMethod(item("changes"), "positionViewAtIndex", i->parentItem()->property("index").toInt(), 1);
-            win_->grabWindow();
-            QTest::mouseClick(win_, Qt::LeftButton, {}, i->mapToScene({i->width() / 2, i->height() / 2}).toPoint());
-        };
-        const auto write = [&](const QString& text) {  // 在有焦点的输入框中写
-            QInputMethodEvent commit("", {});
-            commit.setCommitString(text);
-            QCoreApplication::sendEvent(win_->activeFocusItem(), &commit);
-        };
 
         // 用户正在另一个工作区里工作，不受打扰
         run("cd '" + repo + "'; " + report("state=working") + "read x; cerdr call diff.view --repo . --wait > ../out.txt; echo $? > ../code.txt; " +
@@ -353,13 +573,13 @@ private slots:
         // 在一行上写意见。Esc 放弃，Ctrl+回车确定，点击可以修改
         clickItem(lines("compute(40)"));
         QTRY_VERIFY(win_->activeFocusItem() && win_->activeFocusItem()->objectName() == "commentEdit");
-        write("不要");
+        compose("不要");
         QTest::keyClick(win_, Qt::Key_Escape);
         QTRY_VERIFY(!item("commentEdit"));
         QCOMPARE(items("note").size(), 0);
         clickItem(lines("compute(40)"));
         QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
-        write("这里为什么要计算？");
+        compose("这里为什么要计算？");
         QTest::qWait(50);
         const QQuickItem* keep = item("keepComment");  // 按钮没有被挡住
         QVERIFY(keep && keep->mapToScene({0, keep->height()}).y() <= item("summary")->mapToScene({0, 0}).y());
@@ -368,7 +588,7 @@ private slots:
         QTRY_COMPARE(items("note").size(), 1);
         clickItem(lines("第二段"));
         QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
-        write("写详细一些");  // 直接提交，没有按确定的也算在内
+        compose("写详细一些");  // 直接提交，没有按确定的也算在内
 
         // 关闭窗口再打开，意见还在；agent 继续修改，意见跟着那一行移动
         QTest::keyClick(win_, Qt::Key_Return, Qt::ControlModifier);
@@ -376,7 +596,7 @@ private slots:
         // 鼠标移到意见上出现 ✕，点击删除，不会变成修改
         clickItem(lines("第一段"));
         QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
-        write("多余的");
+        compose("多余的");
         QTest::keyClick(win_, Qt::Key_Return, Qt::ControlModifier);
         QTRY_COMPARE(items("note").size(), 3);
         QTest::qWait(50);
@@ -404,7 +624,7 @@ private slots:
         QTRY_VERIFY(!item("review")->property("loading").toBool());
         clickItem(lines("第一段"));
         QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
-        write("第三条");
+        compose("第三条");
         QTest::qWait(50);
         shot("review-comments");
         QCOMPARE(result("code.txt"), QString());
@@ -429,7 +649,7 @@ private slots:
         QTRY_VERIFY(item("review") && lines("compute(40)"));
         clickItem(lines("compute(40)"));
         QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
-        write("x");
+        compose("x");
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
         QTRY_COMPARE(question(), "关闭“审阅”？\n有 1 条意见还没有提交");
         agree();
@@ -442,7 +662,7 @@ private slots:
         QTRY_VERIFY(item("review") && lines("第二段"));
         clickItem(lines("第二段"));
         QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
-        write("改短");
+        compose("改短");
         QTest::qWait(50);
         shot("review-own");
         click("submit");
@@ -471,15 +691,26 @@ private slots:
         shot("guide");
         QTest::keyClick(win_, Qt::Key_Return);
         QTest::keyClick(win_, Qt::Key_Escape);
+        // 接着问另一件：写入之前先显示对比
+        const auto about = [&] { return item("agentGuide") ? item("agentGuide")->property("confirm").toBool() ? "confirm" : "functions" : ""; };
+        QTRY_COMPARE(about(), "confirm");
+        QTest::qWait(50);
+        shot("guide-confirm");
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTest::keyClick(win_, Qt::Key_Escape);
         QTRY_VERIFY(!item("agentGuide"));
         QTRY_VERIFY(findView());
-        QVERIFY(!QFile::exists(file));
+        QVERIFY(!QFile::exists(file) && !QFile::exists(claude + "/settings.json"));
         engine_.reset();
         openWindowAt(shell);  // 没有回答，再次询问
         QTRY_VERIFY(item("agentGuide"));
         click("guide-install");
         QTRY_VERIFY(QFile::exists(file));
+        QTRY_COMPARE(about(), "confirm");
+        click("guide-on");
         QTRY_VERIFY(!item("agentGuide"));
+        QFile settings(claude + "/settings.json");
+        QVERIFY(settings.open(QIODevice::ReadOnly) && settings.readAll().contains("CERDR_CLI"));
         QTRY_VERIFY(findView());
 
         // 新装的 mod 带来新的功能

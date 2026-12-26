@@ -42,6 +42,8 @@ public:
         return !function.empty() && !mod.multiple && mod.inWorkspace();
     }
     // 用户能否从工具栏和菜单中打开。组成窗口框架的不能，例如列表
+    // 功能代替 agent 在终端里的询问（"confirm": true），只在有人等待时打开，用户不能自己打开
+    bool confirms(const std::string& function) const;
     bool openable(const Mod& mod) const;
     Json toolbar() const;
     // layout 已经为它指定了按钮。它的功能都有按钮时也算，换用它在标题栏上进行，不需要第二个按钮

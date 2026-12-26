@@ -36,10 +36,15 @@ Window {
         problem = qsTr("这个版本的窗口不能执行 %1").arg(name)
     }
     // 有新的功能可以给 agent 使用时询问用户，不与其它临时界面同时出现
+    property bool introducing: false  // 已经要求显示，对话框还没有出现
     function askAboutGuide() {
-        if (!Cerdr.guide.wanted || !Cerdr.workspaces.current || Shell.overlays.count > 0) return
-        Cerdr.guide.markShown()
-        Cerdr.call("agent.guide")
+        if (!Cerdr.workspaces.current || Shell.overlays.count > 0 || introducing) return
+        const about = Cerdr.guide.wanted ? "functions" : Cerdr.confirm.wanted ? "confirm" : ""
+        if (!about) return
+        introducing = true
+        if (about === "confirm") Cerdr.confirm.markShown()
+        else Cerdr.guide.markShown()
+        Cerdr.call("agent.guide", { about: about })  // 关闭以后再问下一件
     }
     function openNew() { Cerdr.call("workspace.new", { folder: folder }) }
     function closeOverlay() {
@@ -192,12 +197,17 @@ Window {
     Connections {
         target: Shell.overlays
         function onCountChanged() {
+            win.introducing = false
             Qt.callLater(win.giveFocus)
             Qt.callLater(win.askAboutGuide)
         }
     }
     Connections {
         target: Cerdr.guide
+        function onChanged() { Qt.callLater(win.askAboutGuide) }
+    }
+    Connections {
+        target: Cerdr.confirm
         function onChanged() { Qt.callLater(win.askAboutGuide) }
     }
 

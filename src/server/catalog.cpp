@@ -1,6 +1,8 @@
 #include "server/catalog.h"
 
+#include "server/background.h"
 #include "server/status.h"
+#include "server/text_file.h"
 
 #include <filesystem>
 #include <fstream>
@@ -107,29 +109,14 @@ void Catalog::saveLayout(const Request& r) {
     id.erase(id.find_last_not_of(' ') + 1);
     if (id.empty() || id.starts_with('.') || id.find_first_of("/\\:*?\"<>|") != std::string::npos)
         throw RequestError("bad_request", "名称不能为空，不能以点开头，也不能含有 / \\ : * ? \" < > |");
-    struct Work {
-        uv_work_t req;
-        Catalog* self;
-        Request request;
-        CatalogDirs dirs;
-        std::string id, old;
-        Json layout;
-        std::string error;
-    };
-    auto* w = new Work{{}, this, r, dirs_, id, data_.layoutId, choices_.layout(), {}};
-    w->req.data = w;
-    uv_queue_work(
-        loop_, &w->req,
-        [](uv_work_t* r) {
-            auto* w = static_cast<Work*>(r->data);
-            w->error = writeLayout(w->dirs, w->id, w->layout);
-        },
-        [](uv_work_t* r, int) {
-            const std::unique_ptr<Work> w(static_cast<Work*>(r->data));
-            if (!w->error.empty()) return w->request.fail("bad_request", w->error);
-            w->self->choices_.restore(w->old);
-            w->self->saveState();
-            w->request.ok({{"layout", w->id}});
+    auto error = std::make_shared<std::string>();
+    inBackground(
+        loop_, [error, dirs = dirs_, id, layout = choices_.layout()] { *error = writeLayout(dirs, id, layout); },
+        [this, r, error, id, old = data_.layoutId] {
+            if (!error->empty()) return r.fail("bad_request", *error);
+            choices_.restore(old);
+            saveState();
+            r.ok({{"layout", id}});
         });
 }
 
@@ -208,11 +195,7 @@ void Catalog::apply(CatalogData data) {
 void Catalog::saveState() const {
     Json state{{"installed", data_.installed}};
     choices_.save(state);
-    std::error_code ec;
-    fs::create_directories(fs::path(stateFile_).parent_path(), ec);
-    const std::string temporary = stateFile_ + ".new";
-    std::ofstream(temporary) << state.dump(2) << '\n';
-    fs::rename(temporary, stateFile_, ec);
+    writeText(stateFile_, state.dump(2) + "\n");
 }
 
 void Catalog::announce(const Json& before) {

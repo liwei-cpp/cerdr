@@ -19,6 +19,7 @@ public:
 
 private:
     void create(const Request& r);
+    bool owns(const Json& params) const;
     Session& find(const Json& params) const;
     void remove(const std::string& id, int code);
 

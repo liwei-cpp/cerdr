@@ -34,7 +34,7 @@ Json Workspaces::Panel::describe() const {
     const auto state = states.find(mod);
     return {{"panel", id}, {"function", function}, {"mod", mod}, {"input", input},
             {"state", state != states.end() ? state->second : Json()}, {"call", call}, {"asks", asks}, {"titled", titled},
-            {"switchable", switchable}};
+            {"switchable", switchable}, {"confirms", confirms}};
 }
 
 void Workspaces::Panel::show(const std::string& terminal) {
@@ -263,6 +263,7 @@ Workspaces::Panel Workspaces::makePanel(const Json& what) {
     // 直接打开终端 mod 时，与通过功能打开相同
     p.function = function.empty() && mod.canProvide(kTerminal) ? kTerminal : function;
     p.wanted = mod.id;
+    p.confirms = catalog_.choices().confirms(p.function);
     setMod(p, mod);
     p.area = mod.placement;
     if (what.contains("input") && what["input"].is_object()) p.input = what["input"];
@@ -304,7 +305,8 @@ void Workspaces::openPanel(const Request& r) {
     }
     if (!mod.inWorkspace()) throw RequestError("bad_request", mod.title + "不能单独打开");
     Workspace& w = find(r.params);
-    const auto same = std::ranges::find(w.panels, mod.id, &Panel::mod);
+    // 请用户确认的面板单独一个，不占用用户自己打开的，其中可能有写了一半的内容
+    const auto same = std::ranges::find_if(w.panels, [&](const Panel& p) { return p.mod == mod.id && p.confirms == panel.confirms; });
     if (!mod.multiple && panel.function != kTerminal && same != w.panels.end()) {
         // 有人在等结果时，用户再次打开的是同一个面板，不能换成别的内容
         if (same->call.empty() || !panel.call.empty()) {
@@ -408,7 +410,8 @@ void Workspaces::usePanel(const Request& r) {
     if (p.function.empty()) throw RequestError("bad_request", "这个面板不是通过功能打开的，不能换用别的 mod");
     const Mod& mod = catalog_.choose(p.function, text(r.params, "mod"));
     if (!catalog_.choices().usable(mod.id)) throw RequestError("broken_mod", "“" + mod.title + "”有错误，修好以后才能使用");
-    if (!mod.multiple && p.mod != mod.id && std::ranges::count(w->panels, mod.id, &Panel::mod))
+    const auto same = [&](const Panel& x) { return x.mod == mod.id && x.confirms == p.confirms; };
+    if (!mod.multiple && p.mod != mod.id && std::ranges::any_of(w->panels, same))
         throw RequestError("already_open", "“" + mod.title + "”已经在这个工作区中打开，请先关闭它");
     const bool moved = p.mod != mod.id;
     const std::string function = p.function, call = p.call, id = mod.id;
@@ -580,6 +583,12 @@ std::string Workspaces::of(const std::string& term) const {
 std::string Workspaces::current() const {
     if (exists(current_)) return current_;
     return workspaces_.empty() ? "" : workspaces_.back().id;
+}
+
+std::string Workspaces::modOf(const std::string& panel) const {
+    for (const Workspace& w : workspaces_)
+        if (const auto p = std::ranges::find(w.panels, panel, &Panel::id); p != w.panels.end()) return p->mod;
+    return {};
 }
 
 bool Workspaces::exists(const std::string& id) const {

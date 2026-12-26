@@ -12,6 +12,7 @@
 
 #include "server/arrangement.h"
 #include "server/fields.h"
+#include "server/text_file.h"
 
 namespace fs = std::filesystem;
 
@@ -451,21 +452,6 @@ std::string withLayout(const std::string& text, const std::string& id) {
     return right ? edited : wanted.dump(2) + "\n";
 }
 
-void writeFile(const fs::path& file, const std::string& text) {
-    const std::string temporary = file.string() + ".new";
-    std::ofstream out(temporary);
-    out << text;
-    out.close();
-    std::error_code ec;
-    if (const auto old = fs::status(file, ec); fs::exists(old)) fs::permissions(temporary, old.permissions(), ec);
-    ec.clear();
-    if (out) fs::rename(temporary, file, ec);
-    if (!out || ec) {
-        fs::remove(temporary, ec);
-        throw FormatError("无法写入 " + file.filename().string());
-    }
-}
-
 }  // namespace
 
 std::string writeLayout(const CatalogDirs& dirs, const std::string& id, const Json& layout) {
@@ -473,24 +459,18 @@ std::string writeLayout(const CatalogDirs& dirs, const std::string& id, const Js
     std::error_code ec;
     for (const fs::path& d : {fs::path(dirs.bundled), config})
         if (fs::exists(d / "layouts" / name, ec)) return "已经有名为 " + id + " 的 layout";
-    fs::path file = config / "settings.json";
+    const std::string file = (config / "settings.json").string(), added = (config / "layouts" / name).string();
     try {
         std::string settings = "{}\n";
         if (fs::exists(file, ec)) {
-            if (const fs::path real = fs::canonical(file, ec); !ec) file = real;  // 可能是链接，不能换掉它
             if (!readJson(file).is_object()) throw FormatError("settings.json 应为一个对象");
-            std::stringstream s;
-            s << std::ifstream(file).rdbuf();
-            settings = s.str();
+            settings = readText(file).value_or("");
         }
         settings = withLayout(settings, id);  // 有错误时什么都不写
-        fs::create_directories(config / "layouts", ec);
-        writeFile(config / "layouts" / name, layout.dump(2) + "\n");
-        try {
-            writeFile(file, settings);
-        } catch (const FormatError&) {
-            fs::remove(config / "layouts" / name, ec);  // 不留下没有用上的
-            throw;
+        if (const std::string error = writeText(added, layout.dump(2) + "\n"); !error.empty()) throw FormatError(error);
+        if (const std::string error = writeText(file, settings); !error.empty()) {
+            fs::remove(added, ec);  // 不留下没有用上的
+            throw FormatError(error);
         }
         return {};
     } catch (const std::exception& e) {

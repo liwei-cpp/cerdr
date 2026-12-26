@@ -5,12 +5,12 @@
 #pragma once
 #include <uv.h>
 
-#include <deque>
 #include <functional>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "server/background.h"
 #include "server/catalog.h"
 #include "server/hub.h"
 
@@ -36,9 +36,6 @@ private:
     void check(Step done);
     void decide(Step done);
     void write(const std::string& content, std::function<void(const std::string& error)> done);
-    void inTurn(std::function<void(Step done)> step);
-    void next();
-    void background(Step work, Step then);
     void saveState() const;
     void announce();
     Json describe() const;
@@ -53,8 +50,7 @@ private:
     Json announced_;
     bool installed_ = false, ask_ = false;       // agent 是否安装；是否需要询问用户
     std::optional<std::string> current_;         // 文件现在的内容，没有文件时为空
-    std::deque<std::function<void(Step)>> steps_;  // 读写文件依次进行
-    bool busy_ = false;
+    Turns turns_;                                // 读写文件依次进行
 };
 
 }  // namespace cerdr

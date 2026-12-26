@@ -178,8 +178,14 @@ Json Choices::layout() const {
 
 // ---- 工具栏 ----
 
+bool Choices::confirms(const std::string& function) const {
+    const auto it = data_.functions.find(function);
+    return it != data_.functions.end() && flag(it->second, "confirm");
+}
+
 bool Choices::openable(const Mod& mod) const {
     if (mod.background) return false;
+    if (!mod.provides.empty() && std::ranges::all_of(mod.provides, [&](const auto& f) { return confirms(f); })) return false;
     return std::ranges::none_of(data_.mods, [&](const Mod& frame) {
         return frame.bundled && !frame.inWorkspace() &&
                std::ranges::any_of(frame.provides, [&](const auto& f) { return mod.canProvide(f); });

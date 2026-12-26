@@ -1,0 +1,29 @@
+{
+  "id": "edit.confirm",
+  "version": 1,
+  "title": "确认文件修改",
+  "description": "agent 准备修改一个文件时，显示修改前后的对比，由用户决定是否写入，或者写下意见让它重改。",
+  "confirm": true,
+  "input": {
+    "file": { "type": "path", "required": true, "description": "准备修改的文件" },
+    "before": { "type": "string", "required": true, "description": "文件现在的内容，新建时为空" },
+    "after": { "type": "string", "required": true, "description": "写入以后的内容" },
+    "create": { "type": "bool", "default": false, "description": "文件还不存在" },
+    "folder": { "type": "path", "description": "agent 所在的目录，文件名相对于它显示" },
+    "agent": { "type": "string", "default": "agent", "description": "谁要修改，例如 Claude Code" }
+  },
+  "output": {
+    "accept": { "type": "bool", "required": true, "description": "同意写入。写了意见时应为 false" },
+    "summary": { "type": "string", "description": "总体意见" },
+    "comments": {
+      "type": "object[]",
+      "description": "针对具体行的意见",
+      "fields": {
+        "line": { "type": "int", "required": true },
+        "side": { "type": "string", "default": "new", "description": "行号属于修改前（old）还是修改后（new）的内容" },
+        "code": { "type": "string", "description": "这一行的内容" },
+        "text": { "type": "string", "required": true, "description": "用户的意见" }
+      }
+    }
+  }
+}
