@@ -1,8 +1,10 @@
 // 本机的全部终端：处理 term.* 请求和输入，检查程序是否结束。
 #pragma once
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "server/session.h"
@@ -13,6 +15,8 @@ class Terminals {
 public:
     // dir 是 server 的运行目录，终端里的程序通过它找到 cerdr
     Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir);
+    // 其它模块要求在新建的终端中加入的环境变量
+    std::function<std::vector<std::pair<std::string, std::string>>()> environment;
     void processesExited();  // 收到 SIGCHLD
     void stop();
     void setCurrent(const std::string& term) { current_ = term; }

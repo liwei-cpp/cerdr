@@ -43,12 +43,13 @@ target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV
 # 复制而不是链接，这样修改到一半的源文件不会影响正在使用的程序
 set(bundled ${CMAKE_BINARY_DIR}/share/cerdr)
 file(GLOB_RECURSE bundled_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/mods/* ${CMAKE_SOURCE_DIR}/functions/*
-  ${CMAKE_SOURCE_DIR}/layouts/* ${CMAKE_SOURCE_DIR}/triggers.json)
+  ${CMAKE_SOURCE_DIR}/layouts/* ${CMAKE_SOURCE_DIR}/integrations/* ${CMAKE_SOURCE_DIR}/triggers.json)
 add_custom_command(OUTPUT ${bundled}/.copied
   COMMAND ${CMAKE_COMMAND} -E rm -rf ${bundled}.new
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/mods ${bundled}.new/mods
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/functions ${bundled}.new/functions
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/layouts ${bundled}.new/layouts
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/integrations ${bundled}.new
   COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/triggers.json ${bundled}.new/triggers.json
   COMMAND ${CMAKE_COMMAND} -E touch ${bundled}.new/.copied
   COMMAND ${CMAKE_COMMAND} -E rm -rf ${bundled}

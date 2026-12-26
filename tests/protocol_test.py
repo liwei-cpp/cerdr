@@ -1588,17 +1588,17 @@ def test_agent_guide(_):
 
 
 def test_confirm_switch(_):
-    """写入之前确认的开关：用户同意后才登记到 Claude Code 的设置，只增加自己的一条，撤销后与原来一致。"""
+    """写入之前确认的开关：用户决定后才起作用。只通过 cerdr 终端的环境变量告诉 Claude Code，不改动它的设置。"""
+    name = "CLAUDE_CODE_PLUGIN_DIRS"
     with OwnServer() as s:
         claude = s.base + "/claude"
         path = claude + "/settings.json"
-        s.restart(CLAUDE_CONFIG_DIR=claude)
         c = s.client()
-        r = c.req("confirm.get")
-        assert not r["available"] and not r["ask"] and not r["on"], r
-        assert c.req("confirm.set", on=True)["code"] == "failed" and not os.path.exists(claude)
-        os.makedirs(claude)
-        assert c.req("confirm.get")["ask"] and not os.path.exists(path), "没有同意之前不写入"
+
+        def restart(**more):
+            nonlocal c
+            s.restart(CLAUDE_CONFIG_DIR=claude, **more)
+            c = s.client()
 
         def text(content=None):
             if content is not None:
@@ -1607,59 +1607,83 @@ def test_confirm_switch(_):
             with open(path) as f:
                 return f.read()
 
-        def switch(on):
-            return c.req("confirm.set", on=on)
-        # 与 Claude Code 自己写入的格式相同，其余内容、顺序和权限不变
-        plain = {"theme": "dark", "model": "x", "permissions": {"allow": ["Bash(ls:*)"], "deny": []}, "名字": "中文"}
-        mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo mine"}]}
-        for before in [plain, {**plain, "hooks": {"Stop": [mine]}}, {"hooks": {"PermissionRequest": [mine], "Stop": [mine]}, **plain}]:
-            for indent, end in [(2, ""), (2, "\n"), (4, "\n")]:
-                original = text(json.dumps(before, ensure_ascii=False, indent=indent) + end)
-                os.chmod(path, 0o600)
-                r = switch(True)
-                assert r["on"] and not r["ask"], r
-                now = json.loads(text())
-                [ours] = [h for g in now["hooks"]["PermissionRequest"] for h in g["hooks"] if "CERDR_CLI" in h["command"]]
-                assert ours["timeout"] > 3600 and s.base not in ours["command"] and "/cerdr" not in ours["command"], ours
-                again = text()
-                assert switch(True)["on"] and text() == again, "再次开启时不重复"
-                assert not switch(False)["on"] and text() == original, text()
-                assert os.stat(path).st_mode & 0o777 == 0o600
-        # 设置文件是链接时，改它指向的文件
-        os.rename(path, s.base + "/real.json")
-        os.symlink(s.base + "/real.json", path)
-        assert switch(True)["on"] and os.path.islink(path) and "CERDR_CLI" in text() and not switch(False)["on"]
-        os.remove(path)
-        assert switch(True)["on"] and switch(False)["on"] is False and json.loads(text()) == {}
-        # 看不懂的内容不改
-        for wrong, reason in [('{\n "a": 1,\n oops\n}', "第 3 行"), ("[]", "对象"), ('{"hooks": []}', "hooks")]:
-            text(wrong)
-            r = switch(True)
-            assert reason in r["message"] and text() == wrong, r
-        # 用户自己去掉以后，不再询问，也不写回去。重新启动后仍记得
-        text("{}")
-        switch(True)
-        text("{}")
-        assert not c.req("confirm.get")["ask"] and not c.req("confirm.get")["on"] and text() == "{}"
-        s.stop()
-        s.start(CLAUDE_CONFIG_DIR=claude)
-        c = s.client()
-        assert not c.req("confirm.get")["ask"]
+        def variable():
+            """新建一个终端，取得其中的变量"""
+            out = s.base + "/variable"
+            c.req("workspace.create", folder="/", argv=["sh", "-c", f'printf %s "${name}" > {out}.new; mv {out}.new {out}'])
+            soon("变量", lambda: os.path.exists(out))
+            with open(out) as f:
+                value = f.read()
+            os.remove(out)
+            return value
+
+        restart()
+        assert not c.req("confirm.get")["available"] and not c.req("confirm.get")["ask"]
+        os.makedirs(claude)
+        r = c.req("confirm.get")
+        assert r["available"] and r["ask"] and not r["on"], r
+        # 还没有回答时已经有变量，这样同意以后已经打开的终端里同样有效；不同意以后就没有了
+        plugin = variable()
+        with open(plugin + "/hooks/hooks.json") as f:
+            [entry] = json.load(f)["hooks"]["PreToolUse"]
+        assert entry["matcher"] == "Edit|Write" and entry["hooks"][0]["timeout"] > 3600, entry
+        with open(plugin + "/.claude-plugin/plugin.json") as f:
+            assert json.load(f)["name"] == "cerdr"
+        assert not c.req("confirm.set", on=False)["ask"] and variable() == ""
+        restart()
+        assert not c.req("confirm.get")["ask"] and variable() == "", "重新启动后仍记得"
+        r = c.req("confirm.set", on=True)
+        assert r["on"] and not r["ask"] and variable() == plugin
+        assert c.req("confirm.set")["code"] == "bad_request"
+        # 保留用户自己设置的，不重复加入自己的
+        restart(**{name: f"/mine/a:{plugin}:/mine/b"})
+        assert variable() == f"/mine/a:/mine/b:{plugin}"
+        assert not os.listdir(claude), "不改动 Claude Code 的设置"
 
         def cli(*args):
             return subprocess.run([os.path.dirname(SERVER) + "/cerdr", "confirm", *args], capture_output=True, text=True,
                                   timeout=10, env={**ENV, "CERDR_DIR": s.base + "/run"}).stdout
-        assert cli().startswith("没有开启") and cli("on").startswith("已经开启") and "CERDR_CLI" in text()
-        assert cli("off").startswith("没有开启") and text().split() == ["{}"]
+        assert cli().startswith("已经开启") and cli("off").startswith("没有开启") and cli().startswith("没有开启")
+        assert "新打开的终端" in cli("on")
+
+        # 最初的版本写在用户的设置里：去掉它，其余内容、顺序、格式和权限不变，算作已经同意
+        command = '[ -x "$CERDR_CLI" ] && exec "$CERDR_CLI" hook; exit 0'
+        old = {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": command, "timeout": 604800}]}
+        mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo mine"}]}
+        plain = {"theme": "dark", "model": "x", "permissions": {"allow": ["Bash(ls:*)"], "deny": []}, "名字": "中文"}
+        for before, now in [({**plain, "hooks": {"PermissionRequest": [old]}}, plain),
+                            ({**plain, "hooks": {"PermissionRequest": [mine, old], "Stop": [mine]}},
+                             {**plain, "hooks": {"PermissionRequest": [mine], "Stop": [mine]}})]:
+            for indent, end in [(2, ""), (4, "\n")]:
+                s.stop()
+                os.remove(s.base + "/state/claude-hook.json")
+                text(json.dumps(before, ensure_ascii=False, indent=indent) + end)
+                os.chmod(path, 0o600)
+                s.start(CLAUDE_CONFIG_DIR=claude)
+                c = s.client()
+                assert c.req("confirm.get")["on"]
+                assert text() == json.dumps(now, ensure_ascii=False, indent=indent) + end, text()
+                assert os.stat(path).st_mode & 0o777 == 0o600
+        # 设置文件是链接时，改它指向的文件。看不懂的，以及没有这一条的，不改动
+        os.rename(path, s.base + "/real.json")
+        os.symlink(s.base + "/real.json", path)
+        text(json.dumps({"hooks": {"PermissionRequest": [old]}}))
+        restart()
+        assert c.req("confirm.get")["on"] and os.path.islink(path) and json.loads(text()) == {}
+        for same in ['{\n "a": 1,\n oops "$CERDR_CLI" hook\n}', "[]", '{"hooks": []}', '{"b":1,   "hooks": {"PermissionRequest": {}}}']:
+            text(same)
+            restart()
+            assert c.req("confirm.get")["available"] and text() == same
 
 
 def test_confirm(_):
-    """agent 准备修改文件时请用户确认：结果交给它，在终端里回答时收回，面板留到它停下来。"""
+    """agent 准备修改文件时请用户确认：结果交给它，它断开或结束时收回，面板留到它停下来。"""
     with OwnServer() as s:
         c = s.client()
         opened = c.req("workspace.create", folder="/", argv=["sh"], cols=100, rows=20)
         term, w = opened["panels"][0]["input"]["term"], opened["workspace"]
         cli = os.path.dirname(SERVER) + "/cerdr"
+        c.req("confirm.set", on=True)
         work = s.base + "/work"
         os.makedirs(work)
 
@@ -1667,28 +1691,33 @@ def test_confirm(_):
             with open(f"{work}/{name}", "w", newline="") as f:
                 f.write(content)
 
-        def say(state, message=""):
+        def say(state):
             """agent 报告自己的状态"""
-            put("say", osc(f"state={state}:kind=permission:msg={base64.b64encode(message.encode()).decode()}"))
+            put("say", osc(f"state={state or 'clear'}"))
             c.send(t="term.text", term=term, text=f". {work}/say\r")
-            soon("状态 " + state, lambda: status() == state)
+            soon("状态 " + state, lambda: (status() or "") == state)
 
         def status():
             t = next(t for t in c.req("term.list")["terms"] if t["term"] == term)
             return (t["status"] or {}).get("state")
 
-        def ask(tool, **given):
+        def ask(tool, mode="default", event="PreToolUse", **given):
             """在终端里运行 hook。与 Claude Code 一样，它自己没有控制终端"""
             for f in ("out", "code"):
                 if os.path.exists(f"{work}/{f}"):
                     os.remove(f"{work}/{f}")
-            put("in", json.dumps({"hook_event_name": "PermissionRequest", "cwd": work, "tool_name": tool, "tool_input": given}))
+            put("in", json.dumps({"hook_event_name": event, "permission_mode": mode, "cwd": work, "tool_name": tool, "tool_input": given}))
             c.send(t="term.text", term=term, text=f'(setsid -w sh -c \'echo $$ > {work}/pid; exec "$CERDR_CLI" hook\' < {work}/in > {work}/out; echo $? > {work}/code) &\r')
 
         def ended(what="hook 结束"):
             soon(what, lambda: os.path.exists(work + "/code") and open(work + "/code").read().strip())
             out = open(work + "/out").read()
-            return json.loads(out)["hookSpecificOutput"]["decision"] if out else None
+            if not out:
+                return None
+            out = json.loads(out)
+            assert out["hookSpecificOutput"].pop("hookEventName") == "PreToolUse"
+            return {"goes_on": out.get("continue", True), "decision": out["hookSpecificOutput"]["permissionDecision"],
+                    "reason": out["hookSpecificOutput"]["permissionDecisionReason"]}
 
         def shown(all_=False):
             return next(((p, i) for p, i in mod_panels(c, w).items() if i["confirms"] and (all_ or i["call"])), (None, None))
@@ -1708,65 +1737,52 @@ def test_confirm(_):
         assert info["mod"] == "review" and info["function"] == "edit.confirm" and panel != mine
         assert info["input"] == {"file": work + "/a.txt", "before": "one\ntwo\none\n", "after": "1\ntwo\none\n",
                                  "create": False, "folder": work, "agent": "Claude Code"}, info
-        say("blocked", "a.txt")
         c.req("call.finish", panel=panel, output={"accept": True})
-        assert ended() == {"behavior": "allow"} and open(work + "/a.txt").read() == "one\ntwo\none\n", "由 agent 自己写入"
-        say("working")
+        assert ended()["decision"] == "allow" and open(work + "/a.txt").read() == "one\ntwo\none\n", "由 agent 自己写入"
 
         # 接连修改时使用同一个面板。意见交给它
         ask("Edit", file_path=work + "/a.txt", old_string="one", new_string="1", replace_all=True)
         again, info = waiting()
         assert again == panel and info["input"]["after"] == "1\ntwo\n1\n", info
-        say("blocked", "a.txt")
         c.req("call.finish", panel=panel, output={"accept": False, "summary": "再想想", "comments": [
             {"line": 3, "code": "1", "text": "不要改这一行"}, {"line": 2, "side": "old", "text": "留着"}]})
         r = ended()
-        assert r["behavior"] == "deny" and "interrupt" not in r, r
+        assert r["decision"] == "deny" and r["goes_on"], r
         for part in ("- 总体：再想想", "- 修改后的第 3 行 `1`：不要改这一行", "- 原来的第 2 行：留着"):
-            assert part in r["message"], r
-        say("working")
+            assert part in r["reason"], r
         ask("Write", file_path=work + "/new.txt", content="new\n")
         _, info = waiting()
         assert info["input"]["create"] is True and info["input"]["before"] == "" and info["input"]["after"] == "new\n"
         c.req("call.finish", panel=panel, output={"accept": False})
         r = ended()
-        assert r["behavior"] == "deny" and r["interrupt"] is True, r
+        assert r["decision"] == "deny" and not r["goes_on"], "没有写意见时停下来"
 
-        # 用户先在终端里回答：收回，不输出任何内容。状态稍晚一些才变化，或者先于询问变化，都不能弄错
-        ask("Write", file_path=work + "/new.txt", content="new\n")
-        waiting()
-        say("blocked", "new.txt")
-        time.sleep(1)
-        assert shown()[0] == panel, "还没有回答时不收回"
-        say("working")
-        assert ended("在终端里回答以后") is None and shown(True)[0] == panel, "面板留着"
-        say("blocked", "b")  # 前一个询问还没有消失时就开始下一个
-        ask("Write", file_path=work + "/b.txt", content="b\n")
-        waiting()
-        say("working")
-        say("blocked", "c")
-        time.sleep(1)
-        assert shown()[0] == panel
-        say("blocked", "d")  # 换成了另一个询问，说明这一个已经回答过
-        assert ended() is None
-        # 按 Esc：Claude Code 结束 hook
-        say("working")
+        # 用户在终端里按 Esc：Claude Code 结束 hook，面板留着
         ask("Write", file_path=work + "/b.txt", content="b\n")
         waiting()
         os.kill(int(open(work + "/pid").read()), signal.SIGTERM)
         soon("取消", lambda: not shown()[0])
+        assert shown(True)[0] == panel
         ended()
-        # 用户关闭面板时，终端里的询问仍然有效
+        # 用户关闭面板时，由它自己询问
         ask("Write", file_path=work + "/b.txt", content="b\n")
         c.req("panel.close", panel=waiting()[0])
         assert ended() is None and not shown(True)[0]
         ask("Write", file_path=work + "/b.txt", content="b\n")
         panel, _ = waiting()
         c.req("call.finish", panel=panel, output={"accept": True})
-        assert ended() == {"behavior": "allow"} and shown(True)[0] == panel
+        assert ended()["decision"] == "allow" and shown(True)[0] == panel
         say("done")
         soon("agent 停下来以后收回面板", lambda: not shown(True)[0])
         assert mod_panels(c, w)[mine]["state"] == {"draft": 1} and list(mod_panels(c, w)) == [mine]
+
+        # agent 已经结束，它运行的命令还在
+        say("working")
+        ask("Write", file_path=work + "/b.txt", content="b\n")
+        waiting()
+        say("")
+        assert ended() is None
+        soon("收回面板", lambda: not shown(True)[0])
 
         # 换行为 \r\n 的文件；看不懂或不适合显示的，由 agent 照常询问
         say("working")
@@ -1787,6 +1803,15 @@ def test_confirm(_):
                             ("Write", {"file_path": work, "content": "y"}), ("Bash", {"command": "ls"}), ("Write", {})]:
             ask(tool, **given)
             assert ended() is None and open(work + "/code").read().strip() == "0" and not shown()[0], (tool, given)
+        # 其它模式下由它自己决定。以前的版本登记的 PermissionRequest 不再使用
+        for more in [{"mode": m} for m in ("auto", "acceptEdits", "plan", "bypassPermissions", "dontAsk", "")] + [{"event": "PermissionRequest"}]:
+            ask("Write", **more, file_path=work + "/b.txt", content="b\n")
+            assert ended() is None and not shown()[0], more
+        # 用户关闭以后，已经在运行的也不再显示
+        c.req("confirm.set", on=False)
+        ask("Write", file_path=work + "/b.txt", content="b\n")
+        assert ended() is None and not shown()[0]
+        c.req("confirm.set", on=True)
         # mod 打不开
         ask("Write", file_path=work + "/b.txt", content="b\n")
         panel, _ = waiting()
@@ -1795,7 +1820,7 @@ def test_confirm(_):
         assert ended() is None
 
         # 不在 cerdr 的终端里时什么都不做：没有变量；变量是继承来的，例如从 cerdr 中打开的编辑器；后台程序已经停止
-        put("in", json.dumps({"cwd": work, "tool_name": "Write", "tool_input": {"file_path": work + "/b.txt", "content": "b"}}))
+        put("in", json.dumps({"hook_event_name": "PreToolUse", "permission_mode": "default", "cwd": work, "tool_name": "Write", "tool_input": {"file_path": work + "/b.txt", "content": "b"}}))
 
         def outside(**env):
             master, slave = os.openpty()
@@ -1820,8 +1845,9 @@ def test_confirm(_):
         outside(**inherited)
         s.start()
         c = s.client()
-        # 登记在设置中的那条命令，在各种情况下都正常结束
-        command = '[ -x "$CERDR_CLI" ] && exec "$CERDR_CLI" hook; exit 0'
+        # 插件中的那条命令，在各种情况下都正常结束
+        with open(os.path.dirname(os.path.dirname(SERVER)) + "/share/cerdr/claude-code/hooks/hooks.json") as f:
+            command = json.load(f)["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
         for env in ({}, {"CERDR_CLI": "/nonexistent/cerdr"}, inherited):
             p = subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True, timeout=10, env={**ENV, **env})
             assert (p.returncode, p.stdout, p.stderr) == (0, "", ""), (env, p)

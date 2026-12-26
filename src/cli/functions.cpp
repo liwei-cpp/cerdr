@@ -139,7 +139,7 @@ int confirm(const std::vector<std::string>& args, const SendRequest& request) {
     if (!c.value("available", false))
         std::printf("没有找到 Claude Code\n");
     else
-        std::printf("%s。设置在 %s\n", c.value("on", false) ? "已经开启" : "没有开启", c.value("file", "").c_str());
+        std::printf("%s\n", !c.value("on", false) ? "没有开启" : args.empty() ? "已经开启" : "已经开启，在新打开的终端里有效");
     return 0;
 }
 

@@ -2,9 +2,8 @@
 //
 // 每次调用恰好有一个结果：完成、取消或失败。等待结果的命令可以中断，之后再继续等。
 //
-// 请用户确认的调用（功能定义中有 "confirm": true）代替 agent 在终端里的询问，那里同时也能回答，
-// 因此随它结束：终端不再等待许可，或者发起的命令断开时，调用取消。面板留到 agent 停下来，
-// 这样接连确认几次时不会反复打开和关闭。
+// 请用户确认的调用（功能定义中有 "confirm": true）代替 agent 在终端里的询问，因此发起的命令断开，
+// 或者终端里的 agent 已经结束时，调用取消。面板留到 agent 停下来，这样接连确认几次时不会反复打开和关闭。
 #pragma once
 #include <uv.h>
 
@@ -34,8 +33,7 @@ private:
         bool queued = false;   // 同一工作区中有另一个调用在使用这个 mod
         bool given = false;    // 调用者指定了 mod
         bool confirms = false;  // 请用户确认
-        std::uint64_t client = 0, opened = 0;  // 确认：发起它的连接；开始显示的时间
-        std::string asking;                    // 确认：终端里同时显示的询问，还不知道时为空
+        std::uint64_t client = 0;  // 确认：发起它的连接
         Json result;           // 结束后的状态和输出，没有结束时为 null
         std::vector<Request> waiters;
     };
@@ -45,7 +43,7 @@ private:
     void finish(Call& c, const std::string& status, Json output, const std::string& message = {},
                 bool next = true);
     void openNext(const std::string& workspace, const std::string& mod, bool confirms);
-    void watch();
+    void closeKept();
     bool busy(const std::string& term) const;
     void showWindow(const std::string& workspace);
     Call& find(const Json& params);
@@ -61,12 +59,12 @@ private:
     std::list<Call> calls_;  // 按发起的顺序，包括最近结束的
 
     struct Agent {
-        std::string state, message;  // 终端里的程序报告的状态，例如 blocked；正在询问什么
+        std::string state;  // 终端里的程序报告的状态，例如 working，没有时为空
         std::uint64_t since = 0;
     };
     std::map<std::string, Agent> agents_;      // 按终端
     std::map<std::string, std::string> kept_;  // 已经确认过、留给下一次的面板 → 终端
-    Handle<uv_timer_t> watching_;              // 有确认或者留着的面板时运行
+    Handle<uv_timer_t> watching_;              // 有留着的面板时运行
 };
 
 }  // namespace cerdr

@@ -27,6 +27,7 @@ build/bin/cerdr                       # 打开窗口
 | `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`workspaces`、`terminals`，`theme` 颜色和字体，`terminal_view` 显示一个终端并处理输入，`terminal_painter` 绘制，`links` 找出文字中的网址和路径，`compare` 比较两段文字，`agent_guide` 供 agent 阅读的说明，`edit_confirm` “写入之前确认”的开关；`server_link` 连接和 `catalog` 不提供给 mod |
 | `src/window/shell` | QML 模块 `Cerdr.Shell`，窗口框架：`Main` 焦点、cerdr 自己的操作和提示，`PanelArea` 摆放面板，`PanelSlot` 一个面板和它的标题栏，`Question` 关闭前请用户确认，`panel_host` 加载 mod |
 | `mods`、`functions`、`layouts`、`triggers.json` | 自带的 mod、功能、layout 和触发规则（包括全部快捷键），构建时复制到 `build/share/cerdr` |
+| `integrations/claude-code` | 只在 cerdr 的终端里加载的 Claude Code 插件，其中的 hook 运行 `cerdr hook` |
 | `examples/mods` | 示例 mod，由窗口测试检查能否使用 |
 
 ## 必须遵守
@@ -40,7 +41,7 @@ build/bin/cerdr                       # 打开窗口
 - 窗口只通过协议做事，不直接读写项目文件或启动命令；启动本机 server 和读取自己的设置除外。
 - 后台程序增加窗口必需的能力时，在 `connection.cpp` 的 `caps` 中加一项，并在 `server_link.cpp` 中检查，否则新窗口连上旧的后台程序会出现奇怪的现象。
 - 协议有变化时，同时更新 `docs/protocol.md` 和 `tests/protocol_test.py`。测试要在 `local` 和 `remote` 两种方式下都通过。
-- `cerdr hook` 对用户所有的 Claude Code 都会运行：任何问题都不能输出内容或报错，要让 Claude Code 照常询问。修改后用真正的 Claude Code 检查一次。
+- `cerdr hook` 在用户每次修改文件时运行：除了用户的回答，任何问题都不能输出内容或报错，要让 Claude Code 照常询问。不在 cerdr 里时，Claude Code 的表现要与没有安装 cerdr 完全相同，不改动用户的设置。修改后用真正的 Claude Code 检查一次。
 - 其它机器只能发来应答和 `fromMachine` 中列出的事件，不能让本机执行任何操作。
 
 ## 已知的坑

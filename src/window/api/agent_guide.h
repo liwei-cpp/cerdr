@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
+#include <functional>
 
 class ServerLink;
 class QJsonObject;
@@ -22,7 +23,7 @@ class AgentGuide : public QObject {
     Q_PROPERTY(bool wanted READ wanted NOTIFY changed)
 public:
     AgentGuide(ServerLink* link, QObject* parent);
-    void load();
+    void load(std::function<void()> then);  // 取得以后调用 then
 
     QString agent() const { return agent_; }
     QString file() const { return file_; }

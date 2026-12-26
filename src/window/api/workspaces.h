@@ -1,6 +1,7 @@
 // 工作区。内容由 server 保存，这里转换为 QML 可以使用的对象。
 #pragma once
 #include <QJSValue>
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QPointer>
 #include <QSizeF>
@@ -26,6 +27,7 @@ class PanelInfo : public QObject {
     Q_PROPERTY(QString asks READ asks NOTIFY asksChanged)
     Q_PROPERTY(QString function READ function NOTIFY modChanged)  // 直接打开的 mod 为空
     Q_PROPERTY(QString mod READ mod NOTIFY modChanged)
+    Q_PROPERTY(bool confirms READ confirms NOTIFY modChanged)  // agent 准备修改文件，请用户确认。不是用户打开的
     Q_PROPERTY(bool titled READ titled NOTIFY titledChanged)  // 上方有标题栏
     Q_PROPERTY(bool switchable READ switchable NOTIFY modChanged)  // 可以换用能做同一件事的另一个 mod
     // 与它在同一个位置、一次只显示一个的面板，包括它自己；没有排成标签页时为空
@@ -53,7 +55,9 @@ public:
     QString call() const { return call_; }
     bool titled() const { return titled_; }
     bool switchable() const { return switchable_; }  // 打开能做同一件事的 mod 时，由它代替
-    bool confirms() const { return confirms_; }  // agent 准备修改文件，请用户确认。不是用户打开的
+    bool confirms() const { return confirms_; }
+    // 请用户做的事刚刚出现，用户还来不及看清
+    Q_INVOKABLE bool justAsked() const { return !asked_.isValid() || asked_.elapsed() < 400; }
     PanelInfo* target() const { return target_; }
     bool maximized() const { return maximized_; }
     void setMaximized(bool on);
@@ -90,6 +94,7 @@ private:
     friend class WorkspaceInfo;  // 由它根据全部面板计算以下几项
     void bringToFront();
     QList<PanelInfo*> tabs_;
+    QElapsedTimer asked_;
     int front_ = 0;  // 标签页中显示最大的那个，即最近使用的
     int urgency_ = 0;
     bool hidden_ = false, active_ = false;

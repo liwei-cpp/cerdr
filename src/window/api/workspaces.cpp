@@ -39,6 +39,7 @@ void PanelInfo::update(const QJsonObject& i) {
     }
     if (const QString call = i["call"].toString(); call != call_) {
         call_ = call;
+        asked_.start();
         if (!call.isEmpty()) reveal();  // 有新的请求等用户处理，不能被挡住
         emit callChanged();
     }

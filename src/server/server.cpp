@@ -27,6 +27,7 @@ Server::Server(std::string dir, std::vector<MachineSpec> machines)
       guide_(&loop_, hub_, catalog_, claudeDir(), stateDir() + "/agent-guide.json"),
       hook_(&loop_, hub_, catalog_, claudeDir(), stateDir() + "/claude-hook.json") {
     machines_.focused = [this](const std::string& term) { terminals_.setCurrent(term); };
+    terminals_.environment = [this] { return hook_.environment(); };
     hub_.onRequest("server.stop", [this](const Request& r) {
         r.ok();
         // 稍等片刻，让应答先发送出去

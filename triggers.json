@@ -8,6 +8,7 @@
   { "on": "key:ctrl+shift+w", "call": "panel.close" },
   { "on": "key:ctrl+shift+m", "call": "panel.maximize" },
   { "on": "key:ctrl+shift+p", "call": "mod.menu" },
+  { "on": "key:ctrl+shift+return", "call": "edit.accept" },
 
   // 终端自己使用的，mod 不能占用
   { "on": "key:ctrl+shift+c", "call": null },

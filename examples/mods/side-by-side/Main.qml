@@ -52,6 +52,7 @@ Panel {
             if (call !== "" && (problem || rows.length === 0)) fail(problem || qsTr("没有改动"))
         })
     }
+    onAgreed: if (opinion.text.trim() === "") submit()
     function submit() {
         const text = opinion.text.trim()
         if (idle) return

@@ -149,6 +149,8 @@ Panel {
         comments = comments.filter((c, i) => i !== index)
         save()
     }
+    onAgreed: empty ? decide(true) : Cerdr.notify(qsTr("已经写了意见。要同意写入，请先去掉意见"))
+
     // 决定是否写入。写了意见时不写入，交给 agent 重改
     function decide(accept) {
         commit()
@@ -220,6 +222,14 @@ Panel {
             anchors { left: about.right; leftMargin: 12; verticalCenter: parent.verticalCenter }
             added: root.files.reduce((n, f) => n + f.added, 0)
             removed: root.files.reduce((n, f) => n + f.removed, 0)
+        }
+        Text {
+            objectName: "acceptKeys"
+            visible: root.confirming && !root.idle && root.empty && !!Cerdr.shortcuts["edit.accept"] && x > about.x + about.width + 90
+            anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            text: qsTr("%1 同意").arg(Cerdr.shortcuts["edit.accept"])
+            color: Cerdr.theme.textDim
+            font.pixelSize: Cerdr.theme.smallFontSize
         }
         Text {
             objectName: "refresh"
@@ -348,7 +358,7 @@ Panel {
             objectName: "outcome"
             visible: root.idle
             anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-            text: (root.outcome || qsTr("已经在终端里回答")) + qsTr("，等待下一处修改")
+            text: (root.outcome || qsTr("已经取消")) + qsTr("，等待下一处修改")
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Cerdr.theme.textDim

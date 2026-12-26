@@ -68,7 +68,8 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 提供 [edit.confirm](../functions/edit.confirm.json) 的 mod 在 agent 写入文件之前显示对比，请用户决定。一个 mod 可以同时提供它和 `diff.view`，`input.after` 有值时是前者。例子见 [side-by-side](../examples/mods/side-by-side)。与其它功能不同的是：
 
 - 用 `complete({ accept: true })` 同意写入；写了意见时 `accept` 为 `false`，意见会交给 agent。
-- 用户也可能在终端里回答，这时 `call` 变为空。面板此后还会留着，等待下一处修改，因此 `call` 为空时不要让用户再填写，也不算有没提交的内容；`call` 变化时清除上一次的意见。
+- 用户按“同意”的快捷键（Ctrl+Shift+Enter）时，`Panel` 发出信号 `agreed`，用 `onAgreed` 处理，与点击“同意”按钮相同。显示快捷键用 `Cerdr.shortcuts["edit.accept"]`。
+- 用户也可能在终端里取消，这时 `call` 变为空。面板此后还会留着，等待下一处修改，因此 `call` 为空时不要让用户再填写，也不算有没提交的内容；`call` 变化时清除上一次的意见。
 
 ## 怎样打开
 
@@ -121,9 +122,9 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 | `Cerdr.theme` | 颜色 `background`、`sidebar`、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`addedBackground`、`removedBackground`、`scrollbar`；`terminalFont`；`fontSize`、`smallFontSize`（像素） |
 | `Cerdr.settings` | 用户的 `settings.json` |
 | `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, error => …)` |
-| `Cerdr.confirm` | agent 写入文件之前是否先请用户确认，也由自带的询问界面使用：`agent`、`file`、`available`、`on`、`set(on, error => …)`。要在用户同意后才能开启 |
+| `Cerdr.confirm` | agent 写入文件之前是否先请用户确认，也由自带的询问界面使用：`agent`、`available`、`on`、`set(on, error => …)`。要在用户同意后才能开启 |
 
-- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（用户打开的 mod）、`adjusted`（用户调整过其中面板的摆放）、`panels.items`（打开的面板，每项有 `title`、`function`、`mod`、`input`、`urgency`，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
+- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（用户打开的 mod）、`adjusted`（用户调整过其中面板的摆放）、`panels.items`（打开的面板，每项有 `title`、`function`、`mod`、`input`、`urgency`，`confirms`：正在代替 agent 询问，不是用户打开的，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
 - `Terminal`：`address`、`label`（用来显示的名字）、`name`（用户起的）、`title`（其中的程序设置的）、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`state`（`idle`、`working`、`done`、`blocked`、`error` 或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`running`（前台有程序在运行，停在命令提示符时为 `false`）、`program`（它的名称）、`ended`、`exitCode`。
 - `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。用户按住 Ctrl 点击网址或文件路径时发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
 

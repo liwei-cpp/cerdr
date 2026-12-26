@@ -1,0 +1,8 @@
+{
+  "id": "edit.accept",
+  "version": 1,
+  "title": "同意文件修改",
+  "description": "同意当前工作区中正在请用户确认的修改。已经写了意见时不起作用。",
+  "builtin": true,
+  "input": {}
+}

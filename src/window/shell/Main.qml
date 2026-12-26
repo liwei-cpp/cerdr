@@ -21,6 +21,7 @@ Window {
     // cerdr 自己提供的功能，说明见 functions 目录
     function operate(name, input) {
         if (name === "panel.close") return closeActive()
+        if (name === "edit.accept") return acceptEdit()
         closeOverlay()
         switch (name) {
         case "workspace.create": return Cerdr.workspaces.create(input)
@@ -84,6 +85,15 @@ Window {
         if (reasons.length === 0) return action()
         question.ask({ about: about, over: over, title: qsTr("关闭“%1”？").arg(short(title)), reasons: reasons,
                        agree: qsTr("关闭"), closing: true, action: action })
+    }
+    // 同意 agent 准备写入的修改。要让用户先看到改了什么，因此看不见或者刚刚出现时不算
+    function acceptEdit() {
+        if (asking || Shell.overlays.count > 0) return
+        const view = viewOf(Cerdr.workspaces.current)
+        const host = view && view.hosts().find(h => h.info.confirms && h.info.asks)
+        if (!host || !host.panel) Cerdr.notify(qsTr("没有等你确认的文件修改"))
+        else if (host.info.hidden) host.info.reveal()
+        else if (!host.info.justAsked()) host.panel.agreed()
     }
     function maximize() {
         const host = Cerdr.workspaces.current ? viewOf(Cerdr.workspaces.current).activeHost() : null

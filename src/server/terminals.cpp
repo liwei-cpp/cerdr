@@ -141,6 +141,9 @@ void Terminals::create(const Request& r) {
                    {"CERDR_TERM", addr.str()}, {"CERDR_DIR", dir_},
                    {"CERDR_CLI", siblingProgram("cerdr")}, {"PATH", pathWithCli()}};
 
+    if (environment)
+        for (const auto& [name, value] : environment()) program.env[name] = value;
+
     const std::string id = addr.id();
     auto started = [this, r, id](const std::string& error) {
         const auto it = sessions_.find(id);

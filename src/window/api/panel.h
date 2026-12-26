@@ -73,6 +73,8 @@ public:
     }
 
 signals:
+    // 用户按了“同意”的快捷键。只发给正在请用户确认（edit.confirm）的面板，与点击其中的“同意”按钮相同
+    void agreed();
     void inputChanged();
     void focusItemChanged();
     void titleChanged();

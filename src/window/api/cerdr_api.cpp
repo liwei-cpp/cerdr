@@ -14,8 +14,7 @@ CerdrApi::CerdrApi(QObject* parent)
         catalog_.load(safe_);
         terminals_.load();
         workspaces_.load();
-        guide_.load();
-        confirm_.load();
+        guide_.load([this] { confirm_.load(); });  // 两件事都要询问时，先问前一件
     });
     connect(&terminals_, &Terminals::failed, this, &CerdrApi::notified);
     connect(&workspaces_, &Workspaces::failed, this, &CerdrApi::notified);
@@ -138,7 +137,7 @@ void CerdrApi::pin(const QString& function, const QString& mod) {
 QVariantMap CerdrApi::shortcuts() const {
     QVariantMap found;
     for (const QJsonObject& t : catalog_.triggers()) {
-        const QString function = t["call"].toString(), keys = Catalog::keysOf(t).toString(QKeySequence::PortableText);
+        const QString function = t["call"].toString(), keys = Catalog::keysOf(t).toString(QKeySequence::PortableText).replace("Return", "Enter");
         if (!keys.isEmpty() && !found.contains(function)) found.insert(function, keys);
     }
     return found;

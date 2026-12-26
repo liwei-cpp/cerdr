@@ -14,9 +14,7 @@ namespace {
 
 constexpr std::size_t kKeepResults = 100;        // 结束后仍可以取得结果的调用个数
 constexpr std::uint64_t kWindowStartMs = 15000;  // 窗口启动期间不重复打开
-// 确认：agent 报告状态和发起调用是两条路，先后不定，因此等状态稳定以后再判断
-constexpr std::uint64_t kWatchMs = 100, kSettledMs = 300, kStartedMs = 500;
-constexpr std::uint64_t kNeverAskedMs = 3000;  // 这么久以后终端里仍没有询问，说明已经回答过了
+constexpr std::uint64_t kWatchMs = 100, kSettledMs = 300;  // agent 停下来这么久以后，收回留着的面板
 
 const auto kIgnore = [](const Json&, const RequestError*) {};
 
@@ -84,9 +82,13 @@ Calls::Calls(uv_loop_t* loop, Hub& hub, const Catalog& catalog, Workspaces& work
         const std::string term = text(e, "term");
         if (text(e, "t") == "term.info") {
             const Json status = e.value("status", Json());
-            Agent now{status.is_object() ? text(status, "state") : "", status.is_object() ? text(status, "message") : "", uv_now(loop_)};
-            Agent& old = agents_[term];
-            if (now.state != old.state || now.message != old.message) old = std::move(now);
+            const std::string state = status.is_object() ? text(status, "state") : "", before = agents_[term].state;
+            if (state == before) return;
+            agents_[term] = {state, uv_now(loop_)};
+            // agent 意外结束时，它运行的命令可能还在
+            if (state.empty())
+                for (Call& c : calls_)
+                    if (c.confirms && c.term == term && c.result.is_null()) finish(c, "cancelled", nullptr, "发起的程序已经结束");
             return;
         }
         if (text(e, "t") != "term.exit") return;
@@ -144,7 +146,7 @@ void Calls::start(const Request& r) {
     // 同一个终端再次发起时，新的代替旧的。面板继续使用，其中写了一半的内容还在，因此不能先让给排队的
     bool takesOver = false;
     for (Call& old : calls_) {
-        // 确认总是由断开的连接或终端的状态结束，还没有结束的都有人在等，例如几个子 agent，因此依次显示
+        // 确认随发起的连接结束，还没有结束的都有人在等，例如几个子 agent，因此依次显示
         if (c.confirms) break;
         if (!old.result.is_null() || old.function != c.function || old.term != c.term || c.term.empty()) continue;
         const bool same = old.mod == c.mod && old.workspace == c.workspace && !mod.multiple && !old.queued;
@@ -174,9 +176,6 @@ void Calls::start(const Request& r) {
 
 void Calls::open(Call& c) {
     c.queued = false;
-    c.opened = uv_now(loop_);
-    if (c.confirms)
-        uv_timer_start(watching_.get(), [](uv_timer_t* t) { static_cast<Calls*>(t->data)->watch(); }, kWatchMs, kWatchMs);
     Json p{{"function", c.function}, {"mod", c.mod}, {"input", c.input}};
     if (c.answers) p["call"] = c.id;
     // 还没有任何工作区时，以这个 mod 为主体新建一个
@@ -194,7 +193,7 @@ void Calls::open(Call& c) {
                       return;
                   }
                   if (!inWorkspace) c->workspace = text(ok, "workspace");
-                  // 终端里同时也在询问，窗口关着时与没有这个面板时一样等待
+                  // 窗口关着时，与 agent 在终端里询问一样等待
                   if (!c->confirms) showWindow(c->workspace);
                   const std::string panel = text(inWorkspace ? ok : ok["panels"][0], "panel");
                   kept_.erase(panel);
@@ -214,8 +213,12 @@ void Calls::finish(Call& c, const std::string& status, Json output, const std::s
     for (const Request& w : std::exchange(c.waiters, {})) w.ok(c.result);
     if (!panel.empty()) {
         workspaces_.release(panel);
-        if (keep) kept_[panel] = c.term;
-        else hub_.call(0, "panel.close", {{"panel", panel}}, kIgnore);
+        if (keep) {
+            kept_[panel] = c.term;
+            uv_timer_start(watching_.get(), [](uv_timer_t* t) { static_cast<Calls*>(t->data)->closeKept(); }, kWatchMs, kWatchMs);
+        } else {
+            hub_.call(0, "panel.close", {{"panel", panel}}, kIgnore);
+        }
     }
     if (next) openNext(workspace, mod, confirms);
 }
@@ -225,33 +228,16 @@ bool Calls::busy(const std::string& term) const {
     return it != agents_.end() && (it->second.state == "working" || it->second.state == "blocked");
 }
 
-// 用户可能在终端里回答了。agent 不会通知发起的命令，只能从它报告的状态得知。
-// 不报告状态的 agent 无法判断，由发起的命令断开来结束
-void Calls::watch() {
+// agent 停下来以后，不再需要留着的面板
+void Calls::closeKept() {
     const std::uint64_t now = uv_now(loop_);
-    std::vector<Call*> answered;
-    bool waiting = !kept_.empty();
-    for (Call& c : calls_) {
-        if (!c.confirms || c.queued || !c.result.is_null()) continue;
-        waiting = true;
-        const auto agent = agents_.find(c.term);
-        if (agent == agents_.end() || agent->second.state.empty()) continue;
-        const Agent& a = agent->second;
-        if (now - a.since < kSettledMs || now - c.opened < kStartedMs) continue;
-        if (a.state == "blocked" && c.asking.empty()) c.asking = a.message;
-        const bool asks = a.state == "blocked" && a.message == c.asking;
-        if (!asks && (!c.asking.empty() || now - c.opened > kNeverAskedMs)) answered.push_back(&c);
-    }
-    for (Call* c : answered)
-        if (c->result.is_null()) finish(*c, "cancelled", nullptr, "已经在终端里回答");
-    // agent 停下来以后，不再需要留着的面板
     for (auto it = kept_.begin(); it != kept_.end();) {
         const auto agent = agents_.find(it->second);
         const bool stopped = !busy(it->second) && (agent == agents_.end() || now - agent->second.since >= kSettledMs);
         if (stopped) hub_.call(0, "panel.close", {{"panel", it->first}}, kIgnore);
         it = stopped ? kept_.erase(it) : std::next(it);
     }
-    if (!waiting) uv_timer_stop(watching_.get());
+    if (kept_.empty()) uv_timer_stop(watching_.get());
 }
 
 // 在同一个工作区中等待使用这个 mod 的下一个调用

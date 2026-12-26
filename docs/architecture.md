@@ -36,7 +36,7 @@
 | `workspaces` | 工作区及其保存 |
 | `calls` | 一次功能调用从发起到返回结果的过程；窗口关着时打开它 |
 | `agent_guide` | 供 agent 阅读的说明：什么时候询问用户，写入和更新文件 |
-| `claude_hook` | “写入之前确认”的开关，写在 Claude Code 的设置里。显示和回答由 `cerdr hook` 与 `calls` 完成 |
+| `claude_hook` | “写入之前确认”的开关：决定新建的终端里是否加载 `integrations/claude-code` 中的插件。显示和回答由 `cerdr hook` 与 `calls` 完成 |
 | `background`、`text_file` | 在工作线程中运行，依次运行；读写整个文件。供其它模块使用 |
 
 - 每个模块向 `hub` 登记自己处理的请求和发出的事件，并说明事件发给谁。`hub` 不认识具体的请求。

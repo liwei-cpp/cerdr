@@ -1,0 +1,5 @@
+{
+  "name": "cerdr",
+  "version": "1.0.0",
+  "description": "在 cerdr 的终端里修改文件之前，先显示对比，请用户决定。只由 cerdr 的终端加载。"
+}

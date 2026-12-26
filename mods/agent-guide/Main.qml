@@ -72,7 +72,7 @@ Panel {
 
             Text {
                 width: parent.width
-                text: root.confirm ? qsTr("%1 写入文件之前，先显示对比？").arg(Cerdr.confirm.agent)
+                text: root.confirm ? qsTr("%1 写入文件之前，先让你看过？").arg(Cerdr.confirm.agent)
                                    : qsTr("让 %1 使用 cerdr 的功能？").arg(root.guide.agent)
                 wrapMode: Text.Wrap
                 color: Cerdr.theme.textStrong
@@ -81,7 +81,7 @@ Panel {
             Text {
                 width: parent.width
                 text: root.confirm
-                      ? qsTr("它在终端里询问“是否允许修改”时，旁边会显示修改前后的对比。你可以同意，也可以在某一行写下意见，让它改好再来。直接在终端里回答也一样有效。\n\n只在 cerdr 的终端里起作用，在其它地方使用 %1 时与原来完全一样。它不询问的时候（例如自动模式）不会显示。").arg(Cerdr.confirm.agent)
+                      ? qsTr("它准备修改文件时，旁边会显示修改前后的对比，代替终端里的询问。你可以同意，也可以在某一行写下意见，让它改好再来。\n\n只在 cerdr 的终端里起作用，在其它地方使用 %1 时与原来完全一样。自动模式下它不需要你同意，也就不会显示。").arg(Cerdr.confirm.agent)
                       : qsTr("安装一份说明后，它就知道可以使用下面的功能。例如你说“改完让我看一下”，它会打开相应的面板，等你处理完再继续。")
                 wrapMode: Text.Wrap
                 color: Cerdr.theme.text
@@ -145,7 +145,7 @@ Panel {
             Text {
                 width: parent.width
                 text: root.confirm
-                      ? qsTr("会在 %1 中增加一条 hook，不改动其它设置。随时可以运行 cerdr confirm off 去掉。").arg(Cerdr.shortPath(Cerdr.confirm.file))
+                      ? qsTr("不改动 %1 的设置。以后可以运行 cerdr confirm off 关闭。").arg(Cerdr.confirm.agent)
                       : qsTr("只写入 %1，不改动 %2 的其它设置。已经在运行的 %2 要重新打开才会生效。")
                         .arg(Cerdr.shortPath(root.guide.file)).arg(root.guide.agent)
                 textFormat: Text.PlainText

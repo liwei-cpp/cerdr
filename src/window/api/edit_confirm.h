@@ -11,8 +11,7 @@ class EditConfirm : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("使用 Cerdr.confirm")
-    Q_PROPERTY(QString agent READ agent NOTIFY changed)    // agent 的名称
-    Q_PROPERTY(QString file READ file NOTIFY changed)      // 开关写在哪个文件里
+    Q_PROPERTY(QString agent READ agent NOTIFY changed)      // agent 的名称
     Q_PROPERTY(bool available READ available NOTIFY changed)  // 已经安装了这个 agent
     Q_PROPERTY(bool on READ on NOTIFY changed)
     // 用户还没有决定，需要询问。窗口关闭之前只询问一次
@@ -22,7 +21,6 @@ public:
     void load();
 
     QString agent() const { return agent_; }
-    QString file() const { return file_; }
     bool available() const { return available_; }
     bool on() const { return on_; }
     bool wanted() const { return ask_ && !shown_; }
@@ -39,6 +37,6 @@ private:
     void apply(const QJsonObject& m);
 
     ServerLink* link_;
-    QString agent_, file_;
-    bool available_ = false, on_ = false, ask_ = false, shown_ = false;
+    QString agent_;
+    bool loaded_ = false, available_ = false, on_ = false, ask_ = false, shown_ = false;
 };

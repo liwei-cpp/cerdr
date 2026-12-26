@@ -136,7 +136,7 @@
 - 功能没有 `output` 时，打开面板就算完成。
 - `call.finish` 的 `output` 不符合定义时返回错误 `bad_output`，调用仍在等待。
 - 调用在本机进行。其它机器上的终端还不能使用功能。
-- 功能定义中有 `"confirm": true` 的调用代替 agent 在终端里的询问：发起的连接断开，或者那个终端不再等待许可时，结果为 `cancelled`。
+- 功能定义中有 `"confirm": true` 的调用代替 agent 在终端里的询问：发起的连接断开，或者那个终端里的 agent 已经结束时，结果为 `cancelled`。
 
 ### 供 agent 阅读的说明
 
@@ -151,8 +151,10 @@
 
 `confirm.get` 的结果和 `confirm.changed` 事件内容相同：
 
-- `agent`：名称，目前只有 Claude Code；`available`：是否已经安装；`file`：开关写在哪个设置文件里。
+- `agent`：名称，目前只有 Claude Code；`available`：是否已经安装。
 - `on`：已经开启；`ask`：用户还没有决定，需要询问。
+
+没有关闭时，新建的终端里有环境变量 `CLAUDE_CODE_PLUGIN_DIRS`，指向随 cerdr 提供的 Claude Code 插件，其中的 hook 运行 `cerdr hook`，由它发起 `edit.confirm`。
 
 ### mod 和 layout
 

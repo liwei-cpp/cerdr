@@ -11,9 +11,10 @@ AgentGuide::AgentGuide(ServerLink* link, QObject* parent) : QObject(parent), lin
     });
 }
 
-void AgentGuide::load() {
-    link_->request("guide.get", {}, [this](const QJsonObject& ok, const QString& error) {
+void AgentGuide::load(std::function<void()> then) {
+    link_->request("guide.get", {}, [this, then = std::move(then)](const QJsonObject& ok, const QString& error) {
         if (error.isEmpty()) apply(ok);
+        then();
     });
 }
 

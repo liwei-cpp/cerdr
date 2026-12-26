@@ -81,12 +81,19 @@ std::string asText(const Json& output) {
     return list;
 }
 
-Json decisionOf(const Json& output) {
-    if (output.value("accept", false)) return {{"behavior", "allow"}};
+// 按 Claude Code 规定的格式回答
+Json answerOf(const Json& output) {
+    const auto decide = [](const char* decision, const std::string& reason) {
+        return Json{{"hookSpecificOutput", {{"hookEventName", "PreToolUse"}, {"permissionDecision", decision}, {"permissionDecisionReason", reason}}}};
+    };
+    if (output.value("accept", false)) return decide("allow", "用户在 cerdr 中同意");
     const std::string opinions = asText(output);
+    if (!opinions.empty()) return decide("deny", "用户看过这次修改后没有同意，并写了意见，请按意见修改后再次提交：" + opinions);
     // 没有写意见时与在终端里选择“No”相同：停下来，等用户说明
-    if (opinions.empty()) return {{"behavior", "deny"}, {"message", "用户没有同意这次修改"}, {"interrupt", true}};
-    return {{"behavior", "deny"}, {"message", "用户看过这次修改后没有同意，并写了意见，请按意见修改后再次提交：" + opinions}};
+    Json stop = decide("deny", "用户没有同意这次修改");
+    stop["continue"] = false;
+    stop["stopReason"] = "你没有同意这次修改";
+    return stop;
 }
 
 }  // namespace
@@ -99,8 +106,11 @@ void hookCommand(const std::function<SendRequest()>& connect) {
     if (!terminal) return;
     const SendRequest request = connect();
     if (!request("term.owns", {{"term", term}, {"terminal", terminal}}).value("owns", false)) return;
+    if (!request("confirm.get", Json::object()).value("on", false)) return;
 
     const Json hook = Json::parse(std::cin);
+    // 只代替 Claude Code 询问：其它模式下它自己决定，或者根本不修改
+    if (hook.value("hook_event_name", "") != "PreToolUse" || hook.value("permission_mode", "") != "default") return;
     const auto change = changeOf(hook);
     if (!change) return;
     const std::string folder = hook.value("cwd", "");
@@ -108,11 +118,10 @@ void hookCommand(const std::function<SendRequest()>& connect) {
     if (folder.starts_with('/')) input["folder"] = folder;
     const std::string call =
         request("call.start", {{"function", "edit.confirm"}, {"term", term}, {"folder", folder}, {"input", std::move(input)}}).value("call", "");
-    // 用户在终端里回答，或者关闭了面板时，没有结果
+    // 用户关闭了面板或者 mod 出错时，由 Claude Code 自己询问。用户在终端里按 Esc 时，它会结束这个程序
     const Json result = request("call.wait", {{"call", call}});
     if (result.value("status", "") != "completed") return;
-    std::printf("%s\n", Json{{"hookSpecificOutput", {{"hookEventName", "PermissionRequest"}, {"decision", decisionOf(result["output"])}}}}
-                            .dump().c_str());
+    std::printf("%s\n", answerOf(result["output"]).dump().c_str());
 }
 
 }  // namespace cerdr
