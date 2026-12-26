@@ -62,7 +62,7 @@
 ### 终端信息
 
 ```json
-{"term":"local/t1","name":"","title":"修改登录页面","command":"claude","cwd":"/home/me/app","branch":"main","project":"/home/me/app","repo":"/home/me/app",
+{"term":"local/t1","name":"","title":"修改登录页面","command":"claude","program":"claude","cwd":"/home/me/app","branch":"main","project":"/home/me/app","repo":"/home/me/app",
  "cols":120,"rows":40,
  "status":{"state":"blocked","kind":"permission","message":"approve Bash: rm -rf build","app":"claude-code",
            "title":"","progress":-1,"age":5200},
@@ -70,6 +70,7 @@
 ```
 
 - `name` 是用户起的名字，`title` 是程序设置的标题，已去掉开头的转动符号。
+- `program` 是前台正在运行的程序的名称，停在命令提示符或者程序已经结束时为 `null`。关闭终端会结束它，因此窗口先询问用户。由前台进程得出，不依赖程序自己的报告；在后台运行的（`&`）不算。
 - `cwd` 和 `branch` 是前台程序所在的目录及其 git 分支，每秒检查一次。
 - `project` 是所在的 git 仓库的目录：各个 worktree 都算主仓库，子模块是单独的项目；不在仓库中，或者还没有读到时为空。
 - `repo` 是工作目录的根，worktree 是它自己的目录；不在仓库中时为空。

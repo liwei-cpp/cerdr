@@ -311,6 +311,29 @@ def test_command_and_close(new):
     exit_event(c, kept=False)
 
 
+def test_running_program(new):
+    """前台有没有程序在运行，决定关闭终端前要不要询问用户。"""
+    c = new()
+    c.term = c.req("term.create", machine=MACHINE, cwd="/", cols=60, rows=10, attach=True)["term"]
+    c.until("提示符", lambda: c.screen().strip())
+    assert c.info()["program"] is None, c.info()
+    for line, name in (("sleep 60", "sleep"), ("sleep 61 | cat", "sleep"), ("sleep 62 &", None)):
+        c.to("text", text=line + "\r")
+        c.until(line, lambda: c.info()["program"] == name and line in c.screen(), 5)
+        if name:
+            c.to("key", key="c", mods=2)
+            c.until("回到提示符", lambda: c.info()["program"] is None, 5)
+    c.to("text", text="kill %1\r")
+    # 直接启动的程序就是终端的主进程，没有提示符；结束后只留下画面，不算在运行
+    d = new()
+    term = d.open("sh", "-c", "read x; exit 3")
+    d.until("开始", lambda: d.info().get("program") == "sh")
+    d.to("text", text="\r")
+    exit_event(d, kept=True)
+    d.until("已结束", lambda: d.info()["program"] is None)
+    d.req("term.close", term=term)
+
+
 def test_exit_and_errors(new):
     c = new()
     term = c.open("sh", "-c", "echo bye; exit 3")
@@ -1285,7 +1308,9 @@ def test_run_a_command(new):
         assert not os.path.exists(mark + "/late")
 
 
-ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CERDR", "CLAUDE"))} | {"LC_ALL": "C.UTF-8"}
+# 使用简单的 shell，不受用户自己的设置影响
+ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CERDR", "CLAUDE")) and k != "ENV"} | {
+    "LC_ALL": "C.UTF-8", "SHELL": "/bin/sh", "PS1": "$ "}
 # 不能碰用户真正的 Claude Code 设置
 ENV["CLAUDE_CONFIG_DIR"] = "/nonexistent/cerdr-test"
 

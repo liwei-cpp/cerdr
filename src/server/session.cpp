@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <filesystem>
+#include <fstream>
 
 namespace cerdr {
 namespace {
@@ -59,6 +60,7 @@ bool Session::resolveStart(const std::string& error) {
         poll_->data = this;
         updatePoll();
         git_ = files_.git(folder_);
+        updateProgram();
     }
     const Started started = std::exchange(started_, nullptr);
     started(error);
@@ -109,6 +111,7 @@ Json Session::describe() const {
            {"project", git_.project},
            {"repo", git_.repo},
            {"command", options_.command},
+           {"program", program_ ? Json(*program_) : Json()},
            {"cols", terminal_->size().cols},
            {"rows", terminal_->size().rows},
            {"status", nullptr},
@@ -143,6 +146,26 @@ void Session::reported(StatusReport r) {
     }
     status_.apply(std::move(r), now());
     if (!focused_.empty()) status_.markSeen(now());
+    infoChanged_ = true;
+}
+
+// 关闭终端时会不会结束正在运行的程序。shell 启动的程序有自己的进程组；没有 shell 时，程序就是终端的主进程
+void Session::updateProgram() {
+    front_ = ::tcgetpgrp(pty_.fd);
+    const bool main = front_ <= 0 || front_ == pty_.pid;
+    std::optional<std::string> program;
+    if (!main || !options_.program.argv.empty()) {
+        std::string name;
+        if (!main) {
+            std::ifstream comm("/proc/" + std::to_string(front_) + "/comm");
+            std::getline(comm, name);
+        }
+        // 前台的第一个进程可能已经结束，例如管道中靠前的程序
+        if (name.empty()) name = options_.command.substr(0, options_.command.find(' '));
+        program = cleanText(name, 40);
+    }
+    if (program == program_) return;
+    program_ = std::move(program);
     infoChanged_ = true;
 }
 
@@ -200,6 +223,7 @@ void Session::tick() {
     if (folder.empty()) folder = folderOf(pty_.pid);
     if (!folder.empty()) folder_ = folder;
     git_ = files_.git(folder_);
+    updateProgram();
     publish();
 }
 
@@ -233,6 +257,7 @@ std::optional<bool> Session::processExited(int code) {
     // 用户自己按 Ctrl+C 结束的不算出错
     if (code == 0 || code == 128 + SIGINT || !options_.keepOnFailure || closingAt_) return false;
     exitCode_ = code;
+    program_.reset();
     status_.programEnded(now());
     speaksStatus_ = false;
     noticed("程序已结束，代码 " + std::to_string(code));
@@ -401,6 +426,7 @@ void Session::flush() {
     }
     heldSince_ = 0;
     lastFlush_ = now();
+    if (pty_.fd >= 0 && ::tcgetpgrp(pty_.fd) != front_) updateProgram();
     if (infoChanged_) publish();
     if (terminal_->refresh()) sendScreens();
 }

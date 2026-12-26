@@ -74,6 +74,7 @@ private:
     void reported(StatusReport report);
     void noticed(std::string text);
     void setFocus(const Connection& c, bool focused);
+    void updateProgram();
     void useSizeOf(const Connection& c);
     void toProgram(std::string_view data);
     void flushProgram();
@@ -107,6 +108,8 @@ private:
     StatusBook status_;
     bool speaksStatus_ = false;  // 程序会主动报告状态，不再参考响铃等间接信号
     pid_t reporter_ = 0;         // 报告状态的进程组
+    pid_t front_ = 0;            // 前台的进程组
+    std::optional<std::string> program_;  // 前台程序的名称，停在命令提示符时没有
     std::optional<Notice> notice_;  // 用户还没有看到的通知
     std::optional<int> exitCode_;   // 有值表示程序已结束，只保留画面
     std::uint64_t closingAt_ = 0;

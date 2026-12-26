@@ -44,25 +44,52 @@ private slots:
         QTest::keyClick(win_, Qt::Key_Down, kCtrlShift);
         QTRY_VERIFY(current() != b && findView());
 
-        // 关闭正在等待的 agent 要先确认
+        // 其中有程序在运行，关闭前要先确认。默认是取消；再按一次关闭的快捷键就是同意，一直按住不算
         workspaces_->select(workspace(a));
         QTRY_VERIFY(findView());
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
         QCOMPARE(closing(), a);
         QTest::qWait(50);
         shot("closing");
-        QTest::keyClick(win_, Qt::Key_Escape);
+        QVERIFY2(question().startsWith("关闭“") && question().endsWith(" 正在运行，关闭后会结束"), qPrintable(question()));
+        for (const auto key : {Qt::Key_Escape, Qt::Key_Return}) {
+            QTest::keyClick(win_, key);
+            QTRY_VERIFY(findView());
+            QVERIFY(order().contains(a) && question().isEmpty());
+            QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
+            QCOMPARE(closing(), a);
+        }
+        QTest::mouseClick(win_, Qt::LeftButton, {}, {400, 60});  // 点击别处也是取消
         QTRY_VERIFY(findView());
-        QVERIFY(order().contains(a));
+        qt_handleKeyEvent(win_, QEvent::KeyPress, Qt::Key_W, kCtrlShift, "w");
+        for (int i = 0; i < 3; ++i) qt_handleKeyEvent(win_, QEvent::KeyPress, Qt::Key_W, kCtrlShift, "w", true);
+        qt_handleKeyEvent(win_, QEvent::KeyRelease, Qt::Key_W, kCtrlShift, "w");
+        QTest::qWait(100);
+        QCOMPARE(closing(), a);
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
-        QTest::keyClick(win_, Qt::Key_Return);
         QTRY_VERIFY(!order().contains(a));
         QTRY_VERIFY(findView());
 
+        // 用鼠标和 Tab 键同意；在询问期间结束的，不用再回答
         workspaces_->select(workspace(b));
         QTRY_VERIFY(findView());
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
+        QTRY_COMPARE(closing(), b);
+        agree();
         QTRY_COMPARE(order(), QStringList{shell});
+        run("sleep 60");
+        QTRY_VERIFY(info(current()) && info(current())->running());
+        QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
+        QTRY_VERIFY(!closing().isEmpty());
+        QTest::keyClick(win_, Qt::Key_Tab);
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(order(), QStringList{shell});
+        run("sleep 1");
+        QTRY_VERIFY(info(current()) && info(current())->running());
+        QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
+        QVERIFY(!question().isEmpty());
+        QTRY_COMPARE(order(), QStringList{shell});
+        QTRY_VERIFY(question().isEmpty());
         QTRY_VERIFY(findView());
     }
 
@@ -167,6 +194,51 @@ private slots:
         }
         QTRY_VERIFY(current() == shell && findView());
         QCOMPARE(headings(), QStringList{"/"});
+    }
+
+    // 会不会丢失内容看有没有程序在运行，不看它在不在忙。停在命令提示符时直接关闭
+    void runningPrograms() {
+        const QString shell = current();
+        TerminalInfo* t = info(shell);
+        QVERIFY(!t->running());
+        type("sleep 60");
+        QTRY_VERIFY(t->running());
+        QTRY_COMPARE(t->program(), "sleep");
+        click("button-terminal");  // 用户打开的，焦点随之过去
+        QTRY_COMPARE(workspaces_->current()->terminals().size(), 2);
+        const auto focusSecond = [&] {  // findView 只找第一个终端
+            view_ = qobject_cast<TerminalView*>(win_->activeFocusItem());
+            return view_ && view_->term() != t->address();
+        };
+        QTRY_VERIFY(focusSecond() && view_->plainText().contains("$"));
+        type("sleep 61 | cat");
+        QTRY_VERIFY(workspaces_->current()->terminals()[1]->running());
+
+        // 关闭整个工作区只问一次，列出全部
+        emit workspaces_->closeRequested(workspace(shell));
+        QTRY_COMPARE(question().count('\n'), 2);
+        QCOMPARE(question().count("sleep 正在运行"), 2);
+        QTest::qWait(50);
+        shot("closing-two");
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(focusSecond());
+        QTest::keyClick(win_, Qt::Key_W, kCtrlShift);  // 只有一个面板时，询问显示在它的中间
+        QTRY_VERIFY(!closingPanel().isEmpty());
+        QCOMPARE(question().count('\n'), 1);
+        const QPointF center = item("question")->mapToScene(item("question")->boundingRect().center());
+        QVERIFY(view_->mapRectToScene(view_->boundingRect()).contains(center));
+        QTest::qWait(50);
+        shot("closing-one");
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(focusSecond());
+        QTest::keyClick(win_, Qt::Key_C, Qt::ControlModifier);
+        QTRY_VERIFY(!workspaces_->current()->terminals()[1]->running());
+        QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
+        QTRY_COMPARE(workspaces_->current()->terminals().size(), 1);
+        QVERIFY(question().isEmpty());
+        QTRY_VERIFY(findView());
+        QTest::keyClick(win_, Qt::Key_C, Qt::ControlModifier);
+        QTRY_VERIFY(!t->running());
     }
 
     // 同一个工作区里的两个终端，输入只进入有焦点的那个

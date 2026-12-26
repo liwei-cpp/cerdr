@@ -39,6 +39,7 @@ Panel {
 
     title: qsTr("审阅")
     dirty: !empty
+    dirtyReason: count > 0 ? qsTr("有 %1 条意见还没有提交").arg(count) : qsTr("总体意见还没有提交")
 
     Component.onCompleted: {
         const s = savedState || {}

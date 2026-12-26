@@ -32,6 +32,9 @@ class TerminalInfo : public QObject {
     Q_PROPERTY(bool notified READ notified NOTIFY notifiedChanged)  // 有还没看到的通知
     Q_PROPERTY(double since READ since NOTIFY sinceChanged)  // 进入当前状态的时间，与 Date.now() 相同
     Q_PROPERTY(int urgency READ urgency NOTIFY urgencyChanged)  // 大于 0 表示需要用户处理，越大越紧急
+    // 前台有没有程序在运行，以及它的名称；停在命令提示符时没有
+    Q_PROPERTY(bool running READ running NOTIFY runningChanged)
+    Q_PROPERTY(QString program READ program NOTIFY programChanged)
     Q_PROPERTY(bool ended READ ended NOTIFY endedChanged)       // 程序已结束，只保留画面
     Q_PROPERTY(int exitCode READ exitCode NOTIFY endedChanged)
 public:
@@ -55,6 +58,8 @@ public:
     bool notified() const { return notified_; }
     double since() const { return since_; }
     int urgency() const { return urgency_; }
+    bool running() const { return running_; }
+    QString program() const { return program_; }
     bool ended() const { return ended_; }
     int exitCode() const { return exitCode_; }
 
@@ -73,6 +78,8 @@ signals:
     void notifiedChanged();
     void sinceChanged();
     void urgencyChanged();
+    void runningChanged();
+    void programChanged();
     void endedChanged();
 
 private:
@@ -85,9 +92,9 @@ private:
     }
 
     const QString address_;
-    QString name_, label_, command_, cwd_, branch_, project_, repo_, state_, waitingFor_, message_;
+    QString name_, label_, command_, cwd_, branch_, project_, repo_, state_, waitingFor_, message_, program_;
     int progress_ = -1, urgency_ = 0, exitCode_ = 0;
-    bool notified_ = false, ended_ = false;
+    bool notified_ = false, running_ = false, ended_ = false;
     double since_ = 0;
 };
 

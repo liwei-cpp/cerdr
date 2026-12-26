@@ -38,6 +38,13 @@ QString WindowTest::closingPanel() const {
     return p ? p->id() : QString();
 }
 
+QString WindowTest::question() const {
+    if (!item("question") || !item("question")->isVisible()) return {};
+    QStringList lines{textOf("questionTitle")};
+    for (const QQuickItem* i : items("questionReason")) lines << i->property("text").toString();
+    return lines.join('\n');
+}
+
 // Repeater 创建的元素没有 QObject 上的父子关系，因此沿画面的层次查找
 QList<QQuickItem*> WindowTest::items(const QString& name, QQuickItem* from) const {
     QList<QQuickItem*> found;

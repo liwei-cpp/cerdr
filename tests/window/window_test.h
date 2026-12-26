@@ -36,6 +36,9 @@ protected:
     // ---- 窗口框架的提示 ----
     QString closing() const;       // 正在询问是否关闭的工作区
     QString closingPanel() const;  // 正在询问的面板
+    // 询问的内容：标题，以及会丢失什么，每行一条
+    QString question() const;
+    void agree() { click("question-agree"); }
     void setClosing(WorkspaceInfo* w) { win_->setProperty("asking", QVariant::fromValue<QObject*>(w)); }
     QString problem() const { return win_->property("problem").toString(); }
 

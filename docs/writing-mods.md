@@ -78,7 +78,8 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 | `title` | 显示在列表等处的名称，例如文件名。不设置时使用 mod 的名称 |
 | `workspace` | 所属的工作区。`scope` 为 `window` 时为空，应使用 `Cerdr.workspaces.current` |
 | `focusItem` | 得到键盘焦点时由哪个元素接收输入。不设置表示不需要键盘，点击后焦点回到原处 |
-| `dirty` | 有未提交的内容时设为 `true`，用户关闭或换用别的 mod 之前会先确认 |
+| `dirty` | 现在关闭会丢失内容时设为 `true`，用户关闭或换用别的 mod 之前会先确认。没有内容会丢失时应为 `false`，否则每次关闭都要多回答一次 |
+| `dirtyReason` | 会丢失什么，显示在确认的对话框里，例如“有 2 条意见还没有提交”。不写时显示通用的文字 |
 | `savedState` | 可以保存为 JSON 的状态，重新打开窗口或 mod 更新后交还。修改时要整个重新赋值，例如 `savedState = { text: "…" }`。用户换用别的 mod 再换回来时也会交还；不会收到别的 mod 保存的内容 |
 | `close()` | 关闭面板。有人在等结果时，对方得到“已取消” |
 | `call` | agent 或脚本在等结果时，是这次调用的编号，否则为空。面板已经打开时可能接到新的调用，内容也许已经变化，在 `onCallChanged` 中重新读取 |
@@ -113,7 +114,7 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 | `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, error => …)` |
 
 - `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（已经打开的 mod）、`panels.items`（打开的面板，每项有 `title`、`function`、`mod`）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
-- `Terminal`：`address`、`label`、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`state`（`idle`、`working`、`done`、`blocked`、`error` 或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`ended`、`exitCode`。
+- `Terminal`：`address`、`label`、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`state`（`idle`、`working`、`done`、`blocked`、`error` 或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`running`（前台有程序在运行，停在命令提示符时为 `false`）、`program`（它的名称）、`ended`、`exitCode`。
 - `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。用户按住 Ctrl 点击网址或文件路径时发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
 
 ## 标题栏

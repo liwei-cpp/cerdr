@@ -16,6 +16,7 @@ Panel {
     title: qsTr("左右对照")
     focusItem: opinion
     dirty: opinion.text.trim() !== ""
+    dirtyReason: qsTr("意见还没有提交")
 
     Component.onCompleted: {
         if (savedState) opinion.text = savedState.opinion

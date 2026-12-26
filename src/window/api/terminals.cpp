@@ -37,6 +37,8 @@ void TerminalInfo::update(const QJsonObject& i) {
     set(urgency_,
         state == "blocked" ? kBlocked : state == "error" ? 3 : state == "done" ? 2 : notified_ ? 1 : 0,
         &TerminalInfo::urgencyChanged);
+    set(program_, i["program"].toString(), &TerminalInfo::programChanged);
+    set(running_, i["program"].isString(), &TerminalInfo::runningChanged);
     exitCode_ = i["exit"].toInt();
     set(ended_, i.contains("exit"), &TerminalInfo::endedChanged);
 }

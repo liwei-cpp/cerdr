@@ -93,8 +93,8 @@ private slots:
         QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
         QTRY_VERIFY(item("mod-review"));
         click("mod-review");
-        QTRY_VERIFY(!closingPanel().isEmpty());
-        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(question(), "离开“左右对照”？\n意见还没有提交");
+        agree();
         QTRY_VERIFY(item("review") && !item("sideBySide"));
         QCOMPARE(workspace(agent)->panels()->count(), 2);
         QCOMPARE(workspace(agent)->asks(), "审阅代码改动");
@@ -114,7 +114,7 @@ private slots:
         QTRY_VERIFY(item("opinion")->hasActiveFocus());
         click("use-review");
         QTRY_VERIFY(!closingPanel().isEmpty());
-        QTest::keyClick(win_, Qt::Key_Return);
+        agree();
         QTRY_VERIFY(item("review") && !item("sideBySide"));
         QTRY_VERIFY(textOf("about").startsWith("2 个文件"));
         QCOMPARE(workspace(agent)->asks(), "审阅代码改动");
@@ -396,8 +396,8 @@ private slots:
         QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
         write("x");
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
-        QTRY_VERIFY(!closingPanel().isEmpty());
-        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(question(), "关闭“审阅”？\n有 1 条意见还没有提交");
+        agree();
         QTRY_VERIFY(result("again.txt").contains("\"cancelled\""));
         QVERIFY2(problem().isEmpty(), qPrintable(problem()));
 

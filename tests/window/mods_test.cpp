@@ -129,7 +129,8 @@ private slots:
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
         QTRY_COMPARE(closing(), agent);  // 有未提交的内容，先确认
         QTRY_VERIFY(!item("notes")->hasActiveFocus());
-        QTest::keyClick(win_, Qt::Key_Return);
+        QVERIFY2(question().endsWith("”？\n有还没有保存的内容"), qPrintable(question()));  // 这个 mod 没有说明
+        agree();
         QTRY_COMPARE(order(), QStringList{shell});
         QTRY_VERIFY(findView());
     }

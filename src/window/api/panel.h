@@ -21,8 +21,9 @@ class Panel : public QQuickItem {
     Q_PROPERTY(QQuickItem* focusItem MEMBER focusItem_ NOTIFY focusItemChanged)
     // 显示在列表等处的名称，不设置时使用 mod 的名称
     Q_PROPERTY(QString title MEMBER title_ NOTIFY titleChanged)
-    // 有未提交的内容，关闭前先询问用户
+    // 现在关闭会丢失内容，因此先询问用户。dirtyReason 说明会丢失什么，显示在询问中，例如“有 2 条意见还没有提交”
     Q_PROPERTY(bool dirty MEMBER dirty_ NOTIFY dirtyChanged)
+    Q_PROPERTY(QString dirtyReason MEMBER dirtyReason_ NOTIFY dirtyReasonChanged)
     // agent 或脚本在等这个面板的结果时，是这次调用的编号，完成时应调用 complete；没有人在等时为空。
     // 面板已经打开时可能接到新的调用，内容也许已经变化，应在 onCallChanged 中重新读取
     Q_PROPERTY(QString call READ call NOTIFY callChanged)
@@ -76,6 +77,7 @@ signals:
     void focusItemChanged();
     void titleChanged();
     void dirtyChanged();
+    void dirtyReasonChanged();
     void callChanged();
     void savedStateChanged();
     void closeRequested();
@@ -90,6 +92,7 @@ private:
     QPointer<QQuickItem> focusItem_;
     QString title_;
     bool dirty_ = false;
+    QString dirtyReason_;
     QString call_;
     QVariant savedState_;
 };

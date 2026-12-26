@@ -92,7 +92,7 @@ if(CERDR_WINDOW)
   # 窗口框架，mod 不能使用
   cerdr_qml_module(cerdr_shell Cerdr.Shell src/window/shell SOURCES
     shell.h shell.cpp panel_host.h panel_host.cpp
-    QML Main PanelArea PanelSlot WorkspaceView)
+    QML Main PanelArea PanelSlot Question WorkspaceView)
   target_link_libraries(cerdr_shell PUBLIC cerdr_api)
   set(window_libraries cerdr_shell cerdr_shellplugin cerdr_api cerdr_apiplugin)
 
