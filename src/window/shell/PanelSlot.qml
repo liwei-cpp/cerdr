@@ -8,6 +8,10 @@ Rectangle {
 
     required property PanelInfo panel
     readonly property alias host: loader
+    property bool movable: false  // 可以抓住标题栏拖到别处
+
+    signal dragged(PanelInfo info, point scene)
+    signal dragEnded(bool dropped)
 
     color: Cerdr.theme.background
 
@@ -26,6 +30,23 @@ Rectangle {
         width: parent.width
         height: item && item.panel ? item.panel.implicitHeight : 0
         sourceComponent: PanelHost { info: Shell.bar(slot.panel) }
+
+        DragHandler {
+            id: drag
+            property PanelInfo grabbed: null
+            property bool dropped: true
+            enabled: slot.movable
+            target: null
+            cursorShape: Qt.ClosedHandCursor
+            onActiveChanged: {
+                if (!active) return slot.dragEnded(dropped)
+                const at = centroid.pressPosition, own = bar.item.panel
+                dropped = true
+                grabbed = own && own.panelAt ? own.panelAt(at.x, at.y) : slot.panel  // 标签页上按住的不一定是正在显示的
+            }
+            onCanceled: dropped = false
+            onCentroidChanged: if (active && grabbed) slot.dragged(grabbed, centroid.scenePosition)
+        }
     }
     Text {
         visible: !loader.panel

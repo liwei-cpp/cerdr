@@ -411,6 +411,21 @@ void Workspaces::restart(PanelInfo* p) {
     request("panel.restart", params);
 }
 
+void Workspaces::resize(WorkspaceInfo* w, const QJsonArray& path, const QJsonArray& sizes, std::function<void()> done) {
+    // 布局刚好变化时不调整，不必提示
+    link_->request("workspace.resize", {{"workspace", w->id()}, {"path", path}, {"sizes", sizes}},
+                   [done = std::move(done)](const QJsonObject&, const QString&) { done(); });
+}
+
+void Workspaces::move(PanelInfo* p, const QString& to, const QString& edge) {
+    request("panel.move", {{"panel", p->id()}, {"to", to}, {"edge", edge}});
+}
+
+void Workspaces::tryMove(PanelInfo* p, const QString& to, const QString& edge, std::function<void(QJsonObject)> done) {
+    link_->request("panel.move", {{"panel", p->id()}, {"to", to}, {"edge", edge}, {"try", true}},
+                   [done = std::move(done)](const QJsonObject& ok, const QString&) { done(ok["tree"].toObject()); });
+}
+
 void Workspaces::request(const QString& method, const QJsonObject& params) {
     link_->request(method, params, [this](const QJsonObject&, const QString& error) {
         if (!error.isEmpty()) emit failed(error);

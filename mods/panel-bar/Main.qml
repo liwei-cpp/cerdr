@@ -22,6 +22,12 @@ Panel {
     readonly property real room: right.x - pin.width - 24  // 左边可以使用的宽度
     property var pointed: null  // 鼠标所在的按钮
 
+    // 拖动标题栏时，按住的是哪一个面板
+    function panelAt(x, y) {
+        const i = tabs.visible ? tabs.indexAt(x - tabs.x + tabs.contentX, y) : -1
+        return i >= 0 ? pages[i] : target
+    }
+
     component Button: Rectangle {
         id: button
         property string hint
@@ -83,6 +89,7 @@ Panel {
         model: root.pages
         currentIndex: root.pages.indexOf(root.target)  // 太多时滚动到它
         highlightMoveDuration: 0
+        interactive: contentWidth > width  // 放得下时，拖动是移动面板，不是滚动
         delegate: Item {
             id: tab
             required property PanelInfo modelData
@@ -156,6 +163,7 @@ Panel {
         orientation: ListView.Horizontal
         boundsBehavior: Flickable.StopAtBounds
         clip: true
+        interactive: contentWidth > width
         spacing: 2
         model: root.choices
         delegate: Item {

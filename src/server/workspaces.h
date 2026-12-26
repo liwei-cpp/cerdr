@@ -51,7 +51,7 @@ private:
         std::string folder;
         GitPlace git;
         std::vector<Panel> panels;
-        Arrangement arrangement;  // panels 怎样摆放。只由 insert 和 take 一起修改
+        Arrangement arrangement;  // panels 怎样摆放。增减时只由 insert 和 take 一起修改
         // room 用来决定同一个位置有几个面板时怎样排列
         void insert(Panel p, const Arrangement::Room& room);
         void insertMain(Panel p);  // 作为主体
@@ -65,6 +65,7 @@ private:
     void buildNext(const std::shared_ptr<Building>& b);
     void finishBuilding(const std::shared_ptr<Building>& b);
     void openPanel(const Request& r);
+    void movePanel(const Request& r);
     void closePanel(const Request& r);
     void close(const Request& r);
     void restart(const Request& r);

@@ -380,6 +380,132 @@ private slots:
         QTRY_VERIFY(focused(a));
         QTRY_COMPARE(visible("panelBar").size(), 0);
     }
+
+    // 用鼠标拖动分界线、标题栏和标签页
+    void dragging() {
+        const QString before = current();
+        workspaces_->create({{"folder", "/usr/share"}});
+        QTRY_VERIFY(current() != before && findView());
+        CerdrApi* const api = CerdrApi::of(engine_.get());
+        const auto panel = [&](int i) {
+            return static_cast<PanelInfo*>(workspaces_->current()->panels()->items().value(i));
+        };
+        // 面板在窗口中的位置，看不到时为空
+        const auto rectOf = [&](const PanelInfo* p) {
+            for (QQuickItem* i : items("terminal")) {
+                const auto* v = qobject_cast<TerminalView*>(i);
+                if (!v || !v->isVisible() || v->term() != p->input()["term"].toString()) continue;
+                QQuickItem* slot = i->parentItem()->parentItem()->parentItem();  // 终端 → Panel → PanelHost → PanelSlot
+                return slot->mapRectToScene(slot->boundingRect()).toRect();
+            }
+            return QRect();
+        };
+        const auto shadow = [&] {
+            const QQuickItem* i = item("shadow");
+            return i && i->isVisible() ? i->mapRectToScene(i->boundingRect()).toRect() : QRect();
+        };
+        const auto drag = [&](QPoint from, QPoint to) {
+            QTest::mousePress(win_, Qt::LeftButton, {}, from);
+            for (int k = 1; k <= 8; ++k) QTest::mouseMove(win_, from + (to - from) * k / 8, 5);
+        };
+        const auto drop = [&](QPoint at) { QTest::mouseRelease(win_, Qt::LeftButton, {}, at); };
+
+        api->call("terminal.open");
+        QTRY_VERIFY(panel(1) && !rectOf(panel(1)).isEmpty() && rectOf(panel(1)).top() > rectOf(panel(0)).bottom());
+        QTRY_COMPARE(items("panelBar").size(), 2);
+        QTRY_VERIFY(!items("closePanel").isEmpty());
+        PanelInfo* const a = panel(0);
+        PanelInfo* const b = panel(1);
+        QRect ra = rectOf(a), rb = rectOf(b);
+
+        // 分界线：拖动时立即变化，松手后不变
+        const QPoint line(ra.center().x(), ra.bottom() + 1), up = line - QPoint(0, 120);
+        drag(line, up);
+        QTRY_COMPARE(rectOf(a).height(), ra.height() - 120);
+        shot("dragging-line");
+        drop(up);
+        QTest::qWait(100);
+        QCOMPARE(rectOf(a).height(), ra.height() - 120);
+        QCOMPARE(rectOf(b).height(), rb.height() + 120);
+        QTest::mouseMove(win_, up + QPoint(3, 0));
+        QTRY_VERIFY(item("dividerLine")->isVisible());
+        drag(up, QPoint(up.x(), 0));  // 不能小到看不见
+        drop(QPoint(up.x(), 0));
+        QTest::qWait(100);
+        QCOMPARE(rectOf(a).height(), 40);
+        drag(QPoint(up.x(), rectOf(a).bottom() + 1), line);
+        drop(line);
+        QTRY_COMPARE(rectOf(a).height(), ra.height());
+
+        // 抓住标题栏放到上面那个的右边。阴影就是松手后的位置
+        ra = rectOf(a);
+        rb = rectOf(b);
+        const QPoint title = rb.topLeft() + QPoint(200, 12), right(ra.right() - 40, ra.center().y());
+        drag(title, right);
+        QTRY_VERIFY(!shadow().isEmpty());
+        QTest::qWait(30);
+        shot("dragging-panel");
+        const QRect wanted = shadow();
+        const QImage picture = win_->grabWindow();  // 确实画在面板的上面
+        const QColor accent = api->theme()->accent();
+        QCOMPARE(picture.pixelColor(wanted.topLeft() + QPoint(1, 1)), accent);
+        QCOMPARE(picture.pixelColor(wanted.bottomRight() - QPoint(1, 1)), accent);
+        QVERIFY(item("movingName")->isVisible());
+        QCOMPARE(picture.pixelColor(item("movingName")->mapToScene({4, 13}).toPoint()), api->theme()->raised());
+        QVERIFY(wanted.left() > ra.center().x() - 5 && wanted.height() > 600);
+        QCOMPARE(rectOf(b), rb);  // 松手之前不动
+        QTest::keyClick(win_, Qt::Key_Escape);  // 放弃
+        QTRY_VERIFY(shadow().isEmpty());
+        drop(right);
+        QTest::qWait(100);
+        QCOMPARE(rectOf(b), rb);
+        drag(title, right);
+        QTRY_COMPARE(shadow(), wanted);
+        drop(right);
+        QTRY_COMPARE(rectOf(b), wanted);
+        QTRY_VERIFY(shadow().isEmpty());
+        QTRY_VERIFY(b->active());
+
+        // 放回自己的位置没有变化；放到另一个终端的中间，排成标签页
+        drag(wanted.topLeft() + QPoint(200, 12), wanted.center());
+        QTest::qWait(60);
+        QVERIFY(shadow().isEmpty());
+        QTest::mouseMove(win_, rectOf(a).center() - QPoint(5, 0), 5);
+        QTest::mouseMove(win_, rectOf(a).center(), 5);
+        QTRY_VERIFY(!shadow().isEmpty());
+        drop(rectOf(a).center());
+        QTRY_COMPARE(b->tabs().size(), 2);
+        QTRY_VERIFY(!b->hidden() && a->hidden());
+
+        // 拖动后面的那个标签，放到下边缘；普通的点击仍然是切换
+        click("tab-" + a->id());
+        QTRY_VERIFY(!a->hidden() && b->hidden());
+        const QRect both = rectOf(a);
+        const QPoint bottom(both.center().x(), both.bottom() - 60);
+        drag(middle("tab-" + b->id()), bottom);
+        QTRY_VERIFY(!shadow().isEmpty());
+        shot("dragging-tab");
+        drop(bottom);
+        QTRY_VERIFY(!a->hidden() && !b->hidden());
+        QTRY_VERIFY(rectOf(b).top() > rectOf(a).bottom());
+        QTRY_VERIFY(b->active());
+
+        // 整个工作区的边缘
+        const QPoint edge(both.left() + 4, both.center().y());
+        drag(rectOf(b).topLeft() + QPoint(200, 12), edge);
+        QTRY_COMPARE(shadow().left(), both.left());
+        drop(edge);
+        QTRY_COMPARE(rectOf(b).height(), both.height());
+        QCOMPARE(rectOf(b).left(), both.left());
+        QTRY_VERIFY(std::abs(rectOf(b).width() - both.width() / 3) < 3);
+        QVERIFY2(problem().isEmpty(), qPrintable(problem()));
+        QTRY_COMPARE(items("panelBar").size(), 2);
+        shot("dragged");
+        const QString done = current();
+        workspaces_->closeNow(workspaces_->current());
+        QTRY_VERIFY(!order().contains(done) && !current().isEmpty());
+        QTRY_VERIFY(findView());
+    }
 };
 
 QTEST_MAIN(WorkspacesTest)

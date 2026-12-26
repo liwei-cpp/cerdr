@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <stdexcept>
+#include <utility>
 
 namespace cerdr {
 namespace {
@@ -138,7 +139,7 @@ Arrangement::Node Arrangement::group(Kind kind, std::vector<Node> children, Size
 }
 
 double Arrangement::extent(const Node& n, Kind direction) {
-    double size = direction == Kind::Row ? n.size.width : n.size.height;
+    double size = side(const_cast<Size&>(n.size), direction);
     if (size > 0 || n.kind == Kind::Slot || n.kind == direction) return size;
     for (const Node& c : n.children) size = std::max(size, extent(c, direction));
     return size;
@@ -167,6 +168,7 @@ void Arrangement::normalize(Node& n) {
     if (n.size.width > 0) only.size.width = n.size.width;
     if (n.size.height > 0) only.size.height = n.size.height;
     only.line = n.line;
+    if (n.origin) only.origin = n.origin;  // 外层的大小优先
     n = std::move(only);
 }
 
@@ -205,6 +207,20 @@ Arrangement::Node* Arrangement::mainNode() {
     return n;
 }
 
+Arrangement::Slot* Arrangement::slotOf(const std::string& panel) {
+    for (Slot* s : slots())
+        if (std::ranges::find(s->panels, panel) != s->panels.end()) return s;
+    return nullptr;
+}
+
+bool Arrangement::visible(const Node& n) {
+    return n.kind == Kind::Slot ? n.slot.content || !n.slot.panels.empty() : std::ranges::any_of(n.children, visible);
+}
+
+bool Arrangement::hasRest(const Node& layer) {
+    return std::ranges::any_of(layer.children, [&](const Node& c) { return visible(c) && extent(c, layer.kind) == 0; });
+}
+
 // ---- 摆放 ----
 
 void Arrangement::place(const std::string& panel, const std::string& function, const std::string& mod,
@@ -213,7 +229,7 @@ void Arrangement::place(const std::string& panel, const std::string& function, c
     const auto find = [&](auto&& matches) {
         Slot* found = nullptr;
         for (Slot* s : slots())
-            if (matches(*s) && (!found || (!found->panels.empty() && s->panels.empty()))) found = s;
+            if (!s->own && matches(*s) && (!found || (!found->panels.empty() && s->panels.empty()))) found = s;
         return found;
     };
     Slot* s = find([&](const Slot& x) { return !x.mod.empty() && x.mod == mod; });
@@ -254,6 +270,7 @@ void Arrangement::join(Slot& slot, const std::string& panel, const Room& room) {
         else if (slot.now.empty()) slot.now = wide ? "row" : high ? "column" : "tabs";
         else if (!(slot.now == "row" ? wide : high)) slot.now = "tabs";
     }
+    if (slot.now == "tabs") slot.sizes.clear();
     slot.panels.push_back(panel);
 }
 
@@ -289,31 +306,208 @@ void Arrangement::placeMain(const std::string& panel, const std::string& functio
 }
 
 void Arrangement::remove(const std::string& panel) {
-    for (Slot* s : slots())
-        if (std::erase(s->panels, panel) && s->panels.size() < 2) s->now.clear();
+    Slot* const s = slotOf(panel);
+    if (!s) return;
+    std::erase(s->panels, panel);
+    s->sizes.erase(panel);
+    if (s->panels.size() < 2) {
+        s->now.clear();
+        s->sizes.clear();
+    }
+    if (s->own && s->panels.empty()) {
+        take(s);
+        normalize(root_);
+    }
+}
+
+// ---- 用户的调整 ----
+
+bool Arrangement::resize(const std::vector<std::size_t>& path, const std::vector<double>& pixels) {
+    Node tree = shown(root_);
+    Node* layer = &tree;
+    for (const std::size_t i : path) {
+        if (i >= layer->children.size()) return false;
+        layer = &layer->children[i];
+    }
+    const auto& parts = layer->children;
+    if (parts.empty() || parts.size() != pixels.size() || std::ranges::any_of(pixels, [](double p) { return !(p > 0); }))
+        return false;
+    double whole = 0;
+    for (std::size_t i = 0; i < parts.size(); ++i) whole += pixels[i] + (parts[i].line && i + 1 < parts.size());
+    // 第一个没有指定大小的，仍然占用其余的空间
+    const auto rest = static_cast<std::size_t>(std::ranges::find_if(parts, [&](const Node& c) {
+                          return extent(c, layer->kind) == 0;
+                      }) - parts.begin());
+    // 原来按像素的仍按像素，其余的按比例，窗口大小变化时跟着变。
+    // 有按像素的时，窗口最多给它们 60%（见 docs/protocol.md），用户要的更多时都按比例
+    const bool keep = rest == parts.size() || whole - pixels[rest] <= whole * 0.6;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        if (i == rest) continue;
+        const bool pixel = keep && extent(parts[i], layer->kind) > 1;
+        side(*parts[i].origin, layer->kind) = pixel ? std::max(2.0, pixels[i]) : std::min(1.0, pixels[i] / whole);
+    }
+    return true;
+}
+
+// 取出一个位置，留下的空层由 normalize 去掉
+Arrangement::Node Arrangement::take(const Slot* slot) {
+    const auto [parent, index] = parentOf(slot);
+    Node n = std::move(parent->children[index]);
+    parent->children.erase(parent->children.begin() + static_cast<std::ptrdiff_t>(index));
+    return n;
+}
+
+// 几个面板左右或上下排列时，拆成各自的位置，这样别的面板可以放到其中一个的旁边
+void Arrangement::split(const Slot* slot) {
+    const auto [parent, index] = parentOf(slot);
+    Node& at = parent ? parent->children[index] : root_;
+    std::vector<Node> parts;
+    for (const std::string& panel : at.slot.panels) {
+        Node one;
+        if (parts.empty()) one.slot = at.slot;  // 第一个留在原来的位置，以后打开的仍放在这里
+        else one.slot.own = true;
+        one.slot.function = at.slot.function;
+        one.slot.mod = at.slot.mod;
+        one.slot.panels = {panel};
+        one.slot.now.clear();
+        one.slot.sizes.clear();
+        if (const auto it = at.slot.sizes.find(panel); it != at.slot.sizes.end()) one.size = it->second;
+        parts.push_back(std::move(one));
+    }
+    at = group(at.slot.now == "column" ? Kind::Column : Kind::Row, std::move(parts), at.size, at.line);
+}
+
+bool Arrangement::move(const std::string& panel, const std::string& to, const std::string& edge) {
+    const bool center = edge == "center", before = edge == "left" || edge == "top";
+    if (!center && !before && edge != "right" && edge != "bottom") return false;
+    Slot* from = slotOf(panel);
+    Slot* target = to.empty() ? nullptr : slotOf(to);
+    if (!from || (!target && !to.empty())) return false;
+    std::string beside = to;
+    if (from == target) {
+        // 拖到自己那一组标签页的边缘，是从中分出来；已经在一起的不必再合并
+        if (from->now == "tabs" ? center : to == panel) return false;
+        if (to == panel) beside = from->panels[from->panels.front() == panel];
+    } else if (!target) {
+        std::size_t shown = 0;
+        for (const Slot* s : slots()) shown += s->panels.size();
+        if (shown < 2) return false;
+    }
+    if (center && (!target || from->function != target->function || from->mod != target->mod)) return false;
+
+    if (target && target->now != "tabs" && target->panels.size() > 1) {
+        split(target);
+        from = slotOf(panel);
+    }
+    Node moved;
+    if (from->panels.size() > 1) {  // 几个中的一个，只影响这个工作区
+        moved.slot.function = from->function;
+        moved.slot.mod = from->mod;
+        moved.slot.panels = {panel};
+        moved.slot.own = true;
+        remove(panel);
+    } else {
+        moved = take(from);
+    }
+    moved.size = {};
+    moved.line = true;
+
+    if (center) {
+        Slot& s = *slotOf(beside);
+        if (!moved.slot.own && s.own) {  // 以后打开的放在合并后的这一组里
+            const std::vector<std::string> panels = s.panels;
+            const std::string now = s.now;
+            s = moved.slot;
+            s.panels = panels;
+            s.now = now;
+        }
+        s.panels.push_back(panel);
+        s.now = "tabs";
+        s.sizes.clear();
+        normalize(root_);
+        return true;
+    }
+
+    const Kind kind = edge == "left" || edge == "right" ? Kind::Row : Kind::Column;
+    const auto pair = [&](Node rest, Size size, bool line) {
+        rest.line = true;
+        std::vector<Node> both;
+        both.push_back(before ? moved : rest);
+        both.push_back(before ? std::move(rest) : moved);
+        return group(kind, std::move(both), size, line);
+    };
+    if (!target) {
+        side(moved.size, kind) = 1.0 / 3;
+        root_ = pair(std::move(root_), {}, true);
+    } else {
+        const auto [parent, index] = parentOf(slotOf(beside));
+        Node& at = parent ? parent->children[index] : root_;
+        if (parent && parent->kind == kind) {
+            // 与它平分。它没有指定大小时，两个都分享其余的空间；这一层没有占用其余空间的时，由移来的占用
+            if (hasRest(*parent)) side(moved.size, kind) = side(at.size, kind) /= 2;
+            if (!before) std::swap(moved.line, at.line);
+            parent->children.insert(parent->children.begin() + static_cast<std::ptrdiff_t>(index + !before), std::move(moved));
+        } else {
+            const Size size = std::exchange(at.size, {});
+            const bool line = at.line;
+            side(moved.size, kind) = 0.5;
+            at = pair(at, size, line);
+        }
+    }
+    normalize(root_);
+    // 同一层中没有别的占用其余的空间时，由它占用
+    const auto [parent, index] = parentOf(slotOf(panel));
+    if (parent && parent->kind == kind && !hasRest(*parent)) side(parent->children[index].size, kind) = 0;
+    return true;
 }
 
 // ---- 供窗口使用 ----
 
-Arrangement::Node Arrangement::shown(const Node& n) {
-    Node out = group(n.kind, {}, n.size, n.line);
+Arrangement::Node Arrangement::shown(Node& root) {
+    Node n = expand(root);
+    normalize(n);
+    settle(n);
+    return n;
+}
+
+Arrangement::Node Arrangement::expand(Node& n) {
+    Node out;
     if (n.kind != Kind::Slot) {
-        for (const Node& c : n.children) out.children.push_back(shown(c));
-        return out;
+        out = group(n.kind, {}, n.size, n.line);
+        for (Node& c : n.children) out.children.push_back(expand(c));
+    } else if (n.slot.content || n.slot.now == "tabs") {  // 几个标签页占同一个地方
+        out = n;
+    } else {
+        out = group(n.slot.now == "column" ? Kind::Column : Kind::Row, {}, n.size, n.line);
+        for (const std::string& panel : n.slot.panels) {
+            Node one;
+            one.slot.panels = {panel};
+            one.origin = &n.slot.sizes[panel];
+            one.size = *one.origin;
+            out.children.push_back(std::move(one));
+        }
     }
-    if (n.slot.content || n.slot.now == "tabs") return n;  // 几个标签页占同一个地方
-    out.kind = n.slot.now == "column" ? Kind::Column : Kind::Row;
-    for (const std::string& panel : n.slot.panels) {
-        Node one;
-        one.slot.panels = {panel};
-        out.children.push_back(std::move(one));
-    }
+    out.origin = &n.size;
     return out;
 }
 
+// 占用其余空间的面板关闭后，由第一个按比例的代替，而不是大家一起放大，例如列表应当保持原来的宽度
+void Arrangement::settle(Node& n) {
+    for (Node& c : n.children) settle(c);
+    if (std::ranges::any_of(n.children, [&](const Node& c) { return extent(c, n.kind) == 0; })) return;
+    const auto it = std::ranges::find_if(n.children, [&](const Node& c) { return extent(c, n.kind) <= 1; });
+    if (it != n.children.end()) loosen(*it, n.kind);
+}
+
+void Arrangement::loosen(Node& n, Kind direction) {
+    side(n.size, direction) = 0;
+    if (n.kind != Kind::Slot && n.kind != direction)
+        for (Node& c : n.children) loosen(c, direction);
+}
+
 Json Arrangement::describe() const {
-    Node n = shown(root_);
-    normalize(n);
+    Node copy = root_;
+    const Node n = shown(copy);
     return n.kind != Kind::Slot && n.children.empty() ? Json::object() : describe(n);
 }
 

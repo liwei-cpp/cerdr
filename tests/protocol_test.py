@@ -388,6 +388,8 @@ def shape(client, workspace):
     def named(node):
         if "panel" in node:
             return {**node, "panel": names[node["panel"]]}
+        if "tabs" in node:
+            return {**node, "tabs": [names[p] for p in node["tabs"]]}
         return {k: [named(n) for n in v] if k in ("row", "column") else v for k, v in node.items()}
     return named(w["tree"])
 
@@ -734,6 +736,105 @@ def test_several_in_one_place(_):
             is_(start("terminal", {"width": 5000, "height": 90}, {"width": 60, "height": 9000}), how, 3)
         s.write("layouts/mine.json", {"workspace": {"row": [{"function": "terminal.open", "together": "pile"}]}})
         settled(c, lambda e: any("mine.json" in p and "together" in p for p in e["problems"]))
+
+
+def test_moving_panels(_):
+    """用户拖动分界线和面板：只试一试时不改变；关闭后再打开仍在新的位置；几个中的一个拖出来只影响它自己。"""
+    with OwnServer() as s:
+        for id_, more in {"a": {}, "b": {}, "c": {}, "files": {"placement": "left"}}.items():
+            s.mod(id_, **more)
+        c = s.client()
+        settled(c, lambda e: len([m for m in e["mods"] if not m["bundled"]]) == 4)
+
+        def start(*mods):
+            w = c.req("workspace.create", folder="/tmp")["workspace"]
+            for m in mods:
+                c.req("panel.open", workspace=w, **({"function": "terminal.open"} if m == "terminal" else {"mod": m}))
+            return w
+
+        def id_of(w, name):
+            """a 或 terminal，第二个终端写成 terminal2"""
+            found = [p["panel"] for p in panels(c, w) if p["mod"] == name.rstrip("2")]
+            return found[name.endswith("2")]
+
+        def move(w, what, to, edge, **more):
+            return c.req("panel.move", panel=id_of(w, what), to=to and id_of(w, to), edge=edge, **more)
+
+        def reopen(w, name):
+            n = len(panels(c, w))
+            c.req("panel.close", panel=id_of(w, name))
+            c.until("已经关闭", lambda: len(panels(c, w)) == n - 1)
+            c.req("panel.open", workspace=w, **({"function": "terminal.open"} if name.startswith("terminal") else {"mod": name}))
+
+        def refused(r):
+            assert r.get("code") == "bad_request", r
+
+        term, third = {"panel": "terminal"}, 1 / 3
+        def p(name, **size):
+            return {"panel": name, **size}
+
+        # 分界线：第一个没有指定大小的占用其余的空间，按像素的仍按像素，别的按比例
+        w = start("a", "b", "files")
+        files = p("files", width=250, line=False)
+        assert shape(c, w) == {"row": [files, term, {"column": [p("a", width=0.4), p("b", width=0.4)]}]}
+        c.req("workspace.resize", workspace=w, path=[], sizes=[300, 449, 250])  # 只有后两项之间有线
+        right = {"column": [p("a", width=0.4), p("b", width=0.4)], "width": 0.25}
+        assert shape(c, w) == {"row": [{**files, "width": 300}, term, right]}
+        c.req("workspace.resize", workspace=w, path=[2], sizes=[150, 249])
+        right["column"][1]["height"] = 249 / 400
+        assert shape(c, w)["row"][2] == right
+        reopen(w, "b")
+        assert shape(c, w)["row"][2] == right
+        for path, sizes in (([], [300, 699]), ([1], [1, 2]), ([7], [1, 2]), ([-1], [1, 2]), ([2], [0, 400]), ([2], ["x", 1])):
+            assert "code" in c.req("workspace.resize", workspace=w, path=path, sizes=sizes), (path, sizes)
+        assert shape(c, w)["row"][2] == right
+
+        c.req("workspace.resize", workspace=w, path=[], sizes=[400, 300, 299])  # 合计超过 60%，都按比例
+        assert shape(c, w) == {"row": [{**files, "width": 0.4}, term, {**right, "width": 0.299}]}, shape(c, w)
+
+        # 拖到面板的边缘只切分那个面板，拖到工作区的边缘切分整个工作区
+        w = start("a", "b")
+        before = shape(c, w)
+        tried = move(w, "b", "terminal", "bottom", **{"try": True})["tree"]
+        assert shape(c, w) == before, "只试一试"
+        assert move(w, "b", "terminal", "bottom")["tree"] == tried
+        assert shape(c, w) == {"row": [{"column": [term, p("b", height=0.5)]}, p("a", width=0.4)]}, shape(c, w)
+        reopen(w, "b")
+        assert shape(c, w) == {"row": [{"column": [term, p("b", height=0.5)]}, p("a", width=0.4)]}, "关闭后再打开位置不变"
+        move(w, "a", "b", "right")
+        assert shape(c, w) == {"column": [term, {"row": [p("b"), p("a", width=0.5)], "height": 0.5}]}, shape(c, w)
+        move(w, "a", "", "right")
+        assert shape(c, w) == {"row": [{"column": [term, p("b", height=0.5)]}, p("a", width=third)]}, shape(c, w)
+        move(w, "a", "", "top")
+        assert shape(c, w) == {"column": [p("a", height=third), term, p("b", height=0.5)]}, shape(c, w)
+        move(w, "a", "b", "bottom")
+        assert shape(c, w) == {"column": [term, p("b", height=0.25), p("a", height=0.25)]}, "与它平分"
+        move(w, "terminal", "a", "bottom")  # 占用其余空间的也能移动
+        assert shape(c, w) == {"column": [p("b", height=0.25), p("a", height=0.25), term]}, shape(c, w)
+        for what, to, edge in (("a", "a", "left"), ("a", "b", "center"), ("a", "b", "middle")):
+            refused(move(w, what, to, edge))
+        refused(c.req("panel.move", panel=id_of(w, "a"), to="p999", edge="left"))
+        refused(move(start(), "terminal", "", "left"))  # 只有一个面板
+
+        # 几个终端：拖出来的一个有自己的位置，关闭后这个位置就没有了，以后打开的仍与原来的在一起
+        w = start("terminal", "a")
+        assert shape(c, w) == {"row": [term, term, p("a", width=0.4)]}
+        first, second = id_of(w, "terminal"), id_of(w, "terminal2")
+        move(w, "terminal2", "a", "bottom")
+        assert shape(c, w) == {"row": [term, {"column": [p("a", width=0.4), term]}]}, shape(c, w)
+        reopen(w, "terminal2")
+        assert shape(c, w) == {"row": [term, term, p("a", width=0.4)]}, shape(c, w)
+        # 放到其中一个的旁边，先把它们拆开
+        move(w, "a", "terminal", "bottom")
+        assert shape(c, w) == {"row": [{"column": [term, p("a", height=0.5)]}, term]}, shape(c, w)
+        move(w, "terminal2", "terminal", "top")
+        assert shape(c, w) == {"column": [term, term, p("a", height=0.5)]}, shape(c, w)
+        # 放到中间排成标签页，再从中拖出来
+        move(w, "terminal2", "terminal", "center")
+        assert shape(c, w) == {"column": [{"tabs": ["terminal", "terminal"]}, p("a", height=0.5)]}, shape(c, w)
+        refused(move(w, "terminal", "terminal2", "center"))
+        move(w, "terminal", "terminal", "left")
+        assert shape(c, w) == {"column": [{"row": [p("terminal", width=0.5), term]}, p("a", height=0.5)]}, shape(c, w)
 
 
 def settled(c, check, what="读取完成"):

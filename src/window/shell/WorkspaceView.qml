@@ -19,6 +19,62 @@ PanelArea {
         return seen.find(h => tabs.includes(h.info)) || seen[0] || null
     }
 
+    // ---- 拖动 ----
+
+    adjustable: true
+    onResized: (path, sizes) => Shell.resize(workspace, path, sizes, () => root.resizing = null)
+
+    property PanelInfo moving: null  // 正在拖动的面板
+    property point pointer           // 鼠标的位置
+    property var spot: null          // 松手后放到哪里：to 是另一个面板，为空时是整个工作区；edge 是哪一边
+    property rect shadow             // 松手后的位置和大小，为空时不能放
+    property bool given: false       // 按了 Esc，不再放下
+
+    onDragged: (info, scene) => {
+        if (given) return
+        moving = info
+        pointer = mapFromItem(null, scene.x, scene.y)
+        const next = spotAt(pointer)
+        if (JSON.stringify(next) === JSON.stringify(spot)) return
+        spot = next
+        shadow = Qt.rect(0, 0, 0, 0)
+        if (!next) return
+        // 放下后是什么样由后台决定，这里先问一问
+        Shell.tryMove(info, next.to, next.edge, tree => {
+            if (root.spot !== next || JSON.stringify(tree) === JSON.stringify(root.tree)) return
+            root.shadow = root.arrange(tree).rects[info.id] || Qt.rect(0, 0, 0, 0)
+        })
+    }
+    onDragEnded: dropped => {
+        if (dropped && moving && spot && shadow.width > 0) {
+            Shell.movePanel(moving, spot.to, spot.edge)
+            Cerdr.showPanel(moving)
+        }
+        stopMoving()
+        given = false
+    }
+    function stopMoving() {
+        moving = null
+        spot = null
+        shadow = Qt.rect(0, 0, 0, 0)
+    }
+    function nearest(edges) { return Object.keys(edges).reduce((a, b) => edges[b] < edges[a] ? b : a) }
+    function spotAt(p) {
+        const edges = { left: p.x, top: p.y, right: width - p.x, bottom: height - p.y }, edge = nearest(edges)
+        if (edges[edge] < 0) return null
+        if (edges[edge] < 16) return { to: "", edge: edge }
+        const over = workspace.panels.items.find(x => {
+            const r = places.rects[x.id]
+            return r && !x.hidden && p.x >= r.x && p.y >= r.y && p.x < r.x + r.width && p.y < r.y + r.height
+        })
+        if (!over || over === moving && moving.tabs.length === 0) return null
+        const r = places.rects[over.id], x = (p.x - r.x) / r.width, y = (p.y - r.y) / r.height
+        // 做同一件事的放到中间，排成标签页
+        const same = over !== moving && over.function === moving.function && over.mod === moving.mod && !over.tabs.includes(moving)
+        if (same && Math.abs(x - 0.5) < 0.2 && Math.abs(y - 0.5) < 0.2) return { to: over.id, edge: "center" }
+        return { to: over.id, edge: nearest({ left: x, top: y, right: 1 - x, bottom: 1 - y }) }
+    }
+
     model: workspace.panels
     tree: workspace.tree
     visible: Cerdr.workspaces.current === workspace
@@ -29,5 +85,48 @@ PanelArea {
         text: qsTr("这个工作区里没有打开的面板")
         color: Cerdr.theme.textDim
         font.pixelSize: Cerdr.theme.fontSize
+    }
+    Rectangle {
+        parent: root  // 否则在面板的下面
+        objectName: "shadow"
+        visible: root.shadow.width > 0
+        z: 1
+        x: root.shadow.x
+        y: root.shadow.y
+        width: root.shadow.width
+        height: root.shadow.height
+        color: Qt.alpha(Cerdr.theme.accent, 0.25)
+        border { width: 2; color: Cerdr.theme.accent }
+    }
+    Rectangle {  // 跟着鼠标的名字
+        parent: root
+        objectName: "movingName"
+        visible: root.moving !== null
+        z: 2
+        x: Math.min(root.pointer.x + 12, root.width - width - 4)
+        y: Math.min(root.pointer.y + 12, root.height - height - 4)
+        width: Math.min(240, name.implicitWidth + 20)
+        height: 26
+        radius: 4
+        color: Cerdr.theme.raised
+        border { width: 1; color: Cerdr.theme.border }
+        Text {
+            id: name
+            anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+            verticalAlignment: Text.AlignVCenter
+            text: root.moving ? root.moving.title : ""
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: Cerdr.theme.text
+            font.pixelSize: Cerdr.theme.smallFontSize
+        }
+    }
+    Shortcut {
+        enabled: root.moving !== null
+        sequence: "Escape"
+        onActivated: {
+            root.given = true
+            root.stopMoving()
+        }
     }
 }

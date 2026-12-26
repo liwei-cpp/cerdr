@@ -216,6 +216,12 @@ public:
     // 保存 mod 在这个面板中的内容
     void savePanel(PanelInfo* p, const QString& mod, const QVariant& state);
     void restart(PanelInfo* p);
+    // 用户拖动了分界线：path 是切分树中的一层，sizes 是其中每一份的大小
+    void resize(WorkspaceInfo* w, const QJsonArray& path, const QJsonArray& sizes, std::function<void()> done);
+    // 把面板放到 to 的 edge，to 为空时是整个工作区的边缘
+    void move(PanelInfo* p, const QString& to, const QString& edge);
+    // 只试一试，得到放下后的切分树，不能放时为空
+    void tryMove(PanelInfo* p, const QString& to, const QString& edge, std::function<void(QJsonObject)> done);
 
 signals:
     void readyChanged();

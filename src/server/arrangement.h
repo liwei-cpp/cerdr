@@ -29,6 +29,9 @@ public:
         std::string together;
         std::string now;                  // 现在的排列，只有一个面板时为空
         std::vector<std::string> panels;  // 其中的面板
+        std::map<std::string, Size> sizes;  // 左右或上下排列时，用户调整过的大小
+        // 从几个面板中拖出来的一个，只属于这个工作区。空了就去掉，也不放进别的面板
+        bool own = false;
     };
     // 决定怎样排列时需要知道的：各个面板现在的大小（像素），以及新的面板至少要多大
     struct Room {
@@ -57,6 +60,13 @@ public:
     // 供窗口绘制：只有打开了面板的位置，每个面板一项，格式见 docs/protocol.md。没有时为空对象
     Json describe() const;
 
+    // 以下是用户的调整。做不到时返回 false，什么都不改变。
+    // 拖动分界线：path 是 describe() 中的一层，依次是各层中的次序；pixels 是其中每一份现在的大小
+    bool resize(const std::vector<std::size_t>& path, const std::vector<double>& pixels);
+    // 把面板拖到 to 的 edge（left、right、top、bottom），to 为空时是整个工作区的边缘。
+    // edge 为 center 时与 to 排成标签页，只用于做同一件事的面板
+    bool move(const std::string& panel, const std::string& to, const std::string& edge);
+
 private:
     enum class Kind { Slot, Row, Column };
     struct Node {
@@ -65,18 +75,28 @@ private:
         bool line = true;  // 与后一个之间留一条线
         Slot slot;
         std::vector<Node> children;
+        Size* origin = nullptr;  // 只用于 shown 的结果：调整它的大小时应当修改哪里
     };
     static Node readNode(const Json& j, Kind parent);
     static Node group(Kind kind, std::vector<Node> children) { return group(kind, std::move(children), Size{}, true); }
     static Node group(Kind kind, std::vector<Node> children, Size size, bool line);
     static void normalize(Node& n);
-    static Node shown(const Node& n);  // 去掉没有打开的位置，每个面板一份
+    static Node shown(Node& root);  // 去掉没有打开的位置，每个面板一份
+    static Node expand(Node& n);
+    static void settle(Node& n);
+    static void loosen(Node& n, Kind direction);
+    static double& side(Size& s, Kind direction) { return direction == Kind::Row ? s.width : s.height; }
+    static bool visible(const Node& n);
+    static bool hasRest(const Node& layer);  // 显示的几份中，有没有占用其余空间的
     static Json describe(const Node& n);
     // 在某个方向上希望的大小，0 表示分享其余的空间
     static double extent(const Node& n, Kind direction);
     // 某个位置所在的一层，以及它是其中的第几个。它就是整棵树时，层为空
     std::pair<Node*, std::size_t> parentOf(const Slot* slot);
     Node* mainNode();
+    Slot* slotOf(const std::string& panel);
+    Node take(const Slot* slot);
+    void split(const Slot* slot);
     static void join(Slot& slot, const std::string& panel, const Room& room);
     void put(Slot& other, const std::string& panel, const std::string& function, const std::string& mod);
 

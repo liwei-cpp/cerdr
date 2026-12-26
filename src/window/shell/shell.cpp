@@ -2,7 +2,7 @@
 
 Shell* Shell::create(QQmlEngine* engine, QJSEngine*) { return new Shell(engine, CerdrApi::of(engine)); }
 
-Shell::Shell(QQmlEngine* engine, CerdrApi* api) : api_(api) {
+Shell::Shell(QQmlEngine* engine, CerdrApi* api) : engine_(engine), api_(api) {
     connect(api->link(), &ServerLink::readyChanged, this, &Shell::connectedChanged);
     connect(api->link(), &ServerLink::errorChanged, this, &Shell::errorChanged);
     // 已经显示的界面不受影响，之后加载的使用新的文件

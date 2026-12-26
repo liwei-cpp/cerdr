@@ -125,6 +125,7 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 
 - `target`（`Panel` 的成员）：标题栏所属的面板，有 `title`、`function`、`mod`、`asks`，`switchable`（可以换用别的 mod）、`active`（用户正在使用它），以及 `maximized`（可以修改，暂时占满整个工作区）。
 - `target.tabs`：排成标签页时，是同一个位置的全部面板，包括 `target` 自己；没有时为空。标题栏负责把它们都列出来，用 `Cerdr.showPanel` 切换、`Cerdr.closePanel` 关闭，否则用户看不到后面的面板。`urgency` 大于 0 的应当有标记。
+- 用户抓住标题栏可以把面板拖到别处，由 cerdr 处理。标题栏上有几个标签页时，定义函数 `panelAt(x, y)`，返回这个位置的面板；没有定义时是 `target`。
 - `Cerdr.switchMod(target, mod)`：换用另一个 mod，需要时先请用户确认。
 - `Cerdr.pin(功能, mod)`：以后总用这个 mod，`mod` 为空时取消。
 - `Cerdr.closePanel(target)`：关闭，需要时先请用户确认。

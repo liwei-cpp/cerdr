@@ -110,6 +110,15 @@ Workspaces::Workspaces(Hub& hub, Catalog& catalog, Files& files)
         w->panels[i].states[text(r.params, "mod", w->panels[i].mod)] = r.params.value("state", Json());
         r.ok();
     });
+    hub.onLocalRequest("panel.move", [this](const Request& r) { movePanel(r); });
+    hub.onLocalRequest("workspace.resize", [this](const Request& r) {
+        Workspace& w = find(r.params);
+        if (!w.arrangement.resize(r.params.at("path").get<std::vector<std::size_t>>(),
+                                  r.params.at("sizes").get<std::vector<double>>()))
+            throw RequestError("bad_request", "布局刚刚变化，没有调整大小");
+        publish(w);
+        r.ok();
+    });
     hub.onLocalRequest("panel.use", [this](const Request& r) { usePanel(r); });
     hub.onLocalRequest("panel.failed", [this](const Request& r) { panelFailed(r); });
     catalog.onChanged([this] { settle("显示它的 mod 已经卸载"); });
@@ -309,6 +318,20 @@ void Workspaces::openPanel(const Request& r) {
         publish(*it);
         r.ok(it->panels.back().describe());
     });
+}
+
+// 用户把面板拖到别处。只是试一试时，应答说明放下后是什么样
+void Workspaces::movePanel(const Request& r) {
+    const std::string panel = text(r.params, "panel");
+    Workspace& w = *findPanel(panel).first;
+    Arrangement next = w.arrangement;
+    if (!next.move(panel, text(r.params, "to"), text(r.params, "edge"))) throw RequestError("bad_request", "不能放到那里");
+    const Json tree = next.describe();
+    if (!flag(r.params, "try")) {
+        w.arrangement = std::move(next);
+        publish(w);
+    }
+    r.ok({{"tree", tree}});
 }
 
 Arrangement::Room Workspaces::roomFor(const Mod& mod, const Json& params) {

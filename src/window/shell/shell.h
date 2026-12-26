@@ -51,6 +51,16 @@ public:
     Q_INVOKABLE void usePanel(PanelInfo* p, const QString& mod) { api_->workspaces()->usePanel(p, mod); }
     Q_INVOKABLE void closeWorkspace(WorkspaceInfo* w) { api_->workspaces()->closeNow(w); }
     Q_INVOKABLE void restartPanel(PanelInfo* p) { api_->workspaces()->restart(p); }
+    // 用户的调整，见 Workspaces。tryMove 的 done 得到放下后的切分树
+    Q_INVOKABLE void resize(WorkspaceInfo* w, const QJsonArray& path, const QJsonArray& sizes, const QJSValue& done) {
+        api_->workspaces()->resize(w, path, sizes, [done] { done.call(); });
+    }
+    Q_INVOKABLE void movePanel(PanelInfo* p, const QString& to, const QString& edge) { api_->workspaces()->move(p, to, edge); }
+    Q_INVOKABLE void tryMove(PanelInfo* p, const QString& to, const QString& edge, const QJSValue& done) {
+        api_->workspaces()->tryMove(p, to, edge, [this, done](const QJsonObject& tree) {
+            done.call({engine_->toScriptValue(tree)});
+        });
+    }
 
 signals:
     void connectedChanged();
@@ -63,6 +73,7 @@ private:
     void updateBars();
     static void clear(ObjectList& list);
 
+    QQmlEngine* engine_;
     CerdrApi* api_;
     QJsonArray layout_;
     ObjectList panels_{"panel", this}, overlays_{"panel", this};

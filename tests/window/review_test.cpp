@@ -339,6 +339,16 @@ private slots:
         shot("review-wide");
         win_->resize(normal);
         QTRY_COMPARE(left("files").x(), left("changes").x());
+        // 拖动它左边的分界线。layout 写的是像素，窗口窄时最多占 60%；用户拖得更宽时以用户的为准
+        const auto width = [&] { return item("review")->width(); };
+        QTRY_COMPARE(width(), 570.0);
+        const QPoint line = middle("divider");
+        QTest::mousePress(win_, Qt::LeftButton, {}, line);
+        for (int k = 1; k <= 5; ++k) QTest::mouseMove(win_, line - QPoint(20 * k, 0), 5);
+        QTRY_COMPARE(width(), 670.0);
+        QTest::mouseRelease(win_, Qt::LeftButton, {}, line - QPoint(100, 0));
+        QTest::qWait(100);
+        QCOMPARE(width(), 670.0);
 
         // 在一行上写意见。Esc 放弃，Ctrl+回车确定，点击可以修改
         clickItem(lines("compute(40)"));

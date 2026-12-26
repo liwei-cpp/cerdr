@@ -39,9 +39,11 @@
 | `workspace.create` | `folder`、`name`、`command` 或 `argv`、`machine`、尺寸、`attach`；后几项用于其中的第一个终端。指定 `mod` 或 `function`（以及 `input`）时以它为主体，不使用 layout，没有终端 | 工作区信息 |
 | `workspace.list` | | `workspaces`：工作区信息的数组；`current`：用户最近查看的工作区 |
 | `workspace.select`、`workspace.close` | `workspace` | |
+| `workspace.resize` | `workspace`；`path`：切分树中的一层，依次是各层中的次序，`[]` 是最外层；`sizes`：这一层每一份现在的大小（像素） | 用户拖动了分界线。第一个没有指定大小的仍然占用其余的空间；原来按像素的仍按像素，别的按比例；合计超过 60% 时都按比例。与现在的树不符时返回错误 `bad_request` |
 | `workspace.rename` | `workspace`、`name` | 工作区信息 |
 | `panel.open` | `workspace`；`function` 或 `mod`；`input`、尺寸；`sizes`：现有的面板各有多大，例如 `{"p1":{"width":950,"height":686}}`，用来决定怎样排列，见“切分树” | 面板信息。mod 由整个窗口共用时，带有 `"scope":"window"`，`panel` 为空，由窗口自己显示，server 不保存 |
 | `panel.close` | `panel` | |
+| `panel.move` | `panel`；`to`：另一个面板，为空时是整个工作区；`edge`：放到它的哪一边，`left`、`right`、`top`、`bottom`，或者 `center`（排成标签页，只用于做同一件事的面板）；`try`：只试一试，不改变 | `tree`：放下后的切分树。不能放到那里时返回错误 `bad_request` |
 | `panel.restart` | `panel`、尺寸 | 用新的终端重新运行已结束的程序 |
 | `panel.save` | `panel`、`mod`（默认为正在显示的）、`state` | 保存 mod 的状态，任意 JSON。每个 mod 各有一份 |
 | `panel.use` | `panel`、`mod` | 用户换用另一个 mod 显示面板，输入和等待结果的调用不变，并记为最近选过的。错误：`already_open` 已经在这个工作区中打开；`broken_mod` 打不开，还没有修好 |
@@ -108,7 +110,7 @@
 
 - 每一项是下面之一：`row`（其中的各项左右排列）、`column`（上下排列）、`panel`（一个面板）、`tabs`（几个面板的数组，排成标签页，占同一个地方，显示哪一个由窗口决定）、`content`（只用于整个窗口的布局，显示工作区的地方）。
 - `width`、`height` 是希望的大小：大于 1 是像素，否则是所在那一层的比例。只有所在那一层的方向上的起作用；没有写时，`row` 的高度、`column` 的宽度是其中最大的。
-- 没有指定大小的平分其余的空间；都指定了时，按比例占满。空间不够时，窗口可以缩小指定了大小的。
+- 没有指定大小的平分其余的空间；都指定了时，按比例占满（其中有按比例的时，后台会让它占用其余的空间，因此只有全部按像素时才会这样）。有没有指定大小的面板时，窗口给它留出地方：指定了大小的里有按像素的，它们合计最多占 60%；都按比例的，只保证其余的还能看见（宽 80 或高 40 像素）。
 - 相邻两项之间有一条 1 像素的线，前一项的 `line` 为 `false` 时没有。
 - 每一层至少有两项。方向相同的两层已经合并成一层，除非内层指定了自己的大小。
 - 同一个位置有几个面板时怎样排列，在打开时决定：`panel.open` 的 `sizes` 中有这个位置的全部面板时，按 mod 的 `minimum` 选择左右、上下或标签页；缺少时左右排列。规则见 [mod-design.md](mod-design.md) 第 5 节。
