@@ -538,7 +538,7 @@ private slots:
         api->call("layout.restore");  // 前面的测试移动过面板
         QTRY_VERIFY(!api->layout()["adjusted"].toBool() && !workspaces_->current()->adjusted());
         QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
-        QTRY_VERIFY(shown("modFilter"));
+        QTRY_VERIFY(shown("modFilter") && item("modFilter")->hasActiveFocus());
         QVERIFY(!item("layout-restore") && !item("layout-save"));  // 没有调整过
         QTest::keyClick(win_, Qt::Key_Escape);
         QTRY_VERIFY(!item("modFilter"));
