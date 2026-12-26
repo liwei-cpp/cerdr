@@ -14,14 +14,8 @@ PanelInfo::PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject*
 }
 
 void PanelInfo::update(const QJsonObject& i) {
-    const QString area = i["area"].toString("right"), function = i["function"].toString(), mod = i["mod"].toString();
-    const int size = i["size"].toInt();
+    const QString function = i["function"].toString(), mod = i["mod"].toString();
     const QVariantMap input = i["input"].toObject().toVariantMap();
-    if (area != area_ || size != size_) {
-        area_ = area;
-        size_ = size;
-        emit placeChanged();
-    }
     const bool other = function != function_;
     function_ = function;
     if (mod != mod_)
@@ -32,6 +26,7 @@ void PanelInfo::update(const QJsonObject& i) {
         titled_ = titled;
         emit titledChanged();
     }
+    switchable_ = i["switchable"].toBool();
     if (input != input_) {
         input_ = input;
         emit inputChanged();
@@ -82,6 +77,11 @@ void WorkspaceInfo::update(const QJsonObject& i) {
     if (const QString name = i["name"].toString(); name != name_) {
         name_ = name;
         emit nameChanged();
+    }
+    // 在增加面板之前，这样新的面板一出现就有位置
+    if (const QJsonObject tree = i["tree"].toObject(); tree != tree_) {
+        tree_ = tree;
+        emit treeChanged();
     }
     QList<QObject*> gone = panels_.items();
     for (const auto& v : i["panels"].toArray()) {

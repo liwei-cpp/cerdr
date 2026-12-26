@@ -43,7 +43,7 @@ public:
     const QList<QJsonObject>& triggers() const { return triggers_; }
     // Qt 能识别的写法，不是快捷键时为空
     static QKeySequence keysOf(const QJsonObject& trigger);
-    QJsonArray windowLayout() const { return windowLayout_; }
+    QJsonObject window() const { return window_; }
     QVariantMap settings() const { return settings_; }
     QStringList problems() const { return problems_; }
 
@@ -59,7 +59,7 @@ private:
     QHash<QString, FunctionInfo> functions_;
     QVariantList openable_, toolbar_;
     QList<QJsonObject> triggers_;
-    QJsonArray windowLayout_;
+    QJsonObject window_;
     QVariantMap settings_;
     QStringList problems_;
     QString bar_;

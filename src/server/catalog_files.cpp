@@ -9,6 +9,7 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "server/arrangement.h"
 #include "server/fields.h"
 
 namespace fs = std::filesystem;
@@ -175,12 +176,16 @@ public:
             try {
                 const Json j = readJson(p);
                 if (!j.is_object()) throw FormatError("应为一个对象");
-                for (const char* part : {"window", "workspace", "toolbar", "placements"}) {
+                for (const std::string part : {"window", "workspace", "toolbar", "placements"}) {
                     if (!j.contains(part)) continue;
-                    if (!j[part].is_array()) throw FormatError(std::string(part) + " 应为数组");
+                    if (j[part].is_object() && (part == "window" || part == "workspace")) {
+                        tree(j[part], part);
+                        continue;
+                    }
+                    if (!j[part].is_array()) throw FormatError(part + " 应为数组");
                     for (const Json& e : j[part]) {
                         if (!e.is_object() || (text(e, "function").empty() && text(e, "mod").empty()))
-                            throw FormatError(std::string(part) + " 中的每一项都要写明 function 或 mod");
+                            throw FormatError(part + " 中的每一项都要写明 function 或 mod");
                         check(text(e, "area", "right"), kAreas, "area");
                     }
                 }
@@ -193,6 +198,18 @@ public:
             }
         }
         return nullptr;
+    }
+
+    // 用切分树表示的摆放方式
+    static void tree(const Json& j, const std::string& part) {
+        try {
+            Arrangement a = Arrangement::read(j);
+            const auto contents = std::ranges::count_if(a.slots(), [](const auto* s) { return s->content; });
+            if (part == "window" && contents != 1) throw FormatError("应当有一处 content，用来显示工作区");
+            if (part != "window" && contents != 0) throw FormatError("不能有 content");
+        } catch (const std::exception& e) {
+            throw FormatError(part + "：" + e.what());
+        }
     }
 
     // 逐条检查，有错误的一条不影响其余的
@@ -382,12 +399,19 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     if (!out.layout.is_object()) out.layout = Json::object();
     // 没有工具栏的 layout 自动补上，保证总能打开任何 mod
     Json& window = out.layout["window"];
-    if (!window.is_array()) window = Json::array();
-    if (std::ranges::none_of(window, [&](const Json& e) {
-            const Mod* m = out.mod(text(e, "mod"));
-            return text(e, "function") == kToolbar || (m && m->canProvide(kToolbar));
-        }))
-        window.push_back({{"function", kToolbar}, {"area", "top"}});
+    const auto isToolbar = [&](const std::string& function, const std::string& mod) {
+        const Mod* m = out.mod(mod);
+        return function == kToolbar || (m && m->canProvide(kToolbar));
+    };
+    if (window.is_object()) {
+        Arrangement a = Arrangement::read(window);
+        if (std::ranges::none_of(a.slots(), [&](const auto* s) { return isToolbar(s->function, s->mod); }))
+            window = {{"column", Json::array({{{"function", kToolbar}, {"size", 34}}, Json(window)})}};
+    } else {
+        if (!window.is_array()) window = Json::array();
+        if (std::ranges::none_of(window, [&](const Json& e) { return isToolbar(text(e, "function"), text(e, "mod")); }))
+            window.push_back({{"function", kToolbar}, {"area", "top"}});
+    }
 
     read.mergeTriggers(safe ? fs::path() : config / "triggers.json", bundled / "triggers.json");
     read.newMenu(config / "settings.json", safe);

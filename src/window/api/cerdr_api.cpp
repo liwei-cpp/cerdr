@@ -66,7 +66,7 @@ PanelInfo* CerdrApi::panelFor(const QString& mod) const {
     for (QObject* o : w->panels()->items()) {
         auto* p = static_cast<PanelInfo*>(o);
         if (p->mod() == mod) return p;
-        const FunctionInfo* f = p->titled() ? catalog_.function(p->function()) : nullptr;
+        const FunctionInfo* f = p->switchable() ? catalog_.function(p->function()) : nullptr;
         if (f && !other && f->providers.contains(mod)) other = p;
     }
     return other;

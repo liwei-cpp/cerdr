@@ -430,14 +430,30 @@ private slots:
         QTRY_VERIFY(std::ranges::any_of(items("pdfReader"), [&](QQuickItem* i) {
             return i->isVisible() && i->property("file") == other && i->property("pages") == 5; }));
         QTest::qWait(300);
-        for (QQuickItem* i : items("pdfReader"))  // 整页都在面板之内
-            if (i->isVisible())
-                for (QQuickItem* c : allItems(i))
-                    if (c->inherits("QQuickPdfPageImage") || c->inherits("QQuickImage"))
-                        if (c->height() > 200)
-                            QVERIFY(i->boundingRect().toAlignedRect().contains(QPoint(int(c->mapToItem(i, QPointF()).x()), 1)) &&
-                                    c->mapToItem(i, QPointF(c->width(), 0)).x() <= i->width());
+        const auto beside = [&]() -> QQuickItem* {
+            for (QQuickItem* i : items("pdfReader"))
+                if (i->isVisible()) return i;
+            return nullptr;
+        };
+        // 显示出来的每一页，左右都在面板之内
+        const auto inside = [&] {
+            const QQuickItem* const reader = beside();
+            int shown = 0;
+            for (const QQuickItem* c : allItems(beside())) {
+                if ((!c->inherits("QQuickPdfPageImage") && !c->inherits("QQuickImage")) || c->height() < 200) continue;
+                const QRectF r = c->mapRectToItem(reader, c->boundingRect());
+                if (r.bottom() < 0 || r.top() > reader->height()) continue;  // 看不到的，或者留着备用的
+                if (r.left() < 0 || r.right() > reader->width()) return 0;
+                ++shown;
+            }
+            return shown;
+        };
+        QVERIFY(inside() > 0);
         shot("pdf-beside");
+        for (int i = 2; i <= 3; ++i) QMetaObject::invokeMethod(beside(), "move", Q_ARG(QVariant, 1));
+        QTRY_COMPARE(beside()->property("page").toInt(), 3);
+        QTest::qWait(100);
+        QVERIFY(inside() > 0);
         QDesktopServices::setUrlHandler("https", this, "openedUrl");
         QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, view_->mapToScene(view_->cellRect(15, 0).center()).toPoint());
         QTRY_COMPARE(opened_, QUrl("https://example.com/a"));

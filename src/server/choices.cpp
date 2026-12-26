@@ -103,27 +103,31 @@ std::vector<std::string> Choices::problems() const {
 
 // ---- 显示在哪里 ----
 
-Placement Choices::place(const std::string& function, const Mod& mod) const {
-    const Json* byFunction = nullptr;
-    if (const auto it = data_.layout.find("placements"); it != data_.layout.end())
-        for (const Json& e : *it) {
-            if (text(e, "mod") == mod.id) return {text(e, "area", mod.placement), num(e, "size", 0)};
-            if (!byFunction && !function.empty() && text(e, "function") == function) byFunction = &e;
-        }
-    if (byFunction) return {text(*byFunction, "area", mod.placement), num(*byFunction, "size", 0)};
-    return {mod.placement, 0};
+Arrangement Choices::arrangement(const char* part, bool frame) const {
+    const auto get = [&](const char* key) {
+        const auto it = data_.layout.find(key);
+        return it != data_.layout.end() ? *it : Json::array();
+    };
+    const Json tree = get(part);
+    if (tree.is_object()) return Arrangement::read(tree);
+    return Arrangement::fromAreas(tree, get("placements"), frame, [this](const Json& entry) {
+        const Mod* m = chosen(entry);
+        return m ? m->placement : "";
+    });
 }
 
+Arrangement Choices::arrangement() const { return arrangement("workspace", false); }
+
 Json Choices::window() const {
+    Arrangement a = arrangement("window", true);
     Json panels = Json::array();
-    if (const auto it = data_.layout.find("window"); it != data_.layout.end())
-        for (Json e : *it) {
-            const Mod* m = chosen(e);
-            e["mod"] = m ? m->id : "";
-            if (m && !e.contains("area")) e["area"] = place(text(e, "function"), *m).area;
-            panels.push_back(std::move(e));
-        }
-    return panels;
+    for (Arrangement::Slot* s : a.slots()) {
+        if (s->content || !s->other.empty()) continue;
+        s->panels = {std::to_string(panels.size())};
+        const Mod* m = chosen({{"function", s->function}, {"mod", s->mod}});
+        panels.push_back({{"function", s->function}, {"mod", m ? m->id : ""}, {"input", s->input}});
+    }
+    return {{"panels", panels}, {"tree", a.describe()}};
 }
 
 // ---- 工具栏 ----

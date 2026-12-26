@@ -26,13 +26,15 @@ struct Workspaces::Building {
     Request request;
     Workspace workspace;
     std::vector<Json> rest;  // 还没有处理的面板，格式与 layout 中相同
+    bool main = false;       // 其中只有一个，作为主体
     bool started = false;    // 已经有一个终端
 };
 
 Json Workspaces::Panel::describe() const {
     const auto state = states.find(mod);
-    return {{"panel", id}, {"function", function}, {"mod", mod}, {"area", area}, {"size", size}, {"input", input},
-            {"state", state != states.end() ? state->second : Json()}, {"call", call}, {"asks", asks}, {"titled", titled}};
+    return {{"panel", id}, {"function", function}, {"mod", mod}, {"input", input},
+            {"state", state != states.end() ? state->second : Json()}, {"call", call}, {"asks", asks}, {"titled", titled},
+            {"switchable", switchable}};
 }
 
 void Workspaces::Panel::show(const std::string& terminal) {
@@ -40,11 +42,22 @@ void Workspaces::Panel::show(const std::string& terminal) {
     input = {{"term", terminal}};
 }
 
+void Workspaces::Workspace::insert(Panel p, bool main) {
+    if (main) arrangement.placeMain(p.id, p.function, p.mod);
+    else arrangement.place(p.id, p.function, p.mod, p.area);
+    panels.push_back(std::move(p));
+}
+
+void Workspaces::Workspace::take(std::size_t index) {
+    arrangement.remove(panels[index].id);
+    panels.erase(panels.begin() + static_cast<std::ptrdiff_t>(index));
+}
+
 Json Workspaces::Workspace::describe() const {
     Json list = Json::array();
     for (const Panel& p : panels) list.push_back(p.describe());
     return {{"workspace", id}, {"name", name}, {"folder", folder}, {"project", git.project}, {"repo", git.repo},
-            {"panels", list}};
+            {"panels", list}, {"tree", arrangement.describe()}};
 }
 
 bool Workspaces::Workspace::hasTerminal() const {
@@ -99,15 +112,19 @@ void Workspaces::create(const Request& r) {
     b->workspace.id = "w" + std::to_string(nextWorkspace_++);
     b->workspace.name = cleanText(text(r.params, "name"), 60);
     b->workspace.folder = text(r.params, "folder", "~");
+    b->workspace.arrangement = catalog_.choices().arrangement();
     const std::string function = text(r.params, "function"), mod = text(r.params, "mod");
     if (!function.empty() || !mod.empty()) {  // 指定了主体，不使用 layout
         if (!catalog_.choose(function, mod).inWorkspace())
             throw RequestError("bad_request", "组成窗口框架的 mod 不能作为工作区的主体");
-        b->rest = {{{"function", function}, {"mod", mod}, {"area", "main"}}};
+        b->main = true;
+        b->rest = {{{"function", function}, {"mod", mod}}};
         if (const auto it = r.params.find("input"); it != r.params.end() && it->is_object()) b->rest[0]["input"] = *it;
         b->rest[0]["call"] = text(r.params, "call");
-    } else if (const auto it = catalog_.data().layout.find("workspace"); it != catalog_.data().layout.end()) {
-        b->rest.assign(it->begin(), it->end());
+    } else {
+        for (const Arrangement::Slot* s : b->workspace.arrangement.slots())
+            b->rest.insert(b->rest.end(), static_cast<std::size_t>(std::max(s->open, 0)),
+                           {{"function", s->function}, {"mod", s->mod}, {"input", s->input}});
     }
     ++starting_;  // 整个过程中出现的终端都可能属于它
     buildNext(b);
@@ -123,8 +140,6 @@ void Workspaces::buildNext(const std::shared_ptr<Building>& b) {
         } catch (const RequestError&) {
             continue;  // layout 提到的 mod 没有安装
         }
-        panel.area = text(entry, "area", panel.area);
-        panel.size = num(entry, "size", panel.size);
         // 用户选择的程序在第一个终端里运行，其余的打开 shell
         Json p = sizeOf(b->request.params);
         p["cwd"] = b->workspace.folder;
@@ -141,7 +156,7 @@ void Workspaces::buildNext(const std::shared_ptr<Building>& b) {
             }
             if (!e) {
                 b->started |= !ready.term.empty();
-                b->workspace.panels.push_back(std::move(ready));
+                b->workspace.insert(std::move(ready), b->main);
             }
             buildNext(b);
         });
@@ -152,7 +167,8 @@ void Workspaces::buildNext(const std::shared_ptr<Building>& b) {
 void Workspaces::finishBuilding(const std::shared_ptr<Building>& b) {
     Workspace& w = b->workspace;
     // 准备其它面板时，先启动的程序可能已经结束
-    std::erase_if(w.panels, [&](const Panel& p) { return !p.term.empty() && !terms_.contains(p.term); });
+    for (std::size_t i = w.panels.size(); i-- > 0;)
+        if (!w.panels[i].term.empty() && !terms_.contains(w.panels[i].term)) w.take(i);
     if (const auto it = std::ranges::find_if(w.panels, [](const Panel& p) { return !p.term.empty(); });
         it != w.panels.end())
         w.folder = text(terms_[it->term], "cwd", w.folder);
@@ -188,9 +204,10 @@ void Workspaces::adopt() {
         Workspace w;
         w.id = "w" + std::to_string(nextWorkspace_++);
         w.folder = text(info, "cwd");
+        w.arrangement = catalog_.choices().arrangement();
         Panel p = makePanel({{"function", kTerminal}});
         p.show(term);
-        w.panels.push_back(std::move(p));
+        w.insert(std::move(p));
         add(std::move(w));
     }
 }
@@ -211,9 +228,7 @@ Workspaces::Panel Workspaces::makePanel(const Json& what) {
     p.function = function.empty() && mod.canProvide(kTerminal) ? kTerminal : function;
     p.wanted = mod.id;
     setMod(p, mod);
-    const Placement place = catalog_.choices().place(p.function, mod);
-    p.area = place.area;
-    p.size = place.size;
+    p.area = mod.placement;
     if (what.contains("input") && what["input"].is_object()) p.input = what["input"];
     setCall(p, text(what, "call"));
     return p;
@@ -238,6 +253,7 @@ void Workspaces::setCall(Panel& p, const std::string& call) const {
 void Workspaces::setMod(Panel& p, const Mod& mod) const {
     p.mod = mod.id;
     p.titled = catalog_.choices().titled(p.function, mod);
+    p.switchable = catalog_.choices().switchable(p.function, mod);
 }
 
 void Workspaces::openPanel(const Request& r) {
@@ -259,6 +275,7 @@ void Workspaces::openPanel(const Request& r) {
             same->input = panel.input;
             same->function = panel.function;
             same->titled = panel.titled;
+            same->switchable = panel.switchable;
             setCall(*same, panel.call);
             publish(w);
         }
@@ -275,7 +292,7 @@ void Workspaces::openPanel(const Request& r) {
         const auto it = std::ranges::find(workspaces_, id, &Workspace::id);
         if (it == workspaces_.end())  // 期间被关闭，终端会得到自己的工作区
             return r.fail("unknown_workspace", "工作区已关闭");
-        it->panels.push_back(std::move(ready));
+        it->insert(std::move(ready));
         publish(*it);
         r.ok(it->panels.back().describe());
     });
@@ -360,7 +377,8 @@ void Workspaces::close(const Request& r) {
         if (!p.term.empty()) terms.push_back(p.term);
         if (!p.call.empty()) calls.push_back(p.call);
     }
-    std::erase_if(w.panels, [](const Panel& p) { return p.term.empty(); });
+    for (std::size_t i = w.panels.size(); i-- > 0;)
+        if (w.panels[i].term.empty()) w.take(i);
     if (terms.empty()) {
         hub_.broadcast({{"t", "workspace.closed"}, {"workspace", w.id}});
         std::erase_if(workspaces_, [id = w.id](const Workspace& x) { return x.id == id; });
@@ -431,7 +449,7 @@ void Workspaces::termEnded(const std::string& term) {
 // 最后一个面板关闭时，工作区随之关闭
 void Workspaces::removePanel(Workspace& w, std::size_t index) {
     const std::string call = w.panels[index].call;
-    w.panels.erase(w.panels.begin() + static_cast<std::ptrdiff_t>(index));
+    w.take(index);
     if (!w.panels.empty()) {
         publish(w);
     } else {

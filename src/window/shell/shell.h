@@ -13,6 +13,7 @@ class Shell : public QObject {
     Q_PROPERTY(bool safe READ safe NOTIFY catalogChanged)
     Q_PROPERTY(QStringList problems READ problems NOTIFY catalogChanged)
     Q_PROPERTY(ObjectList* panels READ panels CONSTANT)      // layout 指定的，例如列表
+    Q_PROPERTY(QJsonObject tree READ tree NOTIFY catalogChanged)  // panels 怎样摆放
     Q_PROPERTY(QVariantList shortcuts READ shortcuts NOTIFY catalogChanged)  // 触发规则中的快捷键
     Q_PROPERTY(PanelInfo* activePanel READ activePanel WRITE setActivePanel NOTIFY activePanelChanged)
     Q_PROPERTY(ObjectList* overlays READ overlays CONSTANT)  // 临时打开的，盖住工作区，例如新建界面
@@ -25,6 +26,7 @@ public:
     bool safe() const { return api_->catalog()->safe(); }
     QStringList problems() const { return api_->catalog()->problems(); }
     ObjectList* panels() { return &panels_; }
+    QJsonObject tree() const { return api_->catalog()->window()["tree"].toObject(); }
     ObjectList* overlays() { return &overlays_; }
 
     // 连接后台程序，没有运行时先启动它

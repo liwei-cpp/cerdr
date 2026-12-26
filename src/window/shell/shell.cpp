@@ -23,7 +23,7 @@ Shell::Shell(QQmlEngine* engine, CerdrApi* api) : api_(api) {
 }
 
 void Shell::placePanels() {
-    const QJsonArray layout = api_->catalog()->windowLayout();
+    const QJsonArray layout = api_->catalog()->window()["panels"].toArray();
     if (layout == layout_) return;
     layout_ = layout;
     // 只是换了 mod 时，其余的面板保持不变

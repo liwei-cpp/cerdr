@@ -357,6 +357,18 @@ def panels(client, workspace):
     return found[0]["panels"] if found else None
 
 
+def shape(client, workspace):
+    """工作区怎样摆放面板，面板用 mod 的名称表示"""
+    w = next(w for w in client.req("workspace.list")["workspaces"] if w["workspace"] == workspace)
+    names = {p["panel"]: p["mod"] for p in w["panels"]}
+
+    def named(node):
+        if "panel" in node:
+            return {**node, "panel": names[node["panel"]]}
+        return {k: [named(n) for n in v] if k in ("row", "column") else v for k, v in node.items()}
+    return named(w["tree"])
+
+
 def test_workspace_and_its_terminal(new):
     c = new()
     w = c.req("workspace.create", machine=MACHINE, folder="/tmp", argv=["cat"], cols=60, rows=10, attach=True)
@@ -537,7 +549,8 @@ def test_panels_without_terminal(_):
         w = c.req("workspace.create", folder="/tmp", argv=["cat"])
         term = w["panels"][0]["input"]["term"]
         p = c.req("panel.open", workspace=w["workspace"], mod="notes", input={"a": 1})
-        assert p["area"] == "bottom" and p["input"] == {"a": 1}, p
+        assert p["input"] == {"a": 1}, p
+        assert shape(c, w["workspace"]) == {"column": [{"panel": "terminal"}, {"panel": "notes", "height": 0.35}]}
         assert c.req("panel.open", workspace=w["workspace"], mod="notes", input={"a": 2})["panel"] == p["panel"]
         c.req("panel.save", panel=p["panel"], state={"text": "草稿"})
         c.req("term.close", term=term)
@@ -552,14 +565,90 @@ def test_panels_without_terminal(_):
         c.until("换用新的 layout", lambda: any(e["t"] == "catalog.changed" and e["layout"].get("workspace") == []
                                         for e in c.events), 5)
         w = c.req("workspace.create", folder="/tmp")
-        assert w["panels"] == [] and c.req("term.list")["terms"] == [], w
+        assert w["panels"] == [] and w["tree"] == {} and c.req("term.list")["terms"] == [], w
         p = c.req("panel.open", workspace=w["workspace"], mod="notes")
-        assert (p["area"], p["size"]) == ("right", 300), p
+        assert shape(c, w["workspace"]) == {"panel": "notes", "width": 300}
         p = c.req("panel.open", workspace=w["workspace"], function="terminal.open")
         assert p["input"]["term"] == c.req("term.list")["terms"][0]["term"], p
+        assert shape(c, w["workspace"]) == {"row": [{"panel": "terminal"}, {"panel": "notes", "width": 300}]}
         assert c.req("panel.open", workspace=w["workspace"], function="no.such")["code"] == "no_provider"
         p = c.req("panel.open", function="workspace.new", input={"folder": "/"})
         assert p["scope"] == "window" and p["panel"] == "" and not p["titled"], p
+
+
+def test_arrangement(_):
+    """面板怎样摆放：位置记在切分树中，关闭后再打开仍回到原处。"""
+    with OwnServer() as s:
+        for id_, more in {"a": {}, "b": {}, "low": {"placement": "bottom"}, "files": {"placement": "left"},
+                          "again": {"multiple": True}, "one": {"provides": ["x/view"]}, "two": {"provides": ["x/view"]}}.items():
+            s.mod(id_, **more)
+        s.write("functions/x/view.json", {"id": "x/view", "version": 1, "title": "看", "description": "看", "input": {}})
+        c = s.client()
+        settled(c, lambda e: len([m for m in e["mods"] if not m["bundled"]]) == 7 and not e["problems"])
+        assert c.req("catalog.get")["layout"]["window"]["tree"] == {
+            "row": [{"panel": "0", "width": 250, "line": False},
+                    {"column": [{"panel": "1", "height": 34}, {"content": True}]}]}
+
+        w = c.req("workspace.create", folder="/tmp")["workspace"]
+        opened = {}
+
+        def open_(**what):
+            p = c.req("panel.open", workspace=w, **what)
+            opened[p["mod"]] = p["panel"]
+
+        for mod in ("a", "low", "b", "files"):
+            open_(mod=mod)
+        term, a, b = {"panel": "terminal"}, {"panel": "a", "width": 0.4}, {"panel": "b", "width": 0.4}
+        low, files = {"panel": "low", "height": 0.35}, {"panel": "files", "width": 250, "line": False}
+        assert shape(c, w) == {"row": [files, {"column": [term, low]}, {"column": [a, b]}]}, shape(c, w)
+        c.req("panel.close", panel=opened["a"])
+        c.req("panel.close", panel=opened["files"])
+        assert shape(c, w) == {"row": [{"column": [term, low]}, b]}
+        open_(mod="a")
+        c.req("panel.close", panel=opened["low"])
+        open_(function="terminal.open")
+        assert shape(c, w) == {"row": [term, term, {"column": [a, b]}]}, "a 仍在 b 的上面"
+
+        # 位置属于功能，换用另一个 mod 后不变
+        for mod in ("a", "b"):
+            c.req("panel.close", panel=opened[mod])
+        open_(function="x/view", mod="one")
+        open_(mod="b")
+        c.req("panel.use", panel=opened["one"], mod="two")
+        two = {"panel": "two", "width": 0.4}
+        assert shape(c, w) == {"row": [term, term, {"column": [b, two]}]}
+        c.req("panel.close", panel=opened["one"])
+        open_(function="x/view", mod="one")
+        assert shape(c, w)["row"][2]["column"][1]["panel"] == "one"
+
+        # layout 直接写切分树
+        s.write("layouts/tree.json", {
+            "window": {"row": [{"content": True}, {"function": "workspace.list", "size": 300}]},
+            "workspace": {"row": [
+                {"mod": "gone", "open": True},
+                {"column": [{"function": "terminal.open", "open": 2}, {"column": [{"mod": "a"}, {"mod": "b", "size": 0.5}]}]},
+                {"function": "x/view", "size": 500},
+                {"mod": "again", "open": True, "together": "column", "input": {"n": 1}}]}})
+        s.write("settings.json", {"layout": "tree"})
+        r = settled(c, lambda e: isinstance(e["layout"].get("workspace"), dict))
+        assert r["layout"]["window"]["tree"] == {
+            "column": [{"panel": "0", "height": 34}, {"row": [{"content": True}, {"panel": "1", "width": 300}]}]}, "补上工具栏"
+        w = c.req("workspace.create", folder="/tmp")["workspace"]
+        again = {"panel": "again"}
+        assert shape(c, w) == {"row": [term, term, again]}, shape(c, w)
+        assert next(iter(p["input"] for p in panels(c, w) if p["mod"] == "again")) == {"n": 1}
+        for what in ({"mod": "low"}, {"mod": "b"}, {"function": "x/view"}, {"mod": "again"}):
+            open_(**what)
+        view = {"panel": "two", "width": 500}  # 上面为这个功能选过 two
+        assert shape(c, w) == {"row": [{"column": [{"row": [term, term]}, {"panel": "b", "height": 0.5}]}, view,
+                                       {"column": [again, again]}, {"panel": "low", "width": 0.4}]}, "没有写 other 时放在最右边"
+
+        # 有错误时说明原因，继续使用原来的
+        for part, wrong, why in (("workspace", {"row": []}, "row"), ("workspace", {"content": True}, "content"),
+                                 ("workspace", {"row": [{"size": 3}]}, "function"), ("window", {"other": True}, "content")):
+            s.write("layouts/tree.json", {part: wrong})
+            r = settled(c, lambda e: any("tree.json" in p and part in p and why in p for p in e["problems"]))
+            assert r["layout"]["window"]["tree"]["column"][0]["panel"] == "0"
 
 
 def settled(c, check, what="读取完成"):
@@ -617,10 +706,11 @@ def test_toolbar(_):
             return [b["mod"] for b in c.req("catalog.get")["toolbar"]]
 
         names = {*"abcde", "list"}
-        r = settled(c, lambda e: names <= {m["id"] for m in e["mods"]} and e["toolbar"])
+        r = settled(c, lambda e: names <= {m["id"] for m in e["mods"]} and e["settings"].get("layout") == "mine")
         assert r["toolbar"] == [{"mod": "e", "function": "x/view", "icon": s.config + "/layouts/eye.svg"}], r["toolbar"]
         assert {m["id"] for m in r["mods"] if m["openable"]} == set("abcde") | {"terminal", "review"}, r["mods"]
-        assert [e["function"] for e in r["layout"]["window"]] == ["mod.bar"], "自动补上工具栏"
+        assert [e["function"] for e in r["layout"]["window"]["panels"]] == ["mod.bar"], "自动补上工具栏"
+        assert r["layout"]["window"]["tree"] == {"column": [{"panel": "0", "height": 34}, {"content": True}]}
         for name in ("a", "b", "c", "a", "list", "e", "none"):
             c.req("mod.used", mod=name)
         assert buttons() == ["e", "a", "b", "c"]
@@ -664,8 +754,11 @@ def test_new_menu_and_mod_workspace(_):
         with open(s.base + "/repo/.git/HEAD", "w") as f:
             f.write("ref: refs/heads/main\n")
         w = c.req("workspace.create", mod="reader", folder=s.base + "/repo/docs", input={"file": "/a.pdf"})
-        assert [(p["mod"], p["area"], p["input"]) for p in w["panels"]] == [("reader", "main", {"file": "/a.pdf"})], w
+        assert [(p["mod"], p["input"]) for p in w["panels"]] == [("reader", {"file": "/a.pdf"})], w
+        assert w["tree"] == {"panel": w["panels"][0]["panel"]}, "作为主体，不使用它建议的位置"
         assert c.req("term.list")["terms"] == []
+        c.req("panel.open", workspace=w["workspace"], function="terminal.open")
+        assert shape(c, w["workspace"]) == {"row": [{"panel": "reader"}, {"panel": "terminal"}]}
         c.until("所属的项目", lambda: next(x for x in c.req("workspace.list")["workspaces"]
                                        if x["workspace"] == w["workspace"])["project"] == s.base + "/repo")
         home = c.req("workspace.create", mod="reader", folder="~")
@@ -882,7 +975,7 @@ def test_failed_mods(_):
         assert r["status"] == "failed" and r["message"] == "two 有错误", r
 
         # 整个窗口共用的面板由窗口自己更换
-        shown = lambda: next(e["mod"] for e in catalog()["layout"]["window"] if e.get("function") == "workspace.list")
+        shown = lambda: next(e["mod"] for e in catalog()["layout"]["window"]["panels"] if e.get("function") == "workspace.list")
         assert shown() == "list"
         r = c.req("mod.failed", mod="list", revision=revision("list"), function="workspace.list", message="list 有错误")
         assert r == {"mod": "workspaces"} and shown() == "workspaces"
@@ -891,7 +984,7 @@ def test_failed_mods(_):
         soon("list 修好了", lambda: shown() == "list")
         s.write("layouts/mine.json", {"window": [{"function": "workspace.list", "mod": "gone"}]})
         s.write("settings.json", {"layout": "mine"})
-        soon("换用新的 layout", lambda: [e["mod"] for e in catalog()["layout"]["window"]] == ["list", "toolbar"])
+        soon("换用新的 layout", lambda: [e["mod"] for e in catalog()["layout"]["window"]["panels"]] == ["list", "toolbar"])
 
 
 def test_chosen_and_pinned_mods(_):

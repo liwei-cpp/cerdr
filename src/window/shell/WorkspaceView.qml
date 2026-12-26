@@ -18,6 +18,7 @@ PanelArea {
     }
 
     model: workspace.panels
+    tree: workspace.tree
     visible: Cerdr.workspaces.current === workspace
 
     Text {

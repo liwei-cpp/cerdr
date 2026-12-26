@@ -32,11 +32,11 @@ public:
 
 private:
     struct Panel {
-        std::string id, function, area;
+        std::string id, function;
         std::string mod;     // 正在显示它的 mod
         std::string wanted;  // 打开时选中的 mod，它打不开时与 mod 不同
-        int size = 0;
-        bool titled = false;  // 上方有标题栏
+        bool titled = false, switchable = false;  // 见 Choices
+        std::string area;  // mod 建议的位置
         Json input = Json::object();
         std::map<std::string, Json> states;  // 各个 mod 自己保存的内容
         std::string term;  // 终端面板对应的终端
@@ -51,6 +51,9 @@ private:
         std::string folder;
         GitPlace git;
         std::vector<Panel> panels;
+        Arrangement arrangement;  // panels 怎样摆放。只由 insert 和 take 一起修改
+        void insert(Panel p, bool main = false);  // main 表示作为主体
+        void take(std::size_t index);
         Json describe() const;
         bool hasTerminal() const;
     };

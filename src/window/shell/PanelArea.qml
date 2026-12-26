@@ -2,74 +2,95 @@ import QtQuick
 import Cerdr
 import Cerdr.Shell
 
-// 按区域摆放一组面板：左、右、下各占一边，上方是一条工具栏，同一区域中的平分；其余空间是 main。
+// 按切分树摆放一组面板。怎样切分由后台决定，这里只计算像素；树的格式见 docs/protocol.md。
 Item {
     id: root
 
     required property var model  // 其中每一项是 PanelInfo
-    // main 区域中的其它内容，例如窗口中的各个工作区
+    required property var tree
+    // 树中 content 处显示的内容，例如窗口中的各个工作区
     default property alias content: center.data
-    property bool hasContent: false
 
     readonly property int maximized: root.model.items.findIndex(p => p.maximized)  // 占满整个区域的面板
+    // rects：面板 → 位置；main：主体，每一层都是第一个没有指定大小的。
+    // 还没有树时 content 占满，例如连接失败时要显示提示
     readonly property var places: {
-        const groups = { left: [], right: [], top: [], bottom: [], main: [] }
-        const items = root.model.items
-        items.forEach((p, i) => groups[groups[p.area] ? p.area : "right"].push(i))
-        const extent = (area, normal, limit) => groups[area].length === 0 ? 0
-            : Math.min(limit, Math.max(...groups[area].map(i => items[i].size || normal)))
-        const left = extent("left", 250, width / 2), right = extent("right", width * 0.4, width * 0.6)
-        const bottom = extent("bottom", height * 0.35, height * 0.6)
-        const line = 1  // 面板与中间之间留一条线，左侧除外
-        const top = extent("top", 34, height / 2), below = top && top + line
-        const middle = Qt.rect(left, below, width - left - (right && right + line), height - below - (bottom && bottom + line))
-        const rects = []
-        const split = (area, r, vertical) => {
-            const list = groups[area], n = list.length + (area === "main" && root.hasContent ? 1 : 0)
-            const step = ((vertical ? r.height : r.width) + line) / n
-            list.forEach((index, i) => {
-                const at = Math.round(step * (n - list.length + i))
-                const end = Math.round(step * (n - list.length + i + 1)) - line
-                rects[index] = vertical ? Qt.rect(r.x, r.y + at, r.width, end - at) : Qt.rect(r.x + at, r.y, end - at, r.height)
-            })
-            return n ? Math.round(step) - line : 0
-        }
-        split("left", Qt.rect(0, 0, left, height), true)
-        split("right", Qt.rect(width - right, below, right, height - below), true)
-        split("top", Qt.rect(left, 0, width - left, top), true)
-        split("bottom", Qt.rect(middle.x, height - bottom, middle.width, bottom), false)
-        const first = split("main", middle, false)
-        if (maximized >= 0) rects[maximized] = Qt.rect(0, 0, width, height)
-        return { rects: rects, center: Qt.rect(middle.x, middle.y, first, middle.height), lines: right || top || bottom || groups.main.length > 1 }
+        const found = { rects: {}, main: "", content: Qt.rect(0, 0, width, height) }
+        if (Object.keys(tree).length > 0) place(tree, Qt.rect(0, 0, width, height), true, found)
+        return found
     }
 
-    // 其中的 PanelHost，按 main 在前的顺序
+    // 整个窗口共用的面板没有编号，用次序表示
+    function keyOf(panel, index) { return panel.id || String(index) }
+
+    // 在一个方向上希望的大小，0 表示分享其余的空间。大于 1 是像素，否则是比例
+    function extent(node, vertical, total) {
+        const size = (vertical ? node.height : node.width) || 0
+        if (size > 0) return size > 1 ? size : size * total
+        const across = vertical ? node.row : node.column
+        return across ? Math.max(...across.map(n => extent(n, vertical, total))) : 0
+    }
+    function place(node, r, main, found) {
+        if (node.content) found.content = r
+        if (node.panel) {
+            found.rects[node.panel] = r
+            if (main) found.main = node.panel
+        }
+        const parts = node.row || node.column
+        if (!parts) return
+        const vertical = !!node.column, whole = vertical ? r.height : r.width
+        const gaps = parts.map((n, i) => i === parts.length - 1 || n.line === false ? 0 : 1)  // 后面的一条线
+        const total = whole - gaps.reduce((a, b) => a + b, 0)
+        const wanted = parts.map(n => extent(n, vertical, whole))
+        const sum = wanted.reduce((a, b) => a + b, 0), free = wanted.filter(w => w === 0).length
+        // 窗口很小时，给没有指定大小的留出一部分；都指定了大小时，按比例占满
+        const scale = free === 0 ? total / sum : Math.min(1, whole * 0.6 / sum)
+        const share = (total - sum * scale) / Math.max(1, free)
+        let at = 0, passed = 0  // 已经用掉的；按没有取整的位置计算，误差不会累积
+        const first = wanted.indexOf(0)
+        parts.forEach((n, i) => {
+            const next = passed + (wanted[i] === 0 ? share : wanted[i] * scale)
+            const size = Math.round(next) - Math.round(passed)
+            place(n, vertical ? Qt.rect(r.x, r.y + at, r.width, size) : Qt.rect(r.x + at, r.y, size, r.height),
+                  main && i === Math.max(0, first), found)
+            passed = next
+            at += size + gaps[i]
+        })
+    }
+
+    // 其中的 PanelHost，主体在前
     function hosts() {
         const list = []
-        for (let i = 0; i < repeater.count; ++i)
-            if (repeater.itemAt(i)) list.push(repeater.itemAt(i).host)
-        return list.sort((a, b) => (b.info.area === "main") - (a.info.area === "main"))
+        for (let i = 0; i < repeater.count; ++i) {
+            const slot = repeater.itemAt(i)
+            if (slot && slot.key === places.main) list.unshift(slot.host)
+            else if (slot) list.push(slot.host)
+        }
+        return list
     }
 
     Rectangle {  // 从面板之间露出来的线
-        visible: !!root.places.lines
+        visible: !!(root.tree.row || root.tree.column)
         anchors.fill: parent
         color: Cerdr.theme.border
     }
     Item {
         id: center
-        x: root.places.center.x
-        y: root.places.center.y
-        width: root.hasContent ? root.places.center.width : 0
-        height: root.places.center.height
+        x: root.places.content.x
+        y: root.places.content.y
+        width: root.places.content.width
+        height: root.places.content.height
     }
     Repeater {
         id: repeater
         model: root.model
         PanelSlot {
             required property int index
-            readonly property rect place: root.places.rects[index] || Qt.rect(0, 0, 0, 0)
-            visible: root.maximized < 0 || root.maximized === index
+            readonly property string key: root.keyOf(panel, index)
+            readonly property bool large: root.maximized === index
+            readonly property rect place: large ? Qt.rect(0, 0, root.width, root.height)
+                                                : root.places.rects[key] || Qt.rect(0, 0, 0, 0)
+            visible: root.maximized < 0 || large
             x: place.x
             y: place.y
             width: place.width

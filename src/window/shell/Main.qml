@@ -208,7 +208,7 @@ Window {
     PanelArea {
         anchors.fill: parent
         model: Shell.panels
-        hasContent: true
+        tree: Shell.tree
 
         // 只用来计算新终端的尺寸
         TerminalView {
@@ -234,6 +234,7 @@ Window {
         }
 
         Rectangle {
+            objectName: "notice"
             readonly property string message:
                 Shell.error
                 || (!Shell.connected && Cerdr.workspaces.count ? qsTr("与后台程序的连接已断开，按回车重新连接") : "")

@@ -18,8 +18,6 @@ class PanelInfo : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("由 cerdr 建立")
     Q_PROPERTY(QString id READ id CONSTANT)
-    Q_PROPERTY(QString area READ area NOTIFY placeChanged)
-    Q_PROPERTY(int size READ size NOTIFY placeChanged)
     Q_PROPERTY(QVariantMap input READ input NOTIFY inputChanged)
     Q_PROPERTY(WorkspaceInfo* workspace READ workspace CONSTANT)
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
@@ -39,13 +37,12 @@ public:
     QString id() const { return id_; }  // 整个窗口共用的面板没有编号
     QString function() const { return function_; }
     QString mod() const { return mod_; }
-    QString area() const { return area_; }
-    int size() const { return size_; }
     QVariantMap input() const { return input_; }
     WorkspaceInfo* workspace() const { return workspace_; }
     QString asks() const { return asks_; }
     QString call() const { return call_; }
     bool titled() const { return titled_; }
+    bool switchable() const { return switchable_; }  // 打开能做同一件事的 mod 时，由它代替
     PanelInfo* target() const { return target_; }
     bool maximized() const { return maximized_; }
     void setMaximized(bool on);
@@ -60,7 +57,6 @@ public:
     QVariant state;  // mod 要求保存的内容
 
 signals:
-    void placeChanged();
     void inputChanged();
     void modChanged();
     void titleChanged();
@@ -73,9 +69,8 @@ private:
     WorkspaceInfo* const workspace_;
     PanelInfo* const target_;
     QString title_;  // 由 mod 决定，没有时为 mod 的名称
-    QString id_, function_, mod_, area_, asks_, call_;
-    int size_ = 0;
-    bool titled_ = false, maximized_ = false;
+    QString id_, function_, mod_, asks_, call_;
+    bool titled_ = false, switchable_ = false, maximized_ = false;
     QVariantMap input_;
 };
 
@@ -99,6 +94,7 @@ class WorkspaceInfo : public QObject {
     Q_PROPERTY(TerminalInfo* terminal READ terminal NOTIFY terminalChanged)
     Q_PROPERTY(QList<TerminalInfo*> terminals READ terminals NOTIFY terminalsChanged)
     Q_PROPERTY(ObjectList* panels READ panels CONSTANT)
+    Q_PROPERTY(QJsonObject tree READ tree NOTIFY treeChanged)  // panels 怎样摆放，供窗口框架使用
     // 已经打开的 mod
     Q_PROPERTY(QStringList openMods READ openMods NOTIFY openModsChanged)
 public:
@@ -119,6 +115,7 @@ public:
     TerminalInfo* terminal() const { return terminal_; }
     QList<TerminalInfo*> terminals() const { return terminals_; }
     ObjectList* panels() { return &panels_; }
+    QJsonObject tree() const { return tree_; }
     QStringList openMods() const { return openMods_; }
     QString repo() const { return terminals_.isEmpty() ? lastRepo_ : terminals_.constFirst()->repo(); }
 
@@ -133,11 +130,13 @@ signals:
     void terminalChanged();
     void terminalsChanged();
     void openModsChanged();
+    void treeChanged();
 
 private:
     void updateLabel();
 
     const QString id_;
+    QJsonObject tree_;
     QString name_, label_, folder_, branch_, project_, machine_;
     QString lastFolder_, lastProject_, lastRepo_;  // 没有终端时使用
     QStringList openMods_;

@@ -5,14 +5,10 @@
 #include <string>
 #include <vector>
 
+#include "server/arrangement.h"
 #include "server/catalog_files.h"
 
 namespace cerdr {
-
-struct Placement {
-    std::string area;
-    int size = 0;  // 0 表示使用默认大小
-};
 
 class Choices {
 public:
@@ -27,17 +23,24 @@ public:
     const Mod* instead(const std::string& function, const std::string& mod) const;
     // 已经安装，并且没有发现打不开
     bool usable(const std::string& mod) const;
-    Placement place(const std::string& function, const Mod& mod) const;
+    // 新的工作区怎样摆放面板，由 layout 决定
+    Arrangement arrangement() const;
     // 面板上方有没有标题栏。直接打开的 mod 没有可以切换的，不需要；窗口框架自己的界面也不需要，例如菜单
     bool titled(const std::string& function, const Mod& mod) const {
         return !function.empty() && mod.bar && mod.inWorkspace();
+    }
+    // 打开另一个能做同一件事的 mod 时，由它代替这个面板，而不是再打开一个。
+    // 能打开多个的除外：两个终端是两件事
+    bool switchable(const std::string& function, const Mod& mod) const {
+        return !function.empty() && !mod.multiple && mod.inWorkspace();
     }
     // 用户能否从工具栏和菜单中打开。组成窗口框架的不能，例如列表
     bool openable(const Mod& mod) const;
     Json toolbar() const;
     // layout 已经为它指定了按钮。它的功能都有按钮时也算，换用它在标题栏上进行，不需要第二个按钮
     bool hasButton(const Mod& mod) const;
-    // layout 中由整个窗口共用的面板，补上由哪个 mod 显示和位置
+    // 整个窗口共用的面板：panels 中每一项有 function 和 mod（没有时为空），tree 是怎样摆放，
+    // 其中的面板用在 panels 中的次序表示
     Json window() const;
 
     // 用户主动打开了一个 mod
@@ -66,6 +69,7 @@ private:
     };
     const Failure* failure(const std::string& mod) const;  // 文件改过以后不再算
     const Mod* chosen(const Json& entry) const;            // layout 中的一项由哪个 mod 显示
+    Arrangement arrangement(const char* part, bool frame) const;
 
     const CatalogData& data_;
     std::vector<Recent> recent_;

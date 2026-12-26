@@ -87,16 +87,30 @@
 
 ```json
 {"workspace":"w1","name":"","folder":"/home/me/app","project":"","repo":"",
- "panels":[{"panel":"p1","function":"terminal.open","mod":"terminal","area":"main","size":0,
-            "input":{"term":"local/t1"},"state":null,"call":"","asks":"","titled":false}]}
+ "panels":[{"panel":"p1","function":"terminal.open","mod":"terminal","input":{"term":"local/t1"},
+            "state":null,"call":"","asks":"","titled":false,"switchable":false}],
+ "tree":{"panel":"p1"}}
 ```
 
 - 工作区和面板属于本机，不转发给其它机器；其中的终端可以在其它机器上。规则见 [mod-design.md](mod-design.md) 第 5 节。
 - 终端面板的 `input.term` 是它的终端。终端结束时面板关闭，最后一个面板关闭时工作区关闭。
 - 不是由工作区打开的终端，自动得到一个工作区。
 - `folder` 是新建时的目录；其中的终端都结束后，`folder`、`project` 和 `repo` 是最后一个终端所在的位置。
-- `size` 为 0 时使用默认大小，单位为像素。
-- `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。`titled` 表示上方有标题栏。
+- `tree` 是怎样摆放这些面板，见下文“切分树”。没有面板时为 `{}`。
+- `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。`titled` 表示上方有标题栏；`switchable` 表示打开另一个能做同一件事的 mod 时，由它代替这个面板。
+
+**切分树**
+
+```json
+{"row":[{"column":[{"panel":"p1"},{"panel":"p3","height":0.35}]},{"panel":"p2","width":760}]}
+```
+
+- 每一项是下面之一：`row`（其中的各项左右排列）、`column`（上下排列）、`panel`（一个面板）、`content`（只用于整个窗口的布局，显示工作区的地方）。
+- `width`、`height` 是希望的大小：大于 1 是像素，否则是所在那一层的比例。只有所在那一层的方向上的起作用；没有写时，`row` 的高度、`column` 的宽度是其中最大的。
+- 没有指定大小的平分其余的空间；都指定了时，按比例占满。空间不够时，窗口可以缩小指定了大小的。
+- 相邻两项之间有一条 1 像素的线，前一项的 `line` 为 `false` 时没有。
+- 每一层至少有两项。方向相同的两层已经合并成一层，除非内层指定了自己的大小。
+- 怎样切分只由后台决定，窗口只计算像素。
 
 ### 功能调用
 
@@ -127,7 +141,7 @@
 
 - `mods`：`id`、`title`、`icon`、`main`、`dir`、`scope`、`provides`、`multiple`、`background`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开），以及 `revision`，文件有变化时随之变化。
 - `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前；`pinned`：固定使用的 mod，没有时为空，可能已经卸载。
-- `layout`、`settings`：文件的内容。没有工具栏的 layout 会补上；`layout.window` 中的每一项都补上由哪个 `mod` 显示（没有时为空）和 `area`；`layout.bar` 是显示面板标题栏的 mod；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
+- `layout`、`settings`：文件的内容。没有工具栏的 layout 会补上；`layout.window` 换成整个窗口共用的面板 `panels`，每一项有 `function`、`mod`（由哪个 mod 显示，没有时为空）和 `input`，以及切分树 `tree`，其中的面板用在 `panels` 中的次序表示，例如 `"0"`；`layout.bar` 是显示面板标题栏的 mod；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
 - `toolbar`：按钮，每项有 `mod`、`function`（layout 按功能指定时）和 `icon`（layout 指定的图标，绝对路径，可能为空）。先是 layout 指定的，然后是最近使用的三个。
 - `triggers`：合并后的触发规则，每项有 `on`、`call`、`input`、`match`，优先的在前。每个快捷键只有一条。
 - `problems`：打不开的 mod，以及文件中的错误，供用户查看。有错误的文件继续使用上一个可用版本。
