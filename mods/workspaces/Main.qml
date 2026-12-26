@@ -168,6 +168,7 @@ Panel {
                 }
                 Text {
                     id: status
+                    objectName: "status-" + row.workspace.id
                     visible: !edit.visible
                     anchors { right: parent.right; rightMargin: 12; baseline: title.baseline }
                     text: mouse.hovered ? "✕" : row.workspace.asks ? qsTr("等你处理")
@@ -175,10 +176,10 @@ Panel {
                     color: !row.waiting || mouse.hovered ? Cerdr.theme.textDim
                            : row.workspace.asks ? Cerdr.theme.waiting : root.stateColor(row.terminal)
                     font.pixelSize: Cerdr.theme.smallFontSize
-                    TapHandler {
-                        margin: 8
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: Cerdr.workspaces.close(row.workspace)
+                    // 不能用 TapHandler：在可以滚动的列表里，它的点击会被取消
+                    MouseArea {
+                        anchors { fill: parent; margins: -8 }
+                        onClicked: Cerdr.workspaces.close(row.workspace)
                     }
                 }
                 Text {

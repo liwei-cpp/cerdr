@@ -212,10 +212,31 @@ private slots:
         };
         QTRY_VERIFY(focusSecond() && view_->plainText().contains("$"));
         type("sleep 61 | cat");
-        QTRY_VERIFY(workspaces_->current()->terminals()[1]->running());
+        QTRY_COMPARE(workspaces_->current()->terminals()[1]->program(), "sleep");  // 刚启动时还是 shell 的名称
+
+        // 在列表中关闭另一个工作区，不会转到它
+        const TerminalView* const typing = view_;
+        run("sleep 62");
+        const QString other = current();
+        workspaces_->select(workspace(shell));
+        QTRY_VERIFY(win_->activeFocusItem() == typing);
+        view_ = qobject_cast<TerminalView*>(win_->activeFocusItem());
+        QTest::mouseMove(win_, middle("row-" + other));
+        QTRY_COMPARE(textOf(qPrintable("status-" + other)), "✕");
+        click("status-" + other);
+        QTRY_COMPARE(closing(), other);
+        QCOMPARE(current(), shell);
+        agree();
+        QTRY_COMPARE(order(), QStringList{shell});
+        QCOMPARE(current(), shell);
+        QTRY_VERIFY(focusSecond());
 
         // 关闭整个工作区只问一次，列出全部
-        emit workspaces_->closeRequested(workspace(shell));
+        QTest::mouseMove(win_, middle("row-" + shell));
+        QTRY_COMPARE(textOf(qPrintable("status-" + shell)), "✕");
+        QTest::qWait(50);
+        shot("list-hover");
+        click("status-" + shell);
         QTRY_COMPARE(question().count('\n'), 2);
         QCOMPARE(question().count("sleep 正在运行"), 2);
         QTest::qWait(50);

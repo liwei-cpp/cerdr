@@ -358,6 +358,26 @@ private slots:
         // 关闭窗口再打开，意见还在；agent 继续修改，意见跟着那一行移动
         QTest::keyClick(win_, Qt::Key_Return, Qt::ControlModifier);
         QTRY_COMPARE(items("note").size(), 2);
+        // 鼠标移到意见上出现 ✕，点击删除，不会变成修改
+        clickItem(lines("第一段"));
+        QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
+        write("多余的");
+        QTest::keyClick(win_, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_COMPARE(items("note").size(), 3);
+        QTest::qWait(50);
+        const auto note = [&](const QString& text) -> QQuickItem* {
+            for (QQuickItem* i : items("note"))
+                for (const QQuickItem* c : allItems(i))
+                    if (c->property("text").toString() == text) return i;
+            return nullptr;
+        };
+        QTRY_VERIFY(note("多余的"));
+        QTest::mouseMove(win_, note("多余的")->mapToScene({20, 10}).toPoint());
+        QTRY_VERIFY(items("removeNote", note("多余的")).value(0) && items("removeNote", note("多余的"))[0]->isVisible());
+        clickItem(items("removeNote", note("多余的"))[0]);
+        QTRY_COMPARE(items("note").size(), 2);
+        QTest::qWait(50);
+        QVERIFY(!note("多余的") && !item("commentEdit"));
         QTest::qWait(500);
         engine_.reset();
         code.prepend("// 新的第一行\n");
