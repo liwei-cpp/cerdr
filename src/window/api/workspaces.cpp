@@ -143,6 +143,10 @@ void WorkspaceInfo::update(const QJsonObject& i) {
         tree_ = tree;
         emit treeChanged();
     }
+    if (const bool adjusted = i["adjusted"].toBool(); adjusted != adjusted_) {
+        adjusted_ = adjusted;
+        emit adjustedChanged();
+    }
     QList<QObject*> gone = panels_.items();
     QList<PanelInfo*> added;
     for (const auto& v : i["panels"].toArray()) {
@@ -413,8 +417,19 @@ void Workspaces::restart(PanelInfo* p) {
 
 void Workspaces::resize(WorkspaceInfo* w, const QJsonArray& path, const QJsonArray& sizes, std::function<void()> done) {
     // 布局刚好变化时不调整，不必提示
-    link_->request("workspace.resize", {{"workspace", w->id()}, {"path", path}, {"sizes", sizes}},
+    QJsonObject params{{"path", path}, {"sizes", sizes}};
+    if (w) params["workspace"] = w->id();
+    link_->request(w ? "workspace.resize" : "layout.resize", params,
                    [done = std::move(done)](const QJsonObject&, const QString&) { done(); });
+}
+
+void Workspaces::restoreLayout() {
+    request("layout.restore", {{"workspace", current_ ? current_->id() : QString()}});
+}
+
+void Workspaces::saveLayout(const QString& name, std::function<void(QString)> done) {
+    link_->request("layout.save", {{"name", name}},
+                   [done = std::move(done)](const QJsonObject&, const QString& error) { done(error); });
 }
 
 void Workspaces::move(PanelInfo* p, const QString& to, const QString& edge) {

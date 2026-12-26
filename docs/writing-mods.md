@@ -104,6 +104,7 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 | `Cerdr.toolbar` | 工具栏上的按钮，每项有 `mod`、`function`、`title`、`icon`、`multiple` |
 | `Cerdr.functions` | 全部功能，例如 `Cerdr.functions["diff.view"]`，其中有 `title`、`providers`（能提供它的 mod，下次会使用的在前）和 `pinned`（固定使用的，没有时为空） |
 | `Cerdr.shortcuts` | 功能对应的快捷键，用来显示，例如 `Cerdr.shortcuts["workspace.new"]` 为 `Ctrl+Shift+N`；没有时为空 |
+| `Cerdr.layout` | 正在使用的 layout：`id` 是名称，安全模式下为空；`adjusted` 表示用户调整过面板的摆放，可以用 `Cerdr.call("layout.restore")` 恢复，用 `Cerdr.call("layout.save", { name })` 另存 |
 | `Cerdr.open(mod)` | 在当前工作区中打开。只能打开一个的，已经打开时转到它；它能做的事已经有另一个 mod 在做时，换成它 |
 | `Cerdr.toggle(mod, 功能)` | 与按下工具栏按钮相同：没有显示时打开，已经显示时关闭 |
 | `Cerdr.showPanel(面板)` | 显示一个面板并转到它，例如它在标签页的后面时。面板取自 `Workspace.panels.items` |
@@ -115,7 +116,7 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 | `Cerdr.settings` | 用户的 `settings.json` |
 | `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, error => …)` |
 
-- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（已经打开的 mod）、`panels.items`（打开的面板，每项有 `title`、`function`、`mod`、`input`、`urgency`，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
+- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（已经打开的 mod）、`adjusted`（用户调整过其中面板的摆放）、`panels.items`（打开的面板，每项有 `title`、`function`、`mod`、`input`、`urgency`，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
 - `Terminal`：`address`、`label`（用来显示的名字）、`name`（用户起的）、`title`（其中的程序设置的）、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`state`（`idle`、`working`、`done`、`blocked`、`error` 或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`running`（前台有程序在运行，停在命令提示符时为 `false`）、`program`（它的名称）、`ended`、`exitCode`。
 - `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。用户按住 Ctrl 点击网址或文件路径时发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
 

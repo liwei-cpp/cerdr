@@ -28,6 +28,10 @@ Window {
         case "workspace.previous": return Cerdr.workspaces.selectNext(-1)
         case "workspace.waiting": return Cerdr.workspaces.selectWaiting()
         case "panel.maximize": return maximize()
+        case "layout.restore": return Shell.restoreLayout()
+        case "layout.save": return Shell.saveLayout(input.name || "", error => {
+            win.problem = error || qsTr("已保存为“%1”，并改用它").arg(input.name)
+        })
         }
         problem = qsTr("这个版本的窗口不能执行 %1").arg(name)
     }
@@ -200,9 +204,12 @@ Window {
     // ---- 界面 ----
 
     PanelArea {
+        id: frame
         anchors.fill: parent
         model: Shell.panels
         tree: Shell.tree
+        adjustable: true
+        onResized: (path, sizes) => Shell.resize(null, path, sizes, () => frame.resizing = null)
 
         // 只用来计算新终端的尺寸
         TerminalView {

@@ -40,7 +40,7 @@ Item {
         return across ? Math.max(...across.map(n => extent(n, vertical, total))) : 0
     }
     // 一份至少有多大，all 是它和旁边的平均大小
-    function least(vertical, all) { return Math.min(vertical ? 40 : 80, Math.floor(all)) }
+    function least(vertical, all) { return Math.min(vertical ? 28 : 80, Math.floor(all)) }
     // path 是从最外层起，依次在每一层中的次序
     function place(node, r, path, main, found) {
         if (node.content) found.content = r
@@ -150,14 +150,15 @@ Item {
             preventStealing: true
             cursorShape: vertical ? Qt.SplitVCursor : Qt.SplitHCursor
 
-            onPressed: e => start = { at: vertical ? e.y : e.x, sizes: line.sizes, path: line.path, place: Qt.rect(wide.x, wide.y, wide.width, wide.height) }
+            onPressed: e => start = { at: vertical ? e.y : e.x, sizes: line.sizes, path: line.path, index: line.index, place: Qt.rect(wide.x, wide.y, wide.width, wide.height) }
             onPositionChanged: e => {
                 if (!start) return
-                const sizes = start.sizes.slice(), both = sizes[index] + sizes[index + 1]
+                const i = start.index  // 在那一层中的次序，不是全部分界线中的
+                const sizes = start.sizes.slice(), both = sizes[i] + sizes[i + 1]
                 const least = root.least(vertical, both / 2)
                 const moved = Math.round((vertical ? e.y : e.x) - start.at)
-                sizes[index] = Math.max(least, Math.min(both - least, start.sizes[index] + moved))
-                sizes[index + 1] = both - sizes[index]
+                sizes[i] = Math.max(least, Math.min(both - least, start.sizes[i] + moved))
+                sizes[i + 1] = both - sizes[i]
                 root.resizing = { path: start.path, sizes: sizes }
             }
             onReleased: {

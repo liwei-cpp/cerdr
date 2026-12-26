@@ -40,6 +40,9 @@
 | `workspace.list` | | `workspaces`：工作区信息的数组；`current`：用户最近查看的工作区 |
 | `workspace.select`、`workspace.close` | `workspace` | |
 | `workspace.resize` | `workspace`；`path`：切分树中的一层，依次是各层中的次序，`[]` 是最外层；`sizes`：这一层每一份现在的大小（像素） | 用户拖动了分界线。第一个没有指定大小的仍然占用其余的空间；原来按像素的仍按像素，别的按比例；合计超过 60% 时都按比例。与现在的树不符时返回错误 `bad_request` |
+| `layout.resize` | `path`、`sizes`，同上 | 用户拖动了整个窗口的分界线，例如列表的宽度，见 `layout.window` |
+| `layout.restore` | `workspace`：也重新摆放这个工作区，可以为空 | 放弃用户的调整，恢复成 layout 写的样子。其它工作区中已经打开的面板不动 |
+| `layout.save` | `name` | `layout`：新的名称。把现在的摆放写成 `layouts/<name>.json`，并在 `settings.json` 中改用它；原来的 layout 恢复成没有调整过的样子。名称不能用或已经存在、处于安全模式、无法写入时返回错误 `bad_request`，这时什么都没有改变 |
 | `workspace.rename` | `workspace`、`name` | 工作区信息 |
 | `panel.open` | `workspace`；`function` 或 `mod`；`input`、尺寸；`sizes`：现有的面板各有多大，例如 `{"p1":{"width":950,"height":686}}`，用来决定怎样排列，见“切分树” | 面板信息。mod 由整个窗口共用时，带有 `"scope":"window"`，`panel` 为空，由窗口自己显示，server 不保存 |
 | `panel.close` | `panel` | |
@@ -92,14 +95,15 @@
 {"workspace":"w1","name":"","folder":"/home/me/app","project":"","repo":"",
  "panels":[{"panel":"p1","function":"terminal.open","mod":"terminal","input":{"term":"local/t1"},
             "state":null,"call":"","asks":"","titled":false,"switchable":false}],
- "tree":{"panel":"p1"}}
+ "tree":{"panel":"p1"},"adjusted":false}
 ```
 
 - 工作区和面板属于本机，不转发给其它机器；其中的终端可以在其它机器上。规则见 [mod-design.md](mod-design.md) 第 5 节。
 - 终端面板的 `input.term` 是它的终端。终端结束时面板关闭，最后一个面板关闭时工作区关闭。
 - 不是由工作区打开的终端，自动得到一个工作区。
 - `folder` 是新建时的目录；其中的终端都结束后，`folder`、`project` 和 `repo` 是最后一个终端所在的位置。
-- `tree` 是怎样摆放这些面板，见下文“切分树”。没有面板时为 `{}`。
+- `tree` 是怎样摆放这些面板，见下文“切分树”。没有面板时为 `{}`。`adjusted`：用户调整过这个工作区。
+- 用户用 `workspace.resize` 和 `panel.move` 所做的调整由 server 保存，以后打开的面板和新建的工作区照此摆放，规则见 [mod-design.md](mod-design.md) 第 5 节“保存在哪里”。
 - `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。`titled` 表示上方有标题栏，做同一件事的面板有几个时总是有；`switchable` 表示打开另一个能做同一件事的 mod 时，由它代替这个面板。
 
 **切分树**
@@ -110,7 +114,7 @@
 
 - 每一项是下面之一：`row`（其中的各项左右排列）、`column`（上下排列）、`panel`（一个面板）、`tabs`（几个面板的数组，排成标签页，占同一个地方，显示哪一个由窗口决定）、`content`（只用于整个窗口的布局，显示工作区的地方）。
 - `width`、`height` 是希望的大小：大于 1 是像素，否则是所在那一层的比例。只有所在那一层的方向上的起作用；没有写时，`row` 的高度、`column` 的宽度是其中最大的。
-- 没有指定大小的平分其余的空间；都指定了时，按比例占满（其中有按比例的时，后台会让它占用其余的空间，因此只有全部按像素时才会这样）。有没有指定大小的面板时，窗口给它留出地方：指定了大小的里有按像素的，它们合计最多占 60%；都按比例的，只保证其余的还能看见（宽 80 或高 40 像素）。
+- 没有指定大小的平分其余的空间；都指定了时，按比例占满（其中有按比例的时，后台会让它占用其余的空间，因此只有全部按像素时才会这样）。有没有指定大小的面板时，窗口给它留出地方：指定了大小的里有按像素的，它们合计最多占 60%；都按比例的，只保证其余的还能看见（宽 80 或高 28 像素）。
 - 相邻两项之间有一条 1 像素的线，前一项的 `line` 为 `false` 时没有。
 - 每一层至少有两项。方向相同的两层已经合并成一层，除非内层指定了自己的大小。
 - 同一个位置有几个面板时怎样排列，在打开时决定：`panel.open` 的 `sizes` 中有这个位置的全部面板时，按 mod 的 `minimum` 选择左右、上下或标签页；缺少时左右排列。规则见 [mod-design.md](mod-design.md) 第 5 节。
@@ -145,7 +149,7 @@
 
 - `mods`：`id`、`title`、`icon`、`main`、`dir`、`scope`、`provides`、`multiple`、`background`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开），以及 `revision`，文件有变化时随之变化。
 - `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前；`pinned`：固定使用的 mod，没有时为空，可能已经卸载。
-- `layout`、`settings`：文件的内容。没有工具栏的 layout 会补上；`layout.window` 换成整个窗口共用的面板 `panels`，每一项有 `function`、`mod`（由哪个 mod 显示，没有时为空）和 `input`，以及切分树 `tree`，其中的面板用在 `panels` 中的次序表示，例如 `"0"`；`layout.bar` 是显示面板标题栏的 mod；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
+- `layout`、`settings`：文件的内容。没有工具栏的 layout 会补上；`layout.window` 换成整个窗口共用的面板 `panels`，每一项有 `function`、`mod`（由哪个 mod 显示，没有时为空）和 `input`，以及切分树 `tree`，其中的面板用在 `panels` 中的次序表示，例如 `"0"`；`layout.bar` 是显示面板标题栏的 mod；`layout.id` 是它的名称，安全模式下为空；`layout.adjusted`：用户调整过，`layout.window` 已经是调整后的；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
 - `toolbar`：按钮，每项有 `mod`、`function`（layout 按功能指定时）和 `icon`（layout 指定的图标，绝对路径，可能为空）。先是 layout 指定的，然后是最近使用的三个。
 - `triggers`：合并后的触发规则，每项有 `on`、`call`、`input`、`match`，优先的在前。每个快捷键只有一条。
 - `problems`：打不开的 mod，以及文件中的错误，供用户查看。有错误的文件继续使用上一个可用版本。

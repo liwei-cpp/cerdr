@@ -1,5 +1,7 @@
 #include "server/catalog.h"
 
+#include "server/status.h"
+
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -53,6 +55,16 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
         r.ok();
     });
     hub.onLocalRequest("mod.failed", [this](const Request& r) { failed(r); });
+    hub.onLocalRequest("layout.resize", [this](const Request& r) {
+        const Json before = describe();
+        if (!choices_.resizeWindow(r.params.at("path").get<std::vector<std::size_t>>(),
+                                   r.params.at("sizes").get<std::vector<double>>()))
+            throw RequestError("bad_request", "布局刚刚变化，没有调整大小");
+        saveState();
+        announce(before);
+        r.ok();
+    });
+    hub.onLocalRequest("layout.save", [this](const Request& r) { saveLayout(r); });
 }
 
 const Mod& Catalog::choose(const std::string& function, const std::string& mod) const {
@@ -73,6 +85,54 @@ void Catalog::failed(const Request& r) {
     r.ok({{"mod", other ? other->id : ""}});
 }
 
+void Catalog::adjust(const Arrangement& workspace) {
+    const Json before = describe();
+    choices_.adjust(workspace);
+    saveState();
+    announce(before);
+}
+
+void Catalog::restoreLayout() {
+    const Json before = describe();
+    choices_.restore(data_.layoutId);
+    saveState();
+    announce(before);
+}
+
+// 把现在的摆放保存为新的 layout，并改用它。原来的恢复成文件中写的样子
+void Catalog::saveLayout(const Request& r) {
+    if (safe_) throw RequestError("bad_request", "安全模式下不能保存 layout");
+    std::string id = cleanText(text(r.params, "name"), 60);
+    id.erase(0, id.find_first_not_of(' '));
+    id.erase(id.find_last_not_of(' ') + 1);
+    if (id.empty() || id.starts_with('.') || id.find_first_of("/\\:*?\"<>|") != std::string::npos)
+        throw RequestError("bad_request", "名称不能为空，不能以点开头，也不能含有 / \\ : * ? \" < > |");
+    struct Work {
+        uv_work_t req;
+        Catalog* self;
+        Request request;
+        CatalogDirs dirs;
+        std::string id, old;
+        Json layout;
+        std::string error;
+    };
+    auto* w = new Work{{}, this, r, dirs_, id, data_.layoutId, choices_.layout(), {}};
+    w->req.data = w;
+    uv_queue_work(
+        loop_, &w->req,
+        [](uv_work_t* r) {
+            auto* w = static_cast<Work*>(r->data);
+            w->error = writeLayout(w->dirs, w->id, w->layout);
+        },
+        [](uv_work_t* r, int) {
+            const std::unique_ptr<Work> w(static_cast<Work*>(r->data));
+            if (!w->error.empty()) return w->request.fail("bad_request", w->error);
+            w->self->choices_.restore(w->old);
+            w->self->saveState();
+            w->request.ok({{"layout", w->id}});
+        });
+}
+
 Json Catalog::describe() const {
     Json mods = Json::array(), functions = Json::array(), layout = data_.layout, problems = choices_.problems();
     for (const Mod& m : data_.mods)
@@ -90,6 +150,8 @@ Json Catalog::describe() const {
     layout["window"] = choices_.window();
     const Mod* bar = choices_.choose("panel.bar");
     layout["bar"] = bar ? bar->id : "";
+    layout["id"] = data_.layoutId;
+    layout["adjusted"] = choices_.adjusted();
     for (const auto& p : data_.problems) problems.push_back(p);
     return {{"mods", mods}, {"functions", functions}, {"layout", layout}, {"toolbar", choices_.toolbar()},
             {"triggers", data_.triggers}, {"settings", data_.settings}, {"problems", problems}, {"safe", safe_}};

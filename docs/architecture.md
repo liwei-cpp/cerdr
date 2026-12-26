@@ -32,7 +32,7 @@
 | `machines` | 连接其它机器，转发请求和事件，改写地址，拒绝不允许的消息 |
 | `terminals` | 终端的创建、输入、画面和 agent 状态 |
 | `commands`、`files` | 替 mod 运行命令；读写文件、监视目录、git 信息 |
-| `catalog` | 登记功能、mod、layout、触发规则和设置。其中 `catalog_files` 读取和检查文件；`choices` 记录用户的选择，并决定由哪个 mod 提供功能；`arrangement` 是面板的摆放规则（切分树） |
+| `catalog` | 登记功能、mod、layout、触发规则和设置。其中 `catalog_files` 读取和检查文件；`choices` 记录用户的选择和对摆放的调整，并决定由哪个 mod 提供功能；`arrangement` 是面板的摆放规则（切分树） |
 | `workspaces` | 工作区及其保存 |
 | `calls` | 一次功能调用从发起到返回结果的过程；窗口关着时打开它 |
 | `agent_guide` | 供 agent 阅读的说明：什么时候询问用户，写入和更新文件 |

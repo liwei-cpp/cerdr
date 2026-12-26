@@ -747,6 +747,7 @@ def test_moving_panels(_):
         settled(c, lambda e: len([m for m in e["mods"] if not m["bundled"]]) == 4)
 
         def start(*mods):
+            c.req("layout.restore", workspace="")  # 不受前面的调整影响
             w = c.req("workspace.create", folder="/tmp")["workspace"]
             for m in mods:
                 c.req("panel.open", workspace=w, **({"function": "terminal.open"} if m == "terminal" else {"mod": m}))
@@ -835,6 +836,145 @@ def test_moving_panels(_):
         refused(move(w, "terminal", "terminal2", "center"))
         move(w, "terminal", "terminal", "left")
         assert shape(c, w) == {"column": [{"row": [p("terminal", width=0.5), term]}, p("a", height=0.5)]}, shape(c, w)
+
+
+def test_saved_arrangement(_):
+    """用户的调整：以后照此摆放，不影响别的工作区里已经打开的；能恢复，也能另存为新的 layout。"""
+    with OwnServer() as s:
+        for id_, more in {"a": {}, "b": {}, "main-mod": {"placement": "main"}}.items():
+            s.mod(id_, **more)
+        c = s.client()
+        settled(c, lambda e: len([m for m in e["mods"] if not m["bundled"]]) == 3)
+
+        def start(*mods, **more):
+            w = c.req("workspace.create", folder="/tmp", **more)["workspace"]
+            for m in mods:
+                c.req("panel.open", workspace=w, **({"function": "terminal.open"} if m == "terminal" else {"mod": m}))
+            return w
+
+        def id_of(w, name, i=0):
+            return [p["panel"] for p in panels(c, w) if p["mod"] == name][i]
+
+        def close(w, name):
+            n = len(panels(c, w))
+            c.req("panel.close", panel=id_of(w, name))
+            c.until("已经关闭", lambda: len(panels(c, w)) == n - 1)
+
+        def layout():
+            return c.req("catalog.get")["layout"]
+
+        def adjusted(w):
+            return next(x for x in c.req("workspace.list")["workspaces"] if x["workspace"] == w)["adjusted"]
+
+        term = {"panel": "terminal"}
+        right = {"row": [term, {"panel": "a", "width": 0.4}]}
+        below = {"column": [term, {"panel": "a", "height": 0.5}]}
+        early, busy, w = start(), start("a"), start("a")
+        assert layout()["id"] == "main" and layout()["adjusted"] is False
+        first = layout()["window"]["tree"]
+        c.req("panel.move", panel=id_of(w, "a"), to=id_of(w, "terminal"), edge="bottom", **{"try": True})
+        assert layout()["adjusted"] is False and not adjusted(w)
+        c.req("panel.move", panel=id_of(w, "a"), to=id_of(w, "terminal"), edge="bottom")
+        assert layout()["adjusted"] is True and adjusted(w) and not adjusted(busy)
+        assert shape(c, w) == below and shape(c, start("a")) == below, "以后新建的工作区"
+        assert shape(c, busy) == right, "已经打开的不动"
+        c.req("panel.open", workspace=early, mod="a")
+        assert shape(c, early) == below, "原来就有的工作区，以后打开的也照新的摆放"
+        close(busy, "a")
+        c.req("panel.open", workspace=busy, mod="a")
+        assert shape(c, busy) == below
+
+        # 整个窗口的列表和工具栏
+        c.req("layout.resize", path=[], sizes=[300, 900])
+        assert layout()["window"]["tree"]["row"][0] == {"panel": "0", "width": 300, "line": False}
+        assert "code" in c.req("layout.resize", path=[], sizes=[300])
+        c.until("通知窗口", lambda: any(e["t"] == "catalog.changed" and e["layout"]["window"]["tree"]["row"][0]["width"] == 300
+                                   for e in c.events))
+
+        # 重新启动后还在；安全模式下不使用，也不保存
+        s.restart()
+        c = s.client()
+        assert layout()["window"]["tree"]["row"][0]["width"] == 300 and shape(c, start("a")) == below
+        c.req("catalog.get", safe=True)
+        assert layout()["window"]["tree"] == first and layout()["adjusted"] is False
+        w = start()
+        c.req("panel.open", workspace=w, function="terminal.open")
+        c.req("panel.move", panel=id_of(w, "terminal", 1), to="", edge="top")
+        assert list(shape(c, w)) == ["column"] and adjusted(w)
+        assert c.req("layout.save", name="safe")["code"] == "bad_request"
+        c.req("catalog.get", safe=False)
+        assert shape(c, start("a")) == below
+
+        # 只影响自己的：几个终端中的一个；不使用 layout、以某个 mod 为主体的工作区
+        w = start("terminal", "a")
+        before = shape(c, start("a", "b"))
+        c.req("panel.move", panel=id_of(w, "terminal", 1), to=id_of(w, "a"), edge="right")
+        assert shape(c, start("a", "b")) == before
+        w = start("a", "b", mod="main-mod")
+        c.req("panel.move", panel=id_of(w, "main-mod"), to="", edge="right")
+        moved = shape(c, w)
+        assert moved["row"][-1]["panel"] == "main-mod", moved
+        assert shape(c, start("a", "b")) == before
+        close(w, "b")
+        c.req("panel.open", workspace=w, mod="b")
+        assert shape(c, w) == moved, "这个工作区自己记得"
+        c.req("layout.restore", workspace=w)
+        assert shape(c, w)["row"][0]["panel"] == "main-mod" and not adjusted(w), shape(c, w)
+
+        # 恢复
+        assert layout()["adjusted"] is False and layout()["window"]["tree"] == first
+        assert shape(c, start("a")) == right
+        w, other = start("a"), start("a")
+        c.req("panel.move", panel=id_of(w, "a"), to="", edge="left")
+        c.req("layout.resize", path=[], sizes=[320, 880])
+        c.req("layout.restore", workspace=w)
+        assert shape(c, w) == shape(c, other) == right and layout()["window"]["tree"] == first
+        # 拖回原处也算没有调整
+        c.req("layout.resize", path=[], sizes=[320, 880])
+        assert layout()["adjusted"] is True
+        c.req("layout.resize", path=[], sizes=[250, 950])
+        assert layout()["adjusted"] is False
+
+        # 另存：写成文件并改用它，设置中的注释不变；原来的恢复
+        c.req("panel.move", panel=id_of(w, "a"), to=id_of(w, "terminal"), edge="bottom")
+        c.req("layout.resize", path=[], sizes=[280, 920])
+        tree = layout()["window"]["tree"]
+        for bad in ("", " ", "../x", "a/b", ".hidden", "main"):
+            assert c.req("layout.save", name=bad)["code"] == "bad_request", bad
+        s.write("settings.json", '{\n  // 我的说明\n  "newMenu": [{"title": "终端"}]\n}\n')
+        os.makedirs(s.config + "/layouts", exist_ok=True)
+        os.chmod(s.config + "/settings.json", 0o600)
+        os.chmod(s.config, 0o500)  # 设置写不进去时，什么都不留下
+        r = c.req("layout.save", name="我的 布局")
+        os.chmod(s.config, 0o700)
+        assert "settings.json" in r["message"] and os.listdir(s.config + "/layouts") == [], r
+        assert c.req("layout.save", name="我的 布局") == {"layout": "我的 布局"}
+        assert os.stat(s.config + "/settings.json").st_mode & 0o777 == 0o600
+        settled(c, lambda e: e["layout"]["id"] == "我的 布局")
+        settings = open(s.config + "/settings.json").read()
+        assert settings == '{\n  "layout": "我的 布局",\n  // 我的说明\n  "newMenu": [{"title": "终端"}]\n}\n', settings
+        assert layout()["window"]["tree"] == tree and layout()["adjusted"] is False
+        assert shape(c, w) == below and shape(c, start("a")) == below
+        assert [t["function"] for t in c.req("catalog.get")["toolbar"]][:2] == ["terminal.open", "diff.view"]
+        assert not c.req("catalog.get")["problems"], c.req("catalog.get")["problems"]
+        assert "已经有" in c.req("layout.save", name="我的 布局")["message"]
+        # 在新的 layout 中继续调整，保存在它的名下
+        c.req("panel.move", panel=id_of(w, "a"), to="", edge="top")
+        assert layout()["adjusted"] is True and shape(c, start("a")) == shape(c, w) != below
+        s.write("settings.json", '{"other": {"layout": "x"}, "layout" : "main" /* 改回来 */ }')
+        settled(c, lambda e: e["layout"]["id"] == "main")
+        assert layout()["adjusted"] is False and layout()["window"]["tree"] == first and shape(c, start("a")) == right
+        c.req("layout.resize", path=[], sizes=[280, 920])
+        assert c.req("layout.save", name="second") == {"layout": "second"}
+        r = settled(c, lambda e: e["layout"]["id"] == "second")
+        assert r["settings"]["other"] == {"layout": "x"}, r["settings"]
+        # layout 文件改过以后，以文件为准
+        c.req("layout.resize", path=[], sizes=[290, 910])
+        content = json.load(open(s.config + "/layouts/second.json"))
+        content["window"]["row"][0]["width"] = 200
+        s.write("layouts/second.json", content)
+        r = settled(c, lambda e: e["layout"]["window"]["tree"]["row"][0]["width"] == 200)
+        assert r["layout"]["adjusted"] is False
 
 
 def settled(c, check, what="读取完成"):

@@ -55,6 +55,10 @@ public:
     Q_INVOKABLE void resize(WorkspaceInfo* w, const QJsonArray& path, const QJsonArray& sizes, const QJSValue& done) {
         api_->workspaces()->resize(w, path, sizes, [done] { done.call(); });
     }
+    Q_INVOKABLE void restoreLayout() { api_->workspaces()->restoreLayout(); }
+    Q_INVOKABLE void saveLayout(const QString& name, const QJSValue& done) {
+        api_->workspaces()->saveLayout(name, [done](const QString& error) { done.call({error}); });
+    }
     Q_INVOKABLE void movePanel(PanelInfo* p, const QString& to, const QString& edge) { api_->workspaces()->move(p, to, edge); }
     Q_INVOKABLE void tryMove(PanelInfo* p, const QString& to, const QString& edge, const QJSValue& done) {
         api_->workspaces()->tryMove(p, to, edge, [this, done](const QJsonObject& tree) {

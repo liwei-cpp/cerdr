@@ -52,6 +52,11 @@ private:
         GitPlace git;
         std::vector<Panel> panels;
         Arrangement arrangement;  // panels 怎样摆放。增减时只由 insert 和 take 一起修改
+        std::string layout;       // 按哪个 layout 摆放
+        Json basis;               // 当时的 Choices::basis
+        std::string main;         // 以它为主体，不使用 layout 时，是那个面板
+        bool adjusted = false;    // 用户调整过
+        bool local = false;       // 调整只影响这个工作区，没有保存
         // room 用来决定同一个位置有几个面板时怎样排列
         void insert(Panel p, const Arrangement::Room& room);
         void insertMain(Panel p);  // 作为主体
@@ -66,6 +71,10 @@ private:
     void finishBuilding(const std::shared_ptr<Building>& b);
     void openPanel(const Request& r);
     void movePanel(const Request& r);
+    void setBasis(Workspace& w) const;
+    void follow(Workspace& w);
+    void adjusted(Workspace& w);
+    Arrangement arranged(const Workspace& w, bool sizes) const;
     void closePanel(const Request& r);
     void close(const Request& r);
     void restart(const Request& r);

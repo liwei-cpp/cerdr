@@ -103,31 +103,77 @@ std::vector<std::string> Choices::problems() const {
 
 // ---- 显示在哪里 ----
 
-Arrangement Choices::arrangement(const char* part, bool frame) const {
-    const auto get = [&](const char* key) {
-        const auto it = data_.layout.find(key);
-        return it != data_.layout.end() ? *it : Json::array();
-    };
-    const Json tree = get(part);
+Json Choices::source(const std::string& part) const {
+    Json from = Json::object();
+    for (const std::string& key : {part, std::string("placements")})
+        if (const auto it = data_.layout.find(key); it != data_.layout.end()) from[key] = *it;
+    return from;
+}
+
+Arrangement Choices::original(const std::string& part) const {
+    const Json from = source(part), tree = from.value(part, Json::array());
     if (tree.is_object()) return Arrangement::read(tree);
-    return Arrangement::fromAreas(tree, get("placements"), frame, [this](const Json& entry) {
+    return Arrangement::fromAreas(tree, from.value("placements", Json::array()), part == "window", [this](const Json& entry) {
         const Mod* m = chosen(entry);
         return m ? m->placement : "";
     });
 }
 
-Arrangement Choices::arrangement() const { return arrangement("workspace", false); }
+const Json* Choices::adjustment(const std::string& part) const {
+    const auto layout = adjusted_.find(data_.layoutId);
+    if (data_.layoutId.empty() || layout == adjusted_.end()) return nullptr;
+    const auto it = layout->second.find(part);
+    return it != layout->second.end() && it->second.from == source(part) ? &it->second.tree : nullptr;
+}
 
-Json Choices::window() const {
-    Arrangement a = arrangement("window", true);
-    Json panels = Json::array();
+Json Choices::basis() const {
+    const Json* tree = adjustment("workspace");
+    return {data_.layoutId, tree ? *tree : source("workspace")};
+}
+
+Arrangement Choices::arrangement(const std::string& part) const {
+    const Json* tree = adjustment(part);
+    return tree ? Arrangement::read(*tree) : original(part);
+}
+
+void Choices::adjust(const std::string& part, const Arrangement& a) {
+    if (data_.layoutId.empty()) return;
+    const Json tree = a.save();
+    if (tree == original(part).save()) adjusted_[data_.layoutId].erase(part);
+    else adjusted_[data_.layoutId][part] = {source(part), tree};
+}
+
+Arrangement Choices::window(Json& panels) const {
+    Arrangement a = arrangement("window");
+    panels = Json::array();
     for (Arrangement::Slot* s : a.slots()) {
         if (s->content || !s->other.empty()) continue;
         s->panels = {std::to_string(panels.size())};
         const Mod* m = chosen({{"function", s->function}, {"mod", s->mod}});
         panels.push_back({{"function", s->function}, {"mod", m ? m->id : ""}, {"input", s->input}});
     }
+    return a;
+}
+
+Json Choices::window() const {
+    Json panels;
+    const Arrangement a = window(panels);
     return {{"panels", panels}, {"tree", a.describe()}};
+}
+
+bool Choices::resizeWindow(const std::vector<std::size_t>& path, const std::vector<double>& pixels) {
+    Json panels;
+    Arrangement a = window(panels);
+    if (!a.resize(path, pixels)) return false;
+    adjust("window", a);
+    return true;
+}
+
+Json Choices::layout() const {
+    Json toolbar = data_.layout.value("toolbar", Json::array());
+    for (Json& e : toolbar)  // 图标相对于原来的 layout 文件
+        if (const std::string icon = text(e, "icon"); !icon.empty()) e["icon"] = (fs::path(data_.layoutDir) / icon).string();
+    return {{"window", arrangement("window").save()}, {"workspace", arrangement("workspace").save()}, {"toolbar", toolbar}};
 }
 
 // ---- 工具栏 ----
@@ -193,6 +239,14 @@ void Choices::load(const Json& state) {
             if (m.is_string()) chosen_[function].push_back(m);
     for (const auto& [function, mod] : state.value("pinned", Json::object()).items())
         if (mod.is_string()) pinned_[function] = mod;
+    for (const auto& [layout, parts] : state.value("layouts", Json::object()).items())
+        for (const auto& [part, a] : parts.items()) {
+            try {
+                Arrangement::read(a.at("tree"));
+                adjusted_[layout][part] = {a.at("from"), a.at("tree")};
+            } catch (const std::exception&) {  // 内容损坏时，用 layout 写的
+            }
+        }
 }
 
 void Choices::save(Json& state) const {
@@ -200,6 +254,8 @@ void Choices::save(Json& state) const {
     for (const Recent& r : recent_) state["recent"].push_back({{"mod", r.mod}, {"used", r.used}});
     state["chosen"] = chosen_;
     state["pinned"] = pinned_;
+    for (const auto& [layout, parts] : adjusted_)
+        for (const auto& [part, a] : parts) state["layouts"][layout][part] = {{"from", a.from}, {"tree", a.tree}};
 }
 
 }  // namespace cerdr

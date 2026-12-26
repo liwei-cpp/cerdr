@@ -1,27 +1,44 @@
 import QtQuick
 import Cerdr
 
-// 列出能打开的全部 mod。输入文字可以筛选，上下键选择，回车打开。
+// 列出能打开的全部 mod，用户调整过面板的摆放时，还可以恢复或另存。
+// 输入文字可以筛选，上下键选择，回车执行。
 Panel {
     id: root
     objectName: "modMenu"
 
     readonly property Workspace workspace: Cerdr.workspaces.current
-    readonly property var found: {
-        const wanted = field.text.trim().toLowerCase()
-        return Cerdr.mods.filter(m => (m.title + " " + m.id).toLowerCase().includes(wanted))
-    }
+    property bool naming: false  // 正在输入新 layout 的名称
+    readonly property string wanted: field.text.trim().toLowerCase()
+    readonly property var found: naming ? [] : Cerdr.mods.filter(m => (m.title + " " + m.id).toLowerCase().includes(wanted))
+    // 排在 mod 的后面
+    readonly property var actions: naming ? [] : [
+        { id: "restore", title: qsTr("恢复原来的摆放"), on: Cerdr.layout.adjusted || (workspace !== null && workspace.adjusted) },
+        { id: "save", title: qsTr("另存为新的 layout…"), on: Cerdr.layout.adjusted }
+    ].filter(a => a.on && a.title.toLowerCase().includes(wanted))
     property int selected: 0
 
     focusItem: field
     onFoundChanged: selected = 0
-    onSelectedChanged: list.positionViewAtIndex(selected, ListView.Contain)
+    onSelectedChanged: if (selected < found.length) list.positionViewAtIndex(selected, ListView.Contain)
 
     function run(index) {
-        const mod = found[index]
-        if (!mod) return
+        if (naming) {
+            if (field.text.trim() === "") return
+            const name = field.text.trim()
+            close()
+            return Cerdr.call("layout.save", { name: name })
+        }
+        const mod = found[index], action = actions[index - found.length]
+        if (action && action.id === "save") {
+            field.text = ""
+            naming = true
+            return
+        }
+        if (!mod && !action) return
         close()
-        Cerdr.open(mod.id)
+        if (mod) Cerdr.open(mod.id)
+        else Cerdr.call("layout.restore")
     }
     // 右边的说明，即选择它以后会怎样。没有打开时不写
     function note(mod) {
@@ -67,14 +84,14 @@ Panel {
                     font.pixelSize: Cerdr.theme.fontSize
                     clip: true
                     Keys.onUpPressed: root.selected = Math.max(0, root.selected - 1)
-                    Keys.onDownPressed: root.selected = Math.min(root.found.length - 1, root.selected + 1)
+                    Keys.onDownPressed: root.selected = Math.min(root.found.length + root.actions.length - 1, root.selected + 1)
                     Keys.onEscapePressed: root.close()
                     onAccepted: root.run(root.selected)
                 }
                 Text {
                     visible: field.text === "" && field.preeditText === ""
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
-                    text: qsTr("查找 mod")
+                    text: root.naming ? qsTr("新 layout 的名称") : qsTr("查找 mod")
                     color: Cerdr.theme.textDim
                     font.pixelSize: Cerdr.theme.fontSize
                 }
@@ -83,7 +100,7 @@ Panel {
             ListView {
                 id: list
                 width: parent.width
-                height: Math.min(root.found.length * 34, root.height - 60)  // 放不下时可以滚动
+                height: Math.min(root.found.length * 34, root.height - 60 - extra.height)  // 放不下时可以滚动
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 model: root.found
@@ -134,10 +151,44 @@ Panel {
                     }
                 }
             }
+            Column {
+                id: extra
+                width: parent.width
+                Rectangle {
+                    visible: root.actions.length > 0 && root.found.length > 0
+                    width: parent.width
+                    height: 1
+                    color: Cerdr.theme.border
+                }
+                Repeater {
+                    model: root.actions
+                    Rectangle {
+                        id: action
+                        required property var modelData
+                        required property int index
+                        readonly property int place: root.found.length + index
+                        objectName: "layout-" + modelData.id
+                        width: extra.width
+                        height: 34
+                        radius: 4
+                        color: root.selected === place ? Cerdr.theme.accentBackground : over.hovered ? Cerdr.theme.hover : "transparent"
+                        HoverHandler { id: over }
+                        TapHandler { onTapped: root.run(action.place) }
+                        Text {
+                            anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                            text: action.modelData.title
+                            color: Cerdr.theme.textStrong
+                            font.pixelSize: Cerdr.theme.fontSize
+                        }
+                    }
+                }
+            }
             Text {
-                visible: root.found.length === 0
+                visible: root.found.length + root.actions.length === 0
+                width: parent.width
+                wrapMode: Text.Wrap
                 padding: 10
-                text: qsTr("没有找到")
+                text: root.naming ? qsTr("按回车保存。以后使用新的 layout，原来的恢复成没有调整过的样子。") : qsTr("没有找到")
                 color: Cerdr.theme.textDim
                 font.pixelSize: Cerdr.theme.fontSize
             }

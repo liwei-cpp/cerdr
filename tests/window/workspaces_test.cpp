@@ -432,7 +432,7 @@ private slots:
         drag(up, QPoint(up.x(), 0));  // 不能小到看不见
         drop(QPoint(up.x(), 0));
         QTest::qWait(100);
-        QCOMPARE(rectOf(a).height(), 40);
+        QCOMPARE(rectOf(a).height(), 28);
         drag(QPoint(up.x(), rectOf(a).bottom() + 1), line);
         drop(line);
         QTRY_COMPARE(rectOf(a).height(), ra.height());
@@ -501,9 +501,112 @@ private slots:
         QVERIFY2(problem().isEmpty(), qPrintable(problem()));
         QTRY_COMPARE(items("panelBar").size(), 2);
         shot("dragged");
+
+        // 两层切分：b 在左边，右边不够宽，a 和 c 排成上下。拖动里面那一层的线，只有这两个变化
+        api->call("terminal.open");
+        QTRY_VERIFY(panel(2) && !rectOf(panel(2)).isEmpty());
+        PanelInfo* const c = panel(2);
+        QTRY_COMPARE(items("panelBar").size(), 3);
+        QTRY_VERIFY(rectOf(c).top() > rectOf(a).bottom() && rectOf(c).left() == rectOf(a).left());
+        const QRect oldA = rectOf(a), oldB = rectOf(b), oldC = rectOf(c);
+        const QPoint inner(oldA.center().x(), oldA.bottom() + 1);
+        drag(inner, inner + QPoint(0, 90));
+        QTRY_COMPARE(rectOf(a).height(), oldA.height() + 90);
+        drop(inner + QPoint(0, 90));
+        QTest::qWait(100);
+        QCOMPARE(rectOf(a).height(), oldA.height() + 90);
+        QCOMPARE(rectOf(c).height(), oldC.height() - 90);
+        QCOMPARE(rectOf(b), oldB);
+        shot("dragged-inner");
         const QString done = current();
         workspaces_->closeNow(workspaces_->current());
         QTRY_VERIFY(!order().contains(done) && !current().isEmpty());
+        QTRY_VERIFY(findView());
+    }
+
+    // 调整保存在 layout 之外：重新打开窗口后还在，可以恢复，也可以另存为新的 layout
+    void savingLayout() {
+        CerdrApi* api = CerdrApi::of(engine_.get());
+        const auto width = [&] { return item("row-" + current())->width(); };  // 列表的宽度
+        const auto widen = [&](int by) {
+            const QPoint from(int(width()), 400);
+            QTest::mousePress(win_, Qt::LeftButton, {}, from);
+            for (int k = 1; k <= 5; ++k) QTest::mouseMove(win_, from + QPoint(by * k / 5, 0), 5);
+            QTest::mouseRelease(win_, Qt::LeftButton, {}, from + QPoint(by, 0));
+        };
+        const auto shown = [&](const char* name) { return item(name) && item(name)->isVisible(); };
+        api->call("layout.restore");  // 前面的测试移动过面板
+        QTRY_VERIFY(!api->layout()["adjusted"].toBool() && !workspaces_->current()->adjusted());
+        QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
+        QTRY_VERIFY(shown("modFilter"));
+        QVERIFY(!item("layout-restore") && !item("layout-save"));  // 没有调整过
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("modFilter"));
+
+        QCOMPARE(width(), 250.0);
+        widen(60);
+        QTRY_COMPARE(width(), 310.0);
+        QTRY_VERIFY(api->layout()["adjusted"].toBool());
+        QTest::qWait(50);
+        QCOMPARE(width(), 310.0);
+        engine_.reset();
+        openWindow();
+        api = CerdrApi::of(engine_.get());
+        QTRY_COMPARE(width(), 310.0);
+
+        QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
+        QTRY_VERIFY(shown("layout-restore") && shown("layout-save"));
+        QTest::qWait(50);
+        shot("mod-menu-layout");
+        click("layout-restore");
+        QTRY_COMPARE(width(), 250.0);
+        QTRY_VERIFY(!item("modFilter"));
+
+        // 工具栏拖高以后还能缩回来
+        const auto top = [&] {  // 工具栏的下边，即那条横的分界线
+            for (const QQuickItem* i : items("divider")) {
+                const QRectF line = i->mapRectToScene(i->boundingRect());
+                if (i->isVisible() && line.width() > line.height()) return line.top() + 3;
+            }
+            return -1.0;
+        };
+        const double thin = top();
+        QVERIFY(thin > 0);
+        const auto taller = [&](int by) {
+            const QPoint from(700, int(top()));
+            QTest::mousePress(win_, Qt::LeftButton, {}, from);
+            for (int k = 1; k <= 5; ++k) QTest::mouseMove(win_, from + QPoint(0, by * k / 5), 5);
+            QTest::mouseRelease(win_, Qt::LeftButton, {}, from + QPoint(0, by));
+        };
+        taller(30);
+        QTRY_COMPARE(top(), thin + 30);
+        QTRY_VERIFY(api->layout()["adjusted"].toBool());
+        QTest::qWait(50);
+        taller(-30);
+        QTRY_COMPARE(top(), thin);
+        QTRY_VERIFY(!api->layout()["adjusted"].toBool());  // 拖回原处，等于没有调整
+
+        widen(-50);
+        QTRY_COMPARE(width(), 200.0);
+        QTRY_VERIFY(api->layout()["adjusted"].toBool());
+        QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
+        QTRY_VERIFY(shown("layout-save") && item("modFilter")->hasActiveFocus());
+        for (int k = 0; k < 20; ++k) QTest::keyClick(win_, Qt::Key_Down);  // 用键盘选最后一项
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_VERIFY(!item("layout-save"));
+        QVERIFY(shown("modFilter"));
+        for (const char c : {'m', 'i', 'n', 'e'}) QTest::keyClick(win_, c);
+        QTest::qWait(50);
+        shot("naming-layout");
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(api->layout()["id"].toString(), "mine");
+        QTRY_VERIFY2(problem().contains("“mine”"), qPrintable(problem()));
+        QVERIFY(!api->layout()["adjusted"].toBool());
+        QCOMPARE(width(), 200.0);
+        QVERIFY(QFile::exists(config() + "/layouts/mine.json"));
+        QVERIFY(QFile::remove(config() + "/settings.json"));
+        QTRY_COMPARE(api->layout()["id"].toString(), "main");
+        QTRY_COMPARE(width(), 250.0);  // 原来的 layout 没有变
         QTRY_VERIFY(findView());
     }
 };

@@ -511,22 +511,64 @@ Json Arrangement::describe() const {
     return n.kind != Kind::Slot && n.children.empty() ? Json::object() : describe(n);
 }
 
-Json Arrangement::describe(const Node& n) {
+Json Arrangement::write(const Node& n, const std::function<Json(const Node&)>& slot) {
     Json j = Json::object();
-    if (n.kind != Kind::Slot) {
-        Json& children = j[n.kind == Kind::Row ? "row" : "column"] = Json::array();
-        for (const Node& c : n.children) children.push_back(describe(c));
-    } else if (n.slot.content) {
-        j["content"] = true;
-    } else if (n.slot.panels.size() > 1) {
-        j["tabs"] = n.slot.panels;
+    if (n.kind == Kind::Slot) {
+        j = slot(n);
     } else {
-        j["panel"] = n.slot.panels.front();
+        Json& children = j[n.kind == Kind::Row ? "row" : "column"] = Json::array();
+        for (const Node& c : n.children) children.push_back(write(c, slot));
     }
     if (n.size.width > 0) j["width"] = n.size.width;
     if (n.size.height > 0) j["height"] = n.size.height;
     if (!n.line) j["line"] = false;
     return j;
+}
+
+Json Arrangement::describe(const Node& n) {
+    return write(n, [](const Node& one) -> Json {
+        const auto& panels = one.slot.panels;
+        if (one.slot.content) return {{"content", true}};
+        if (panels.size() > 1) return {{"tabs", panels}};
+        return {{"panel", panels.front()}};
+    });
+}
+
+// ---- 供保存 ----
+
+void Arrangement::clean(Node& n) {
+    std::erase_if(n.children, [](const Node& c) { return c.slot.own; });
+    for (Node& c : n.children) clean(c);
+}
+
+Json Arrangement::save() const {
+    Node n = root_;
+    clean(n);
+    normalize(n);
+    return write(n, [](const Node& one) {
+        const Slot& s = one.slot;
+        Json j = Json::object();
+        if (!s.function.empty()) j["function"] = s.function;
+        if (!s.mod.empty()) j["mod"] = s.mod;
+        if (s.other == kAny) j["other"] = true;
+        else if (!s.other.empty()) j["other"] = s.other;
+        if (s.content) j["content"] = true;
+        if (s.open > 0) j["open"] = s.open;
+        if (!s.input.empty()) j["input"] = s.input;
+        if (!s.together.empty()) j["together"] = s.together;
+        return j;
+    });
+}
+
+void Arrangement::keep(const Arrangement& old, bool sizes) {
+    Arrangement before = old;
+    for (Slot* s : slots()) {
+        if (s->panels.size() < 2) continue;
+        const Slot* o = before.slotOf(s->panels.front());
+        if (!o || o->panels != s->panels) continue;
+        s->now = o->now;
+        if (sizes) s->sizes = o->sizes;
+    }
 }
 
 }  // namespace cerdr

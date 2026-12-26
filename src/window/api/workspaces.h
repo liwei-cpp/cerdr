@@ -122,6 +122,7 @@ class WorkspaceInfo : public QObject {
     Q_PROPERTY(QList<TerminalInfo*> terminals READ terminals NOTIFY terminalsChanged)
     Q_PROPERTY(ObjectList* panels READ panels CONSTANT)
     Q_PROPERTY(QJsonObject tree READ tree NOTIFY treeChanged)  // panels 怎样摆放，供窗口框架使用
+    Q_PROPERTY(bool adjusted READ adjusted NOTIFY adjustedChanged)  // 用户调整过面板的摆放
     // 已经打开的 mod
     Q_PROPERTY(QStringList openMods READ openMods NOTIFY openModsChanged)
 public:
@@ -145,6 +146,7 @@ public:
     QList<TerminalInfo*> terminals() const { return terminals_; }
     ObjectList* panels() { return &panels_; }
     QJsonObject tree() const { return tree_; }
+    bool adjusted() const { return adjusted_; }
     QStringList openMods() const { return openMods_; }
     QString repo() const { return terminals_.isEmpty() ? lastRepo_ : terminals_.constFirst()->repo(); }
 
@@ -160,6 +162,7 @@ signals:
     void terminalsChanged();
     void openModsChanged();
     void treeChanged();
+    void adjustedChanged();
 
 private:
     PanelInfo* panel(const QString& id) const;
@@ -173,6 +176,7 @@ private:
     QStringList openMods_;
     QString asks_;
     double asksSince_ = 0;
+    bool adjusted_ = false;
     int lastUrgency_ = 0;
     QPointer<TerminalInfo> terminal_;
     QList<TerminalInfo*> terminals_;
@@ -216,10 +220,13 @@ public:
     // 保存 mod 在这个面板中的内容
     void savePanel(PanelInfo* p, const QString& mod, const QVariant& state);
     void restart(PanelInfo* p);
-    // 用户拖动了分界线：path 是切分树中的一层，sizes 是其中每一份的大小
+    // 用户拖动了分界线，w 为空时是整个窗口的：path 是切分树中的一层，sizes 是其中每一份的大小
     void resize(WorkspaceInfo* w, const QJsonArray& path, const QJsonArray& sizes, std::function<void()> done);
     // 把面板放到 to 的 edge，to 为空时是整个工作区的边缘
     void move(PanelInfo* p, const QString& to, const QString& edge);
+    // 放弃用户的调整；把现在的摆放保存为新的 layout，done 的参数是错误说明，成功时为空
+    void restoreLayout();
+    void saveLayout(const QString& name, std::function<void(QString)> done);
     // 只试一试，得到放下后的切分树，不能放时为空
     void tryMove(PanelInfo* p, const QString& to, const QString& edge, std::function<void(QJsonObject)> done);
 

@@ -169,7 +169,7 @@ private slots:
         QLocalServer old;
         QVERIFY(old.listen(other.path() + "/server.sock"));
         connect(&old, &QLocalServer::newConnection, &old, [&] {
-            old.nextPendingConnection()->write("{\"t\":\"hello\",\"protocol\":1,\"caps\":[\"term\",\"status\",\"workspace\"]}\n");
+            old.nextPendingConnection()->write("{\"t\":\"hello\",\"protocol\":1,\"caps\":[\"term\",\"status\",\"workspace\",\"tree\"]}\n");
         });
         engine_ = std::make_unique<QQmlApplicationEngine>();
         engine_->loadFromModule("Cerdr.Shell", "Main");

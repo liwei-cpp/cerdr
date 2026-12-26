@@ -67,6 +67,11 @@ public:
     // edge 为 center 时与 to 排成标签页，只用于做同一件事的面板
     bool move(const std::string& panel, const std::string& to, const std::string& edge);
 
+    // 写成 layout 文件中的切分树：全部位置，不含面板，也不含只属于这个工作区的位置
+    Json save() const;
+    // 同一个位置有几个面板时，照 old 中的样子排列；sizes 为真时大小也相同
+    void keep(const Arrangement& old, bool sizes);
+
 private:
     enum class Kind { Slot, Row, Column };
     struct Node {
@@ -89,6 +94,8 @@ private:
     static bool visible(const Node& n);
     static bool hasRest(const Node& layer);  // 显示的几份中，有没有占用其余空间的
     static Json describe(const Node& n);
+    static void clean(Node& n);
+    static Json write(const Node& n, const std::function<Json(const Node&)>& slot);
     // 在某个方向上希望的大小，0 表示分享其余的空间
     static double extent(const Node& n, Kind direction);
     // 某个位置所在的一层，以及它是其中的第几个。它就是整棵树时，层为空

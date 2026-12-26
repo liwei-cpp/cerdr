@@ -23,8 +23,15 @@ public:
     const Mod* instead(const std::string& function, const std::string& mod) const;
     // 已经安装，并且没有发现打不开
     bool usable(const std::string& mod) const;
-    // 新的工作区怎样摆放面板，由 layout 决定
-    Arrangement arrangement() const;
+    // 新的工作区怎样摆放面板。由 layout 决定，用户调整过时照调整后的
+    Arrangement arrangement() const { return arrangement("workspace"); }
+    // 用户调整了工作区或整个窗口。每个 layout 各记一份，layout 文件改过以后不再使用
+    void adjust(const Arrangement& workspace) { adjust("workspace", workspace); }
+    bool resizeWindow(const std::vector<std::size_t>& path, const std::vector<double>& pixels);
+    bool adjusted() const { return adjustment("workspace") || adjustment("window"); }
+    Json basis() const;  // 工作区现在按什么摆放，有变化时说明换了 layout 或者调整过
+    void restore(const std::string& layout) { adjusted_.erase(layout); }  // 恢复成 layout 写的样子
+    Json layout() const;  // 可以保存为新的 layout 文件的内容，包括用户的调整
     // 面板上方有没有标题栏。直接打开的 mod 没有可以切换的，不需要；窗口框架自己的界面也不需要，例如菜单
     bool titled(const std::string& function, const Mod& mod) const {
         return !function.empty() && mod.bar && mod.inWorkspace();
@@ -69,13 +76,23 @@ private:
     };
     const Failure* failure(const std::string& mod) const;  // 文件改过以后不再算
     const Mod* chosen(const Json& entry) const;            // layout 中的一项由哪个 mod 显示
-    Arrangement arrangement(const char* part, bool frame) const;
+    // part 是 layout 中的 workspace 或 window
+    Arrangement arrangement(const std::string& part) const;
+    Arrangement original(const std::string& part) const;  // 不含用户的调整
+    Json source(const std::string& part) const;
+    const Json* adjustment(const std::string& part) const;
+    void adjust(const std::string& part, const Arrangement& a);
+    Arrangement window(Json& panels) const;
 
     const CatalogData& data_;
     std::vector<Recent> recent_;
     std::map<std::string, std::vector<std::string>> chosen_;  // 功能 → 为它选过的 mod，最近的在前
     std::map<std::string, std::string> pinned_;               // 功能 → 固定使用的 mod，卸载后仍保留
     std::map<std::string, Failure> failures_;
+    struct Adjustment {
+        Json from, tree;  // 调整时 layout 中是怎样写的；调整后的切分树
+    };
+    std::map<std::string, std::map<std::string, Adjustment>> adjusted_;  // layout → 其中的部分
 };
 
 }  // namespace cerdr

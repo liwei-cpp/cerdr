@@ -1,0 +1,14 @@
+{
+  "id": "layout.save",
+  "version": 1,
+  "title": "另存为新的 layout",
+  "description": "把现在的摆放保存为一个新的 layout，并改用它。",
+  "builtin": true,
+  "input": {
+    "name": {
+      "type": "string",
+      "required": true,
+      "description": "新 layout 的名称，也是文件名"
+    }
+  }
+}

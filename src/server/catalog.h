@@ -22,6 +22,9 @@ public:
     // 与 choices().choose 相同，不能使用时抛出 RequestError
     const Mod& choose(const std::string& function, const std::string& mod) const;
     bool safe() const { return safe_; }  // 只使用自带的内容
+    // 用户调整了面板的摆放：保存下来，以后照此摆放；或者恢复成 layout 写的样子
+    void adjust(const Arrangement& workspace);
+    void restoreLayout();
     void onChanged(std::function<void()> f) { listeners_.push_back(std::move(f)); }
 
 private:
@@ -31,6 +34,7 @@ private:
     void watch();
     void changed();
     void failed(const Request& r);
+    void saveLayout(const Request& r);
     void saveState() const;
     void announce(const Json& before);
     Json describe() const;

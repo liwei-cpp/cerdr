@@ -49,6 +49,7 @@ void Workspaces::Workspace::insert(Panel p, const Arrangement::Room& room) {
 
 void Workspaces::Workspace::insertMain(Panel p) {
     arrangement.placeMain(p.id, p.function, p.mod);
+    main = p.id;
     panels.push_back(std::move(p));
 }
 
@@ -68,7 +69,7 @@ Json Workspaces::Workspace::describe() const {
             list.back()["titled"] = true;
     }
     return {{"workspace", id}, {"name", name}, {"folder", folder}, {"project", git.project}, {"repo", git.repo},
-            {"panels", list}, {"tree", arrangement.describe()}};
+            {"panels", list}, {"tree", arrangement.describe()}, {"adjusted", adjusted}};
 }
 
 bool Workspaces::Workspace::hasTerminal() const {
@@ -113,10 +114,22 @@ Workspaces::Workspaces(Hub& hub, Catalog& catalog, Files& files)
     hub.onLocalRequest("panel.move", [this](const Request& r) { movePanel(r); });
     hub.onLocalRequest("workspace.resize", [this](const Request& r) {
         Workspace& w = find(r.params);
+        follow(w);
         if (!w.arrangement.resize(r.params.at("path").get<std::vector<std::size_t>>(),
                                   r.params.at("sizes").get<std::vector<double>>()))
             throw RequestError("bad_request", "布局刚刚变化，没有调整大小");
-        publish(w);
+        adjusted(w);
+        r.ok();
+    });
+    hub.onLocalRequest("layout.restore", [this](const Request& r) {
+        const std::string id = text(r.params, "workspace");
+        catalog_.restoreLayout();
+        if (const auto w = std::ranges::find(workspaces_, id, &Workspace::id); w != workspaces_.end()) {
+            w->arrangement = arranged(*w, false);
+            setBasis(*w);
+            w->adjusted = w->local = false;
+            publish(*w);
+        }
         r.ok();
     });
     hub.onLocalRequest("panel.use", [this](const Request& r) { usePanel(r); });
@@ -133,6 +146,7 @@ void Workspaces::create(const Request& r) {
     b->workspace.name = cleanText(text(r.params, "name"), 60);
     b->workspace.folder = text(r.params, "folder", "~");
     b->workspace.arrangement = catalog_.choices().arrangement();
+    setBasis(b->workspace);
     const std::string function = text(r.params, "function"), mod = text(r.params, "mod");
     if (!function.empty() || !mod.empty()) {  // 指定了主体，不使用 layout
         if (!catalog_.choose(function, mod).inWorkspace())
@@ -226,6 +240,7 @@ void Workspaces::adopt() {
         w.id = "w" + std::to_string(nextWorkspace_++);
         w.folder = text(info, "cwd");
         w.arrangement = catalog_.choices().arrangement();
+        setBasis(w);
         Panel p = makePanel({{"function", kTerminal}});
         p.show(term);
         w.insert(std::move(p), {});
@@ -314,6 +329,7 @@ void Workspaces::openPanel(const Request& r) {
         const auto it = std::ranges::find(workspaces_, id, &Workspace::id);
         if (it == workspaces_.end())  // 期间被关闭，终端会得到自己的工作区
             return r.fail("unknown_workspace", "工作区已关闭");
+        follow(*it);
         it->insert(std::move(ready), room);
         publish(*it);
         r.ok(it->panels.back().describe());
@@ -324,14 +340,51 @@ void Workspaces::openPanel(const Request& r) {
 void Workspaces::movePanel(const Request& r) {
     const std::string panel = text(r.params, "panel");
     Workspace& w = *findPanel(panel).first;
+    follow(w);
     Arrangement next = w.arrangement;
     if (!next.move(panel, text(r.params, "to"), text(r.params, "edge"))) throw RequestError("bad_request", "不能放到那里");
     const Json tree = next.describe();
     if (!flag(r.params, "try")) {
         w.arrangement = std::move(next);
-        publish(w);
+        adjusted(w);
     }
     r.ok({{"tree", tree}});
+}
+
+// 用户刚刚调整了 w。通常以后都照此摆放；不是按现在的 layout 摆放的，只影响它自己
+void Workspaces::adjusted(Workspace& w) {
+    w.adjusted = true;
+    w.local = !w.main.empty() || w.layout.empty() || w.layout != catalog_.data().layoutId;
+    publish(w);
+    if (w.local) return;
+    catalog_.adjust(w.arrangement);
+    setBasis(w);
+}
+
+void Workspaces::setBasis(Workspace& w) const {
+    w.layout = catalog_.data().layoutId;
+    w.basis = catalog_.choices().basis();
+}
+
+// 按现在的 layout 和用户的调整，重新摆放已经打开的面板
+Arrangement Workspaces::arranged(const Workspace& w, bool sizes) const {
+    Arrangement next = catalog_.choices().arrangement();
+    for (const Panel& p : w.panels) {
+        if (p.id == w.main) next.placeMain(p.id, p.function, p.mod);
+        else next.place(p.id, p.function, p.mod, p.area, {});
+    }
+    next.keep(w.arrangement, sizes);
+    return next;
+}
+
+// 在别的工作区调整过，或者换了 layout 以后，这里以后打开的面板也照新的摆放。
+// 已经打开的不能因此移动，做不到时仍用原来的
+void Workspaces::follow(Workspace& w) {
+    if (w.local || w.basis == catalog_.choices().basis()) return;
+    Arrangement next = arranged(w, true);
+    if (next.describe() != w.arrangement.describe()) return;
+    w.arrangement = std::move(next);
+    setBasis(w);
 }
 
 Arrangement::Room Workspaces::roomFor(const Mod& mod, const Json& params) {

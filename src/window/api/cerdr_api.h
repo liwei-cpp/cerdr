@@ -28,6 +28,8 @@ class CerdrApi : public QObject {
     Q_PROPERTY(QVariantList toolbar READ toolbar NOTIFY modsChanged)
     // 功能 → title、providers（能提供它的 mod，下次会使用的在前）和 pinned（固定使用的，没有时为空）
     Q_PROPERTY(QVariantMap functions READ functions NOTIFY modsChanged)
+    // 正在使用的 layout：id 是名称，安全模式下为空；adjusted 表示用户调整过面板的摆放
+    Q_PROPERTY(QVariantMap layout READ layout NOTIFY modsChanged)
     // 功能 → 使用它的快捷键，例如 "Ctrl+Shift+N"。没有快捷键的功能不在其中
     Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY modsChanged)
 public:
@@ -71,6 +73,7 @@ public:
     QVariantList toolbar() const { return catalog_.toolbar(); }
     QVariantMap functions() const { return catalog_.functions(); }
     QVariantMap shortcuts() const;
+    QVariantMap layout() const { return catalog_.layout(); }
 
     // 以下只供 C++ 使用，不提供给 mod
     ServerLink* link() { return &link_; }

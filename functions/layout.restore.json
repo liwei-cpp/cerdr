@@ -1,0 +1,8 @@
+{
+  "id": "layout.restore",
+  "version": 1,
+  "title": "恢复原来的摆放",
+  "description": "放弃用户对面板位置和大小的调整，恢复成 layout 写的样子。",
+  "builtin": true,
+  "input": {}
+}

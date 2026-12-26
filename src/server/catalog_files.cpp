@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <regex>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -197,10 +198,12 @@ public:
                     }
                 }
                 out_.layoutDir = dir.string();
+                out_.layoutId = id;
                 return j;
             } catch (const std::exception& e) {
                 problem(p, e.what());
                 out_.layoutDir = old_.layoutDir;
+                out_.layoutId = old_.layoutId;
                 return old_.layout;
             }
         }
@@ -404,6 +407,7 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
         out.layout = read.layout({bundled / "layouts"}, "main");
     }
     if (!out.layout.is_object()) out.layout = Json::object();
+    if (safe) out.layoutId.clear();
     // 没有工具栏的 layout 自动补上，保证总能打开任何 mod
     Json& window = out.layout["window"];
     const auto isToolbar = [&](const std::string& function, const std::string& mod) {
@@ -427,6 +431,71 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     const auto rest = std::ranges::unique(out.folders);
     out.folders.erase(rest.begin(), rest.end());
     return out;
+}
+
+namespace {
+
+// 只改 layout 这一项，用户写的注释和格式保持不变
+std::string withLayout(const std::string& text, const std::string& id) {
+    Json wanted = Json::parse(text, nullptr, true, true);
+    const bool empty = wanted.empty(), has = wanted.contains("layout");
+    wanted["layout"] = id;
+    const std::string entry = "\"layout\": " + Json(id).dump();
+    std::string edited = text;
+    if (std::smatch m; has && std::regex_search(text, m, std::regex("\"layout\"\\s*:\\s*\"[^\"\\\\]*\"")))
+        edited.replace(static_cast<std::size_t>(m.position()), static_cast<std::size_t>(m.length()), entry);
+    else if (const auto at = text.find('{'); !has && at != std::string::npos)
+        edited.insert(at + 1, "\n  " + entry + (empty ? "\n" : ","));
+    // 例如注释中也有同样的文字，改错了地方
+    const bool right = Json::parse(edited, nullptr, false, true) == wanted;
+    return right ? edited : wanted.dump(2) + "\n";
+}
+
+void writeFile(const fs::path& file, const std::string& text) {
+    const std::string temporary = file.string() + ".new";
+    std::ofstream out(temporary);
+    out << text;
+    out.close();
+    std::error_code ec;
+    if (const auto old = fs::status(file, ec); fs::exists(old)) fs::permissions(temporary, old.permissions(), ec);
+    ec.clear();
+    if (out) fs::rename(temporary, file, ec);
+    if (!out || ec) {
+        fs::remove(temporary, ec);
+        throw FormatError("无法写入 " + file.filename().string());
+    }
+}
+
+}  // namespace
+
+std::string writeLayout(const CatalogDirs& dirs, const std::string& id, const Json& layout) {
+    const fs::path config = dirs.config, name = id + ".json";
+    std::error_code ec;
+    for (const fs::path& d : {fs::path(dirs.bundled), config})
+        if (fs::exists(d / "layouts" / name, ec)) return "已经有名为 " + id + " 的 layout";
+    fs::path file = config / "settings.json";
+    try {
+        std::string settings = "{}\n";
+        if (fs::exists(file, ec)) {
+            if (const fs::path real = fs::canonical(file, ec); !ec) file = real;  // 可能是链接，不能换掉它
+            if (!readJson(file).is_object()) throw FormatError("settings.json 应为一个对象");
+            std::stringstream s;
+            s << std::ifstream(file).rdbuf();
+            settings = s.str();
+        }
+        settings = withLayout(settings, id);  // 有错误时什么都不写
+        fs::create_directories(config / "layouts", ec);
+        writeFile(config / "layouts" / name, layout.dump(2) + "\n");
+        try {
+            writeFile(file, settings);
+        } catch (const FormatError&) {
+            fs::remove(config / "layouts" / name, ec);  // 不留下没有用上的
+            throw;
+        }
+        return {};
+    } catch (const std::exception& e) {
+        return std::string("没有保存：") + e.what();
+    }
 }
 
 }  // namespace cerdr
