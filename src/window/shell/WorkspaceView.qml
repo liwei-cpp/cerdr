@@ -12,9 +12,11 @@ PanelArea {
     // 应当接收键盘输入的面板
     function activeHost() {
         const all = hosts()  // 刚关闭的面板可能还没有删除，不能把焦点交给它
-        const large = all.find(h => h.info.maximized)
-        if (large) return large
-        return all.includes(used) ? used : all[0] || null
+        const seen = all.filter(h => !h.info.hidden)
+        if (seen.includes(used)) return used
+        // 它在标签页的后面时，用显示着的那一页
+        const tabs = all.includes(used) ? used.info.tabs : []
+        return seen.find(h => tabs.includes(h.info)) || seen[0] || null
     }
 
     model: workspace.panels

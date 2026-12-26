@@ -1,7 +1,7 @@
 import QtQuick
 import Cerdr
 
-// 面板的标题栏：换用能做同一件事的另一个 mod，固定使用，放大，关闭。
+// 面板的标题栏：标题或标签页，换用能做同一件事的另一个 mod，固定使用，放大，关闭。
 Panel {
     id: root
     objectName: "panelBar"
@@ -15,6 +15,11 @@ Panel {
         return m ? m.title : ""
     }
     readonly property bool pinned: job !== null && job.pinned === target.mod
+    readonly property var pages: target ? target.tabs : []
+    // 有几个做同一件事的面板，要靠标题区分
+    readonly property bool several: target !== null && workspace !== null && workspace.panels.items.filter(
+        p => target.function ? p.function === target.function : p.mod === target.mod).length > 1
+    readonly property real room: right.x - pin.width - 24  // 左边可以使用的宽度
     property var pointed: null  // 鼠标所在的按钮
 
     component Button: Rectangle {
@@ -52,49 +57,127 @@ Panel {
         }
     }
 
-    // 左边：只有一个 mod 能做时是标题，否则列出它们
+    // 左边依次是：标题或标签页，能做同一件事的 mod
     Text {
         id: name
-        visible: root.choices.length < 2
+        objectName: "barTitle"
+        visible: root.pages.length === 0 && (root.choices.length < 2 || root.several)
         x: 12
-        width: Math.min(implicitWidth, right.x - x - pin.width - 6)
+        width: Math.min(implicitWidth, root.room - mods.width)
         anchors.verticalCenter: parent.verticalCenter
         text: root.target ? root.target.title : ""
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        color: Cerdr.theme.text
+        color: !root.several ? Cerdr.theme.text : root.target.active ? Cerdr.theme.textStrong : Cerdr.theme.textDim
         font.pixelSize: Cerdr.theme.smallFontSize
     }
     ListView {
         id: tabs
-        visible: root.choices.length > 1
+        visible: root.pages.length > 0
         anchors { left: parent.left; leftMargin: 6; top: parent.top; bottom: parent.bottom }
-        width: Math.min(contentWidth, right.x - x - pin.width - 6)
+        width: visible ? Math.min(contentWidth, root.room - mods.width) : 0
+        orientation: ListView.Horizontal
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        spacing: 2
+        model: root.pages
+        currentIndex: root.pages.indexOf(root.target)  // 太多时滚动到它
+        highlightMoveDuration: 0
+        delegate: Item {
+            id: tab
+            required property PanelInfo modelData
+            readonly property bool current: modelData === root.target
+            readonly property Terminal terminal: Cerdr.terminals.find(modelData.input.term || "")
+            objectName: "tab-" + modelData.id
+            width: Math.min(220, title.x + title.implicitWidth + 26)
+            height: tabs.height
+            Rectangle {
+                anchors { fill: parent; topMargin: 3; bottomMargin: 3 }
+                radius: 4
+                color: tab.current ? Cerdr.theme.accentBackground : page.hovered ? Cerdr.theme.raised : "transparent"
+            }
+            HoverHandler { id: page }
+            TapHandler { onTapped: Cerdr.showPanel(tab.modelData) }
+            Rectangle {  // 需要用户处理
+                objectName: "tabMark"
+                visible: tab.modelData.urgency > 0
+                x: 8
+                anchors.verticalCenter: parent.verticalCenter
+                width: 7; height: 7; radius: 3.5
+                color: {
+                    const state = tab.modelData.asks || !tab.terminal ? "" : tab.terminal.state
+                    return state === "done" ? Cerdr.theme.done : state === "error" ? Cerdr.theme.error : Cerdr.theme.waiting
+                }
+            }
+            Text {
+                id: title
+                objectName: "tabTitle"
+                x: tab.modelData.urgency > 0 ? 21 : 8
+                width: Math.min(implicitWidth, parent.width - x - 26)
+                anchors.verticalCenter: parent.verticalCenter
+                text: tab.modelData.title
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: tab.current ? Cerdr.theme.textStrong : Cerdr.theme.text
+                font.pixelSize: Cerdr.theme.smallFontSize
+            }
+            Item {
+                objectName: "closeTab-" + tab.modelData.id
+                anchors { right: parent.right; rightMargin: 3; verticalCenter: parent.verticalCenter }
+                width: 20
+                height: 20
+                Rectangle {
+                    anchors { fill: parent; margins: 2 }
+                    radius: 3
+                    color: Cerdr.theme.selected
+                    visible: over.containsMouse
+                }
+                Image {
+                    anchors.centerIn: parent
+                    source: "close.svg"
+                    sourceSize: Qt.size(12, 12)
+                }
+                MouseArea {  // 不能用 TapHandler：在可以滚动的列表里，它的点击会被取消
+                    id: over
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: Cerdr.closePanel(tab.modelData)
+                }
+            }
+        }
+    }
+    ListView {
+        id: mods
+        visible: root.choices.length > 1
+        anchors { top: parent.top; bottom: parent.bottom }
+        x: tabs.visible ? tabs.x + tabs.width + 10 : name.visible ? name.x + name.width + 10 : 6
+        // 与标题或标签页一起显示时，最多占一半
+        width: visible ? Math.min(contentWidth, tabs.visible || name.visible ? root.room / 2 : root.room) : 0
         orientation: ListView.Horizontal
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         spacing: 2
         model: root.choices
         delegate: Item {
-            id: tab
+            id: choice
             required property var modelData
             readonly property bool current: modelData.id === root.target.mod
             objectName: "use-" + modelData.id
             width: label.implicitWidth + 16
-            height: tabs.height
+            height: mods.height
             Rectangle {
                 anchors { fill: parent; topMargin: 3; bottomMargin: 3 }
                 radius: 4
-                color: tab.current ? Cerdr.theme.accentBackground : over.hovered ? Cerdr.theme.raised : "transparent"
+                color: choice.current ? Cerdr.theme.accentBackground : pointer.hovered ? Cerdr.theme.raised : "transparent"
             }
-            HoverHandler { id: over }
-            TapHandler { onTapped: if (!tab.current) Cerdr.switchMod(root.target, tab.modelData.id) }
+            HoverHandler { id: pointer }
+            TapHandler { onTapped: if (!choice.current) Cerdr.switchMod(root.target, choice.modelData.id) }
             Text {
                 id: label
                 anchors.centerIn: parent
-                text: tab.modelData.title
+                text: choice.modelData.title
                 textFormat: Text.PlainText
-                color: tab.current ? Cerdr.theme.textStrong : Cerdr.theme.text
+                color: choice.current ? Cerdr.theme.textStrong : Cerdr.theme.text
                 font.pixelSize: Cerdr.theme.smallFontSize
             }
         }
@@ -105,7 +188,7 @@ Panel {
         id: pin
         objectName: "pin"
         visible: root.choices.length > 1 || (root.job !== null && root.job.pinned !== "")  // 固定的那个可能已经卸载
-        x: (tabs.visible ? tabs.x + tabs.width : name.x + name.width) + 2
+        x: (mods.visible ? mods.x + mods.width : tabs.visible ? tabs.x + tabs.width : name.x + name.width) + 2
         anchors.verticalCenter: parent.verticalCenter
         icon: root.pinned ? "pinned.svg" : "pin.svg"
         hint: root.pinned ? qsTr("总是使用“%1”，点击取消").arg(root.modTitle) : qsTr("以后总是使用“%1”").arg(root.modTitle)
@@ -133,6 +216,7 @@ Panel {
         }
         Button {
             objectName: "closePanel"
+            visible: root.pages.length === 0  // 标签页上各有一个
             icon: "close.svg"
             hint: qsTr("关闭")
             onPressed: Cerdr.closePanel(root.target)

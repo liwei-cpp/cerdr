@@ -44,7 +44,7 @@ protected:
 
     // ---- 界面中的元素，用 objectName 查找 ----
     QList<QQuickItem*> items(const QString& name, QQuickItem* from = nullptr) const;
-    QQuickItem* item(const QString& name) const { return items(name).value(0); }
+    QQuickItem* item(const QString& name) const;  // 有几个时取看得见的
     static QList<QQuickItem*> allItems(QQuickItem* from);
     QString textOf(const char* name) const;
     QPoint middle(const QString& name);

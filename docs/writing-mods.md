@@ -50,7 +50,8 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 | `placement` | 建议的位置，由 layout 和用户最终决定：`left`、`main`、`right`（默认）、`top`、`bottom` |
 | `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份；`panel`：面板的标题栏，见下文 |
 | `multiple` | `true` 表示同一个工作区中可以打开多个 |
-| `bar` | `false` 表示不要标题栏。通过功能打开的面板默认有标题栏，用来换用别的 mod、放大和关闭，因此 mod 自己不需要关闭按钮 |
+| `minimum` | 至少要多大才好用，同时打开几个时据此决定左右、上下或标签页，例如 `{ "width": 500, "height": 300 }`，默认 320 × 240；显示终端的可以写 `{ "columns": 80, "rows": 12 }` |
+| `bar` | `false` 表示不要标题栏；同时打开几个时仍然有，用来分清它们，因此 `title` 要能区分内容。通过功能打开的面板默认有标题栏，用来换用别的 mod、放大和关闭，因此 mod 自己不需要关闭按钮 |
 
 mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `triggers.json` 中附带触发规则，例如点击终端里的 PDF 文件名时打开：
 
@@ -105,6 +106,7 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 | `Cerdr.shortcuts` | 功能对应的快捷键，用来显示，例如 `Cerdr.shortcuts["workspace.new"]` 为 `Ctrl+Shift+N`；没有时为空 |
 | `Cerdr.open(mod)` | 在当前工作区中打开。只能打开一个的，已经打开时转到它；它能做的事已经有另一个 mod 在做时，换成它 |
 | `Cerdr.toggle(mod, 功能)` | 与按下工具栏按钮相同：没有显示时打开，已经显示时关闭 |
+| `Cerdr.showPanel(面板)` | 显示一个面板并转到它，例如它在标签页的后面时。面板取自 `Workspace.panels.items` |
 | `Cerdr.panelFor(mod)` | `open` 会转到或者换掉的面板，为空时会新打开一个 |
 | `Cerdr.trigger(on, 值)` | 按触发规则处理一次点击：`("click.path", { path, line })` 或 `("click.url", { url })` |
 | `Cerdr.notify(文字)` | 在窗口底部显示提示 |
@@ -113,15 +115,16 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 | `Cerdr.settings` | 用户的 `settings.json` |
 | `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, error => …)` |
 
-- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（已经打开的 mod）、`panels.items`（打开的面板，每项有 `title`、`function`、`mod`）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
-- `Terminal`：`address`、`label`、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`state`（`idle`、`working`、`done`、`blocked`、`error` 或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`running`（前台有程序在运行，停在命令提示符时为 `false`）、`program`（它的名称）、`ended`、`exitCode`。
+- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（已经打开的 mod）、`panels.items`（打开的面板，每项有 `title`、`function`、`mod`、`input`、`urgency`，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
+- `Terminal`：`address`、`label`（用来显示的名字）、`name`（用户起的）、`title`（其中的程序设置的）、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`state`（`idle`、`working`、`done`、`blocked`、`error` 或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`running`（前台有程序在运行，停在命令提示符时为 `false`）、`program`（它的名称）、`ended`、`exitCode`。
 - `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。用户按住 Ctrl 点击网址或文件路径时发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
 
 ## 标题栏
 
 提供 `panel.bar`、`scope` 为 `panel` 的 mod 代替自带的标题栏，每个面板各有一份，例子见 [panel-bar](../mods/panel-bar)。高度由根元素的 `implicitHeight` 决定。
 
-- `target`（`Panel` 的成员）：标题栏所属的面板，有 `title`、`function`、`mod`、`asks`，以及 `maximized`（可以修改，暂时占满整个工作区）。
+- `target`（`Panel` 的成员）：标题栏所属的面板，有 `title`、`function`、`mod`、`asks`，`switchable`（可以换用别的 mod）、`active`（用户正在使用它），以及 `maximized`（可以修改，暂时占满整个工作区）。
+- `target.tabs`：排成标签页时，是同一个位置的全部面板，包括 `target` 自己；没有时为空。标题栏负责把它们都列出来，用 `Cerdr.showPanel` 切换、`Cerdr.closePanel` 关闭，否则用户看不到后面的面板。`urgency` 大于 0 的应当有标记。
 - `Cerdr.switchMod(target, mod)`：换用另一个 mod，需要时先请用户确认。
 - `Cerdr.pin(功能, mod)`：以后总用这个 mod，`mod` 为空时取消。
 - `Cerdr.closePanel(target)`：关闭，需要时先请用户确认。

@@ -674,6 +674,68 @@ def test_arrangement(_):
             assert r["layout"]["window"]["tree"]["column"][0]["panel"] == "0"
 
 
+def test_several_in_one_place(_):
+    """一个位置放几个面板：打开时按窗口报告的大小决定左右、上下或标签页，之后不变。"""
+    with OwnServer() as s:
+        s.mod("small", multiple=True, minimum={"width": 100, "height": 50})
+        s.mod("plain", multiple=True)
+        s.mod("wrong", minimum=5)
+        c = s.client()
+        r = settled(c, lambda e: any("minimum" in p for p in e["problems"]))
+        assert {"small", "plain"} <= {m["id"] for m in r["mods"]}
+        cell = {"cellWidth": 16, "cellHeight": 40, "scale": 2}  # 屏幕上的像素，因此一格是 8 × 20
+        # 终端至少 80 列、12 行，加上四周的空白和标题栏：652 × 280；两份之间有一条线
+        wide, high, small = {"width": 1305, "height": 300}, {"width": 1304, "height": 561}, {"width": 1304, "height": 560}
+
+        def start(mod, *sizes):
+            """依次打开几个，窗口报告的是当时每个面板的大小"""
+            w = c.req("workspace.create", folder="/tmp", **({} if mod == "terminal" else {"mod": mod}))["workspace"]
+            for size in sizes:
+                ids = [p["panel"] for p in panels(c, w)]
+                what = {"function": "terminal.open"} if mod == "terminal" else {"mod": mod}
+                c.req("panel.open", workspace=w, **what, **cell, **({"sizes": dict.fromkeys(ids, size)} if size else {}))
+            return w
+
+        def is_(w, how, n):
+            c.until(f"有 {n} 个面板", lambda: len(panels(c, w)) == n)
+            ids = [p["panel"] for p in panels(c, w)]
+            tree = next(x for x in c.req("workspace.list")["workspaces"] if x["workspace"] == w)["tree"]
+            assert tree == {how: ids if how == "tabs" else [{"panel": i} for i in ids]}, tree
+
+        for size, how in ((wide, "row"), (high, "column"), (small, "tabs"), (None, "row"), ({"width": 0, "height": 9}, "row")):
+            is_(start("terminal", size), how, 2)
+        # 沿用现有的方向，放不下时改为标签页，不会改为另一个方向。之后不再改回去
+        is_(start("terminal", {"width": 3000, "height": 900}, {"width": 980, "height": 900}), "row", 3)
+        is_(start("terminal", {"width": 3000, "height": 900}, {"width": 970, "height": 900}), "tabs", 3)
+        w = start("terminal", small, {"width": 3000, "height": 900})
+        is_(w, "tabs", 3)
+        first, second, third = panels(c, w)
+        assert all(p["titled"] for p in (first, second, third)), "有几个终端时都有标题栏"
+        c.req("panel.close", panel=second["panel"])
+        is_(w, "tabs", 2)
+        c.req("panel.close", panel=third["panel"])
+        c.until("只剩一个，没有标题栏", lambda: [p["titled"] for p in panels(c, w)] == [False])
+        c.req("panel.open", workspace=w, function="terminal.open", **cell, sizes={first["panel"]: wide})
+        is_(w, "row", 2)  # 只剩一个之后重新决定
+
+        # 其它 mod 按像素，没有写时用默认值；还要加上标题栏的高度
+        is_(start("small", {"width": 201, "height": 70}), "row", 2)
+        is_(start("small", {"width": 200, "height": 157}), "column", 2)
+        is_(start("small", {"width": 200, "height": 156}), "tabs", 2)
+        is_(start("plain", {"width": 641, "height": 100}), "row", 2)
+        is_(start("plain", {"width": 640, "height": 100}), "tabs", 2)
+
+        # layout 指定的优先
+        for how in ("tabs", "column", "row"):
+            s.write("layouts/mine.json", {"workspace": {"row": [{"function": "terminal.open", "open": 1, "together": how}]}})
+            s.write("settings.json", {"layout": "mine"})
+            settled(c, lambda e: e["settings"].get("layout") == "mine" and e["layout"].get("workspace", {}) ==
+                    {"row": [{"function": "terminal.open", "open": 1, "together": how}]})
+            is_(start("terminal", {"width": 5000, "height": 90}, {"width": 60, "height": 9000}), how, 3)
+        s.write("layouts/mine.json", {"workspace": {"row": [{"function": "terminal.open", "together": "pile"}]}})
+        settled(c, lambda e: any("mine.json" in p and "together" in p for p in e["problems"]))
+
+
 def settled(c, check, what="读取完成"):
     """文件的改动稍后才会读取，等到内容符合条件，并返回它。"""
     found = []

@@ -42,9 +42,13 @@ void Workspaces::Panel::show(const std::string& terminal) {
     input = {{"term", terminal}};
 }
 
-void Workspaces::Workspace::insert(Panel p, bool main) {
-    if (main) arrangement.placeMain(p.id, p.function, p.mod);
-    else arrangement.place(p.id, p.function, p.mod, p.area);
+void Workspaces::Workspace::insert(Panel p, const Arrangement::Room& room) {
+    arrangement.place(p.id, p.function, p.mod, p.area, room);
+    panels.push_back(std::move(p));
+}
+
+void Workspaces::Workspace::insertMain(Panel p) {
+    arrangement.placeMain(p.id, p.function, p.mod);
     panels.push_back(std::move(p));
 }
 
@@ -55,7 +59,14 @@ void Workspaces::Workspace::take(std::size_t index) {
 
 Json Workspaces::Workspace::describe() const {
     Json list = Json::array();
-    for (const Panel& p : panels) list.push_back(p.describe());
+    for (const Panel& p : panels) {
+        list.push_back(p.describe());
+        // 做同一件事的有几个时，都要有标题栏，用来分清它们，例如几个终端
+        if (std::ranges::count_if(panels, [&](const Panel& x) {
+                return p.function.empty() ? x.mod == p.mod : x.function == p.function;
+            }) > 1)
+            list.back()["titled"] = true;
+    }
     return {{"workspace", id}, {"name", name}, {"folder", folder}, {"project", git.project}, {"repo", git.repo},
             {"panels", list}, {"tree", arrangement.describe()}};
 }
@@ -156,7 +167,8 @@ void Workspaces::buildNext(const std::shared_ptr<Building>& b) {
             }
             if (!e) {
                 b->started |= !ready.term.empty();
-                b->workspace.insert(std::move(ready), b->main);
+                if (b->main) b->workspace.insertMain(std::move(ready));
+                else b->workspace.insert(std::move(ready), {});
             }
             buildNext(b);
         });
@@ -207,7 +219,7 @@ void Workspaces::adopt() {
         w.arrangement = catalog_.choices().arrangement();
         Panel p = makePanel({{"function", kTerminal}});
         p.show(term);
-        w.insert(std::move(p));
+        w.insert(std::move(p), {});
         add(std::move(w));
     }
 }
@@ -287,15 +299,30 @@ void Workspaces::openPanel(const Request& r) {
     // 与工作区中已有的终端在同一台机器上
     for (const Panel& other : w.panels)
         if (const auto a = TermAddr::parse(other.term)) terminal["machine"] = a->machine();
-    prepare(r, std::move(panel), std::move(terminal), [this, r, id = w.id](Panel ready, const RequestError* e) {
+    prepare(r, std::move(panel), std::move(terminal),
+            [this, r, id = w.id, room = roomFor(mod, r.params)](Panel ready, const RequestError* e) {
         if (e) return r.fail(e->code, e->what());
         const auto it = std::ranges::find(workspaces_, id, &Workspace::id);
         if (it == workspaces_.end())  // 期间被关闭，终端会得到自己的工作区
             return r.fail("unknown_workspace", "工作区已关闭");
-        it->insert(std::move(ready));
+        it->insert(std::move(ready), room);
         publish(*it);
         r.ok(it->panels.back().describe());
     });
+}
+
+Arrangement::Room Workspaces::roomFor(const Mod& mod, const Json& params) {
+    constexpr double kMargin = 12, kBar = 28;  // 终端四周的空白；标题栏的高度
+    Arrangement::Room room;
+    room.least = {mod.minWidth, mod.minHeight};
+    const double scale = std::max(0.1, real(params, "scale", 1));  // cellWidth 和 cellHeight 是屏幕上的像素
+    if (mod.minColumns > 0) room.least.width = mod.minColumns * num(params, "cellWidth", 8) / scale + kMargin;
+    if (mod.minRows > 0) room.least.height = mod.minRows * num(params, "cellHeight", 20) / scale + kMargin;
+    room.least.height += kBar;
+    if (const auto it = params.find("sizes"); it != params.end() && it->is_object())
+        for (const auto& [panel, size] : it->items())
+            if (size.is_object()) room.panels[panel] = {real(size, "width", 0), real(size, "height", 0)};
+    return room;
 }
 
 // 用户换用另一个 mod 显示面板。输入和等待它的调用不变

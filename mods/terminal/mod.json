@@ -6,5 +6,6 @@
   "provides": ["terminal.open"],
   "placement": "main",
   "bar": false,
-  "multiple": true
+  "multiple": true,
+  "minimum": { "columns": 80, "rows": 12 }
 }

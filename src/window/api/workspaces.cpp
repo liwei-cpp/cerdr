@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <algorithm>
+#include <functional>
 
 #include "server_link.h"
 
@@ -16,8 +17,9 @@ PanelInfo::PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject*
 void PanelInfo::update(const QJsonObject& i) {
     const QString function = i["function"].toString(), mod = i["mod"].toString();
     const QVariantMap input = i["input"].toObject().toVariantMap();
-    const bool other = function != function_;
+    const bool other = function != function_ || i["switchable"].toBool() != switchable_;
     function_ = function;
+    switchable_ = i["switchable"].toBool();
     if (mod != mod_)
         setMod(mod, i["state"].toVariant());
     else if (other)
@@ -26,7 +28,6 @@ void PanelInfo::update(const QJsonObject& i) {
         titled_ = titled;
         emit titledChanged();
     }
-    switchable_ = i["switchable"].toBool();
     if (input != input_) {
         input_ = input;
         emit inputChanged();
@@ -55,19 +56,78 @@ void PanelInfo::setMaximized(bool on) {
         for (QObject* p : workspace_->panels()->items()) static_cast<PanelInfo*>(p)->setMaximized(false);
     maximized_ = on;
     emit maximizedChanged();
+    workspace_->updateHidden();
+}
+
+void PanelInfo::setActive(bool on) {
+    if (on == active_) return;
+    active_ = on;
+    emit activeChanged();
+}
+
+void PanelInfo::bringToFront() {
+    static int last = 0;
+    front_ = ++last;
+}
+
+void PanelInfo::reveal() {
+    if (!hidden_) return;
+    bringToFront();
+    // 同一组标签页中有一个放大了，换成放大这一个；其它面板放大时还原
+    const bool large = std::ranges::any_of(tabs_, &PanelInfo::maximized);
+    for (QObject* p : workspace_->panels()->items()) static_cast<PanelInfo*>(p)->setMaximized(false);
+    if (large) setMaximized(true);
+    workspace_->updateHidden();
 }
 
 // ---- 工作区 ----
 
-bool PanelInfo::hidden() const {
-    return !maximized_ && workspace_ && std::ranges::any_of(workspace_->panels()->items(), [](const QObject* p) {
-        return static_cast<const PanelInfo*>(p)->maximized();
-    });
+PanelInfo* WorkspaceInfo::panel(const QString& id) const {
+    for (QObject* p : panels_.items())
+        if (static_cast<PanelInfo*>(p)->id() == id) return static_cast<PanelInfo*>(p);
+    return nullptr;
 }
 
-void PanelInfo::reveal() {
-    if (!hidden()) return;
-    for (QObject* p : workspace_->panels()->items()) static_cast<PanelInfo*>(p)->setMaximized(false);
+// 哪些面板排成标签页，写在切分树中
+void WorkspaceInfo::updateTabs() {
+    QHash<PanelInfo*, QList<PanelInfo*>> groups;
+    const std::function<void(const QJsonObject&)> visit = [&](const QJsonObject& node) {
+        for (const char* key : {"row", "column"})
+            for (const auto& child : node[key].toArray()) visit(child.toObject());
+        QList<PanelInfo*> group;
+        for (const auto& id : node["tabs"].toArray())
+            if (PanelInfo* p = panel(id.toString())) group.append(p);
+        for (PanelInfo* p : std::as_const(group)) groups[p] = group;
+    };
+    visit(tree_);
+    for (QObject* o : panels_.items()) {
+        auto* p = static_cast<PanelInfo*>(o);
+        if (const QList<PanelInfo*> group = groups.value(p); group != p->tabs_) {
+            p->tabs_ = group;
+            emit p->tabsChanged();
+        }
+    }
+    updateHidden();
+}
+
+void WorkspaceInfo::updateHidden() {
+    const auto& all = panels_.items();
+    const bool large = std::ranges::any_of(all, [](QObject* p) { return static_cast<PanelInfo*>(p)->maximized_; });
+    for (QObject* o : all) {
+        auto* p = static_cast<PanelInfo*>(o);
+        const bool behind = std::ranges::any_of(p->tabs_, [p](const PanelInfo* x) { return x->front_ > p->front_; });
+        const bool hidden = large ? !p->maximized_ : behind;
+        if (hidden == p->hidden_) continue;
+        p->hidden_ = hidden;
+        emit p->hiddenChanged();
+    }
+}
+
+PanelInfo* WorkspaceInfo::urgentPanel() const {
+    PanelInfo* found = nullptr;
+    for (QObject* o : panels_.items())
+        if (auto* p = static_cast<PanelInfo*>(o); p->urgency() > (found ? found->urgency() : 0)) found = p;
+    return found;
 }
 
 void WorkspaceInfo::update(const QJsonObject& i) {
@@ -84,6 +144,7 @@ void WorkspaceInfo::update(const QJsonObject& i) {
         emit treeChanged();
     }
     QList<QObject*> gone = panels_.items();
+    QList<PanelInfo*> added;
     for (const auto& v : i["panels"].toArray()) {
         const QJsonObject o = v.toObject();
         const auto it = std::ranges::find_if(panels_.items(), [&](QObject* p) {
@@ -95,14 +156,17 @@ void WorkspaceInfo::update(const QJsonObject& i) {
         } else {
             auto* p = new PanelInfo(o, this, this);
             connect(p, &PanelInfo::titleChanged, this, &WorkspaceInfo::updateLabel);
-            p->reveal();
+            p->bringToFront();
             panels_.append(p);
+            added.append(p);
         }
     }
     for (QObject* p : gone) {
         panels_.take(p);
         p->deleteLater();
     }
+    updateTabs();
+    for (PanelInfo* p : std::as_const(added)) p->reveal();
     QStringList mods;
     for (QObject* p : panels_.items()) mods.append(static_cast<PanelInfo*>(p)->mod());
     if (mods != openMods_) {
@@ -130,8 +194,15 @@ double WorkspaceInfo::since() const {
 
 void WorkspaceInfo::refresh(const Terminals& all) {
     QList<TerminalInfo*> terminals;
-    for (QObject* p : panels_.items())
-        if (TerminalInfo* t = all.find(static_cast<PanelInfo*>(p)->input()["term"].toString())) terminals.append(t);
+    for (QObject* o : panels_.items()) {
+        auto* p = static_cast<PanelInfo*>(o);
+        TerminalInfo* t = all.find(p->input()["term"].toString());
+        if (t) terminals.append(t);
+        const int urgency = !p->asks().isEmpty() ? TerminalInfo::kBlocked : t ? t->urgency() : 0;
+        if (urgency == p->urgency_) continue;
+        p->urgency_ = urgency;
+        emit p->urgencyChanged();
+    }
     TerminalInfo* urgent = nullptr;
     for (TerminalInfo* t : std::as_const(terminals))
         if (!urgent || t->urgency() > urgent->urgency()) urgent = t;
@@ -278,8 +349,14 @@ void Workspaces::setCurrent(WorkspaceInfo* w) {
     emit currentChanged();
 }
 
+// 有需要用户处理的面板时直接转到它，它可能在标签页的后面
+void Workspaces::goTo(WorkspaceInfo* w) {
+    setCurrent(w);
+    if (PanelInfo* p = w->urgentPanel()) emit panelWanted(p);
+}
+
 void Workspaces::select(WorkspaceInfo* w) {
-    if (w) setCurrent(w);
+    if (w) goTo(w);
 }
 
 void Workspaces::selectNext(int step) {
@@ -288,7 +365,7 @@ void Workspaces::selectNext(int step) {
 }
 
 void Workspaces::selectWaiting() {
-    if (!waiting_.isEmpty()) setCurrent(waiting_[(waiting_.indexOf(current_) + 1) % waiting_.size()]);
+    if (!waiting_.isEmpty()) goTo(waiting_[(waiting_.indexOf(current_) + 1) % waiting_.size()]);
 }
 
 void Workspaces::create(const QVariantMap& what, const QJSValue& done) {

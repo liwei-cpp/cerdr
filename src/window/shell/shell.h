@@ -40,7 +40,9 @@ public:
     PanelInfo* activePanel() const { return api_->activePanel; }
     void setActivePanel(PanelInfo* p) {
         if (p == api_->activePanel) return;
+        if (api_->activePanel) api_->activePanel->setActive(false);
         api_->activePanel = p;
+        if (p) p->setActive(true);
         emit activePanelChanged();
     }
     Q_INVOKABLE void closePanel(PanelInfo* p);

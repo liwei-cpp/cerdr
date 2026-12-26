@@ -149,6 +149,13 @@ public:
             m.multiple = flag(j, "multiple");
             m.background = flag(j, "background");
             m.bar = !j.contains("bar") || flag(j, "bar");
+            if (const auto it = j.find("minimum"); it != j.end()) {
+                if (!it->is_object()) throw FormatError("minimum 应为一个对象");
+                m.minWidth = real(*it, "width", m.minWidth);
+                m.minHeight = real(*it, "height", m.minHeight);
+                m.minColumns = num(*it, "columns", 0);
+                m.minRows = num(*it, "rows", 0);
+            }
             m.bundled = bundled;
             m.dir = dir.string();
             if (!fs::exists(dir / m.main)) throw FormatError("找不到 " + m.main);

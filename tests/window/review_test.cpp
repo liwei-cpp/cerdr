@@ -172,9 +172,12 @@ private slots:
         QTRY_VERIFY(!shown("sideBySide"));
         CerdrApi::of(engine_.get())->toggle("side-by-side", {});
         QTRY_VERIFY(shown("sideBySide") && item("opinion")->hasActiveFocus());
-        // 终端没有标题栏，用快捷键放大
         QTRY_COMPARE(view_ && workspace(agent)->panels()->count() == 3, true);
-        click("closePanel");
+        QCOMPARE(items("panelBar").size(), 3);  // 两个终端也各有一个
+        for (QQuickItem* bar : items("panelBar"))
+            if (bar->property("target").value<PanelInfo*>()->function() == "diff.view")
+                QTest::mouseClick(win_, Qt::LeftButton, {},
+                                  items("closePanel", bar)[0]->mapToScene({13, 11}).toPoint());
         QTRY_VERIFY(!item("sideBySide"));
         QTRY_VERIFY(result("again.txt").contains("cancelled"));
         QTRY_VERIFY(findView());
@@ -227,7 +230,9 @@ private slots:
         installMod("my-bar", frame, "Panel { objectName: \"myBar\"; implicitHeight: 40\n"
                                     "Text { objectName: \"myTitle\"; text: target.title } }\n");
         QTRY_VERIFY(item("myBar") && !item("panelBar"));
-        QCOMPARE(textOf("myTitle"), item("review")->property("title").toString());
+        QStringList titles;
+        for (const QQuickItem* i : items("myTitle")) titles << i->property("text").toString();
+        QVERIFY2(titles.size() == 3 && titles.contains(item("review")->property("title").toString()), qPrintable(titles.join('\n')));
         QTRY_COMPARE(item("myBar")->height(), 40.0);
         installMod("my-bar", frame, "Panel { oops: 1 }\n");
         QTRY_VERIFY2(problem().contains("“my-bar”有错误"), qPrintable(problem()));

@@ -25,6 +25,9 @@ Panel {
         return { y: y, headers: headers, height: next }
     }
     readonly property int headerHeight: 30
+    // 有需要处理的，而且现在看不到
+    readonly property bool elsewhere: Cerdr.workspaces.waiting.some(
+        w => w !== Cerdr.workspaces.current || w.panels.items.some(p => p.urgency > 0 && p.hidden))
 
     function rowHeight(w) { return w.urgency > 0 ? 72 : detail(w) ? 52 : 34 }
     // 项目的目录名。有同名的项目时加上所在的目录，以便区分
@@ -213,7 +216,7 @@ Panel {
         Rectangle { width: parent.width; height: 1; color: Cerdr.theme.border }
         Repeater {
             model: [
-                { text: qsTr("跳到等待处理的"), keys: Cerdr.shortcuts["workspace.waiting"] || "", on: Cerdr.workspaces.waiting.some(w => w !== Cerdr.workspaces.current),
+                { text: qsTr("跳到等待处理的"), keys: Cerdr.shortcuts["workspace.waiting"] || "", on: root.elsewhere,
                   run: () => Cerdr.workspaces.selectWaiting() },
                 { text: qsTr("新建"), keys: Cerdr.shortcuts["workspace.new"] || "", on: true, run: () => Cerdr.call("workspace.new") }
             ]

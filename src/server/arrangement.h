@@ -3,6 +3,7 @@
 // 只有规则，不涉及像素、网络和文件；窗口按照 describe() 的结果计算像素。见 docs/mod-design.md 第 5 节。
 #pragma once
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -23,8 +24,16 @@ public:
         bool content = false;            // 窗口中显示工作区的地方
         int open = 0;                    // 新建工作区时打开几个面板
         Json input = Json::object();     // 打开时的输入
-        std::string together = "row";    // 有几个面板时怎样排列：row 左右，column 上下
+        // 有几个面板时怎样排列：row 左右，column 上下，tabs 标签页，为空时打开第二个面板时决定。
+        // 对于 other，是其中各个位置的排列方向
+        std::string together;
+        std::string now;                  // 现在的排列，只有一个面板时为空
         std::vector<std::string> panels;  // 其中的面板
+    };
+    // 决定怎样排列时需要知道的：各个面板现在的大小（像素），以及新的面板至少要多大
+    struct Room {
+        std::map<std::string, Size> panels;
+        Size least;
     };
 
     // 读取 layout 文件中的树。格式有错误时抛出 std::runtime_error，说明供用户查看
@@ -37,8 +46,10 @@ public:
     // 全部位置，主体在前，其余从左到右、从上到下。摆放面板后，之前取得的不能再使用
     std::vector<Slot*> slots();
 
-    // 摆放一个面板。area 是 mod 建议的区域，layout 没有提到它时使用
-    void place(const std::string& panel, const std::string& function, const std::string& mod, const std::string& area);
+    // 摆放一个面板。area 是 mod 建议的区域，layout 没有提到它时使用。
+    // 同一个位置已经有面板时，按 room 决定怎样排列，不知道大小时左右排列
+    void place(const std::string& panel, const std::string& function, const std::string& mod, const std::string& area,
+               const Room& room);
     // 作为主体摆放，不管 layout 怎样写
     void placeMain(const std::string& panel, const std::string& function, const std::string& mod);
     void remove(const std::string& panel);
@@ -66,6 +77,7 @@ private:
     // 某个位置所在的一层，以及它是其中的第几个。它就是整棵树时，层为空
     std::pair<Node*, std::size_t> parentOf(const Slot* slot);
     Node* mainNode();
+    static void join(Slot& slot, const std::string& panel, const Room& room);
     void put(Slot& other, const std::string& panel, const std::string& function, const std::string& mod);
 
     Node root_;

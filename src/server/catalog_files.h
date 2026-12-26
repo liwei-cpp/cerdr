@@ -17,6 +17,9 @@ struct Mod {
     std::vector<std::string> provides;
     bool multiple = false, background = false, bundled = false;
     bool bar = true;  // 通过功能打开时，上方有标题栏
+    // 至少要多大才好用，决定同时打开几个时怎样排列。按像素，或者按终端的列数和行数，后者不为 0 时优先
+    double minWidth = 320, minHeight = 240;
+    int minColumns = 0, minRows = 0;
 
     bool canProvide(const std::string& function) const;
     bool perWindow() const { return scope == "window"; }

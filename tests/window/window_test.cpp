@@ -55,6 +55,13 @@ QList<QQuickItem*> WindowTest::items(const QString& name, QQuickItem* from) cons
     return found;
 }
 
+QQuickItem* WindowTest::item(const QString& name) const {
+    const QList<QQuickItem*> all = items(name);
+    for (QQuickItem* i : all)
+        if (i->isVisible()) return i;
+    return all.value(0);
+}
+
 QList<QQuickItem*> WindowTest::allItems(QQuickItem* from) {
     QList<QQuickItem*> all{from};
     for (qsizetype i = 0; i < all.size(); ++i) all += all[i]->childItems();

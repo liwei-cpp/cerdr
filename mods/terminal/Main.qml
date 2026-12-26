@@ -9,6 +9,9 @@ Panel {
     readonly property bool ended: terminal !== null && terminal.ended
 
     focusItem: view
+    // 几个终端用标题区分。程序没有设置标题时，用正在运行的程序或所在的目录
+    title: !terminal ? "" : terminal.name || terminal.title || terminal.command ? terminal.label
+           : terminal.program || Cerdr.shortPath(terminal.cwd)
     // 关闭终端会结束其中的程序，不论它是否在忙
     dirty: terminal !== null && terminal.running
     dirtyReason: dirty ? qsTr("%1 正在运行，关闭后会结束").arg(terminal.program || qsTr("程序")) : ""

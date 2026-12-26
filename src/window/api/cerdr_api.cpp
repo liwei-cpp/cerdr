@@ -74,8 +74,7 @@ PanelInfo* CerdrApi::panelFor(const QString& mod) const {
 
 void CerdrApi::open(const QString& mod) {
     if (PanelInfo* p = panelFor(mod)) {
-        p->reveal();
-        emit panelOpened(p->id());
+        showPanel(p);
         if (p->mod() != mod) emit modSwitchRequested(p, mod);
         return;
     }
@@ -91,7 +90,14 @@ void CerdrApi::open(const QString& mod) {
 void CerdrApi::openPanel(QJsonObject p) {
     const QVariantMap size = terminals_.newSize();
     for (auto it = size.begin(); it != size.end(); ++it) p[it.key()] = it->toJsonValue();
-    if (const WorkspaceInfo* w = workspaces_.current()) p["workspace"] = w->id();
+    if (WorkspaceInfo* w = workspaces_.current()) {
+        p["workspace"] = w->id();
+        QJsonObject sizes;  // 后台据此决定左右、上下或标签页
+        for (QObject* o : w->panels()->items())
+            if (const auto* x = static_cast<PanelInfo*>(o); !x->size.isEmpty())
+                sizes[x->id()] = QJsonObject{{"width", x->size.width()}, {"height", x->size.height()}};
+        p["sizes"] = sizes;
+    }
     link_.request("panel.open", p, [this](const QJsonObject& ok, const QString& error) {
         if (!error.isEmpty()) return emit notified(error);
         if (ok["scope"] == "window")

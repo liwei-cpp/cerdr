@@ -115,7 +115,8 @@ QVariantMap TerminalView::sizeParams() const {
     return {{"cols", std::max(cols_, 2)},
             {"rows", std::max(rows_, 1)},
             {"cellWidth", qRound(painter_.cellWidth() * painter_.dpr())},
-            {"cellHeight", qRound(painter_.cellHeight() * painter_.dpr())}};
+            {"cellHeight", qRound(painter_.cellHeight() * painter_.dpr())},
+            {"scale", painter_.dpr()}};
 }
 
 void TerminalView::applyFont() {

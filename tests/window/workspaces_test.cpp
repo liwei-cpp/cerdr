@@ -285,6 +285,101 @@ private slots:
         QTRY_COMPARE(workspaces_->current()->terminals().size(), 1);
         QTRY_VERIFY(findView());
     }
+
+    // 从界面打开时按大小决定怎样排列：够高时上下，再打开一个就放不下，改为标签页
+    void tabs() {
+        const QString before = current();
+        workspaces_->create({{"folder", "/usr/share"}});
+        QTRY_VERIFY(current() != before && findView());
+        CerdrApi* const api = CerdrApi::of(engine_.get());
+        const auto visible = [&](const char* name) {
+            QList<QQuickItem*> found;
+            for (QQuickItem* i : items(name))
+                if (i->isVisible()) found << i;
+            return found;
+        };
+        const auto panels = [&] {
+            QList<PanelInfo*> found;
+            for (QObject* p : workspaces_->current()->panels()->items()) found << static_cast<PanelInfo*>(p);
+            return found;
+        };
+        const auto focused = [&](const PanelInfo* p) {
+            view_ = qobject_cast<TerminalView*>(win_->activeFocusItem());
+            return view_ && view_->isVisible() && view_->term() == p->input()["term"].toString();
+        };
+        const auto tell = [&](const PanelInfo* p, const QString& text) {
+            api->link()->send({{"t", "term.text"}, {"term", p->input()["term"].toString()}, {"text", text + "\n"}});
+        };
+        QCOMPARE(visible("panelBar").size(), 0);  // 只有一个终端时没有标题栏
+
+        api->call("terminal.open");
+        QTRY_COMPARE(visible("terminal").size(), 2);
+        QTRY_COMPARE(visible("panelBar").size(), 2);
+        QTRY_VERIFY(focused(panels()[1]));
+        QTRY_VERIFY(shows("$"));
+        const QList<QQuickItem*> two = visible("terminal");
+        QCOMPARE(two[0]->mapToScene({}).x(), two[1]->mapToScene({}).x());
+        QVERIFY(two[1]->mapToScene({}).y() - two[0]->mapToScene({}).y() > 200);
+        QTRY_COMPARE(visible("barTitle")[0]->property("text").toString(), "/usr/share");  // 用来分清它们
+        QVERIFY(visible("barTitle")[0]->property("color") != visible("barTitle")[1]->property("color"));
+        type("sleep 63");
+        QTRY_COMPARE(visible("barTitle")[1]->property("text").toString(), "sleep");
+        shot("two-rows");
+
+        api->call("terminal.open");
+        QTRY_COMPARE(panels().size(), 3);
+        PanelInfo* const a = panels()[0];
+        PanelInfo* const b = panels()[1];
+        PanelInfo* const c = panels()[2];
+        QTRY_COMPARE(visible("terminal").size(), 1);
+        QTRY_VERIFY(focused(c));  // 新打开的在前面
+        QCOMPARE(visible("panelBar").size(), 1);
+        QTRY_COMPARE(visible("tabTitle").size(), 3);
+        QVERIFY(view_->height() > 500);
+        QTRY_VERIFY(shows("$"));
+
+        click("tab-" + a->id());
+        QTRY_VERIFY(focused(a));
+        QCOMPARE(visible("terminal").size(), 1);
+        type("echo in-$((40+2))");
+        QTRY_VERIFY(shows("in-42"));
+
+        // 放大时换到另一页，仍然是放大的
+        QTest::keyClick(win_, Qt::Key_M, kCtrlShift);
+        QTRY_VERIFY(a->maximized());
+        click("tab-" + c->id());
+        QTRY_VERIFY(focused(c));
+        QVERIFY(c->maximized() && !a->maximized() && !shows("in-42"));
+        QTest::keyClick(win_, Qt::Key_M, kCtrlShift);
+        QTRY_VERIFY(!c->maximized());
+        QVERIFY(!c->hidden() && a->hidden() && b->hidden());
+
+        // 后面的那一页需要用户处理：标签上有标记，跳转时显示它
+        QCOMPARE(visible("tabMark").size(), 0);
+        tell(a, report("state=blocked:kind=permission:app=demo:msg=cm0gLXJmIGJ1aWxk"));
+        QTRY_COMPARE(visible("tabMark").size(), 1);
+        QCOMPARE(waiting(), QStringList{current()});
+        QTest::qWait(150);
+        shot("tabs");
+        QVERIFY(focused(c));
+        QTest::keyClick(win_, Qt::Key_J, kCtrlShift);
+        QTRY_VERIFY(focused(a));
+
+        // 关闭后面的一页不影响正在看的；其中有程序在运行时先显示它，再询问
+        click("closeTab-" + c->id());
+        QTRY_COMPARE(panels().size(), 2);
+        QVERIFY(focused(a) && question().isEmpty());
+        QTRY_COMPARE(visible("tabTitle").size(), 2);
+        click("closeTab-" + b->id());
+        QTRY_COMPARE(question(), "关闭“sleep”？\nsleep 正在运行，关闭后会结束");
+        QVERIFY(!b->hidden());
+        QTest::qWait(50);
+        shot("closing-tab");
+        agree();
+        QTRY_COMPARE(panels().size(), 1);
+        QTRY_VERIFY(focused(a));
+        QTRY_COMPARE(visible("panelBar").size(), 0);
+    }
 };
 
 QTEST_MAIN(WorkspacesTest)

@@ -13,7 +13,7 @@ namespace {
 struct Area {
     const char* name;
     double width, height;
-    const char* together;  // 有几个面板时怎样排列
+    const char* together;  // 其中的各个位置怎样排列
 };
 constexpr std::array<Area, 5> kAreas = {{{"left", 250, 0, "column"},
                                          {"top", 0, 34, "row"},
@@ -68,8 +68,9 @@ Arrangement::Node Arrangement::readNode(const Json& j, Kind parent) {
         throw std::runtime_error("布局中的每一项都要有 row、column、function、mod、other 或 content");
     s.open = flag(j, "open") ? 1 : num(j, "open", 0);
     if (const auto it = j.find("input"); it != j.end() && it->is_object()) s.input = *it;
-    s.together = text(j, "together", s.together);
-    if (s.together != "row" && s.together != "column") throw std::runtime_error("together 不能是 " + s.together);
+    s.together = text(j, "together");
+    if (!s.together.empty() && s.together != "row" && s.together != "column" && s.together != "tabs")
+        throw std::runtime_error("together 不能是 " + s.together);
     return n;
 }
 
@@ -98,7 +99,6 @@ Arrangement Arrangement::fromAreas(const Json& open, const Json& placements, boo
         n.slot.function = text(entry, "function");
         n.slot.mod = text(entry, "mod");
         n.slot.open = opened;
-        n.slot.together = area.together;
         if (const auto it = entry.find("input"); it != entry.end() && it->is_object()) n.slot.input = *it;
         group.push_back(std::move(n));
     };
@@ -208,7 +208,7 @@ Arrangement::Node* Arrangement::mainNode() {
 // ---- 摆放 ----
 
 void Arrangement::place(const std::string& panel, const std::string& function, const std::string& mod,
-                        const std::string& area) {
+                        const std::string& area, const Room& room) {
     // 指定了 mod 的位置优先于指定了功能的。有几个时用空着的
     const auto find = [&](auto&& matches) {
         Slot* found = nullptr;
@@ -218,18 +218,43 @@ void Arrangement::place(const std::string& panel, const std::string& function, c
     };
     Slot* s = find([&](const Slot& x) { return !x.mod.empty() && x.mod == mod; });
     if (!s && !function.empty()) s = find([&](const Slot& x) { return x.mod.empty() && x.function == function; });
-    if (s) return s->panels.push_back(panel);
+    if (s) return join(*s, panel, room);
     for (const std::string& where : {std::string(areaOf(area).name), kAny})
         for (Slot* other : slots())
             if (other->other == where) return put(*other, panel, function, mod);
     // layout 没有写明时，放在整个工作区的右边
     Node right;
     right.slot.other = kAny;
-    right.slot.together = "column";
     right.size.width = areaOf("right").width;
     root_ = group(Kind::Row, {std::move(root_), std::move(right)});
     normalize(root_);
     put(root_.children.back().slot, panel, function, mod);
+}
+
+// 放进已有的位置。只在这时决定怎样排列，之后窗口大小变化时不再改变，以免画面突然变化
+void Arrangement::join(Slot& slot, const std::string& panel, const Room& room) {
+    const auto count = static_cast<double>(slot.panels.size());
+    if (count > 0 && !slot.together.empty()) {
+        slot.now = slot.together;
+    } else if (count > 0 && slot.now != "tabs") {
+        // 现有的面板合起来占的地方，平分以后每一份够不够大。每两份之间有一条线
+        Size all;
+        bool known = true;
+        for (const std::string& p : slot.panels) {
+            const auto it = room.panels.find(p);
+            known = known && it != room.panels.end() && it->second.width > 0 && it->second.height > 0;
+            if (!known) break;
+            const Size& one = it->second;
+            all.width = slot.now == "row" ? all.width + one.width + 1 : std::max(all.width, one.width);
+            all.height = slot.now == "column" ? all.height + one.height + 1 : std::max(all.height, one.height);
+        }
+        const bool wide = (all.width - count) / (count + 1) >= room.least.width;
+        const bool high = (all.height - count) / (count + 1) >= room.least.height;
+        if (!known) slot.now = slot.now.empty() ? "row" : slot.now;
+        else if (slot.now.empty()) slot.now = wide ? "row" : high ? "column" : "tabs";
+        else if (!(slot.now == "row" ? wide : high)) slot.now = "tabs";
+    }
+    slot.panels.push_back(panel);
 }
 
 // 在 other 旁边为它建立一个位置，以后再打开时仍在这里
@@ -238,10 +263,11 @@ void Arrangement::put(Slot& other, const std::string& panel, const std::string& 
     Node& at = parent ? parent->children[index] : root_;
     Node added = at;
     added.slot.other.clear();
+    added.slot.together.clear();
     added.slot.function = function;
     added.slot.mod = function.empty() ? mod : "";
     added.slot.panels = {panel};
-    const Kind kind = at.slot.together == "column" ? Kind::Column : Kind::Row;
+    const Kind kind = at.slot.together == "row" ? Kind::Row : Kind::Column;
     if (parent && parent->kind == kind) {
         parent->children.insert(parent->children.begin() + static_cast<std::ptrdiff_t>(index), std::move(added));
         return;
@@ -263,7 +289,8 @@ void Arrangement::placeMain(const std::string& panel, const std::string& functio
 }
 
 void Arrangement::remove(const std::string& panel) {
-    for (Slot* s : slots()) std::erase(s->panels, panel);
+    for (Slot* s : slots())
+        if (std::erase(s->panels, panel) && s->panels.size() < 2) s->now.clear();
 }
 
 // ---- 供窗口使用 ----
@@ -274,8 +301,8 @@ Arrangement::Node Arrangement::shown(const Node& n) {
         for (const Node& c : n.children) out.children.push_back(shown(c));
         return out;
     }
-    if (n.slot.content) return n;
-    out.kind = n.slot.together == "column" ? Kind::Column : Kind::Row;
+    if (n.slot.content || n.slot.now == "tabs") return n;  // 几个标签页占同一个地方
+    out.kind = n.slot.now == "column" ? Kind::Column : Kind::Row;
     for (const std::string& panel : n.slot.panels) {
         Node one;
         one.slot.panels = {panel};
@@ -297,6 +324,8 @@ Json Arrangement::describe(const Node& n) {
         for (const Node& c : n.children) children.push_back(describe(c));
     } else if (n.slot.content) {
         j["content"] = true;
+    } else if (n.slot.panels.size() > 1) {
+        j["tabs"] = n.slot.panels;
     } else {
         j["panel"] = n.slot.panels.front();
     }

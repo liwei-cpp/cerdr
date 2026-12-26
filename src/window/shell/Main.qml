@@ -66,6 +66,7 @@ Window {
     }
     function closePanel(info) {
         const host = viewOf(info.workspace).hosts().find(h => h.info === info)
+        if (dirty(host)) info.reveal()  // 让用户看到要关闭的是什么
         if (info.workspace.panels.count === 1) closeWorkspace(info.workspace)
         else askToClose(info, info.title, host, dirty(host) ? [reasonOf(host)] : [], () => Shell.closePanel(info))
     }
@@ -182,6 +183,7 @@ Window {
             Qt.callLater(win.askAboutGuide)
         }
         function onCloseRequested(workspace) { win.closeWorkspace(workspace) }
+        function onPanelWanted(info) { Cerdr.showPanel(info) }
     }
     Connections {
         target: Shell.overlays

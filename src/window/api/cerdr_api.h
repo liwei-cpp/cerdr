@@ -50,6 +50,11 @@ public:
     // 以后总用这个 mod 提供某个功能，为空时取消
     Q_INVOKABLE void pin(const QString& function, const QString& mod);
     Q_INVOKABLE void closePanel(PanelInfo* panel) { emit panelCloseRequested(panel); }
+    // 显示面板并转到它，用于标签页
+    Q_INVOKABLE void showPanel(PanelInfo* panel) {
+        panel->reveal();
+        emit panelOpened(panel->id());
+    }
     // 按触发规则处理一次点击：on 为 click.url 或 click.path，values 中是 url，或者 path 和 line
     Q_INVOKABLE void trigger(const QString& on, const QVariantMap& values);
     // 用来显示的路径，用户目录写成 ~

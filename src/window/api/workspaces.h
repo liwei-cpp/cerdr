@@ -3,6 +3,7 @@
 #include <QJSValue>
 #include <QJsonObject>
 #include <QPointer>
+#include <QSizeF>
 #include <QVariantMap>
 #include <functional>
 
@@ -26,6 +27,15 @@ class PanelInfo : public QObject {
     Q_PROPERTY(QString function READ function NOTIFY modChanged)  // 直接打开的 mod 为空
     Q_PROPERTY(QString mod READ mod NOTIFY modChanged)
     Q_PROPERTY(bool titled READ titled NOTIFY titledChanged)  // 上方有标题栏
+    Q_PROPERTY(bool switchable READ switchable NOTIFY modChanged)  // 可以换用能做同一件事的另一个 mod
+    // 与它在同一个位置、一次只显示一个的面板，包括它自己；没有排成标签页时为空
+    Q_PROPERTY(QList<PanelInfo*> tabs READ tabs NOTIFY tabsChanged)
+    // 看不到：在标签页的后面，或者被占满工作区的面板挡住。用 Cerdr.showPanel 显示
+    Q_PROPERTY(bool hidden READ hidden NOTIFY hiddenChanged)
+    Q_PROPERTY(bool active READ active NOTIFY activeChanged)  // 用户正在使用的
+    Q_PROPERTY(int urgency READ urgency NOTIFY urgencyChanged)  // 大于 0 表示需要用户处理，越大越紧急
+    // 没有放大时的大小，由窗口框架填写，打开新的面板时告诉后台
+    Q_PROPERTY(QSizeF size MEMBER size NOTIFY sizeChanged)
     // 暂时占满整个工作区。同时只有一个；打开新的面板时还原
     Q_PROPERTY(bool maximized READ maximized WRITE setMaximized NOTIFY maximizedChanged)
 public:
@@ -46,8 +56,12 @@ public:
     PanelInfo* target() const { return target_; }
     bool maximized() const { return maximized_; }
     void setMaximized(bool on);
-    bool hidden() const;  // 被另一个占满工作区的面板挡住
-    Q_INVOKABLE void reveal();  // 被挡住时，还原那一个，使它显示出来
+    QList<PanelInfo*> tabs() const { return tabs_; }
+    bool hidden() const { return hidden_; }
+    Q_INVOKABLE void reveal();  // 被挡住时使它显示出来
+    bool active() const { return active_; }
+    void setActive(bool on);
+    int urgency() const { return urgency_; }
     QString title() const { return title_; }
     void setTitle(const QString& t) {
         if (t == title_) return;
@@ -55,6 +69,7 @@ public:
         emit titleChanged();
     }
     QVariant state;  // mod 要求保存的内容
+    QSizeF size;
 
 signals:
     void inputChanged();
@@ -64,8 +79,20 @@ signals:
     void callChanged();
     void titledChanged();
     void maximizedChanged();
+    void tabsChanged();
+    void hiddenChanged();
+    void activeChanged();
+    void urgencyChanged();
+    void sizeChanged();
 
 private:
+    friend class WorkspaceInfo;  // 由它根据全部面板计算以下几项
+    void bringToFront();
+    QList<PanelInfo*> tabs_;
+    int front_ = 0;  // 标签页中显示最大的那个，即最近使用的
+    int urgency_ = 0;
+    bool hidden_ = false, active_ = false;
+
     WorkspaceInfo* const workspace_;
     PanelInfo* const target_;
     QString title_;  // 由 mod 决定，没有时为 mod 的名称
@@ -101,6 +128,8 @@ public:
     WorkspaceInfo(QString id, QObject* parent) : QObject(parent), id_(std::move(id)) {}
     void update(const QJsonObject& info);
     void refresh(const Terminals& all);  // 终端有变化时重新计算
+    void updateHidden();                 // 标签页的次序或放大的面板有变化时
+    PanelInfo* urgentPanel() const;      // 最需要用户处理的，没有时为空
 
     QString id() const { return id_; }
     QString name() const { return name_; }
@@ -133,6 +162,8 @@ signals:
     void treeChanged();
 
 private:
+    PanelInfo* panel(const QString& id) const;
+    void updateTabs();
     void updateLabel();
 
     const QString id_;
@@ -191,6 +222,7 @@ signals:
     void currentChanged();
     void orderChanged();
     void closeRequested(WorkspaceInfo* workspace);
+    void panelWanted(PanelInfo* panel);  // 转到这个面板
     void failed(const QString& message);
 
 private:
@@ -199,6 +231,7 @@ private:
     WorkspaceInfo* put(const QJsonObject& info);
     void drop(WorkspaceInfo* w);
     void setCurrent(WorkspaceInfo* w);
+    void goTo(WorkspaceInfo* w);
     void refresh();
     void sort();
     void request(const QString& method, const QJsonObject& params);

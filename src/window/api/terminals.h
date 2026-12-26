@@ -16,6 +16,7 @@ class TerminalInfo : public QObject {
     Q_PROPERTY(QString address READ address CONSTANT)
     Q_PROPERTY(QString name READ name NOTIFY nameChanged)    // 用户起的名字，可能为空
     Q_PROPERTY(QString label READ label NOTIFY labelChanged)  // 用来显示的名字
+    Q_PROPERTY(QString title READ title NOTIFY titleChanged)  // 其中的程序设置的标题，可能为空
     Q_PROPERTY(QString command READ command NOTIFY commandChanged)
     Q_PROPERTY(QString cwd READ cwd NOTIFY cwdChanged)
     Q_PROPERTY(QString branch READ branch NOTIFY branchChanged)
@@ -46,6 +47,7 @@ public:
     QString address() const { return address_; }
     QString name() const { return name_; }
     QString label() const { return label_; }
+    QString title() const { return title_; }
     QString command() const { return command_; }
     QString cwd() const { return cwd_; }
     QString branch() const { return branch_; }
@@ -66,6 +68,7 @@ public:
 signals:
     void nameChanged();
     void labelChanged();
+    void titleChanged();
     void commandChanged();
     void cwdChanged();
     void branchChanged();
@@ -92,7 +95,7 @@ private:
     }
 
     const QString address_;
-    QString name_, label_, command_, cwd_, branch_, project_, repo_, state_, waitingFor_, message_, program_;
+    QString name_, label_, title_, command_, cwd_, branch_, project_, repo_, state_, waitingFor_, message_, program_;
     int progress_ = -1, urgency_ = 0, exitCode_ = 0;
     bool notified_ = false, running_ = false, ended_ = false;
     double since_ = 0;

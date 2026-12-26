@@ -52,7 +52,9 @@ private:
         GitPlace git;
         std::vector<Panel> panels;
         Arrangement arrangement;  // panels 怎样摆放。只由 insert 和 take 一起修改
-        void insert(Panel p, bool main = false);  // main 表示作为主体
+        // room 用来决定同一个位置有几个面板时怎样排列
+        void insert(Panel p, const Arrangement::Room& room);
+        void insertMain(Panel p);  // 作为主体
         void take(std::size_t index);
         Json describe() const;
         bool hasTerminal() const;
@@ -77,6 +79,8 @@ private:
     void setMod(Panel& p, const Mod& mod) const;
     // what 中是 function 或 mod，可以有 input 和 call
     Panel makePanel(const Json& what);
+    // 窗口打开面板时，在 params 中说明现有的面板有多大
+    static Arrangement::Room roomFor(const Mod& mod, const Json& params);
     // 面板需要终端时先启动它，terminal 是启动的参数
     void prepare(const Request& r, Panel panel, Json terminal, std::function<void(Panel panel, const RequestError*)> done);
     void usePanel(const Request& r);

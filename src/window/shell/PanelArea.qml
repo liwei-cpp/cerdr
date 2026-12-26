@@ -12,10 +12,10 @@ Item {
     default property alias content: center.data
 
     readonly property int maximized: root.model.items.findIndex(p => p.maximized)  // 占满整个区域的面板
-    // rects：面板 → 位置；main：主体，每一层都是第一个没有指定大小的。
+    // rects：面板 → 位置；main：主体（排成标签页时有几个），每一层都是第一个没有指定大小的。
     // 还没有树时 content 占满，例如连接失败时要显示提示
     readonly property var places: {
-        const found = { rects: {}, main: "", content: Qt.rect(0, 0, width, height) }
+        const found = { rects: {}, main: [], content: Qt.rect(0, 0, width, height) }
         if (Object.keys(tree).length > 0) place(tree, Qt.rect(0, 0, width, height), true, found)
         return found
     }
@@ -32,10 +32,9 @@ Item {
     }
     function place(node, r, main, found) {
         if (node.content) found.content = r
-        if (node.panel) {
-            found.rects[node.panel] = r
-            if (main) found.main = node.panel
-        }
+        const here = node.tabs || (node.panel ? [node.panel] : [])
+        for (const panel of here) found.rects[panel] = r
+        if (main && here.length > 0) found.main = here
         const parts = node.row || node.column
         if (!parts) return
         const vertical = !!node.column, whole = vertical ? r.height : r.width
@@ -63,7 +62,7 @@ Item {
         const list = []
         for (let i = 0; i < repeater.count; ++i) {
             const slot = repeater.itemAt(i)
-            if (slot && slot.key === places.main) list.unshift(slot.host)
+            if (slot && places.main.includes(slot.key)) list.unshift(slot.host)
             else if (slot) list.push(slot.host)
         }
         return list
@@ -85,12 +84,18 @@ Item {
         id: repeater
         model: root.model
         PanelSlot {
+            id: part
             required property int index
             readonly property string key: root.keyOf(panel, index)
             readonly property bool large: root.maximized === index
-            readonly property rect place: large ? Qt.rect(0, 0, root.width, root.height)
-                                                : root.places.rects[key] || Qt.rect(0, 0, 0, 0)
-            visible: root.maximized < 0 || large
+            readonly property rect own: root.places.rects[key] || Qt.rect(0, 0, 0, 0)
+            readonly property rect place: large ? Qt.rect(0, 0, root.width, root.height) : own
+            Binding {
+                target: part.panel
+                property: "size"
+                value: Qt.size(part.own.width, part.own.height)
+            }
+            visible: !panel.hidden
             x: place.x
             y: place.y
             width: place.width

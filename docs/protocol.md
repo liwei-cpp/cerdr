@@ -40,7 +40,7 @@
 | `workspace.list` | | `workspaces`：工作区信息的数组；`current`：用户最近查看的工作区 |
 | `workspace.select`、`workspace.close` | `workspace` | |
 | `workspace.rename` | `workspace`、`name` | 工作区信息 |
-| `panel.open` | `workspace`；`function` 或 `mod`；`input`、尺寸 | 面板信息。mod 由整个窗口共用时，带有 `"scope":"window"`，`panel` 为空，由窗口自己显示，server 不保存 |
+| `panel.open` | `workspace`；`function` 或 `mod`；`input`、尺寸；`sizes`：现有的面板各有多大，例如 `{"p1":{"width":950,"height":686}}`，用来决定怎样排列，见“切分树” | 面板信息。mod 由整个窗口共用时，带有 `"scope":"window"`，`panel` 为空，由窗口自己显示，server 不保存 |
 | `panel.close` | `panel` | |
 | `panel.restart` | `panel`、尺寸 | 用新的终端重新运行已结束的程序 |
 | `panel.save` | `panel`、`mod`（默认为正在显示的）、`state` | 保存 mod 的状态，任意 JSON。每个 mod 各有一份 |
@@ -54,7 +54,7 @@
 | `guide.get` | | 见“供 agent 阅读的说明” |
 | `guide.answer` | `choice`：`install`、`later`、`never`、`remove`；`revision`：用户看到的内容，省略时不检查 | 同 `guide.get` |
 
-- 尺寸：`cols`、`rows`、`cellWidth`、`cellHeight`（像素）。
+- 尺寸：`cols`、`rows`、`cellWidth`、`cellHeight`（一格的大小，按屏幕上的像素），以及 `scale`（屏幕的缩放比例，默认 1）。其它地方的宽和高都是缩放之前的像素。
 - `command` 是一行命令，由用户的 shell 运行，因此能用到其中设置的 `PATH`。`argv` 直接运行。
 - `cwd` 可以用 `~` 开头，表示终端所在机器的主目录。
 - 新建后要显示的终端应使用 `attach`。分成两次请求时，很快结束的程序可能来不及显示。
@@ -98,7 +98,7 @@
 - 不是由工作区打开的终端，自动得到一个工作区。
 - `folder` 是新建时的目录；其中的终端都结束后，`folder`、`project` 和 `repo` 是最后一个终端所在的位置。
 - `tree` 是怎样摆放这些面板，见下文“切分树”。没有面板时为 `{}`。
-- `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。`titled` 表示上方有标题栏；`switchable` 表示打开另一个能做同一件事的 mod 时，由它代替这个面板。
+- `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。`titled` 表示上方有标题栏，做同一件事的面板有几个时总是有；`switchable` 表示打开另一个能做同一件事的 mod 时，由它代替这个面板。
 
 **切分树**
 
@@ -106,11 +106,12 @@
 {"row":[{"column":[{"panel":"p1"},{"panel":"p3","height":0.35}]},{"panel":"p2","width":760}]}
 ```
 
-- 每一项是下面之一：`row`（其中的各项左右排列）、`column`（上下排列）、`panel`（一个面板）、`content`（只用于整个窗口的布局，显示工作区的地方）。
+- 每一项是下面之一：`row`（其中的各项左右排列）、`column`（上下排列）、`panel`（一个面板）、`tabs`（几个面板的数组，排成标签页，占同一个地方，显示哪一个由窗口决定）、`content`（只用于整个窗口的布局，显示工作区的地方）。
 - `width`、`height` 是希望的大小：大于 1 是像素，否则是所在那一层的比例。只有所在那一层的方向上的起作用；没有写时，`row` 的高度、`column` 的宽度是其中最大的。
 - 没有指定大小的平分其余的空间；都指定了时，按比例占满。空间不够时，窗口可以缩小指定了大小的。
 - 相邻两项之间有一条 1 像素的线，前一项的 `line` 为 `false` 时没有。
 - 每一层至少有两项。方向相同的两层已经合并成一层，除非内层指定了自己的大小。
+- 同一个位置有几个面板时怎样排列，在打开时决定：`panel.open` 的 `sizes` 中有这个位置的全部面板时，按 mod 的 `minimum` 选择左右、上下或标签页；缺少时左右排列。规则见 [mod-design.md](mod-design.md) 第 5 节。
 - 怎样切分只由后台决定，窗口只计算像素。
 
 ### 功能调用

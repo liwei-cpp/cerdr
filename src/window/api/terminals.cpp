@@ -10,6 +10,7 @@ void TerminalInfo::update(const QJsonObject& i) {
     const QJsonObject status = i["status"].toObject(), notice = i["notice"].toObject();
     const QString state = status["state"].toString();
     set(name_, i["name"].toString(), &TerminalInfo::nameChanged);
+    set(title_, i["title"].toString(), &TerminalInfo::titleChanged);
     set(command_, i["command"].toString(), &TerminalInfo::commandChanged);
     set(cwd_, i["cwd"].toString(), &TerminalInfo::cwdChanged);
     set(branch_, i["branch"].toString(), &TerminalInfo::branchChanged);
@@ -17,7 +18,7 @@ void TerminalInfo::update(const QJsonObject& i) {
     const QString project = i["project"].toString();
     set(project_, project.isEmpty() ? cwd_ : project, &TerminalInfo::projectChanged);
     QString label = tr("终端");
-    for (const QString& s : {name_, i["title"].toString(), command_})
+    for (const QString& s : {name_, title_, command_})
         if (!s.isEmpty()) {
             label = s.size() > 60 ? s.left(60) + QStringLiteral("…") : s;
             break;
