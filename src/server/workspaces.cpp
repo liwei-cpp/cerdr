@@ -28,7 +28,7 @@ struct Workspaces::Building {
     std::vector<Json> rest;  // 还没有处理的面板，格式与 layout 中相同
     bool main = false;       // 其中只有一个，作为主体
     bool started = false;    // 已经有一个终端
-    std::string note;        // 已经新建，但是有需要告诉用户的
+    std::string note{};      // 已经新建，但是有需要告诉用户的
 };
 
 Workspaces::Workspaces(Hub& hub, Catalog& catalog, Files& files)
@@ -57,6 +57,7 @@ Workspaces::Workspaces(Hub& hub, Catalog& catalog, Files& files)
         r.ok(w.describe());
     });
     hub.onLocalRequest("workspace.close", [this](const Request& r) { close(r); });
+    hub.onLocalRequest("workspace.worktrees", [this](const Request& r) { listWorktrees(r); });
     hub.onLocalRequest("panel.open", [this](const Request& r) { openPanel(r); });
     hub.onLocalRequest("panel.close", [this](const Request& r) { closePanel(r); });
     hub.onLocalRequest("panel.restart", [this](const Request& r) { restart(r); });
@@ -122,7 +123,7 @@ void Workspaces::create(const Request& r) {
     hub_.call(r.clientSerial(), "worktree.create", std::move(p), [this, b](const Json& made, const RequestError* e) {
         if (e) return b->request.fail(e->code, e->what());
         b->workspace.folder = text(made, "folder");
-        b->workspace.used({text(b->request.params, "machine", std::string(kLocalMachine)), text(made, "path"), text(made, "project"), "cerdr"});
+        b->workspace.used({text(b->request.params, "machine", std::string(kLocalMachine)), text(made, "path"), text(made, "project")});
         b->note = text(made, "note");
         build(b);
     });
@@ -243,8 +244,7 @@ void Workspaces::noteWorktree(Workspace& w, const std::string& term, const std::
     const auto address = TermAddr::parse(term);
     if (!address || path.empty() || project.empty() || path == project) return;  // 主仓库不是
     const std::string machine = address->machine();
-    const bool own = address->isLocal() && path.starts_with(catalog_.worktreeFolder() + "/");
-    if (!w.used({machine, path, project, own ? "cerdr" : path.starts_with(project + "/.claude/worktrees/") ? "claude" : ""})) return;
+    if (!w.used({machine, path, project})) return;
     publish(w);
     // 子 agent 没有改动时，它的会自动删除，不能越积越多
     Json paths = Json::array();
@@ -484,6 +484,7 @@ void Workspaces::closePanel(const Request& r) {
 void Workspaces::close(const Request& r) {
     Workspace& w = find(r.params);
     std::vector<std::string> terms, calls;
+    const auto closing = termsOf(w);
     for (const Panel& p : w.panels) {
         if (!p.term.empty()) terms.push_back(p.term);
         if (!p.call.empty()) calls.push_back(p.call);
@@ -497,8 +498,54 @@ void Workspaces::close(const Request& r) {
     }
     for (const auto& term : terms)
         hub_.call(0, "term.close", {{"term", term}}, [](const Json&, const RequestError*) {});
-    r.ok();
     dropCalls(calls);
+    // 用户选择一起删除的 worktree。程序还在结束，由 worktree.remove 等待
+    if (const Json remove = r.params.value("remove", Json::array()); remove.empty()) r.ok();
+    else askMachines("worktree.remove", remove, closing, r);
+}
+
+// 它用过的、还在的 worktree。其中的终端即将关闭，不算正在使用
+void Workspaces::listWorktrees(const Request& r) {
+    const Workspace& w = find(r.params);
+    askMachines("worktree.list", w.worktrees, termsOf(w), r);
+}
+
+// 其中的终端的编号，按机器分开
+std::map<std::string, Json> Workspaces::termsOf(const Workspace& w) {
+    std::map<std::string, Json> terms;
+    for (const Panel& p : w.panels)
+        if (const auto a = TermAddr::parse(p.term)) terms[a->machine()].push_back(a->id());
+    return terms;
+}
+
+// 把 worktrees 交给各自所在的机器处理，得到的数组合在一起，note 依次相连。terms 是每台机器上即将关闭的终端
+void Workspaces::askMachines(const std::string& method, const Json& worktrees, std::map<std::string, Json> terms, const Request& r) {
+    struct Answer {
+        std::size_t waiting = 0;
+        Json all = {{"worktrees", Json::array()}, {"removed", Json::array()}, {"note", ""}};
+    };
+    std::map<std::string, Json> machines;
+    for (const Json& t : worktrees)
+        if (t.is_object()) machines[text(t, "machine", std::string(kLocalMachine))].push_back(t);
+    const auto answer = std::make_shared<Answer>();
+    if (machines.empty()) return r.ok(answer->all);
+    answer->waiting = machines.size();
+    for (auto& [machine, list] : machines) {
+        Json p{{"machine", machine}, {"worktrees", std::move(list)}};
+        if (terms.contains(machine)) p["terms"] = terms[machine];
+        hub_.call(0, method, std::move(p), [r, answer, machine](const Json& ok, const RequestError* e) {
+            std::string note = e ? e->what() : text(ok, "note");
+            if (!e)
+                for (const char* k : {"worktrees", "removed"})
+                    for (Json one : ok.value(k, Json::array())) {
+                        if (one.is_object()) one["machine"] = machine;
+                        answer->all[k].push_back(std::move(one));
+                    }
+            std::string all = text(answer->all, "note");
+            if (!note.empty()) answer->all["note"] = all.empty() ? note : all + "；" + note;
+            if (--answer->waiting == 0) r.ok(answer->all);
+        });
+    }
 }
 
 // 在同一个面板里重新运行已结束的程序

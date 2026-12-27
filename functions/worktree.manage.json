@@ -1,0 +1,9 @@
+{
+  "id": "worktree.manage",
+  "version": 1,
+  "title": "管理 worktree",
+  "description": "列出一个项目的全部 git worktree，供用户打开或删除。",
+  "input": {
+    "folder": { "type": "path", "required": true, "description": "项目中的任意一个目录" }
+  }
+}

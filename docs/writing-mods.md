@@ -141,7 +141,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.shortPath(路径)` | 用来显示的路径，用户目录写成 `~` |
 | `Cerdr.theme` | 颜色 `background`、`sidebar`、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`addedBackground`、`removedBackground`、`scrollbar`；`terminalFont`；`fontSize`、`smallFontSize`（像素） |
 | `Cerdr.settings` | 用户的 `settings.json` |
-| `Cerdr.worktrees` | git worktree。`look(目录, 结果 => …)` 查看一个目录：`repo`（不在 git 仓库中时为空）、`branch`、`project`、`changes`（还没有提交的改动有几处），不能查看时为 `null`。新建用 `Cerdr.workspaces.create({ folder: 目录, worktree: { branch: "" } }, …)`，分支名为空时自动取名 |
+| `Cerdr.worktrees` | git worktree。`look(目录, 结果 => …)` 查看一个目录：`repo`（不在 git 仓库中时为空）、`branch`、`project`、`changes`（还没有提交的改动有几处），不能查看时为 `null`。`list(目录, (结果, 错误) => …)`：所在项目的全部 worktree，结果有 `project` 和 `worktrees`，每一项的内容见 [protocol.md](protocol.md) 的“worktree”。`remove(其中的几个, 说明 => …)` 删除它们，说明为空时全部成功；还没有提交的改动会丢失，要先让用户看到并同意。新建用 `Cerdr.workspaces.create({ folder: 目录, worktree: { branch: "" } }, …)`，分支名为空时自动取名 |
 | `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, error => …)` |
 | `Cerdr.confirm` | agent 写入文件之前是否先请用户确认，也由自带的询问界面使用：`agent`、`available`、`on`、`set(on, error => …)`。要在用户同意后才能开启 |
 
@@ -160,6 +160,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`border`、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
 | `PopupBox` | 弹出的框：后面变暗，框在中间，写在里面的元素从上到下排列，高度随内容变化。`boxWidth`、`padding`、`verticalPadding`、`spacing`，`shade`（后面的颜色）；点击时发出 `pressedInside()`（框里的空白处）或 `pressedOutside()`。后面的界面收不到鼠标，不用时设 `visible: false` |
 | `PopupMenu` | 右键菜单，放在 mod 的最上层并充满它。用 `open(元素, 位置, 各项)` 打开，位置相对于这个元素，每项有 `text` 和 `run`；选了一项、点击别处、按 Esc 或者转到别的面板时关闭 |
+| `WorktreeList` | 列出几个 worktree 供用户选择：`items`（`Cerdr.worktrees.list` 得到的 `worktrees`）、`chosen`（选中的，默认是删除后不会丢失内容的）、`detailed`（也显示路径和“打开”，点击时发出 `opened(worktree)`）、`maximumHeight`。按键用 `move(±1)` 和 `toggle(current)` 处理 |
 
 ```qml
 PopupBox {

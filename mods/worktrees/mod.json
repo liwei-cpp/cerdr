@@ -1,0 +1,8 @@
+{
+  "id": "worktrees",
+  "title": "管理 worktree",
+  "main": "Main.qml",
+  "provides": ["worktree.manage"],
+  "placement": "main",
+  "scope": "window"
+}

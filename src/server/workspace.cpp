@@ -6,8 +6,6 @@
 
 namespace cerdr {
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Worktree, machine, path, project, by)
-
 namespace {
 
 // 要保存的内容只在这里列出，保存和读回都用它。以后增加的写在 later 中，原来保存的文件里没有

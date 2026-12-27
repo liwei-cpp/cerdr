@@ -8,6 +8,7 @@ Rectangle {
     property bool primary: false  // 最主要的那个，用强调色
     property bool chosen: false   // 按回车就是按它，由使用它的一方处理按键
     property int padding: 12      // 文字左右的空白
+    readonly property bool hovered: mouse.hovered
     signal clicked()
 
     implicitWidth: label.implicitWidth + 2 * padding

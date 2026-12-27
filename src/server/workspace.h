@@ -32,8 +32,8 @@ struct Panel {
 struct Worktree {
     std::string machine, path;
     std::string project;  // 主仓库所在的目录
-    std::string by;       // 由谁新建：cerdr、claude，不知道时为空
 };
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Worktree, machine, path, project)
 
 struct Workspace {
     std::string id, name;

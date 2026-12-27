@@ -6,6 +6,7 @@
 #include <functional>
 
 #include "server_link.h"
+#include "worktrees.h"
 
 // ---- 面板 ----
 
@@ -178,6 +179,7 @@ void WorkspaceInfo::update(const QJsonObject& i) {
     lastFolder_ = i["folder"].toString();
     lastProject_ = i["project"].toString();
     lastRepo_ = i["repo"].toString();
+    usedWorktrees_ = !i["worktrees"].toArray().isEmpty();
     if (const QString name = i["name"].toString(); name != name_) {
         name_ = name;
         emit nameChanged();
@@ -439,8 +441,19 @@ void Workspaces::rename(WorkspaceInfo* w, const QString& name) {
     if (w) request("workspace.rename", {{"workspace", w->id()}, {"name", name}});
 }
 
-void Workspaces::closeNow(WorkspaceInfo* w) {
-    if (w) request("workspace.close", {{"workspace", w->id()}});
+void Workspaces::closeNow(WorkspaceInfo* w, const QVariantList& remove) {
+    if (!w) return;
+    link_->request("workspace.close", {{"workspace", w->id()}, {"remove", Worktrees::toRemove(remove)}},
+                   [this](const QJsonObject& ok, const QString& error) {
+                       if (const QString note = error.isEmpty() ? ok["note"].toString() : error; !note.isEmpty()) emit failed(note);
+                   });
+}
+
+void Workspaces::worktreesOf(WorkspaceInfo* w, std::function<void(QJsonArray)> done) {
+    if (!w->usedWorktrees()) return done({});
+    // 不能查看时照常关闭，它们都留着
+    link_->request("workspace.worktrees", {{"workspace", w->id()}},
+                   [done = std::move(done)](const QJsonObject& ok, const QString&) { done(ok["worktrees"].toArray()); });
 }
 
 void Workspaces::closePanel(PanelInfo* p) { request("panel.close", {{"panel", p->id()}}); }

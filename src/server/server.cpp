@@ -24,7 +24,7 @@ Server::Server(std::string dir, std::vector<MachineSpec> machines)
       terminals_(&loop_, hub_, files_, dir_),
       catalog_(&loop_, hub_, {bundledDir(), configDir()}, stateDir() + "/state.json"),
       workspaces_(hub_, catalog_, files_), calls_(&loop_, hub_, catalog_, workspaces_, dir_), commands_(&loop_, hub_),
-      worktrees_(&loop_, hub_, catalog_),
+      worktrees_(&loop_, hub_, catalog_, dir_),
       guide_(&loop_, hub_, catalog_, claudeDir(), stateDir() + "/agent-guide.json"),
       hook_(&loop_, hub_, catalog_, claudeDir(), stateDir() + "/claude-hook.json"),
       crashes_(&loop_, hub_, catalog_, stateDir() + "/mod-crashes.json"),

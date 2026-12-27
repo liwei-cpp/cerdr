@@ -53,6 +53,9 @@ private:
     Arrangement arranged(const Workspace& w, bool sizes) const;
     void closePanel(const Request& r);
     void close(const Request& r);
+    void listWorktrees(const Request& r);
+    static std::map<std::string, Json> termsOf(const Workspace& w);
+    void askMachines(const std::string& method, const Json& worktrees, std::map<std::string, Json> terms, const Request& r);
     void restart(const Request& r);
 
     void onEvent(const Json& e);

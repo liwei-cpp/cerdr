@@ -53,7 +53,8 @@ public:
     QStringList covers() const { return covers_; }
     Q_INVOKABLE PanelInfo* cover(PanelInfo* p, const QString& mod) { return attached(p, {}, mod); }
     Q_INVOKABLE void usePanel(PanelInfo* p, const QString& mod) { api_->workspaces()->usePanel(p, mod); }
-    Q_INVOKABLE void closeWorkspace(WorkspaceInfo* w) { api_->workspaces()->closeNow(w); }
+    Q_INVOKABLE void closeWorkspace(WorkspaceInfo* w, const QVariantList& worktrees) { api_->workspaces()->closeNow(w, worktrees); }
+    Q_INVOKABLE void worktreesOf(WorkspaceInfo* w, const QJSValue& done);
     Q_INVOKABLE void restartPanel(PanelInfo* p) { api_->workspaces()->restart(p); }
     // 用户的调整，见 Workspaces。tryMove 的 done 得到放下后的切分树
     Q_INVOKABLE void resize(WorkspaceInfo* w, const QJsonArray& path, const QJsonArray& sizes, const QJSValue& done) {

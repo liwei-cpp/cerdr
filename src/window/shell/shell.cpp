@@ -1,5 +1,9 @@
 #include "shell.h"
 
+#include <QJSEngine>
+#include <QJsonArray>
+#include <QtQml/qqml.h>
+
 Shell* Shell::create(QQmlEngine* engine, QJSEngine*) {
     CerdrApi* api = CerdrApi::of(engine);
     api->watchdog()->watch(engine);
@@ -67,6 +71,12 @@ QVariantList Shell::shortcuts() const {
         if (const QKeySequence keys = Catalog::keysOf(triggers[i]); !keys.isEmpty())
             list.append(QVariantMap{{"keys", keys.toString()}, {"index", i}});
     return list;
+}
+
+void Shell::worktreesOf(WorkspaceInfo* w, const QJSValue& done) {
+    api_->workspaces()->worktreesOf(w, [this, done](const QJsonArray& list) {
+        if (QJSEngine* js = qjsEngine(this)) done.call({js->toScriptValue(list)});
+    });
 }
 
 void Shell::closePanel(PanelInfo* p) {

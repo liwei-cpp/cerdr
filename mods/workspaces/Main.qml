@@ -35,9 +35,12 @@ Panel {
     function newWorktree(folder) {
         return { text: qsTr("新的 worktree…"), run: () => Cerdr.call("workspace.new", { folder: folder, worktree: true }) }
     }
+    function manage(folder) {
+        return { text: qsTr("管理 worktree…"), run: () => Cerdr.call("worktree.manage", { folder: folder }) }
+    }
     function menuOf(w) {
         const items = [{ text: qsTr("改名"), run: () => root.editing = w }, { text: qsTr("关闭"), run: () => Cerdr.workspaces.close(w) }]
-        return canBranch(w) ? [newWorktree(w.folder)].concat(items) : items
+        return canBranch(w) ? [newWorktree(w.folder), manage(w.folder)].concat(items) : items
     }
 
     function rowHeight(w) { return w.urgency > 0 ? 72 : detail(w) ? 52 : 34 }
@@ -120,7 +123,7 @@ Panel {
                 TapHandler {
                     enabled: modelData.folder !== ""
                     acceptedButtons: Qt.RightButton
-                    onTapped: at => menu.open(parent, at.position, [root.newWorktree(parent.modelData.folder)])
+                    onTapped: at => menu.open(parent, at.position, [root.newWorktree(parent.modelData.folder), root.manage(parent.modelData.folder)])
                 }
             }
         }

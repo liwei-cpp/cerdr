@@ -11,3 +11,6 @@
 /herdr/
 /herdr-core/
 /herdr-app/
+
+# 测试运行时产生
+__pycache__/

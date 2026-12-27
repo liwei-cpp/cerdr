@@ -11,6 +11,7 @@ PopupBox {
     property string note: ""
     property var buttons: []       // 每一个是 { name, text }
     property int chosen: 0         // 按回车就是按它，没有时为 -1
+    property alias worktrees: trees  // 由用户选择一起删除哪些
     signal pressed(int index)
 
     box.objectName: name
@@ -45,6 +46,12 @@ PopupBox {
                 font.pixelSize: Cerdr.theme.fontSize
             }
         }
+    }
+    WorktreeList {
+        id: trees
+        visible: items.length > 0
+        width: parent.width
+        maximumHeight: Math.max(92, root.height - 320)
     }
     Text {
         objectName: root.name + "Note"

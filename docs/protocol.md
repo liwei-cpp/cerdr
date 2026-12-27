@@ -44,10 +44,14 @@
 | `catalog.get` | `safe`：是否只使用自带的内容，省略时不改变 | 见“mod 和 layout” |
 | `workspace.create` | `folder`、`name`、`command` 或 `argv`、`machine`、尺寸、`attach`；后几项用于其中的第一个终端。指定 `mod` 或 `function`（以及 `input`）时以它为主体，不使用 layout，没有终端。指定 `worktree`（`{branch}`，可以为空）时，先用 `worktree.create` 从 `folder` 新建一个，在其中打开；不能新建时返回它的错误，没有新建工作区 | 工作区信息；`note` 同 `worktree.create`，没有要告诉用户的时没有这一项 |
 | `worktree.look` | `folder`、`machine` | 目录在 git 仓库中的位置：`repo`（所在的工作目录）、`branch`、`project`（主仓库），不在仓库中时都为空；`changes`：有几处还没有提交的改动。目录不存在时返回错误 `no_folder` |
+| `worktree.list` | `folder`、`machine`；或者 `worktrees`：只查看这几个，每一项是 `{path, project}`；`terms`：即将关闭的终端的编号，不包括机器名，其中的程序不算正在使用 | `project`；`worktrees`：项目的全部 worktree，不包括主目录，见下文 |
+| `worktree.remove` | `worktrees`：每一项是 `{path, project, discard}`，`discard` 表示用户已经同意丢掉其中的内容；`machine`；`terms` 同上，先等其中的程序结束 | `removed`：已经删除的路径；`note`：需要告诉用户的，例如哪个没有删除、哪个分支留下了，没有时为空 |
 | `worktree.missing` | `paths`、`machine` | `missing`：其中已经不在的 worktree |
 | `worktree.create` | `folder`、`machine`；`branch`：可以为空，这时自动取名 | 从 `folder` 现在的提交新建一个 git worktree，见 [mod-design.md](mod-design.md) 第 5 节“独立的 worktree”。`path`、`branch`、`project`；`folder`：原来在子目录中时是其中的同一个子目录，否则与 `path` 相同；`note`：已经新建，但 `.worktreeinclude` 中的文件没有全部复制的原因，没有时为空。错误：`no_repo`、`no_commit`、`bad_branch`、`branch_in_use`、`no_folder`、`no_git`、`failed` |
 | `workspace.list` | | `workspaces`：工作区信息的数组；`current`：用户最近查看的工作区 |
-| `workspace.select`、`workspace.close` | `workspace` | |
+| `workspace.select` | `workspace` | |
+| `workspace.close` | `workspace`；`remove`：一起删除的 worktree，格式同 `worktree.remove` 的 `worktrees`，每一项还有 `machine` | 有 `remove` 时，等其中的程序结束、删除以后才应答，结果同 `worktree.remove` |
+| `workspace.worktrees` | `workspace` | `worktrees`：它用过的、还在的 worktree，同 `worktree.list`，每一项还有 `machine`。其中的终端即将关闭，因此里面的程序不算正在使用；`note`：不能查看的原因 |
 | `workspace.resize` | `workspace`；`path`：切分树中的一层，依次是各层中的次序，`[]` 是最外层；`sizes`：这一层每一份现在的大小（像素） | 用户拖动了分界线。第一个没有指定大小的仍然占用其余的空间；原来按像素的仍按像素，别的按比例；合计超过 60% 时都按比例。与现在的树不符时返回错误 `bad_request` |
 | `layout.resize` | `path`、`sizes`，同上 | 用户拖动了整个窗口的分界线，例如列表的宽度，见 `layout.window` |
 | `layout.restore` | `workspace`：也重新摆放这个工作区，可以为空 | 放弃用户的调整，恢复成 layout 写的样子。其它工作区中已经打开的面板不动 |
@@ -108,17 +112,32 @@
  "panels":[{"panel":"p1","function":"terminal.open","mod":"terminal","input":{"term":"local/t1"},
             "state":null,"call":"","asks":"","titled":false,"switchable":false,"confirms":false}],
  "tree":{"panel":"p1"},"adjusted":false,
- "worktrees":[{"machine":"local","path":"/home/me/.local/share/cerdr/worktrees/app/login","project":"/home/me/app","by":"cerdr"}]}
+ "worktrees":[{"machine":"local","path":"/home/me/.local/share/cerdr/worktrees/app/login","project":"/home/me/app"}]}
 ```
 
 - 工作区和面板属于本机，不转发给其它机器；其中的终端可以在其它机器上。规则见 [mod-design.md](mod-design.md) 第 5 节。
 - 终端面板的 `input.term` 是它的终端。终端结束时面板关闭，最后一个面板关闭时工作区关闭。
 - 不是由工作区打开的终端，自动得到一个工作区。
 - `folder` 是新建时的目录；其中的终端都结束后，`folder`、`project` 和 `repo` 是最后一个终端所在的位置。
-- `worktrees` 是这个工作区用过的 git worktree，重启后仍在：从 cerdr 新建的、其中的终端进入过的，以及用 `term.worktree` 说明的；记录新的时，去掉已经不在的。`by` 是由谁新建：`cerdr`、`claude`，不知道时为空。
+- `worktrees` 是这个工作区用过的 git worktree，重启后仍在：从 cerdr 新建的、其中的终端进入过的，以及用 `term.worktree` 说明的；记录新的时，去掉已经不在的。
 - `tree` 是怎样摆放这些面板，见下文“切分树”。没有面板时为 `{}`。`adjusted`：用户调整过这个工作区。
 - 用户用 `workspace.resize` 和 `panel.move` 所做的调整由 server 保存，以后打开的面板和新建的工作区照此摆放，规则见 [mod-design.md](mod-design.md) 第 5 节“保存在哪里”。
 - `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。`titled` 表示上方有标题栏：工作区里有几个面板时都有，只有一个时，能换用别的 mod 的才有；`switchable` 表示打开另一个能做同一件事的 mod 时，由它代替这个面板；`confirms` 表示它代替 agent 在终端里的询问，不是用户打开的。
+
+**worktree**
+
+`worktree.list` 和 `workspace.worktrees` 中的每一项：
+
+```json
+{"path":"/home/me/.local/share/cerdr/worktrees/app/login","project":"/home/me/app","branch":"login","by":"cerdr",
+ "changes":0,"commits":2,"submodules":0,"users":[],"locked":"","gone":false,"removable":true,"suggested":false}
+```
+
+- `by`：由谁新建，`cerdr`、`claude`，不知道时为空。`branch` 没有停在分支上时为空。
+- `changes`：有几处还没有提交的改动，包括新的文件。`commits`：有几个提交在别处找不到；可以删除的几个里面的分支不算“别处”，因为它们可能一起删除。`submodules`：子模块里有几个提交还没有推送；每个 worktree 的子模块各有一份，会一起删掉。
+- `users`：正在使用它的程序的名称，包括不在 cerdr 里的。`locked`：用 `git worktree lock` 锁住的原因；锁的说明里写着是哪个程序（Claude Code 的格式）而它已经结束时，不算锁住。`gone`：目录已经不在，只剩 git 的记录。
+- `removable`：没有程序使用，也没有锁住。`suggested`：而且是由 cerdr 或 Claude 新建的，删除后不会丢失内容。
+- 删除时，与 worktree 一起新建的分支也删除，它的提交在别处找不到时留下；原来就有的分支总是留下。
 
 **切分树**
 

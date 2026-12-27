@@ -1,4 +1,4 @@
-// git worktree：从新建菜单和列表的右键菜单中新建。
+// git worktree：从新建菜单和列表的右键菜单中新建，关闭工作区时一起删除，以及管理一个项目的全部。
 #include "window_test.h"
 
 class WorktreesTest : public WindowTest {
@@ -33,6 +33,24 @@ class WorktreesTest : public WindowTest {
         // 等各项排好位置
         QTRY_VERIFY(!items("menuItem").isEmpty() && items("menuItem").last()->y() == 28 * (items("menuItem").size() - 1));
     }
+    // 新建一个工作区，在新的 worktree 中，返回 worktree 的目录
+    QString create(const QString& branch) {
+        const QString before = current();
+        workspaces_->create({{"folder", repo_}, {"worktree", QVariantMap{{"branch", branch}}}});
+        [&] { QTRY_VERIFY(current() != before && findView() && info(current())->branch() == branch); }();
+        return info(current())->cwd();
+    }
+    QString lineOf(const QString& name) const {  // 列表中的说明
+        const auto found = items("worktreeState", item("worktree-" + name));
+        return found.isEmpty() ? QString() : found.first()->property("text").toString();
+    }
+    void askToClose() {
+        QTRY_VERIFY(findView());
+        QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
+        QTRY_COMPARE(closing(), current());
+        QTRY_VERIFY(item("question")->isVisible() && !lineOf("one").isEmpty());
+    }
+    QString agreeText() const { return item("question-agree")->property("text").toString(); }
     QPoint rowOf(const QString& id) const { return item("row-" + id)->mapToScene({60, 15}).toPoint(); }
     QPoint choice(int index) const { return items("menuItem").value(index)->mapToScene({20, 14}).toPoint(); }
 
@@ -123,7 +141,7 @@ private slots:
         rightClick(rowOf(shell));
         QTest::qWait(50);
         shot("context-menu");
-        QCOMPARE(items("menuItem").size(), 3);
+        QCOMPARE(items("menuItem").size(), 4);
         QCOMPARE(current(), other);
         QTest::keyClick(win_, Qt::Key_Escape);
         QTRY_VERIFY(!item("workspaceMenu")->isVisible() && findView());
@@ -136,7 +154,7 @@ private slots:
         QCOMPARE(current(), other);
 
         rightClick(rowOf(shell));
-        QTest::mouseClick(win_, Qt::LeftButton, {}, choice(1));
+        QTest::mouseClick(win_, Qt::LeftButton, {}, choice(2));
         QTRY_VERIFY(!item("workspaceMenu")->isVisible() && !view_->hasActiveFocus());
         type("main-shell");
         QTRY_COMPARE(workspace(shell)->name(), "main-shell");
@@ -158,7 +176,7 @@ private slots:
             if (i->property("text").toString() == "app") heading = i;
         QVERIFY(heading);
         rightClick(heading->mapToScene({10, 8}).toPoint());
-        QCOMPARE(items("menuItem").size(), 1);
+        QCOMPARE(items("menuItem").size(), 2);
         QTest::mouseClick(win_, Qt::LeftButton, {}, choice(0));
         QTRY_VERIFY(typingIn("branch"));
         QCOMPARE(textOf("place"), "在 " + repo_);
@@ -172,6 +190,128 @@ private slots:
         QTRY_COMPARE(closing(), other);
         agree();
         QTRY_VERIFY(!order().contains(other));
+    }
+
+    // 关闭工作区时列出用过的 worktree，由用户选择一起删除哪些
+    void closeTogether() {
+        const QString shell = current();
+        // 没有会丢失的内容：默认选中。再按一次关闭的快捷键就是同意
+        QString one = create("one");
+        QVERIFY(QFile::exists(one + "/src/a.txt"));
+        askToClose();
+        QTest::qWait(50);
+        shot("close-worktree");
+        QCOMPARE(lineOf("one"), "没有会丢失的内容");
+        QCOMPARE(agreeText(), "关闭并删除 1 个");
+        QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
+        QTRY_VERIFY(!QDir(one).exists());
+        QTRY_VERIFY(current() == shell || findView());
+        QVERIFY2(problem().isEmpty(), qPrintable(problem()));
+
+        // 有还没有提交的改动：默认不选，选中时说明会丢失
+        one = create("one");
+        write("../state/worktrees/app/one/new.txt", "x");
+        const QString id = current();
+        askToClose();
+        QCOMPARE(lineOf("one"), "1 处还没有提交的改动");
+        QCOMPARE(agreeText(), "关闭");
+        click("worktree-one");
+        QCOMPARE(lineOf("one"), "会丢失 1 处还没有提交的改动");
+        QCOMPARE(agreeText(), "关闭并删除 1 个");
+        QTest::qWait(50);
+        shot("close-losing");
+        // 用键盘也可以选择
+        QTest::keyClick(win_, Qt::Key_Down);
+        QTest::keyClick(win_, Qt::Key_Space);
+        QCOMPARE(agreeText(), "关闭");
+        QTest::keyClick(win_, Qt::Key_Space);
+        QCOMPARE(agreeText(), "关闭并删除 1 个");
+        // 取消以后什么都没有发生，选中的内容也不会带给下一次关闭
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(question().isEmpty() && findView());
+        QVERIFY(order().contains(id));
+        workspaces_->create({{"folder", repo_}});
+        QTRY_VERIFY(current() != id && findView());
+        const QString plain = current();
+        QTest::keyClick(win_, Qt::Key_W, kCtrlShift);  // 没有用过 worktree，直接关闭
+        QTRY_VERIFY(!order().contains(plain));
+        QTest::qWait(300);
+        QVERIFY(QFile::exists(one + "/new.txt"));
+        // 不选择时，关闭以后留着
+        workspaces_->select(workspace(id));
+        askToClose();
+        QCOMPARE(agreeText(), "关闭");
+        agree();
+        QTRY_VERIFY(!order().contains(id));
+        QTest::qWait(300);
+        QVERIFY(QFile::exists(one + "/new.txt"));
+        QTRY_VERIFY(findView());
+    }
+
+    // 查看得很慢时先显示对话框，不必等
+    void slowToLook() {
+        const QString path = create("slow"), id = current();
+        // 文件的时间变了，git status 要重新读取内容，这时运行过滤器
+        git({"config", "filter.slow.clean", "sleep 0.9; cat"});
+        write("../app/.git/info/attributes", "* filter=slow\n");
+        write("../state/worktrees/app/slow/src/a.txt", "a\n");
+        const auto ask = [&] {
+            QTRY_VERIFY(findView());
+            QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
+            QVERIFY(closing().isEmpty());
+            QTRY_COMPARE(closing(), id);
+            QCOMPARE(textOf("questionNote"), "正在查看用过的 worktree…");
+            QCOMPARE(agreeText(), "关闭");
+        };
+        // 取消以后，结果到了也不再询问
+        ask();
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTest::qWait(1200);
+        QVERIFY(closing().isEmpty() && order().contains(id));
+        ask();
+        QTRY_COMPARE(lineOf("slow"), "没有会丢失的内容");
+        QCOMPARE(agreeText(), "关闭并删除 1 个");
+        QTest::keyClick(win_, Qt::Key_Escape);
+        // 没有等到就同意：只关闭，worktree 留着
+        ask();
+        QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
+        QTRY_VERIFY(!order().contains(id));
+        QTest::qWait(1200);
+        QVERIFY(QFile::exists(path + "/src/a.txt"));
+        write("../app/.git/info/attributes", "");
+        QTRY_VERIFY(findView());
+    }
+
+    void manageAll() {
+        const QString shell = current();
+        const QString two = create("two"), id = current();
+        workspaces_->select(workspace(shell));
+        QTRY_VERIFY(current() == shell && findView());
+        rightClick(rowOf(shell));
+        QTest::mouseClick(win_, Qt::LeftButton, {}, choice(1));
+        QTRY_VERIFY(item("worktrees") && !lineOf("one").isEmpty());
+        QTest::qWait(50);
+        shot("manage-worktrees");
+        QVERIFY2(lineOf("one").startsWith("1 处还没有提交的改动"), qPrintable(lineOf("one")));
+        QVERIFY2(lineOf("two").startsWith("正在使用：sh"), qPrintable(lineOf("two")));
+        QVERIFY2(lineOf("login").startsWith("没有会丢失的内容"), qPrintable(lineOf("login")));
+        // 正在使用的不能选
+        click("worktree-two");
+        const auto chosen = [&] { return item("removeWorktrees")->property("text").toString(); };
+        const QString before = chosen();
+        click("worktree-one");
+        QVERIFY(chosen() != before);
+        click("removeWorktrees");
+        QTRY_VERIFY(!item("worktree-one") && !item("worktree-login"));  // 没有用处的默认选中
+        QCOMPARE(textOf("worktreesNote"), "");
+        QTRY_VERIFY(!QDir(config() + "/../state/worktrees/app/one").exists());
+        QVERIFY(QFile::exists(two + "/src/a.txt"));
+        // 打开时转到已经在其中的工作区
+        QVERIFY(item("worktree-two"));
+        QTest::mouseMove(win_, middle("worktree-two"));
+        QTRY_VERIFY(items("openWorktree", item("worktree-two")).first()->isVisible());
+        QTest::mouseClick(win_, Qt::LeftButton, {}, items("openWorktree", item("worktree-two")).first()->mapToScene({10, 10}).toPoint());
+        QTRY_VERIFY(!item("worktrees") && current() == id && findView());
     }
 };
 

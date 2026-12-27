@@ -167,6 +167,7 @@ public:
     QJsonObject tree() const { return tree_; }
     bool adjusted() const { return adjusted_; }
     QStringList openMods() const { return openMods_; }
+    bool usedWorktrees() const { return usedWorktrees_; }
     QString repo() const { return terminals_.isEmpty() ? lastRepo_ : terminals_.constFirst()->repo(); }
 
 signals:
@@ -196,7 +197,7 @@ private:
     QString lastFolder_, lastProject_, lastRepo_;  // 没有终端时使用
     QStringList openMods_;
     QString asks_;
-    bool adjusted_ = false;
+    bool adjusted_ = false, usedWorktrees_ = false;
     Status status_;
     QPointer<TerminalInfo> terminal_;
     QList<TerminalInfo*> terminals_;
@@ -235,7 +236,10 @@ public:
     Q_INVOKABLE void rename(WorkspaceInfo* w, const QString& name);
 
     // 以下只供窗口框架使用
-    void closeNow(WorkspaceInfo* w);
+    // remove 是用户选择一起删除的 worktree
+    void closeNow(WorkspaceInfo* w, const QVariantList& remove = {});
+    // 它用过的、还在的 worktree，见 Worktrees::list。从来没有用过时立即得到
+    void worktreesOf(WorkspaceInfo* w, std::function<void(QJsonArray)> done);
     void closePanel(PanelInfo* p);
     void usePanel(PanelInfo* p, const QString& mod);  // 换用另一个 mod
     // 保存 mod 在这个面板中的内容

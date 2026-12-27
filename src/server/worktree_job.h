@@ -1,4 +1,4 @@
-// 查看和新建 git worktree。作为单独的进程运行（cerdr-server --worktree <JSON>），由 worktrees 启动：
+// 查看、新建、列出和删除 git worktree。作为单独的进程运行（cerdr-server --worktree <JSON>），由 worktrees 启动：
 // 其中运行 git、复制文件，可能很慢，也可能遇到没有响应的目录。
 // 规则见 docs/mod-design.md 第 5 节“独立的 worktree”。
 #pragma once

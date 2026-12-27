@@ -1,107 +1,27 @@
 #include "server/worktree_job.h"
 
-#include <sys/wait.h>
-#include <unistd.h>
-
 #include <algorithm>
-#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <memory>
 #include <set>
-#include <sstream>
-#include <stdexcept>
-#include <vector>
 
-#include "common/git_place.h"
 #include "common/paths.h"
-#include "server/json.h"
+#include "server/git_run.h"
 #include "server/text_file.h"
+#include "server/worktree_clean.h"
 
 namespace fs = std::filesystem;
 
 namespace cerdr {
 namespace {
 
-using Strings = std::vector<std::string>;
-
-struct Failure : std::runtime_error {
-    std::string code;
-    Failure(std::string c, const std::string& m) : std::runtime_error(m), code(std::move(c)) {}
-};
-
-// ---- 运行命令 ----
-
-struct Result {
-    int code = 0;
-    std::string out, err;
-};
-
-Result run(const Strings& argv, const std::string& folder) {
-    using File = std::unique_ptr<std::FILE, int (*)(std::FILE*)>;
-    std::array<File, 2> files{File(std::tmpfile(), std::fclose), File(std::tmpfile(), std::fclose)};
-    if (!files[0] || !files[1]) throw Failure("failed", "无法建立临时文件");
-    std::vector<char*> args;
-    for (const auto& a : argv) args.push_back(const_cast<char*>(a.c_str()));
-    args.push_back(nullptr);
-    const pid_t pid = ::fork();
-    if (pid < 0) throw Failure("failed", "无法运行 " + argv[0]);
-    if (pid == 0) {
-        ::dup2(::fileno(files[0].get()), 1);
-        ::dup2(::fileno(files[1].get()), 2);
-        if (::chdir(folder.c_str()) == 0) ::execvp(args[0], args.data());
-        ::_exit(127);
-    }
-    int status = 0;
-    ::waitpid(pid, &status, 0);
-    const auto all = [](std::FILE* f) {
-        std::string text;
-        std::rewind(f);
-        char part[65536];
-        for (std::size_t n; (n = std::fread(part, 1, sizeof part, f)) > 0;) text.append(part, n);
-        return text;
-    };
-    return {WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status), all(files[0].get()), all(files[1].get())};
-}
-
-// 不加锁，不妨碍 agent 同时使用 git
-Result git(const std::string& folder, Strings args) {
-    args.insert(args.begin(), {"git", "--no-optional-locks"});
-    Result r = run(args, folder);
-    if (r.code == 127) throw Failure("no_git", "没有找到 git 命令");
-    return r;
-}
-
-Strings split(const std::string& text, char by) {
-    Strings out;
-    std::istringstream in(text);
-    for (std::string one; std::getline(in, one, by);)
-        if (!one.empty()) out.push_back(one);
-    return out;
-}
-
-// git 说明的原因，去掉开头的 fatal: 等
-std::string reason(const Result& r) {
-    const Strings lines = split(r.err, '\n');
-    const auto fatal = std::ranges::find_if(lines, [](const std::string& l) { return l.starts_with("fatal: ") || l.starts_with("error: "); });
-    if (fatal != lines.end()) return fatal->substr(7);
-    return lines.empty() ? "退出码 " + std::to_string(r.code) : lines.back();
-}
-
-GitPlace placeOf(const std::string& folder) {
-    std::error_code ec;
-    if (!fs::is_directory(folder, ec)) throw Failure("no_folder", "没有这个目录：" + folder);
-    return gitPlace(folder);
-}
-
 // ---- 查看 ----
 
 Json look(const std::string& folder) {
     const GitPlace place = placeOf(folder);
     if (place.repo.empty()) return {{"repo", ""}, {"branch", ""}, {"project", ""}, {"changes", 0}};
-    const Result r = git(place.repo, {"status", "--porcelain"});
-    return {{"repo", place.repo}, {"branch", place.branch}, {"project", place.project}, {"changes", split(r.out, '\n').size()}};
+    return {{"repo", place.repo}, {"branch", place.branch}, {"project", place.project}, {"changes", changesIn(place.repo)}};
 }
 
 // ---- 名称和位置 ----
@@ -133,7 +53,7 @@ fs::path freePath(const fs::path& folder, std::string name) {
 // 正在使用这个分支的 worktree，没有时为空
 std::string userOf(const std::string& repo, const std::string& branch) {
     std::string path;
-    for (const std::string& line : split(git(repo, {"worktree", "list", "--porcelain"}).out, '\n')) {
+    for (const std::string& line : split(git(repo, {"worktree", "list", "--porcelain", "-z"}).out, '\0')) {
         if (line.starts_with("worktree ")) path = line.substr(9);
         if (line == "branch refs/heads/" + branch) return path;
     }
@@ -254,9 +174,11 @@ Json create(const std::string& folder, std::string branch, const std::string& un
     if (ec) throw Failure("failed", "无法建立目录 " + parent.string() + "：" + ec.message());
     parent = fs::canonical(parent);  // 与终端报告的目录一致，记录时才不会当成两个
     const std::string path = freePath(parent, branch).string();
-    const Result r = git(place.repo, exists(place.repo, branch) ? Strings{"worktree", "add", path, branch}
-                                                               : Strings{"worktree", "add", "-b", branch, path, "HEAD"});
+    const bool old = exists(place.repo, branch);
+    const Result r = git(place.repo, old ? Strings{"worktree", "add", path, branch}
+                                         : Strings{"worktree", "add", "-b", branch, path, "HEAD"});
     if (r.code != 0) throw Failure("failed", "没有新建 worktree：" + reason(r));
+    markOwn(path, old ? "" : branch);
 
     const std::string problem = copyInto(place.repo, path);
     // 原来在子目录中时，进入同一个子目录
@@ -274,8 +196,12 @@ int worktreeJob(const std::string& given) {
     Json answer;
     try {
         const Json p = Json::parse(given);
+        const std::string what = text(p, "do");
         const std::string folder = (fs::path(expandHome(text(p, "folder"))) / "").lexically_normal().parent_path().string();
-        answer["ok"] = text(p, "do") == "create" ? create(folder, text(p, "branch"), text(p, "under")) : look(folder);
+        answer["ok"] = what == "create" ? create(folder, text(p, "branch"), text(p, "under"))
+                       : what == "list"   ? listWorktrees(folder, p)
+                       : what == "remove" ? removeWorktrees(p)
+                                          : look(folder);
     } catch (const Failure& e) {
         answer["err"] = {{"code", e.code}, {"message", e.what()}};
     } catch (const std::exception& e) {

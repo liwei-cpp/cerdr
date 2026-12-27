@@ -1,5 +1,7 @@
 #include "common/process.h"
 
+#include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -9,7 +11,7 @@ namespace {
 
 struct Info {
     pid_t parent = 0, group = 0;
-    std::uint64_t terminal = 0;
+    std::uint64_t terminal = 0, start = 0;
 };
 
 // 目前只支持 Linux。其它系统上得不到结果，使用它的功能不起作用
@@ -24,6 +26,9 @@ Info infoOf(pid_t pid) {
     Info info;
     long session = 0, terminal = 0;
     if (rest >> state >> info.parent >> info.group >> session >> terminal) info.terminal = static_cast<std::uint32_t>(terminal);
+    std::string skipped;
+    for (int i = 0; i < 14; ++i) rest >> skipped;
+    rest >> info.start;
     return info;
 }
 
@@ -46,6 +51,32 @@ bool startingUp(pid_t shell) {
     for (pid_t child = 0; in >> child;)
         if (infoOf(child).group == shell) return true;
     return false;
+}
+
+std::uint64_t startOf(pid_t pid) { return infoOf(pid).start; }
+
+std::vector<Program> programs() {
+    namespace fs = std::filesystem;
+    std::vector<Program> out;
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator("/proc", ec)) {
+        const std::string id = e.path().filename().string();
+        if (!std::ranges::all_of(id, [](char c) { return c >= '0' && c <= '9'; })) continue;
+        const fs::path folder = fs::read_symlink(e.path() / "cwd", ec);  // 只能读到自己的
+        if (ec) continue;
+        Program p{std::stoi(id), {}, folder.string()};
+        std::ifstream comm(e.path() / "comm");
+        std::getline(comm, p.name);
+        out.push_back(std::move(p));
+    }
+    return out;
+}
+
+std::string environmentOf(pid_t pid, const std::string& name) {
+    std::ifstream in("/proc/" + std::to_string(pid) + "/environ");
+    for (std::string one; std::getline(in, one, '\0');)
+        if (one.starts_with(name + "=")) return one.substr(name.size() + 1);
+    return {};
 }
 
 }  // namespace cerdr

@@ -61,11 +61,34 @@ Window {
     // 关闭会不会丢失内容，由 mod 用 dirty 说明，这里不区分是哪种 mod
     function dirty(host) { return !!host && !!host.panel && host.panel.dirty }
     function reasonOf(host) { return host.panel.dirtyReason || qsTr("有还没有保存的内容") }
+    property QtObject closing: null  // 准备关闭的工作区，正在查看它用过的 worktree
     function closeWorkspace(workspace) {
+        if (closing === workspace) return
+        const id = workspace.id
+        closing = workspace
+        Shell.worktreesOf(workspace, worktrees => {
+            if (!closing || closing.id !== id) return  // 已经结束，或者用户取消了
+            const asked = question.about === closing
+            // 只有用户自己建的，或者都还有别人在用，就不必询问
+            const ask = worktrees.some(t => t.removable && t.by) ? worktrees : []
+            if (asked && ask.length > 0) question.worktrees = ask
+            else if (asked && question.reasons.length === 0) question.agree()
+            else if (asked) question.worktrees = []
+            else askToCloseWorkspace(closing, ask)
+            closing = null
+        })
+        if (closing) slow.restart()
+    }
+    Timer {  // 等得久了，先显示对话框
+        id: slow
+        interval: 300
+        onTriggered: if (win.closing) win.askToCloseWorkspace(win.closing, null)
+    }
+    function askToCloseWorkspace(workspace, worktrees) {
         const view = viewOf(workspace), all = view.hosts()
         askToClose(workspace, workspace.label, view, all.filter(dirty).map(
             h => all.length > 1 ? qsTr("%1：%2").arg(short(h.info.title)).arg(reasonOf(h)) : reasonOf(h)),
-            () => Shell.closeWorkspace(workspace))
+            chosen => Shell.closeWorkspace(workspace, chosen), worktrees)
     }
     function closeActive() {
         const workspace = Cerdr.workspaces.current
@@ -83,10 +106,10 @@ Window {
         else askToClose(info, info.title, host, dirty(host) ? [reasonOf(host)] : [], () => Shell.closePanel(info))
     }
     // 没有会丢失的内容时直接关闭
-    function askToClose(about, title, over, reasons, action) {
-        if (reasons.length === 0) return action()
+    function askToClose(about, title, over, reasons, action, worktrees = []) {
+        if (reasons.length === 0 && worktrees && worktrees.length === 0) return action([])
         question.ask({ about: about, over: over, title: qsTr("关闭“%1”？").arg(short(title)), reasons: reasons,
-                       agree: qsTr("关闭"), closing: true, action: action })
+                       agree: qsTr("关闭"), closing: true, action: action, worktrees: worktrees })
     }
     // 同意 agent 准备写入的修改。要让用户先看到改了什么，因此看不见或者刚刚出现时不算
     function acceptEdit() {
@@ -157,6 +180,7 @@ Window {
     onActiveChanged: Qt.callLater(checkFocus)
     // 立即拿到焦点：之前排队的 checkFocus 看到焦点还在别处，会以为用户已经转去做别的，取消询问
     onAskingChanged: {
+        if (!asking) closing = null
         if (asking) question.forceActiveFocus()
         else Qt.callLater(giveFocus)
     }

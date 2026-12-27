@@ -34,7 +34,7 @@
 | `commands`、`files` | 替 mod 运行命令；读写文件、监视目录、git 信息 |
 | `catalog` | 登记功能、mod、layout、触发规则和设置。其中 `catalog_files` 读取和检查文件；`choices` 记录用户的选择和对摆放的调整，并决定由哪个 mod 提供功能；`arrangement` 是面板的摆放规则（切分树） |
 | `workspaces` | 全部工作区：新建、打开和关闭面板、移动、跟随终端的变化。其中 `workspace` 是一个工作区的内容，以及怎样保存和读回 |
-| `worktrees` | 查看和新建 git worktree。实际的工作（`worktree_job`）在单独的进程中进行，它运行 git、复制文件，可能很慢 |
+| `worktrees` | 查看、新建、列出和删除 git worktree。实际的工作（`worktree_job`，其中 `worktree_clean` 列出和删除，并决定能不能删、默认删除哪些）在单独的进程中进行，它运行 git、复制文件，可能很慢 |
 | `restore` | 重启后恢复：什么时候把工作区写入文件，启动时读取并检查目录和对话记录还在不在 |
 | `calls` | 一次功能调用从发起到返回结果的过程；窗口关着时打开它 |
 | `agent_guide` | 供 agent 阅读的说明：什么时候询问用户，写入和更新文件 |

@@ -8,7 +8,7 @@
 namespace cerdr {
 namespace {
 
-constexpr int kLookMs = 20000, kCreateMs = 600000;
+constexpr int kLookMs = 20000, kChangeMs = 600000;
 
 // 不是我们写的内容时为空
 Json resultOf(const Json& ran) {
@@ -18,14 +18,23 @@ Json resultOf(const Json& ran) {
 
 }  // namespace
 
-Worktrees::Worktrees(uv_loop_t* loop, Hub& hub, const Catalog& catalog) : loop_(loop), hub_(hub), catalog_(catalog) {
+Worktrees::Worktrees(uv_loop_t* loop, Hub& hub, const Catalog& catalog, std::string dir)
+    : loop_(loop), hub_(hub), catalog_(catalog), dir_(std::move(dir)) {
     hub.onRequest("worktree.look", [this](const Request& r) {
         run(r, {{"do", "look"}, {"folder", text(r.params, "folder")}}, kLookMs, [] {});
     });
     hub.onRequest("worktree.create", [this](const Request& r) {
-        turns_.add([this, r](Turns::Done done) {
+        creating_.add([this, r](Turns::Done done) {
             run(r, {{"do", "create"}, {"folder", text(r.params, "folder")}, {"branch", text(r.params, "branch")},
-                    {"under", catalog_.worktreeFolder()}}, kCreateMs, done);
+                    {"under", catalog_.worktreeFolder()}}, kChangeMs, done);
+        });
+    });
+    hub.onRequest("worktree.list", [this](const Request& r) {
+        run(r, clean("list", r.params), kLookMs, [] {});
+    });
+    hub.onRequest("worktree.remove", [this](const Request& r) {
+        removing_.add([this, r](Turns::Done done) {
+            run(r, clean("remove", r.params), kChangeMs, done);
         });
     });
     hub.onRequest("worktree.missing", [this](const Request& r) {
@@ -36,6 +45,14 @@ Worktrees::Worktrees(uv_loop_t* loop, Hub& hub, const Catalog& catalog) : loop_(
             std::erase_if(*paths, [&](const std::string& p) { return fs::status(p + "/.git", ec).type() != fs::file_type::not_found; });
         }, [r, paths] { r.ok({{"missing", *paths}}); });
     });
+}
+
+// 列出和删除的参数，见 worktree_clean.h
+Json Worktrees::clean(const char* what, const Json& given) const {
+    Json job{{"do", what}, {"folder", text(given, "folder")}, {"under", catalog_.worktreeFolder()}, {"dir", dir_}};
+    for (const char* k : {"worktrees", "terms"})
+        if (given.contains(k)) job[k] = given[k];
+    return job;
 }
 
 void Worktrees::run(const Request& r, Json job, int limitMs, Turns::Done done) {

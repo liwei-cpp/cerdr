@@ -3,6 +3,8 @@
 #include <sys/types.h>
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace cerdr {
 
@@ -13,5 +15,15 @@ std::uint64_t terminalAbove(pid_t pid);
 // shell 正在运行启动脚本中的程序。这时还没有开始作业控制，它们与 shell 在同一个进程组，
 // 而用户以后运行的程序有自己的组
 bool startingUp(pid_t shell);
+
+// 进程启动的时间（内核给出的，只用来比较），没有这个进程时为 0。编号会重复使用，与时间一起才能确定是哪个
+std::uint64_t startOf(pid_t pid);
+
+struct Program {
+    pid_t pid = 0;
+    std::string name, folder;  // folder 是它所在的目录
+};
+std::vector<Program> programs();  // 用户自己的全部程序
+std::string environmentOf(pid_t pid, const std::string& name);  // 启动时的环境变量，没有或不能读取时为空
 
 }  // namespace cerdr
