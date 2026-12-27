@@ -73,6 +73,7 @@ void PanelHost::choose() {
         return emit panelChanged();
     }
     if (panel_ && mod->id == mod_ && mod->revision == revision_) return;
+    if (info_->title().isEmpty()) info_->setTitle(mod->title);  // 打不开时标题栏上也有名字
     const QString version = mod->id + '@' + mod->revision;
     if (version == failed_) return;
     if (!mod->problem.isEmpty()) {  // 例如上次打开时使窗口崩溃，因此不能再试

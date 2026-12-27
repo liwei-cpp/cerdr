@@ -58,16 +58,21 @@ void Workspaces::Workspace::take(std::size_t index) {
     panels.erase(panels.begin() + static_cast<std::ptrdiff_t>(index));
 }
 
+Json Workspaces::Workspace::describe(const Panel& p) const {
+    Json d = p.describe();
+    const auto same = std::ranges::count_if(panels, [&](const Panel& x) {
+        return p.function.empty() ? x.mod == p.mod : x.function == p.function;
+    });
+    // 做同一件事的有几个时，都要有标题栏，用来分清它们，例如几个终端。
+    // 直接打开的 mod 单独占满工作区时不需要，例如 PDF 阅读器
+    if (same > 1) d["titled"] = true;
+    else if (p.function.empty() && panels.size() == 1) d["titled"] = false;
+    return d;
+}
+
 Json Workspaces::Workspace::describe() const {
     Json list = Json::array();
-    for (const Panel& p : panels) {
-        list.push_back(p.describe());
-        // 做同一件事的有几个时，都要有标题栏，用来分清它们，例如几个终端
-        if (std::ranges::count_if(panels, [&](const Panel& x) {
-                return p.function.empty() ? x.mod == p.mod : x.function == p.function;
-            }) > 1)
-            list.back()["titled"] = true;
-    }
+    for (const Panel& p : panels) list.push_back(describe(p));
     return {{"workspace", id}, {"name", name}, {"folder", folder}, {"project", git.project}, {"repo", git.repo},
             {"panels", list}, {"tree", arrangement.describe()}, {"adjusted", adjusted}};
 }
@@ -289,7 +294,7 @@ void Workspaces::setCall(Panel& p, const std::string& call) const {
 
 void Workspaces::setMod(Panel& p, const Mod& mod) const {
     p.mod = mod.id;
-    p.titled = catalog_.choices().titled(p.function, mod);
+    p.titled = catalog_.choices().titled(mod);
     p.switchable = catalog_.choices().switchable(p.function, mod);
 }
 
@@ -317,7 +322,7 @@ void Workspaces::openPanel(const Request& r) {
             setCall(*same, panel.call);
             publish(w);
         }
-        return r.ok(same->describe());
+        return r.ok(w.describe(*same));
     }
     Json terminal = sizeOf(r.params);
     terminal["cwd"] = text(panel.input, "cwd", w.folder);
@@ -334,7 +339,7 @@ void Workspaces::openPanel(const Request& r) {
         follow(*it);
         it->insert(std::move(ready), room);
         publish(*it);
-        r.ok(it->panels.back().describe());
+        r.ok(it->describe(it->panels.back()));
     });
 }
 

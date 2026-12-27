@@ -64,6 +64,7 @@ private:
         void insertMain(Panel p);  // 作为主体
         void take(std::size_t index);
         Json describe() const;
+        Json describe(const Panel& p) const;  // 有没有标题栏与其它面板有关
         bool hasTerminal() const;
     };
     struct Building;

@@ -147,6 +147,45 @@ private slots:
         QTRY_VERIFY(findView());
     }
 
+    // 直接打开的 mod 也有标题栏：名字、放大、关闭，可以拖动。打不开的也能这样关闭
+    void barOfOpenedMods() {
+        const QString shell = current();
+        installMod("plain", "\"placement\": \"right\"", "Panel { Text { objectName: \"plain\"; text: \"ok\" } }\n");
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("plain"));
+        CerdrApi::of(engine_.get())->open("plain");
+        QTRY_VERIFY(item("plain") && item("panelBar"));
+        QTRY_COMPARE(textOf("barTitle"), "plain");
+        QVERIFY(findView());  // 它不需要键盘，仍在终端里
+        shot("plain-bar");
+
+        // 拖到终端的下面
+        const auto place = [&] { return item("plain")->mapToScene({0, 0}); };
+        const QPointF before = place();
+        const QPoint from = middle("barTitle"), to = view_->mapToScene({view_->width() / 2, view_->height() - 10}).toPoint();
+        QTest::mousePress(win_, Qt::LeftButton, {}, from);
+        for (int k = 1; k <= 8; ++k) QTest::mouseMove(win_, from + (to - from) * k / 8, 5);
+        QTRY_VERIFY(item("shadow") && item("shadow")->isVisible());  // 松手后就在阴影的位置，还没有出现时不移动
+        QTest::mouseRelease(win_, Qt::LeftButton, {}, to);
+        QTRY_VERIFY(place().x() < before.x() - 100 && place().y() > before.y() + 100);
+        QTest::qWait(50);
+
+        click("closePanel");
+        QTRY_COMPARE(workspace(shell)->panels()->count(), 1);
+        QTRY_VERIFY(findView());
+        QVERIFY(!item("panelBar") || !item("panelBar")->isVisible());
+        CerdrApi::of(engine_.get())->call("layout.restore");
+
+        installMod("plain", "\"placement\": \"right\"", "Panel { oops: 1 }\n");  // 第一次打开就有错误
+        QTest::qWait(300);
+        CerdrApi::of(engine_.get())->open("plain");
+        QTRY_VERIFY2(problem().contains("oops"), qPrintable(problem()));
+        QTRY_COMPARE(textOf("barTitle"), "plain");
+        QTest::qWait(50);
+        click("closePanel");
+        QTRY_COMPARE(workspace(shell)->panels()->count(), 1);
+        uninstall("plain");
+    }
+
     // mod 出错后换成别的，前一个保存的内容不交给后一个；修好后换回来，内容还在
     void replacedPanel() {
         const auto notes = [](const char* name) {
@@ -710,6 +749,7 @@ private slots:
             const int number = 1000 + after;
             type(QStringLiteral("echo $((%1 + 1))").arg(number - 1));
             QTRY_VERIFY(shows("\n" + QString::number(number)));
+            QTRY_COMPARE(textOf("barTitle"), "crash-mod");
             shot("mod-crashed");
             // agent 要用它时立即得到失败的结果，不会一直等
             ServerLink* link = CerdrApi::of(engine_.get())->link();

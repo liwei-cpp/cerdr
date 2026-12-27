@@ -1415,11 +1415,24 @@ def test_chosen_and_pinned_mods(_):
         revision = next(m["revision"] for m in c.req("catalog.get")["mods"] if m["id"] == "three")
         c.req("mod.failed", mod="three", revision=revision, message="坏了")
         assert c.req("panel.use", panel=p["panel"], mod="three")["code"] == "broken_mod"
-        # 直接打开的面板没有功能，不能切换
+        # 直接打开的面板也有标题栏，但没有功能，不能切换
         s.mod("notes")
         soon("装上 notes", lambda: any(m["id"] == "notes" for m in c.req("catalog.get")["mods"]))
         p = c.req("panel.open", workspace=w, mod="notes")
-        assert not p["titled"] and c.req("panel.use", panel=p["panel"], mod="one")["code"] == "bad_request"
+        assert p["titled"] and not p["switchable"] and c.req("panel.use", panel=p["panel"], mod="one")["code"] == "bad_request"
+        assert mod_panels(c, w)[p["panel"]]["titled"]
+        s.mod("clock", bar=False)
+        soon("装上 clock", lambda: any(m["id"] == "clock" for m in c.req("catalog.get")["mods"]))
+        assert not c.req("panel.open", workspace=w, mod="clock")["titled"], "这个 mod 不要标题栏"
+        # 单独占满工作区时没有
+        alone = c.req("workspace.create", mod="notes")
+        [x] = alone["panels"]
+        assert not x["titled"], alone
+        q = c.req("panel.open", workspace=alone["workspace"], mod="clock")["panel"]
+        assert mod_panels(c, alone["workspace"])[x["panel"]]["titled"]
+        c.req("panel.close", panel=q)
+        assert not mod_panels(c, alone["workspace"])[x["panel"]]["titled"]
+        c.req("workspace.close", workspace=alone["workspace"])
         assert c.req("panel.open", workspace=w, mod="panel-bar")["code"] == "bad_request"
 
         s.restart()
