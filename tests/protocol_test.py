@@ -1096,6 +1096,21 @@ def test_new_menu_and_mod_workspace(_):
         assert c.req("workspace.create", mod="bar")["code"] == "bad_request"
         assert len(c.req("workspace.list")["workspaces"]) == 2
 
+        # 还没有读完所属的项目时就打开了终端，读完以后仍然更新
+        os.makedirs(s.base + "/slow/.git")
+        head = s.base + "/slow/.git/HEAD"
+        os.mkfifo(head)
+        w = c.req("workspace.create", mod="reader", folder=s.base + "/slow")
+        assert w["project"] == ""
+        c.req("panel.open", workspace=w["workspace"], function="terminal.open")
+        with open(head, "w") as f:  # 有人读取时才会继续
+            with open(head + ".new", "w") as new:
+                new.write("ref: refs/heads/main\n")
+            os.rename(head + ".new", head)
+            f.write("ref: refs/heads/main\n")
+        soon("读完所属的项目", lambda: next(x for x in c.req("workspace.list")["workspaces"]
+                                    if x["workspace"] == w["workspace"])["project"] == s.base + "/slow", 4)
+
 
 REVIEW = {"id": "x/review", "version": 1, "title": "审阅", "description": "请用户审阅", "agent": True,
           "input": {"repo": {"type": "path", "required": True}, "base": {"type": "string", "default": "HEAD"},

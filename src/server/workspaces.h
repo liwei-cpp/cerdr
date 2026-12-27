@@ -57,6 +57,7 @@ private:
         // 没有终端时使用；其中的终端都结束后，是最后所在的目录
         std::string folder;
         GitPlace git;
+        bool reads = false;  // git 由 files_ 读取。folder 来自终端时不是，它可能在其它机器上
         std::vector<Panel> panels;
         Arrangement arrangement;  // panels 怎样摆放。增减时只由 insert 和 take 一起修改
         std::string layout;       // 按哪个 layout 摆放

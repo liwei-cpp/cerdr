@@ -80,7 +80,7 @@ Workspaces::Workspaces(Hub& hub, Catalog& catalog, Files& files)
     : hub_(hub), catalog_(catalog), files_(files) {
     files.onGitChanged([this](const std::string& folder, const GitPlace& git) {
         for (Workspace& w : workspaces_) {
-            if (w.folder != folder || w.hasTerminal() || w.git == git) continue;
+            if (w.folder != folder || !w.reads || w.git == git) continue;
             w.git = git;
             publish(w);
         }
@@ -210,6 +210,7 @@ void Workspaces::finishBuilding(const std::shared_ptr<Building>& b) {
     if (!w.hasTerminal()) {
         w.folder = expandHome(w.folder);
         w.git = files_.git(w.folder);
+        w.reads = true;
     }
     add(w);
     b->request.ok(w.describe());
@@ -545,6 +546,7 @@ void Workspaces::termEnded(const std::string& term) {
         if (info) {
             w.folder = text(info.mapped(), "cwd", w.folder);
             w.git = {text(info.mapped(), "repo"), text(info.mapped(), "branch"), text(info.mapped(), "project")};
+            w.reads = TermAddr::parse(term)->isLocal();
         }
         return removePanel(w, static_cast<std::size_t>(it - w.panels.begin()));
     }
@@ -670,7 +672,10 @@ void Workspaces::finishRestoring(const std::shared_ptr<Restoring>& all) {
         for (std::size_t i = w.panels.size(); i-- > 0;)
             if (w.panels[i].function == kTerminal && !terms_.contains(w.panels[i].term)) w.take(i);
         if (w.panels.empty()) continue;
-        if (!w.hasTerminal()) w.git = files_.git(w.folder);
+        if (!w.hasTerminal()) {
+            w.git = files_.git(w.folder);
+            w.reads = true;
+        }
         add(std::move(w));
     }
     current_ = all->current;
