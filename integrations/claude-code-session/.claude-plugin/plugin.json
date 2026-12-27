@@ -1,0 +1,5 @@
+{
+  "name": "cerdr-session",
+  "version": "1.0.0",
+  "description": "告诉 cerdr 这个终端里是哪个会话，重启后用来继续。只由 cerdr 的终端加载。"
+}

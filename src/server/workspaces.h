@@ -20,6 +20,11 @@ class Workspaces {
 public:
     Workspaces(Hub& hub, Catalog& catalog, Files& files);
 
+    // 以下供 restore 使用。save 是可以恢复的全部内容，restore 的参数与它相同，只是其中的 terminal
+    // 换成了启动终端的参数。所有终端都启动以后调用 done
+    Json save() const;
+    void restore(const Json& saved, std::function<void()> done);
+
     // 以下供 calls 使用。面板的 call 是等待其结果的调用，打开面板时由参数指定
     std::string of(const std::string& term) const;  // 终端所在的工作区，没有时为空
     std::string current() const;                    // 用户最近查看的，没有工作区时为空
@@ -68,6 +73,7 @@ private:
         bool hasTerminal() const;
     };
     struct Building;
+    struct Restoring;
 
     void create(const Request& r);
     void buildNext(const std::shared_ptr<Building>& b);
@@ -85,9 +91,11 @@ private:
     void onEvent(const Json& e);
     void termEnded(const std::string& term);
     void adopt();
+    Json saved(const Workspace& w) const;
+    void finishRestoring(const std::shared_ptr<Restoring>& all);
 
     // 新建一个终端。完成之前不把新出现的终端当作无主的
-    void startTerminal(const Request& r, Json params, std::function<void(const std::string& term, const RequestError*)> done);
+    void startTerminal(std::uint64_t client, Json params, std::function<void(const std::string& term, const RequestError*)> done);
     void setCall(Panel& p, const std::string& call) const;
     void setMod(Panel& p, const Mod& mod) const;
     // what 中是 function 或 mod，可以有 input 和 call

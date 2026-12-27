@@ -541,23 +541,59 @@ void Arrangement::clean(Node& n) {
     for (Node& c : n.children) clean(c);
 }
 
+Json Arrangement::describeSlot(const Slot& s) {
+    Json j = Json::object();
+    if (!s.function.empty()) j["function"] = s.function;
+    if (!s.mod.empty()) j["mod"] = s.mod;
+    if (s.other == kAny) j["other"] = true;
+    else if (!s.other.empty()) j["other"] = s.other;
+    if (s.content) j["content"] = true;
+    if (s.open > 0) j["open"] = s.open;
+    if (!s.input.empty()) j["input"] = s.input;
+    if (!s.together.empty()) j["together"] = s.together;
+    return j;
+}
+
 Json Arrangement::save() const {
     Node n = root_;
     clean(n);
     normalize(n);
-    return write(n, [](const Node& one) {
+    return write(n, [](const Node& one) { return describeSlot(one.slot); });
+}
+
+Json Arrangement::whole() const {
+    return write(root_, [](const Node& one) {
         const Slot& s = one.slot;
-        Json j = Json::object();
-        if (!s.function.empty()) j["function"] = s.function;
-        if (!s.mod.empty()) j["mod"] = s.mod;
-        if (s.other == kAny) j["other"] = true;
-        else if (!s.other.empty()) j["other"] = s.other;
-        if (s.content) j["content"] = true;
-        if (s.open > 0) j["open"] = s.open;
-        if (!s.input.empty()) j["input"] = s.input;
-        if (!s.together.empty()) j["together"] = s.together;
+        Json j = describeSlot(s);
+        if (s.panels.empty()) return j;
+        j["panels"] = s.panels;
+        if (s.own) j["own"] = true;
+        if (!s.now.empty()) j["now"] = s.now;
+        for (const auto& [panel, size] : s.sizes) j["sizes"][panel] = {size.width, size.height};
         return j;
     });
+}
+
+Arrangement Arrangement::fromWhole(const Json& whole) {
+    Arrangement a;
+    a.root_ = readNode(whole, Kind::Slot);
+    fill(a.root_, whole);
+    return a;
+}
+
+void Arrangement::fill(Node& n, const Json& j) {
+    if (n.kind != Kind::Slot) {
+        const Json& children = j.at(n.kind == Kind::Row ? "row" : "column");
+        for (std::size_t i = 0; i < n.children.size(); ++i) fill(n.children[i], children.at(i));
+        return;
+    }
+    Slot& s = n.slot;
+    if (!j.contains("panels")) return;
+    s.panels = j["panels"].get<std::vector<std::string>>();
+    s.own = flag(j, "own");
+    s.now = text(j, "now");
+    if (j.contains("sizes"))
+        for (const auto& [panel, size] : j["sizes"].items()) s.sizes[panel] = {size.at(0).get<double>(), size.at(1).get<double>()};
 }
 
 void Arrangement::keep(const Arrangement& old, bool sizes) {

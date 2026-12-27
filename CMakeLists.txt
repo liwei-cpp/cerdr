@@ -36,7 +36,7 @@ add_executable(cerdr-server
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
   src/server/files.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspaces.cpp
   src/server/calls.cpp src/server/commands.cpp src/server/fields.cpp
-  src/server/agent_guide.cpp src/server/claude_hook.cpp src/server/crashes.cpp src/server/background.cpp src/server/text_file.cpp)
+  src/server/agent_guide.cpp src/server/claude_hook.cpp src/server/crashes.cpp src/server/resume.cpp src/server/restore.cpp src/server/background.cpp src/server/text_file.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)
 
 # 自带的 mod、功能和 layout 是普通文件，与用户安装的用同样的方式加载。

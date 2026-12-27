@@ -24,7 +24,7 @@ class TerminalInfo : public QObject {
     Q_PROPERTY(QString project READ project NOTIFY projectChanged)
     // git 仓库的工作目录的根，worktree 是它自己的目录；不在仓库中时为空
     Q_PROPERTY(QString repo READ repo NOTIFY repoChanged)
-    // agent 的状态：idle、working、done、blocked、error；没有报告时为空
+    // agent 的状态：idle、working、done、blocked、error、interrupted（重启前没有做完）；没有报告时为空
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     // blocked 时在等什么：permission、question、auth，或为空
     Q_PROPERTY(QString waitingFor READ waitingFor NOTIFY waitingForChanged)

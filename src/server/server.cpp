@@ -26,10 +26,12 @@ Server::Server(std::string dir, std::vector<MachineSpec> machines)
       workspaces_(hub_, catalog_, files_), calls_(&loop_, hub_, catalog_, workspaces_, dir_), commands_(&loop_, hub_),
       guide_(&loop_, hub_, catalog_, claudeDir(), stateDir() + "/agent-guide.json"),
       hook_(&loop_, hub_, catalog_, claudeDir(), stateDir() + "/claude-hook.json"),
-      crashes_(&loop_, hub_, catalog_, stateDir() + "/mod-crashes.json") {
+      crashes_(&loop_, hub_, catalog_, stateDir() + "/mod-crashes.json"),
+      restore_(&loop_, workspaces_, stateDir() + "/workspaces.json") {
     machines_.focused = [this](const std::string& term) { terminals_.setCurrent(term); };
     terminals_.environment = [this] { return hook_.environment(); };
     hub_.onRequest("server.stop", [this](const Request& r) {
+        restore_.stopping();
         r.ok();
         // 稍等片刻，让应答先发送出去
         auto* t = new uv_timer_t;
@@ -55,10 +57,6 @@ bool Server::run() {
     listener_.data = this;
     if (const int r = uv_pipe_bind(&listener_, path.c_str()); r != 0)
         throw std::runtime_error("无法监听 " + path + "：" + uv_strerror(r));
-    uv_listen(reinterpret_cast<uv_stream_t*>(&listener_), 64, [](uv_stream_t* s, int status) {
-        if (status == 0) static_cast<Server*>(s->data)->hub_.accept(s);
-    });
-
     uv_signal_init(&loop_, &childSignal_);
     childSignal_.data = this;
     uv_signal_start(
@@ -68,8 +66,15 @@ bool Server::run() {
         uv_signal_init(&loop_, handle);
         uv_signal_start(handle, [](uv_signal_t* s, int) { uv_stop(s->loop); }, sig);
     }
+    // 恢复以后才接受连接，窗口看到的就是完整的工作区
+    restore_.start([this] {
+        uv_listen(reinterpret_cast<uv_stream_t*>(&listener_), 64, [](uv_stream_t* s, int status) {
+            if (status == 0) static_cast<Server*>(s->data)->hub_.accept(s);
+        });
+    });
     uv_run(&loop_, UV_RUN_DEFAULT);
 
+    restore_.interrupted();
     terminals_.stop();
     commands_.stop();
     machines_.stop();

@@ -8,7 +8,7 @@ namespace cerdr {
 namespace {
 
 struct Info {
-    pid_t parent = 0;
+    pid_t parent = 0, group = 0;
     std::uint64_t terminal = 0;
 };
 
@@ -22,8 +22,8 @@ Info infoOf(pid_t pid) {
     std::istringstream rest(all.substr(name + 1));
     std::string state;
     Info info;
-    long group = 0, session = 0, terminal = 0;
-    if (rest >> state >> info.parent >> group >> session >> terminal) info.terminal = static_cast<std::uint32_t>(terminal);
+    long session = 0, terminal = 0;
+    if (rest >> state >> info.parent >> info.group >> session >> terminal) info.terminal = static_cast<std::uint32_t>(terminal);
     return info;
 }
 
@@ -38,6 +38,14 @@ std::uint64_t terminalAbove(pid_t pid) {
         pid = i.parent;
     }
     return 0;
+}
+
+bool startingUp(pid_t shell) {
+    const std::string id = std::to_string(shell);
+    std::ifstream in("/proc/" + id + "/task/" + id + "/children");
+    for (pid_t child = 0; in >> child;)
+        if (infoOf(child).group == shell) return true;
+    return false;
 }
 
 }  // namespace cerdr

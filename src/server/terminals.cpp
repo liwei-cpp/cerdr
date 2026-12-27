@@ -7,6 +7,7 @@
 
 #include "common/paths.h"
 #include "common/process.h"
+#include "server/resume.h"
 
 namespace cerdr {
 namespace {
@@ -57,6 +58,16 @@ Terminals::Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir)
         r.ok();
     });
     hub.onRequest("term.owns", [this](const Request& r) { r.ok({{"owns", owns(r.params)}}); });
+    hub.onRequest("term.resume", [this](const Request& r) {
+        Session& s = find(r.params);
+        const pid_t program = num(r.params, "pid", 0);
+        // 环境变量会被继承，要核对它真的在这个终端里
+        const std::uint64_t terminal = program > 0 ? terminalOf(program) : 0;
+        if (!terminal || s.ended() || terminalOf(s.pid()) != terminal)
+            throw RequestError("bad_request", "这个程序不在终端 " + text(r.params, "term") + " 里");
+        s.setResume(program, resumeFrom(r.params));
+        r.ok();
+    });
     hub.onRequest("term.rename", [this](const Request& r) {
         Session& s = find(r.params);
         s.rename(text(r.params, "name"));
@@ -124,12 +135,18 @@ void Terminals::create(const Request& r) {
         for (const Json& a : *it)
             if (a.is_string()) program.argv.push_back(a.get<std::string>());
     if (!program.argv.empty()) o.command = program.argv[0];
+    o.first = text(p, "first");
     // command 是一行命令，通过用户的 shell 运行，因此能用到其中设置的 PATH。
     // 先清屏，去掉 shell 启动时显示的欢迎信息
     if (const std::string command = text(p, "command"); !command.empty()) {
         o.command = command;
-        program.argv = {userShell(), "-ic", "printf '\\033[H\\033[2J\\033[3J'\n" + command};
+        // 恢复时运行的是另一条命令，以后重新运行仍用原来的
+        const std::string line = o.first.empty() ? command : std::exchange(o.first, {});
+        program.argv = {userShell(), "-ic", "printf '\\033[H\\033[2J\\033[3J'\n" + line};
     }
+    o.intro = text(p, "intro");
+    if (const auto it = p.find("resume"); it != p.end() && !it->is_null()) o.resume = resumeFrom(*it);
+    o.interrupted = flag(p, "interrupted");
     o.keepOnFailure = !program.argv.empty();
     o.name = text(p, "name");
     program.cwd = expandHome(text(p, "cwd", "~"));

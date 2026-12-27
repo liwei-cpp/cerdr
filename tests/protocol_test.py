@@ -1690,22 +1690,26 @@ def test_confirm_switch(_):
         os.makedirs(claude)
         r = c.req("confirm.get")
         assert r["available"] and r["ask"] and not r["on"], r
-        # 还没有回答时已经有变量，这样同意以后已经打开的终端里同样有效；不同意以后就没有了
-        plugin = variable()
+        # 还没有回答时已经加载，这样同意以后已经打开的终端里同样有效；不同意以后就没有了。
+        # 报告会话的总是加载，与这个开关无关
+        both = variable()
+        session, plugin = both.split(":")
+        with open(session + "/hooks/hooks.json") as f:
+            assert list(json.load(f)["hooks"]) == ["SessionStart"], "关闭以后，修改文件时不能运行任何 hook"
         with open(plugin + "/hooks/hooks.json") as f:
             [entry] = json.load(f)["hooks"]["PreToolUse"]
         assert entry["matcher"] == "Edit|Write" and entry["hooks"][0]["timeout"] > 3600, entry
         with open(plugin + "/.claude-plugin/plugin.json") as f:
             assert json.load(f)["name"] == "cerdr"
-        assert not c.req("confirm.set", on=False)["ask"] and variable() == ""
+        assert not c.req("confirm.set", on=False)["ask"] and variable() == session
         restart()
-        assert not c.req("confirm.get")["ask"] and variable() == "", "重新启动后仍记得"
+        assert not c.req("confirm.get")["ask"] and variable() == session, "重新启动后仍记得"
         r = c.req("confirm.set", on=True)
-        assert r["on"] and not r["ask"] and variable() == plugin
+        assert r["on"] and not r["ask"] and variable() == both
         assert c.req("confirm.set")["code"] == "bad_request"
         # 保留用户自己设置的，不重复加入自己的
-        restart(**{name: f"/mine/a:{plugin}:/mine/b"})
-        assert variable() == f"/mine/a:/mine/b:{plugin}"
+        restart(**{name: f"/mine/a:{both}:/mine/b"})
+        assert variable() == f"/mine/a:/mine/b:{both}"
         assert not os.listdir(claude), "不改动 Claude Code 的设置"
 
         def cli(*args):
@@ -1919,6 +1923,303 @@ def test_confirm(_):
         for env in ({}, {"CERDR_CLI": "/nonexistent/cerdr"}, inherited):
             p = subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True, timeout=10, env={**ENV, **env})
             assert (p.returncode, p.stdout, p.stderr) == (0, "", ""), (env, p)
+
+
+# 充当 Claude Code：报告会话，然后按输入的内容行事
+FAKE_AGENT = r"""#!/bin/sh
+id=new; [ "$1" = --resume ] && id=$2
+echo "claude $*" >> "$LAB/runs"
+report() {
+    printf '{"hook_event_name":"SessionStart","session_id":"%s","transcript_path":"%s"%s}' "$1" "$LAB/$1.jsonl" "$2" > "$LAB/in.$$"
+}
+tell() { report "$1" "$2"; "$CERDR_CLI" hook < "$LAB/in.$$"; echo "is $1"; }
+tell "$id"
+while read -r what more; do
+    case $what in
+    now) touch "$LAB/$more.jsonl"; tell "$more" ;;
+    unsaved) tell "$more" ;;
+    child) tell "$more" ',"agent_id":"a1"' ;;
+    nested) report "$more"; setsid -w sh -c '"$CERDR_CLI" hook < "$0"; exit' "$LAB/in.$$"; echo "nested done" ;;
+    say) printf '\033]7501;state=%s\007' "$more" ;;
+    quit) exit ;;
+    esac
+done
+"""
+
+
+# shell 的启动脚本：运行一个与 fastfetch 相似的程序，它关闭行编辑，询问终端，并读走这期间的全部输入
+STARTUP = """import os, sys, termios, time, tty
+old = termios.tcgetattr(0)
+time.sleep(0.03)
+tty.setraw(0)
+print("asking", end="\\r\\n", flush=True)
+time.sleep(0.3)
+termios.tcflush(0, termios.TCIFLUSH)
+termios.tcsetattr(0, termios.TCSANOW, old)
+print("welcome", flush=True)
+"""
+
+
+class Lab(OwnServer):
+    """有假的 claude 的 server。其中的 shell 有启动脚本"""
+
+    def __enter__(self):
+        super().__enter__()
+        os.makedirs(self.base + "/bin")
+        with open(self.base + "/bin/claude", "w") as f:
+            f.write(FAKE_AGENT)
+        os.chmod(self.base + "/bin/claude", 0o755)
+        with open(self.base + "/startup.py", "w") as f:
+            f.write(STARTUP)
+        with open(self.base + "/rc", "w") as f:
+            f.write(f"{sys.executable} -I {self.base}/startup.py\n")
+        self.again()
+        return self
+
+    def end(self, how="stop"):
+        """stop：与用户运行 cerdr stop 相同；terminate：系统关机；kill：断电或意外退出"""
+        self.client().req("server.stop") if how == "stop" else getattr(self.process, how)()
+        self.process.wait(5)
+
+    def again(self):
+        if self.process.poll() is None:
+            self.end()
+        self.start(PATH=f"{self.base}/bin:{ENV['PATH']}", LAB=self.base, ENV=self.base + "/rc")
+        self.c = self.client()
+
+    def runs(self):
+        try:
+            with open(self.base + "/runs") as f:
+                return [line.strip() for line in f]
+        except FileNotFoundError:
+            return []
+
+    def read(self, term):
+        return self.c.req("term.read", term=term)["text"]
+
+    def type(self, term, line, shows):
+        self.c.send(t="term.text", term=term, text=line + "\r")
+        soon(f"{line} → {shows}", lambda: shows in self.read(term))
+
+    def terms(self):
+        return {t["term"]: t for t in self.c.req("term.list")["terms"]}
+
+    def resume(self, term):
+        return (self.terms()[term]["resume"] or {}).get("argv")
+
+    def spaces(self):
+        return self.c.req("workspace.list")["workspaces"]
+
+    def shell(self, **more):
+        """新建一个有 shell 的工作区"""
+        w = self.c.req("workspace.create", **{"folder": self.base, "cols": 80, "rows": 20, **more})
+        term = w["panels"][0]["input"]["term"]
+        if "command" not in more:
+            self.prompt(term)
+        return w["workspace"], term
+
+    def prompt(self, term):
+        soon("提示符", lambda: "$" in self.read(term).partition("welcome")[2])
+
+    def agent(self, id_, **more):
+        """新建一个有 shell 的工作区，在其中运行 claude"""
+        w, term = self.shell(**more)
+        self.type(term, "claude", "is new")
+        self.type(term, "now " + id_, "is " + id_)
+        return w, term
+
+
+def alike(spaces):
+    """重启以后应当相同的内容：终端的编号会变"""
+    keep = lambda p: {**p, "input": {k: v for k, v in p["input"].items() if k != "term"}}
+    return [{**w, "panels": [keep(p) for p in w["panels"]]} for w in spaces]
+
+
+def test_restore(_):
+    """用户停止后台程序后再打开：工作区、面板和会话都还在。"""
+    with Lab() as s:
+        s.mod("notes", placement="right")
+        s.mod("gone", placement="right")
+        soon("mod", lambda: {"notes", "gone"} <= {m["id"] for m in s.c.req("catalog.get")["mods"]})
+        os.makedirs(s.base + "/a/deep")
+        # 第一个：在 shell 里运行的 claude、另一个终端、有自己内容的 mod，用户调整过摆放
+        first, agent = s.agent("one", name="登录")
+        c = s.c
+        second = c.req("panel.open", workspace=first, function="terminal.open", input={"cwd": s.base + "/a"}, cols=70, rows=15)
+        notes = c.req("panel.open", workspace=first, mod="notes", input={"page": 1})
+        c.req("panel.save", panel=notes["panel"], state={"text": "写了一半"})
+        c.req("panel.move", panel=notes["panel"], to=second["panel"], edge="bottom")
+        c.req("panel.open", workspace=first, mod="gone")
+        shell = second["input"]["term"]
+        s.prompt(shell)
+        s.type(shell, "cd deep", "$ cd deep")
+        soon("目录", lambda: s.terms()[shell]["cwd"].endswith("/deep"))
+        c.req("term.rename", term=shell, name="构建")
+        # 第二个：从菜单用命令启动的，正在工作
+        c.req("workspace.create", folder=s.base, command="claude")
+        busy = s.spaces()[1]["panels"][0]["input"]["term"]
+        soon("claude 启动", lambda: "is new" in s.read(busy))
+        s.type(busy, "now two", "is two")
+        s.type(busy, "say working", "say working")
+        soon("工作中", lambda: (s.terms()[busy]["status"] or {}).get("state") == "working")
+        # 第三个：还没有说过话。第四个：已经退出。第五个：与第一个是同一个会话。第六个：只有 mod
+        fresh = s.agent("three")[1]
+        s.type(fresh, "unsaved four", "is four")
+        left = s.agent("five")[1]
+        s.type(left, "quit", "$ claude")
+        soon("已经退出", lambda: s.resume(left) is None and s.terms()[left]["program"] is None)
+        s.agent("one")
+        c.req("workspace.create", folder=s.base + "/a", mod="notes")
+        # 有人在等结果的不恢复
+        waiting = c.req("workspace.create", folder=s.base, mod="notes")["workspace"]
+        c.req("call.start", function="diff.view", workspace=waiting, folder=s.base, input={"repo": s.base})
+        c.req("workspace.select", workspace=s.spaces()[3]["workspace"])
+        before, runs = s.spaces(), len(s.runs())
+        assert s.resume(agent) == ["claude", "--resume", "one"], s.terms()[agent]
+
+        shutil.rmtree(s.config + "/mods/gone")
+        s.again()
+        after = s.spaces()
+        soon("运行 claude", lambda: len(s.runs()) >= runs + 3)
+        gone = before[0]["panels"].pop()["panel"]
+        kept = [w for w in before if w["workspace"] != waiting]
+        assert [w["workspace"] for w in after][:len(kept)] == [w["workspace"] for w in kept]
+        for old, new in zip(alike(kept), alike(after)):
+            tree = json.dumps(new.pop("tree"))
+            if old["workspace"] == first:
+                new["panels"] = [p for p in new["panels"] if p["panel"] != gone]
+                assert all(p["panel"] in tree for p in old["panels"]) and "column" in tree, tree
+                old.pop("tree")
+            else:
+                assert json.dumps(old.pop("tree")) == tree
+            # 只剩一个面板时是否有标题栏等由其它面板决定
+            assert old == new, f"{old}\n{new}"
+        assert s.c.req("workspace.list")["current"] == before[3]["workspace"]
+
+        now = [[p["input"].get("term") for p in w["panels"]] for w in after]
+        terms = s.terms()
+        assert terms[now[0][1]]["name"] == "构建" and terms[now[0][1]]["cwd"] == s.base + "/a/deep", terms[now[0][1]]
+        assert terms[now[0][1]]["cols"] == 70
+        # 在 shell 里恢复，退出后回到 shell；只输入了一次
+        soon("恢复第一个", lambda: "is one" in s.read(now[0][0]))
+        assert s.read(now[0][0]).count("claude --resume one") == 1, s.read(now[0][0])
+        s.type(now[0][0], "quit", "quit")
+        soon("回到 shell", lambda: s.terms()[now[0][0]]["program"] is None)
+        s.type(now[0][0], "echo $((40+2))", "42")
+        # 直接运行的命令仍然直接运行，标出没有做完，用户输入以后消失
+        soon("恢复第二个", lambda: "is two" in s.read(now[1][0]))
+        info = s.terms()[now[1][0]]
+        assert info["command"] == "claude" and info["status"]["state"] == "interrupted", info
+        s.type(now[1][0], "say working", "say working")
+        soon("继续工作", lambda: s.terms()[now[1][0]]["status"]["state"] == "working")
+        # 没有说过话的重新开始；退出了的、会话已经在别处恢复的，只有 shell
+        soon("新的会话", lambda: "is new" in s.read(now[2][0]))
+        time.sleep(0.5)
+        assert "claude" not in s.read(now[3][0]) and "claude" not in s.read(now[4][0])
+        assert sorted(s.runs()[runs:]) == ["claude", "claude --resume one", "claude --resume two"], s.runs()
+        # 新的编号不与原来的重复
+        assert s.shell()[0] not in [w["workspace"] for w in before]
+
+
+def test_who_can_be_resumed(_):
+    """只接受终端里的程序自己报告的恢复方法，它结束以后作废。"""
+    with Lab() as s:
+        _, term = s.agent("one")
+        # agent 里再运行的，以及子 agent 的
+        s.type(term, "nested two", "nested done")
+        s.type(term, "child three", "is three")
+        assert s.resume(term) == ["claude", "--resume", "one"]
+        s.type(term, "now four", "is four")  # 例如 /clear
+        assert s.resume(term) == ["claude", "--resume", "four"]
+        good = {"term": term, "pid": s.c.req("term.list") and int(subprocess.run(
+            ["pgrep", "-f", s.base + "/bin/claude"], capture_output=True, text=True).stdout.split()[0])}
+        for bad in [{"pid": os.getpid()}, {"pid": 0}, {"argv": []}, {"argv": ["/bin/x"]}, {"argv": ["-x"]}, {"argv": ["a", "b\nc"]},
+                    {"argv": ["a", "it's"]}, {"argv": "claude"}, {"argv": ["a"], "file": "x"}, {"argv": ["a"], "fresh": ["b;c"]}]:
+            assert "code" in s.c.req("term.resume", **{**good, "argv": ["claude"], **bad}), bad
+        assert s.resume(term) == ["claude", "--resume", "four"]
+        assert s.c.req("term.resume", **good, argv=["agent", "--in", "a b"]) == {}
+        open(s.base + "/four.jsonl", "w").close()
+        s.again()
+        [w] = s.spaces()
+        soon("参数中有空格", lambda: "agent --in 'a b'" in s.read(w["panels"][0]["input"]["term"]))
+
+
+def test_restore_after_shutdown(_):
+    """关机时程序先后结束，不能因此少恢复；断电也一样。"""
+    with Lab() as s:
+        _, term = s.agent("one")
+        s.shell()
+        ids = [w["workspace"] for w in s.spaces()]
+        file = s.base + "/state/workspaces.json"
+
+        def saved():
+            try:
+                with open(file) as f:
+                    return json.load(f)
+            except (OSError, ValueError):
+                return {"workspaces": []}
+        soon("写入文件", lambda: "one.jsonl" in json.dumps(saved()))
+        # Claude Code 和 shell 先结束，然后才轮到后台程序
+        os.kill(int(subprocess.run(["pgrep", "-f", s.base + "/bin/claude"], capture_output=True, text=True).stdout.split()[0]), signal.SIGTERM)
+        soon("agent 结束", lambda: s.resume(term) is None)
+        for t in s.terms():
+            s.c.req("term.close", term=t)
+        soon("终端都结束", lambda: s.spaces() == [])
+        s.end("terminate")
+        s.again()
+        assert [w["workspace"] for w in s.spaces()] == ids
+        soon("恢复会话", lambda: s.runs()[-1] == "claude --resume one")
+        # 刚恢复就断电：文件还在，而且不会越来越少
+        s.end("kill")
+        s.again()
+        assert [w["workspace"] for w in s.spaces()] == ids
+        # 用户自己关闭的，过几秒以后记下
+        s.c.req("workspace.close", workspace=ids[1])
+        soon("记下关闭", lambda: [w["workspace"] for w in saved()["workspaces"]] == ids[:1])
+        s.end("kill")
+        s.again()
+        assert [w["workspace"] for w in s.spaces()] == ids[:1]
+
+
+def test_restore_with_problems(_):
+    """目录不在了、文件不能用、一再意外退出。"""
+    with Lab() as s:
+        file = s.base + "/state/workspaces.json"
+        os.makedirs(s.base + "/project")
+        s.agent("one", folder=s.base + "/project")
+        s.end()
+        shutil.rmtree(s.base + "/project")
+        runs = s.runs()
+        s.again()
+        [w] = s.spaces()
+        term = w["panels"][0]["input"]["term"]
+        soon("说明原因", lambda: "/project" in s.read(term) and "claude --resume one" in s.read(term).replace("\n", "") and "$" in s.read(term))
+        assert s.runs() == runs, "不能在别的目录里恢复"
+        s.end()
+        with open(file) as f:
+            good = json.load(f)
+        assert len(good["workspaces"]) == 1
+        # 恢复后总是意外退出
+        for i in range(4):
+            s.again()
+            assert len(s.spaces()) == (i < 3), i
+            s.end("kill")
+        with open(file + ".bad") as f:
+            assert json.load(f)["workspaces"] == good["workspaces"]
+        # 恢复后马上正常停止，不算意外退出
+        with open(file, "w") as f:
+            json.dump(good, f)
+        for i in range(5):
+            s.again()
+            assert len(s.spaces()) == 1, i
+            s.end("terminate")
+        # 更新的版本写的、不是 JSON 的、其中一项有错误的
+        for content, left in [({**good, "version": 2}, 0), ("oops", 0), ({**good, "workspaces": [{"panels": 1}, 3, *good["workspaces"]]}, 1)]:
+            with open(file, "w") as f:
+                f.write(content if isinstance(content, str) else json.dumps(content))
+            s.again()
+            assert len(s.spaces()) == left, content
+            s.end("terminate")
 
 
 def test_run_a_command(new):

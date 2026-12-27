@@ -36,7 +36,7 @@ void TerminalInfo::update(const QJsonObject& i) {
     const double since = double(QDateTime::currentMSecsSinceEpoch()) - age;
     if (entered || std::abs(since - since_) > 2000) set(since_, since, &TerminalInfo::sinceChanged);
     set(urgency_,
-        state == "blocked" ? kBlocked : state == "error" ? 3 : state == "done" ? 2 : notified_ ? 1 : 0,
+        state == "blocked" ? kBlocked : state == "error" ? 3 : state == "done" || state == "interrupted" ? 2 : notified_ ? 1 : 0,
         &TerminalInfo::urgencyChanged);
     set(program_, i["program"].toString(), &TerminalInfo::programChanged);
     set(running_, i["program"].isString(), &TerminalInfo::runningChanged);

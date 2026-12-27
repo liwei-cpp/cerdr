@@ -23,6 +23,11 @@ public:
         TerminalSize size;
         std::string command, name;  // 显示用的命令；用户起的名字
         bool keepOnFailure = false;  // 出错退出时保留画面，供用户查看原因
+        // 以下用于重启后恢复
+        std::string intro;         // 一开始就显示的文字
+        std::string first;         // shell 准备好以后，替用户在 shell 里输入的一行
+        Json resume;               // 原来的恢复方法，程序再次报告之前仍然有效
+        bool interrupted = false;  // 上次停止时没有做完
     };
     // 启动有了结果时调用一次，error 为空表示成功。失败后调用者应当删除这个对象
     using Started = std::function<void(const std::string& error)>;
@@ -47,6 +52,7 @@ public:
     void showNow(Connection& c);  // 不等下一帧，立即发送画面
     void input(Connection& c, const std::string& type, const Json& m);
     void rename(const std::string& name);
+    void setResume(pid_t program, Json how);  // 其中的程序说明怎样恢复它
 
     void close();
     void signal(int number);
@@ -75,6 +81,9 @@ private:
     void noticed(std::string text);
     void setFocus(const Connection& c, bool focused);
     void updateProgram();
+    void typeFirst();
+    void userTyped();
+    void checkResume();
     void useSizeOf(const Connection& c);
     void toProgram(std::string_view data);
     void flushProgram();
@@ -110,6 +119,12 @@ private:
     pid_t reporter_ = 0;         // 报告状态的进程组
     pid_t front_ = 0;            // 前台的进程组
     std::optional<std::string> program_;  // 前台程序的名称，停在命令提示符时没有
+    Json resume_;                   // 重启后怎样继续，没有时为空
+    pid_t resumer_ = 0;             // 说明的程序，恢复以后还没有再次说明时为 0
+    std::string first_;             // 还没有替用户输入的
+    std::uint64_t outputAt_ = 0;    // 程序上一次输出的时间
+    Handle<uv_timer_t> firstTimer_;
+    bool interrupted_ = false;
     std::optional<Notice> notice_;  // 用户还没有看到的通知
     std::optional<int> exitCode_;   // 有值表示程序已结束，只保留画面
     std::uint64_t closingAt_ = 0;

@@ -29,10 +29,11 @@
 | `term.attach` | `term`、尺寸、`focused` | 终端信息，随后发送完整画面 |
 | `term.detach`、`term.close` | `term` | |
 | `term.owns` | `term`；`terminal`：一个程序所在的终端，是内核给出的编号 | `owns`：是不是这个终端 |
+| `term.resume` | `term`；`pid`：报告的程序，它的控制终端必须是这个；`argv`：重启后用来继续的命令；`file`：这个文件不存在时不能继续；`fresh`：这时改用的命令 | 由终端里的程序说明怎样恢复它，再次报告时替换。程序结束后作废。见 [mod-design.md](mod-design.md) 第 5 节“重启后恢复” |
 | `term.rename` | `term`、`name`（为空时恢复显示标题） | 终端信息 |
 | `term.copy` | `term` | `text`：选中的文字 |
 | `term.read` | `term` | `text`：全部文字，包括历史输出 |
-| `server.stop` | | |
+| `server.stop` | | 先保存工作区，下次启动时恢复 |
 | `mod.used` | `mod`：用户主动打开的 mod；有 `function` 时表示用户选择由它提供这个功能 | |
 | `function.pin` | `function`、`mod`（为空时取消） | 以后总用这个 mod 提供该功能 |
 | `mod.loading`、`mod.loaded` | `mod` | 由窗口发出：开始加载和加载完一个用户安装的 mod，不论是否成功 |
@@ -85,11 +86,12 @@
 - `project` 是所在的 git 仓库的目录：各个 worktree 都算主仓库，子模块是单独的项目；不在仓库中，或者还没有读到时为空。
 - `repo` 是工作目录的根，worktree 是它自己的目录；不在仓库中时为空。
 - `status` 来自程序自己的报告（OSC 7501），没有报告时为 `null`。cerdr 不根据画面上的文字猜测。
-  - `state`：`idle`、`working`、`done`、`blocked`、`error`。`kind` 说明在等什么：`permission`、`question`、`auth` 或为空。
+  - `state`：`idle`、`working`、`done`、`blocked`、`error`、`interrupted`。`interrupted` 由 cerdr 给出：上次停止时它没有做完，恢复后还没有继续；用户输入或它重新开始工作后消失。`kind` 说明在等什么：`permission`、`question`、`auth` 或为空。
   - 程序同时报告多件事时，有任何一件在等用户就给出它，否则给出程序自身的状态。
   - 用户看到终端后，`done` 和 `error` 变为 `idle`。程序结束后，状态随之清除。
 - `notice`：`{text, age}`，用户还没有看到的通知或响铃（响铃时 `text` 为空）。程序会报告状态时不使用。
 - `age` 是经过的毫秒数。各台机器的时钟可能不同，因此不使用时刻。
+- `resume`：程序说明的恢复方法 `{argv, file, fresh}`，没有时为 `null`。窗口用不到。
 - `exit`：程序已经结束、只保留画面时的退出代码；仍在运行时没有这一项。
 
 用 `command` 或 `argv` 启动的程序出错退出时，画面保留到 `term.close` 为止，供用户查看原因。正常退出、被 Ctrl+C 结束以及普通 shell 退出时，终端直接消失。

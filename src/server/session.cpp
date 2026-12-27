@@ -1,12 +1,15 @@
 #include "server/session.h"
 
 #include <signal.h>
+#include <termios.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
 #include <filesystem>
 #include <fstream>
+
+#include "common/process.h"
 
 namespace cerdr {
 namespace {
@@ -15,6 +18,8 @@ constexpr std::uint64_t kFrameMs = 8;            // 两次发送画面的最短�
 constexpr std::uint64_t kSyncLimitMs = 150;      // 程序要求暂缓刷新时最多等待的时间
 constexpr std::uint64_t kStartLimitMs = 10000;   // 启动程序最多等待的时间
 constexpr std::uint64_t kCloseLimitMs = 3000;    // 关闭终端时，程序超过此时间不退出则强制结束
+constexpr std::uint64_t kPromptCheckMs = 50;     // 查看 shell 有没有准备好的间隔
+constexpr std::uint64_t kResumeLimitMs = 60000;  // 恢复的程序这么久没有再次报告，就当作没有恢复成功
 constexpr std::size_t kBehindBytes = 256 << 10;  // 积压超过此值时跳过中间画面
 
 }  // namespace
@@ -32,7 +37,9 @@ Session::Session(uv_loop_t* loop, Hub& hub, Files& files, TermAddr addr, Options
     : loop_(loop), hub_(hub), files_(files), addr_(std::move(addr)), options_(std::move(options)),
       started_(std::move(started)), createdAt_(uv_now(loop)), pty_(openPty(options_.program)),
       terminal_(std::make_unique<Terminal>(options_.size, terminalEvents())),
-      name_(cleanText(options_.name, 60)), folder_(options_.program.cwd) {
+      name_(cleanText(options_.name, 60)), folder_(options_.program.cwd), resume_(options_.resume),
+      first_(options_.first), interrupted_(options_.interrupted) {
+    if (!options_.intro.empty()) terminal_->write(options_.intro);
     frameTimer_.reset(new uv_timer_t);
     uv_timer_init(loop_, frameTimer_.get());
     frameTimer_->data = this;
@@ -61,6 +68,14 @@ bool Session::resolveStart(const std::string& error) {
         updatePoll();
         git_ = files_.git(folder_);
         updateProgram();
+        if (!first_.empty()) {
+            outputAt_ = now();
+            firstTimer_.reset(new uv_timer_t);
+            uv_timer_init(loop_, firstTimer_.get());
+            firstTimer_->data = this;
+            uv_timer_start(firstTimer_.get(), [](uv_timer_t* t) { static_cast<Session*>(t->data)->typeFirst(); },
+                           kPromptCheckMs, kPromptCheckMs);
+        }
     }
     const Started started = std::exchange(started_, nullptr);
     started(error);
@@ -114,10 +129,15 @@ Json Session::describe() const {
            {"program", program_ ? Json(*program_) : Json()},
            {"cols", terminal_->size().cols},
            {"rows", terminal_->size().rows},
+           {"resume", resume_},
            {"status", nullptr},
            {"notice", nullptr}};
     // 各台机器的时钟可能不同，因此给出经过的毫秒数而不是时刻
-    if (const auto st = status_.summary())
+    const auto st = status_.summary();
+    if (interrupted_ && (!st || st->report.state == ProgramState::Idle))
+        d["status"] = {{"state", "interrupted"}, {"kind", ""}, {"message", "上次停止时没有做完"}, {"title", ""},
+                       {"app", ""}, {"progress", -1}, {"age", now() - createdAt_}};
+    else if (st)
         d["status"] = {{"state", stateName(st->report.state)}, {"kind", st->report.kind},
                        {"message", st->report.message},        {"title", st->report.title},
                        {"app", st->report.app},                {"progress", st->report.progress},
@@ -144,6 +164,7 @@ void Session::reported(StatusReport r) {
         reporter_ = ::tcgetpgrp(pty_.fd);
         notice_.reset();  // 报告比之前的通知更准确
     }
+    if (r.state == ProgramState::Working) interrupted_ = false;
     status_.apply(std::move(r), now());
     if (!focused_.empty()) status_.markSeen(now());
     infoChanged_ = true;
@@ -167,6 +188,40 @@ void Session::updateProgram() {
     if (program == program_) return;
     program_ = std::move(program);
     infoChanged_ = true;
+}
+
+// 等 shell 准备好再输入。太早时会显示两遍，或者被启动脚本中的程序读走，例如 fastfetch 显示图片之前要询问终端的尺寸。
+// shell 开始编辑命令时会关闭终端自己的行编辑，但这些程序也会，因此还要看 shell 是不是正在运行它们
+void Session::typeFirst() {
+    if (eof_) first_.clear();
+    if (first_.empty()) return firstTimer_.reset();
+    termios mode{};
+    const bool editing = ::tcgetattr(pty_.fd, &mode) == 0 && !(mode.c_lflag & ICANON);
+    const bool idle = ::tcgetpgrp(pty_.fd) == pty_.pid && !startingUp(pty_.pid);
+    // 有的 shell 不编辑命令；启动脚本可能留下一直在后台运行的程序。这时只能看它有没有安静下来
+    const std::uint64_t quiet = !idle ? 10000 : editing ? 100 : 3000;
+    if (now() - outputAt_ < quiet) return;
+    toProgram(std::exchange(first_, {}) + "\r");
+}
+
+// 用户已经在用这个终端，不再代为输入，也不必再提醒
+void Session::userTyped() {
+    first_.clear();
+    interrupted_ = false;
+}
+
+void Session::setResume(pid_t program, Json how) {
+    resumer_ = program;
+    resume_ = std::move(how);
+    publish();
+}
+
+void Session::checkResume() {
+    if (resume_.is_null()) return;
+    if (resumer_ ? terminalOf(resumer_) == terminalOf(pty_.pid) : now() - createdAt_ < kResumeLimitMs) return;
+    resumer_ = 0;
+    resume_ = nullptr;
+    interrupted_ = false;
 }
 
 void Session::noticed(std::string text) {
@@ -224,6 +279,7 @@ void Session::tick() {
     if (!folder.empty()) folder_ = folder;
     git_ = files_.git(folder_);
     updateProgram();
+    checkResume();
     publish();
 }
 
@@ -308,17 +364,20 @@ void Session::input(Connection& c, const std::string& type, const Json& m) {
             {text(m, "key"), text(m, "text"), text(m, "action", "press"), num(m, "mods", 0),
              static_cast<std::uint32_t>(std::max(0, num(m, "base", 0)))});
         if (!bytes.empty()) {
+            userTyped();
             term.selectClear();
             term.scrollToBottom();
             toProgram(bytes);
         }
     } else if (type == "text") {
         // 输入法、听写提交的文字，不是按键
+        userTyped();
         useSizeOf(c);
         term.selectClear();
         term.scrollToBottom();
         toProgram(text(m, "text"));
     } else if (type == "paste") {
+        userTyped();
         useSizeOf(c);
         term.scrollToBottom();
         toProgram(term.encodePaste(text(m, "text")));
@@ -393,6 +452,7 @@ void Session::onIo(int events) {
     for (int i = 0; i < 8; ++i) {
         const ssize_t n = ::read(pty_.fd, buf, sizeof buf);
         if (n > 0) {
+            outputAt_ = now();
             terminal_->write({buf, static_cast<std::size_t>(n)});
             schedule();
             continue;

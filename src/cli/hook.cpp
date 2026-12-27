@@ -98,9 +98,21 @@ Json answerOf(const Json& output) {
 
 }  // namespace
 
+// 会话开始、恢复或者换了编号：告诉 cerdr 重启后怎样继续
+static void reportSession(const std::string& term, const Json& hook, const std::function<SendRequest()>& connect) {
+    // 在 Claude Code 里运行的 claude -p 等也会报告，它们自己没有控制终端
+    const pid_t agent = ::getppid();
+    const std::string session = hook.value("session_id", "");
+    if (session.empty() || hook.contains("agent_id") || !terminalOf(agent)) return;
+    connect()("term.resume", {{"term", term}, {"pid", agent}, {"argv", {"claude", "--resume", session}},
+                              {"file", hook.value("transcript_path", "")}, {"fresh", {"claude"}}});
+}
+
 void hookCommand(const std::function<SendRequest()>& connect) {
     const char* term = std::getenv("CERDR_TERM");
     if (!term || !*term) return;
+    const Json hook = Json::parse(std::cin);
+    if (hook.value("hook_event_name", "") == "SessionStart") return reportSession(term, hook, connect);
     // hook 自己没有终端，从它往上找到的是 Claude Code 所在的
     const std::uint64_t terminal = terminalAbove(::getppid());
     if (!terminal) return;
@@ -108,7 +120,6 @@ void hookCommand(const std::function<SendRequest()>& connect) {
     if (!request("term.owns", {{"term", term}, {"terminal", terminal}}).value("owns", false)) return;
     if (!request("confirm.get", Json::object()).value("on", false)) return;
 
-    const Json hook = Json::parse(std::cin);
     // 只代替 Claude Code 询问：其它模式下它自己决定，或者根本不修改
     if (hook.value("hook_event_name", "") != "PreToolUse" || hook.value("permission_mode", "") != "default") return;
     const auto change = changeOf(hook);

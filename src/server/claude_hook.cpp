@@ -18,7 +18,9 @@ using Ordered = nlohmann::ordered_json;  // 保持用户文件中的顺序
 constexpr const char* kFunction = "edit.confirm";
 constexpr const char* kPlugins = "CLAUDE_CODE_PLUGIN_DIRS";  // Claude Code 2.1.280 起支持，更早的版本会忽略
 
-constexpr const char* kPlugin = "/claude-code";  // 在 bundledDir 中
+// 在 bundledDir 中
+constexpr const char* kConfirm = "/claude-code";          // 修改文件之前确认
+constexpr const char* kSession = "/claude-code-session";  // 报告会话编号，重启后用来恢复
 
 // 最初的版本把 hook 写在用户的设置里，现在不需要了。返回去掉它以后的内容，没有时为空，其余内容和顺序不变
 std::string withoutOld(const std::string& text) {
@@ -90,15 +92,17 @@ ClaudeHook::ClaudeHook(uv_loop_t* loop, Hub& hub, Catalog& catalog, std::string 
 }
 
 std::vector<std::pair<std::string, std::string>> ClaudeHook::environment() const {
-    // 还没有回答时也加上，这样用户同意以后，已经打开的终端里同样有效
-    if (answer_ == "off") return {};
     // 保留用户自己设置的。后台程序可能是从 cerdr 的终端里启动的，那里已经有这一项
     const char* own = std::getenv(kPlugins);
     std::istringstream all(own ? own : "");
     std::string dirs;
     for (std::string dir; std::getline(all, dir, ':');)
-        if (!dir.empty() && !dir.ends_with(std::string("/share/cerdr") + kPlugin)) dirs += dir + ':';
-    return {{kPlugins, dirs + bundledDir() + kPlugin}};
+        if (!dir.empty() && !dir.ends_with(std::string("/share/cerdr") + kConfirm) && !dir.ends_with(std::string("/share/cerdr") + kSession))
+            dirs += dir + ':';
+    dirs += bundledDir() + kSession;
+    // 还没有回答时也加上，这样用户同意以后，已经打开的终端里同样有效
+    if (answer_ != "off") dirs += ":" + bundledDir() + kConfirm;
+    return {{kPlugins, dirs}};
 }
 
 Json ClaudeHook::describe() const {

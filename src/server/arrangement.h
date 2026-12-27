@@ -69,6 +69,9 @@ public:
 
     // 写成 layout 文件中的切分树：全部位置，不含面板，也不含只属于这个工作区的位置
     Json save() const;
+    // 完整的内容，包括面板和只属于这个工作区的位置，供重启后恢复
+    Json whole() const;
+    static Arrangement fromWhole(const Json& whole);
     // 同一个位置有几个面板时，照 old 中的样子排列；sizes 为真时大小也相同
     void keep(const Arrangement& old, bool sizes);
 
@@ -95,6 +98,8 @@ private:
     static bool hasRest(const Node& layer);  // 显示的几份中，有没有占用其余空间的
     static Json describe(const Node& n);
     static void clean(Node& n);
+    static Json describeSlot(const Slot& s);
+    static void fill(Node& n, const Json& j);
     static Json write(const Node& n, const std::function<Json(const Node&)>& slot);
     // 在某个方向上希望的大小，0 表示分享其余的空间
     static double extent(const Node& n, Kind direction);

@@ -222,10 +222,10 @@ void Workspaces::finishBuilding(const std::shared_ptr<Building>& b) {
     adopt();
 }
 
-void Workspaces::startTerminal(const Request& r, Json params,
+void Workspaces::startTerminal(std::uint64_t client, Json params,
                                std::function<void(const std::string&, const RequestError*)> done) {
     ++starting_;
-    hub_.call(r.clientSerial(), "term.create", std::move(params),
+    hub_.call(client, "term.create", std::move(params),
               [this, done = std::move(done)](const Json& info, const RequestError* e) {
                   const std::string term = e ? "" : text(info, "term");
                   if (!e) terms_[term] = info;
@@ -279,7 +279,7 @@ Workspaces::Panel Workspaces::makePanel(const Json& what) {
 void Workspaces::prepare(const Request& r, Panel panel, Json terminal,
                          std::function<void(Panel, const RequestError*)> done) {
     if (panel.function != kTerminal) return done(std::move(panel), nullptr);
-    startTerminal(r, std::move(terminal),
+    startTerminal(r.clientSerial(), std::move(terminal),
                   [panel = std::move(panel), done = std::move(done)](const std::string& term, const RequestError* e) mutable {
                       if (!e) panel.show(term);
                       done(std::move(panel), e);
@@ -513,7 +513,7 @@ void Workspaces::restart(const Request& r) {
     Json p = sizeOf(r.params);
     p["machine"] = TermAddr::parse(old)->machine();
     for (const char* k : {"command", "cwd", "name"}) p[k] = info->second[k];
-    startTerminal(r, std::move(p), [this, r, panel, old](const std::string& term, const RequestError* e) {
+    startTerminal(r.clientSerial(), std::move(p), [this, r, panel, old](const std::string& term, const RequestError* e) {
         if (e) return r.fail(e->code, e->what());
         try {
             const auto [w, i] = findPanel(panel);
@@ -574,6 +574,117 @@ void Workspaces::removePanel(Workspace& w, std::size_t index) {
 void Workspaces::dropCalls(const std::vector<std::string>& calls) {
     for (const auto& c : calls)
         if (callDropped_) callDropped_(c);
+}
+
+// ---- 重启后恢复 ----
+
+struct Workspaces::Restoring {
+    std::list<Workspace> list;
+    std::string current;
+    std::function<void()> done;
+    std::size_t left = 1;  // 还在启动的终端；全部发出之前先算一个
+};
+
+Json Workspaces::save() const {
+    Json list = Json::array();
+    for (const Workspace& w : workspaces_)
+        if (Json one = saved(w); !one.is_null()) list.push_back(std::move(one));
+    return {{"workspaces", list}, {"current", current_}, {"nextWorkspace", nextWorkspace_}, {"nextPanel", nextPanel_}};
+}
+
+// 没有可以恢复的面板时为空
+Json Workspaces::saved(const Workspace& w) const {
+    Arrangement arrangement = w.arrangement;
+    Json panels = Json::array();
+    std::string main;
+    for (const Panel& p : w.panels) {
+        Json one{{"panel", p.id}, {"function", p.function}, {"mod", p.mod}, {"wanted", p.wanted}, {"area", p.area}, {"states", p.states}};
+        const auto info = terms_.find(p.term);
+        const auto address = TermAddr::parse(p.term);
+        // 不恢复有人在等结果的，等它的命令已经结束；也不恢复其它机器上的终端，它们可能还在运行
+        if (!p.call.empty() || p.confirms || (!p.term.empty() && (info == terms_.end() || address->machine() != kLocalMachine))) {
+            arrangement.remove(p.id);
+            continue;
+        }
+        if (p.term.empty()) {
+            one["input"] = p.input;
+        } else {
+            Json& t = one["terminal"] = Json::object();
+            for (const char* k : {"cwd", "command", "name", "cols", "rows", "resume"}) t[k] = info->second.value(k, Json());
+            const Json status = info->second.value("status", Json());
+            const std::string state = status.is_object() ? text(status, "state") : "";
+            t["interrupted"] = state == "working" || state == "blocked" || state == "interrupted";
+        }
+        if (p.id == w.main) main = p.id;
+        panels.push_back(std::move(one));
+    }
+    if (panels.empty()) return nullptr;
+    return {{"workspace", w.id}, {"name", w.name}, {"folder", w.folder}, {"panels", panels}, {"arrangement", arrangement.whole()},
+            {"layout", w.layout}, {"basis", w.basis}, {"main", main}, {"adjusted", w.adjusted}, {"local", w.local}};
+}
+
+void Workspaces::restore(const Json& saved, std::function<void()> done) {
+    auto all = std::make_shared<Restoring>();
+    all->current = text(saved, "current");
+    all->done = std::move(done);
+    nextWorkspace_ = std::max(nextWorkspace_, saved.value("nextWorkspace", nextWorkspace_));
+    nextPanel_ = std::max(nextPanel_, saved.value("nextPanel", nextPanel_));
+    ++starting_;
+    for (const Json& from : saved["workspaces"]) {
+        Workspace w;
+        std::vector<std::pair<std::string, Json>> terminals;
+        try {
+            w.id = from.at("workspace");
+            w.name = from.at("name");
+            w.folder = from.at("folder");
+            w.arrangement = Arrangement::fromWhole(from.at("arrangement"));
+            w.layout = from.at("layout");
+            w.basis = from.at("basis");
+            w.main = from.at("main");
+            w.adjusted = from.at("adjusted");
+            w.local = from.at("local");
+            for (const Json& one : from.at("panels")) {
+                Panel p;
+                p.id = one.at("panel");
+                p.function = one.at("function");
+                p.mod = one.at("mod");
+                p.wanted = one.at("wanted");
+                p.area = one.at("area");
+                p.states = one.at("states").get<std::map<std::string, Json>>();
+                if (one.contains("terminal")) terminals.emplace_back(p.id, one["terminal"]);
+                else p.input = one.at("input");
+                if (const Mod* mod = catalog_.data().mod(p.mod)) setMod(p, *mod);
+                w.panels.push_back(std::move(p));
+            }
+        } catch (const std::exception&) {
+            continue;  // 文件被改动过，其余的仍然恢复
+        }
+        Workspace& added = all->list.emplace_back(std::move(w));
+        for (auto& [panel, start] : terminals) {
+            ++all->left;
+            startTerminal(0, std::move(start), [this, all, &added, panel](const std::string& term, const RequestError* e) {
+                if (!e) std::ranges::find(added.panels, panel, &Panel::id)->show(term);
+                if (--all->left == 0) finishRestoring(all);
+            });
+        }
+    }
+    if (--all->left == 0) finishRestoring(all);
+}
+
+void Workspaces::finishRestoring(const std::shared_ptr<Restoring>& all) {
+    for (Workspace& w : all->list) {
+        // 没有启动成功的，以及已经结束的
+        for (std::size_t i = w.panels.size(); i-- > 0;)
+            if (w.panels[i].function == kTerminal && !terms_.contains(w.panels[i].term)) w.take(i);
+        if (w.panels.empty()) continue;
+        if (!w.hasTerminal()) w.git = files_.git(w.folder);
+        add(std::move(w));
+    }
+    current_ = all->current;
+    settle("显示它的 mod 已经卸载");  // 可能在停止期间卸载
+    --starting_;
+    adopt();
+    all->done();
 }
 
 // ---- 供功能调用使用 ----

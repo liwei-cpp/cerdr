@@ -33,15 +33,16 @@
 | `terminals` | 终端的创建、输入、画面和 agent 状态 |
 | `commands`、`files` | 替 mod 运行命令；读写文件、监视目录、git 信息 |
 | `catalog` | 登记功能、mod、layout、触发规则和设置。其中 `catalog_files` 读取和检查文件；`choices` 记录用户的选择和对摆放的调整，并决定由哪个 mod 提供功能；`arrangement` 是面板的摆放规则（切分树） |
-| `workspaces` | 工作区及其保存 |
+| `workspaces` | 工作区和其中的面板 |
+| `restore` | 重启后恢复：什么时候把工作区写入文件，启动时读取并检查目录和对话记录还在不在 |
 | `calls` | 一次功能调用从发起到返回结果的过程；窗口关着时打开它 |
 | `agent_guide` | 供 agent 阅读的说明：什么时候询问用户，写入和更新文件 |
-| `claude_hook` | “写入之前确认”的开关：决定新建的终端里是否加载 `integrations/claude-code` 中的插件。显示和回答由 `cerdr hook` 与 `calls` 完成 |
+| `claude_hook` | 新建的终端里加载哪些 Claude Code 的插件（`integrations`）：报告会话编号的总是加载，“写入之前确认”由用户决定。显示和回答由 `cerdr hook` 与 `calls` 完成 |
 | `crashes` | mod 连续使窗口意外退出时停用它 |
 | `background`、`text_file` | 在工作线程中运行，依次运行；读写整个文件。供其它模块使用 |
 
 - 每个模块向 `hub` 登记自己处理的请求和发出的事件，并说明事件发给谁。`hub` 不认识具体的请求。
-- 依赖只有一个方向：`calls` 使用 `catalog` 和 `workspaces`，`workspaces`、`agent_guide`、`claude_hook` 和 `crashes` 使用 `catalog`，`terminals` 和 `workspaces` 通过 `files` 得到所属的项目和 git 分支，所有模块使用 `hub`。其余模块互不依赖，需要配合时由 `server` 连接。
+- 依赖只有一个方向：`calls` 使用 `catalog` 和 `workspaces`，`restore` 使用 `workspaces`，`workspaces`、`agent_guide`、`claude_hook` 和 `crashes` 使用 `catalog`，`terminals` 和 `workspaces` 通过 `files` 得到所属的项目和 git 分支，所有模块使用 `hub`。其余模块互不依赖，需要配合时由 `server` 连接。
 - `workspaces` 只通过 `hub` 向终端发请求、收事件，不直接引用 `terminals`，因此工作区里的终端可以在其它机器上。
 - 目前 `files` 只提供 git 信息，读写文件在用到时增加。
 - 终端内容（`Terminal`）、状态（`StatusBook`）、`catalog_files`、`choices` 和 `arrangement` 只有逻辑，不涉及网络和进程，可以单独测试。
@@ -181,6 +182,6 @@
 
 ## 10. 待定
 
-1. **更新 server 时如何保留终端。** 目前终端由 server 直接持有，重启 server 会结束所有 agent。herdr-core 为此让每个终端由单独的小进程持有。建议第一版不做，但把持有终端的代码独立成模块，便于以后拆出。
+1. **更新 server 时如何保留终端。** 目前终端由 server 直接持有，重启 server 会结束所有 agent。herdr-core 为此让每个终端由单独的小进程持有。第一版不做，但把持有终端的代码独立成模块，便于以后拆出。现在重启后能恢复工作区和 agent 的对话（[mod-design.md](mod-design.md) 第 5 节“重启后恢复”），只有正在进行的工作会中断。
 2. **远程机器的系统范围。** 建议先支持 Linux，再支持 macOS 和 Windows。
 3. **为远程机器准备 server 程序的方式。** 系统和处理器相同时可以直接复制，不同时需要预先编译。

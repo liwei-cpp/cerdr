@@ -48,7 +48,8 @@ Panel {
         const theme = Cerdr.theme
         if (!t) return "transparent"
         switch (t.state) {
-        case "blocked": return theme.waiting
+        case "blocked":
+        case "interrupted": return theme.waiting
         case "error": return theme.error
         case "done": return theme.done
         case "working": return theme.working
@@ -65,6 +66,7 @@ Panel {
         case "working": return t.progress >= 0 ? qsTr("工作中 %1%").arg(t.progress) : qsTr("工作中")
         case "done": return qsTr("已完成")
         case "error": return qsTr("出错")
+        case "interrupted": return qsTr("被中断")
         case "idle": return qsTr("空闲")
         }
         return t.notified ? qsTr("有通知") : ""

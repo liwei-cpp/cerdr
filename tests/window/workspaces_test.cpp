@@ -622,6 +622,64 @@ private slots:
         QTRY_COMPARE(width(), 250.0);  // 原来的 layout 没有变
         QTRY_VERIFY(findView());
     }
+
+    // 窗口开着时后台程序停止，重新连接后接着原来的：面板相同，其中换成了新的终端
+    void restarted() {
+        write("../bin/claude", "#!/bin/sh\necho \"resumed $2\"\nread x\necho \"got $x\"\nread x\n");
+        QVERIFY(QFile::setPermissions(dir_.path() + "/bin/claude", QFile::ReadOwner | QFile::ExeOwner));
+        write("../hook.json", R"({"hook_event_name":"SessionStart","session_id":"abc"})");
+        const QString shell = current();
+        const auto open = [&](const QString& folder) {
+            const QString before = current();
+            workspaces_->create({{"folder", folder}});
+            QTRY_VERIFY(current() != before && findView());
+            QTRY_VERIFY(shows("$"));
+        };
+        open(dir_.path());
+        const QString agent = current(), panel = workspace(agent)->panels()->items().value(0)->property("id").toString();
+        type("\"$CERDR_CLI\" hook < hook.json; " + report("state=working") + "echo reported; cat");
+        QTRY_VERIFY(shows("\nreported"));
+        QTRY_COMPARE(info(agent)->state(), "working");
+        workspaces_->select(workspace(shell));
+        QTRY_VERIFY(current() == shell && findView());
+        const QStringList before = order();
+
+        qputenv("PATH", dir_.path().toUtf8() + "/bin:" + qgetenv("PATH"));
+        QCOMPARE(QProcess::execute(QCoreApplication::applicationDirPath() + "/cerdr", {"stop"}), 0);
+        QTRY_VERIFY(item("notice")->property("message").toString().contains("按回车重新连接"));
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_VERIFY(!item("notice")->property("message").toString().contains("重新连接"));
+        QTRY_COMPARE(waiting(), QStringList{agent});  // 没有做完的排在最上面
+        QStringList now = order(), old = before;
+        now.sort();
+        old.sort();
+        QCOMPARE(now, old);
+        QCOMPARE(current(), shell);
+        QTRY_VERIFY(findView());
+        QTRY_VERIFY(shows("$"));
+        type("echo again-$((1+1))");
+        QTRY_VERIFY(shows("again-2"));
+        QTRY_COMPARE(textOf(qPrintable("status-" + agent)), "被中断");
+        QTest::qWait(200);
+        shot("interrupted");
+
+        QTest::keyClick(win_, Qt::Key_J, kCtrlShift);
+        QTRY_VERIFY(current() == agent && findView());
+        QTRY_VERIFY(shows("resumed abc"));
+        QCOMPARE(workspace(agent)->panels()->items().value(0)->property("id").toString(), panel);
+        QCOMPARE(view_->plainText().count("claude --resume abc"), 1);
+        QCOMPARE(waiting(), QStringList{agent});  // 只是看一看，还没有决定要不要继续
+        shot("resumed");
+        type("go");
+        QTRY_VERIFY(shows("got go"));
+        QTRY_COMPARE(waiting(), QStringList());
+        type("");
+        QTRY_VERIFY(!info(agent)->running());  // 退出后回到 shell
+        workspaces_->close(workspace(agent));
+        QTRY_VERIFY(!order().contains(agent));
+        workspaces_->select(workspace(shell));
+        QTRY_VERIFY(current() == shell && findView());
+    }
 };
 
 CERDR_TEST_MAIN(WorkspacesTest)

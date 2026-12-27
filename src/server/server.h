@@ -15,6 +15,7 @@
 #include "server/files.h"
 #include "server/hub.h"
 #include "server/machines.h"
+#include "server/restore.h"
 #include "server/terminals.h"
 #include "server/workspaces.h"
 
@@ -44,6 +45,7 @@ private:
     AgentGuide guide_;
     ClaudeHook hook_;
     Crashes crashes_;
+    Restore restore_;
 };
 
 }  // namespace cerdr
