@@ -204,6 +204,65 @@ private slots:
         for (const char* plain : {"hello world", "3.14", "a / b"}) QCOMPARE(at(plain, "").isEmpty(), true);
     }
 
+    // 能点的文字看得出来：鼠标移上去有下划线，按住 Ctrl 时变成小手
+    void linksLookClickable() {
+        type("clear; echo '见 src/a.cpp:20 结束'");
+        QTRY_VERIFY(view_->plainText().startsWith("见 src/a.cpp:20 结束"));
+        const auto move = [&](int x, int y, Qt::KeyboardModifiers mods) {
+            QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, mods, view_->mapToScene(view_->cellRect(x, y).center()).toPoint());
+        };
+        const auto shape = [&] { return win_->cursor().shape(); };  // 窗口实际使用的，不是元素自己的
+        move(17, 0, {});
+        QTRY_COMPARE(shape(), Qt::IBeamCursor);
+        move(5, 0, Qt::ControlModifier);
+        QTRY_COMPARE(shape(), Qt::PointingHandCursor);
+        QTest::qWait(1500);  // 光标闪烁、画面更新以后仍是小手
+        QCOMPARE(shape(), Qt::PointingHandCursor);
+        QTest::keyRelease(win_, Qt::Key_Control);  // 鼠标不动，只松开和按下 Ctrl
+        QTRY_COMPARE(shape(), Qt::IBeamCursor);
+        QTest::keyPress(win_, Qt::Key_Control, Qt::ControlModifier);
+        QTRY_COMPARE(shape(), Qt::PointingHandCursor);
+        QTest::keyRelease(win_, Qt::Key_Control);
+        QTRY_COMPARE(shape(), Qt::IBeamCursor);
+
+        // 有一行像素从头到尾都是同一种颜色，并且不是背景
+        const auto underlined = [&](int x, int y) {
+            const QImage image = win_->grabWindow();
+            const QRect r = view_->mapRectToScene(view_->cellRect(x, y)).toRect();
+            for (int py = r.center().y(); py <= r.bottom(); ++py) {
+                const QColor c = image.pixelColor(r.left(), py);
+                bool all = c != view_->background();
+                for (int px = r.left(); px < r.right(); ++px) all = all && image.pixelColor(px, py) == c;
+                if (all) return true;
+            }
+            return false;
+        };
+        // 从头到尾，包括行号，不包括两边
+        move(5, 0, {});
+        QTRY_VERIFY(underlined(5, 0));
+        shot("link");
+        for (int x = 3; x <= 14; ++x) QVERIFY2(underlined(x, 0), qPrintable(QString::number(x)));
+        QVERIFY(!underlined(2, 0) && !underlined(15, 0) && !underlined(0, 0));
+        move(0, 0, {});
+        QTRY_VERIFY(!underlined(5, 0));
+        // 鼠标没有动，下面的内容变了
+        move(5, 0, {});
+        QTRY_VERIFY(underlined(5, 0));
+        type("clear; echo plain text here");
+        QTRY_VERIFY(view_->plainText().startsWith("plain text"));
+        QTRY_VERIFY(!underlined(5, 0));
+        // 折成两行的网址，两行都有
+        const int columns = int(view_->width() / view_->cellRect(0, 0).width());
+        type("clear; echo https://a.cn/" + QString(columns, 'x'));
+        QTRY_VERIFY(view_->plainText().startsWith("https://a.cn/xx"));
+        move(5, 0, {});
+        QTRY_VERIFY(underlined(5, 0) && underlined(columns - 1, 0) && underlined(5, 1));
+        QVERIFY(!underlined(20, 1));
+        // 离开终端
+        QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, {}, QPoint(20, win_->height() / 2));
+        QTRY_VERIFY(!underlined(5, 0) && !underlined(5, 1));
+    }
+
     // 手动检查其它程序的界面：设置 CERDR_TEST_COMMAND 和 CERDR_SHOTS 后查看截图
     void otherProgram() {
         const QString command = qEnvironmentVariable("CERDR_TEST_COMMAND");

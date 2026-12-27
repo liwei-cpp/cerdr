@@ -57,6 +57,7 @@ build/bin/cerdr                       # 打开窗口
 - 写在 `PanelArea` 里面的元素显示在各个面板的下面；要盖住面板时设置 `parent`。看不看得见不能只查 `visible`，要检查画面上的颜色。
 - 隐藏的 QML 元素仍会保留键盘焦点。焦点归谁由 `Main.qml` 的 `checkFocus` 统一处理。
 - 删除 mod 的界面前先删除它的 QQmlContext，否则删除过程中绑定会读到空的 `parent`，输出大量警告。
+- 盖住别的元素的 `MouseArea` 不用时要设 `visible: false`。只设 `enabled: false` 时，下面的鼠标样式全都不起作用。测试鼠标样式要看 `win_->cursor()`，不是元素自己的 `cursor()`。
 - QTRY_* 每次等待约 50 毫秒，不能用来测量时间。
 - 刚关闭的面板可能还没有删除，`used` 仍指向它；要用 `activeHost()`，不能直接把焦点交给 `used`。
 - QML 的 Repeater 里不要写 `win: win` 这类同名属性，右边取到的是组件自己尚未赋值的属性。

@@ -5,6 +5,7 @@
 struct Link {
     QString url, path;  // 两者至多有一个
     int line = 0;       // 路径后面写明的行号，没有时为 0
+    qsizetype from = 0, size = 0;  // 在这段文字中的位置，包括行号
     bool isEmpty() const { return url.isEmpty() && path.isEmpty(); }
 };
 

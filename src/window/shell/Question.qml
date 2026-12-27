@@ -48,7 +48,7 @@ Item {
 
     MouseArea {  // 点击别处就是取消，不落到后面的界面上
         anchors.fill: parent
-        enabled: root.about !== null
+        visible: root.about !== null  // 只停用时仍然盖着整个窗口，下面的鼠标样式都不起作用
         hoverEnabled: true
         onClicked: root.about = null
         onWheel: {}

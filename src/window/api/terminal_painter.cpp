@@ -248,6 +248,7 @@ void TerminalPainter::buildRow(QSGNode* node, const Row& row) {
     text->setRenderType(qFuzzyCompare(dpr_, std::round(dpr_)) ? QSGTextNode::NativeRendering
                                                               : QSGTextNode::QtRendering);
     node->appendChildNode(back);
+    const qreal under = std::min(baseline_ + line_ * 2, cellH_ - line_);  // 下划线的位置
 
     // 后面是空格时可以多用半格，否则带圈的数字、箭头和图标会小得看不清
     const auto roomAt = [&](int x, int cells) { return (cells + (blankAt(row, x + cells) ? 0.5 : 0)) * cellW_; };
@@ -310,7 +311,6 @@ void TerminalPainter::buildRow(QSGNode* node, const Row& row) {
         }
 
         const qreal x = r.x * cellW_, w = cells * cellW_;
-        const qreal under = std::min(baseline_ + line_ * 2, cellH_ - line_);
         switch (r.attr >> Attr::UnderlineShift & 7) {
             case 0: break;
             case 2:
@@ -334,6 +334,8 @@ void TerminalPainter::buildRow(QSGNode* node, const Row& row) {
         if (r.attr & Attr::Strike) addRect(front, x, baseline_ * 0.68, w, line_, color);
         if (r.attr & Attr::Overline) addRect(front, x, 0, w, line_, color);
     }
+    if (row.linkFrom >= 0)
+        addRect(front, row.linkFrom * cellW_, under, (row.linkTo - row.linkFrom + 1) * cellW_, line_, QColor::fromRgb(QRgb(fg_)));
     if (row.selectFrom >= 0)
         addRect(back, row.selectFrom * cellW_, 0, (row.selectTo - row.selectFrom + 1) * cellW_, cellH_,
                 QColor::fromRgb(QRgb(kSelection)));

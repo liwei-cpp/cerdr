@@ -6,11 +6,13 @@
 
 namespace {
 
-// 包含 position 的那一处匹配
-QString matchAt(const QRegularExpression& pattern, const QString& text, qsizetype position) {
+// 包含 position 的那一处匹配，from 是它的开头
+QString matchAt(const QRegularExpression& pattern, const QString& text, qsizetype position, qsizetype& from) {
     for (auto it = pattern.globalMatch(text); it.hasNext();) {
         const auto m = it.next();
-        if (m.capturedStart() <= position && position < m.capturedEnd()) return m.captured();
+        if (m.capturedStart() > position || position >= m.capturedEnd()) continue;
+        from = m.capturedStart();
+        return m.captured();
     }
     return {};
 }
@@ -34,12 +36,15 @@ Link findLink(const QString& text, qsizetype position, const QString& folder) {
     static const QRegularExpression numbered(R"(^(.+?):(\d+)(?::\d+)?:?$)");
     static const QRegularExpression named(R"(^[^/].*\.[A-Za-z][A-Za-z0-9]{0,9}$)");
 
-    QString found = trimmed(matchAt(url, text, position));
-    if (found.startsWith("file://")) return {{}, QUrl(found).toLocalFile(), 0};
-    if (!found.isEmpty()) return {found, {}, 0};
-
     Link link;
-    found = matchAt(path, text, position);
+    QString found = trimmed(matchAt(url, text, position, link.from));
+    link.size = found.size();
+    if (found.startsWith("file://")) link.path = QUrl(found).toLocalFile();
+    else link.url = found;
+    if (!found.isEmpty()) return link;
+
+    found = matchAt(path, text, position, link.from);
+    link.size = trimmed(found).size();
     if (const auto m = numbered.match(found); m.hasMatch()) {
         found = m.captured(1);
         link.line = m.captured(2).toInt();

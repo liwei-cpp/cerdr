@@ -429,6 +429,7 @@ private slots:
         QCOMPARE(rectOf(b).height(), rb.height() + 120);
         QTest::mouseMove(win_, up + QPoint(3, 0));
         QTRY_VERIFY(item("dividerLine")->isVisible());
+        QTRY_COMPARE(win_->cursor().shape(), Qt::SplitVCursor);
         drag(up, QPoint(up.x(), 0));  // 不能小到看不见
         drop(QPoint(up.x(), 0));
         QTest::qWait(100);

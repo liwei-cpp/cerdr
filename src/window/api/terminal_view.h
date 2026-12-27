@@ -7,6 +7,7 @@
 #include <QQuickItem>
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
+#include <optional>
 
 #include "cerdr_api.h"
 #include "links.h"
@@ -67,7 +68,10 @@ protected:
     void mousePressEvent(QMouseEvent* e) override;
     void mouseMoveEvent(QMouseEvent* e) override;
     void mouseReleaseEvent(QMouseEvent* e) override;
+    void hoverEnterEvent(QHoverEvent* e) override;
     void hoverMoveEvent(QHoverEvent* e) override;
+    void hoverLeaveEvent(QHoverEvent* e) override;
+    bool eventFilter(QObject* o, QEvent* e) override;
     void wheelEvent(QWheelEvent* e) override;
 
 private:
@@ -90,7 +94,13 @@ private:
     void extendSelection(QPointF pos);
     QPoint cellAt(QPointF pos) const;
     QString rowText(int y, QVector<int>* columns) const;
-    Link linkAt(QPoint cell) const;
+    // 网址可能折成几行，spans 是每一行中的位置
+    struct Span {
+        int y, from, to;
+    };
+    Link linkAt(QPoint cell, QVector<Span>* spans = nullptr) const;
+    void showLink(bool ctrl);
+    void showLink();
     void pasteText(const QString& text);
 
     QPointer<ServerLink> link_;
@@ -111,6 +121,7 @@ private:
     QPointF dragPos_;
     bool selecting_ = false, dragged_ = false;
     int reportedButton_ = 0;
+    std::optional<QPointF> hover_;  // 鼠标的位置，不在这里时为空
     qreal wheelRest_ = 0;
     double lastPaintMs_ = 0;
     int lastPaintRows_ = 0, paintCount_ = 0;
