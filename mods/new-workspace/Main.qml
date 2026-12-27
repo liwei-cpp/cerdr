@@ -60,236 +60,191 @@ Panel {
         })
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: root.canClose ? Qt.alpha(Cerdr.theme.background, 0.6) : Cerdr.theme.background
-    }
-    MouseArea {  // 点击菜单以外的地方关闭，并且不让点击落到后面的界面上
-        anchors.fill: parent
-        onClicked: if (root.canClose) root.close()
-        onWheel: {}
+    Item {
+        id: menu
+        Keys.onPressed: e => {
+            const number = e.key - Qt.Key_1
+            e.accepted = true
+            if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) e.accepted = false
+            else if (e.key === Qt.Key_Up) root.move(-1)
+            else if (e.key === Qt.Key_Down) root.move(1)
+            else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) root.run(root.selected)
+            else if (number >= 0 && number < Math.min(9, root.choices.length)) root.run(number)
+            else if (e.key === Qt.Key_Tab) root.edit(root.folder)
+            else if (e.key === Qt.Key_Escape && root.canClose) root.close()
+            else e.accepted = false
+        }
     }
 
-    Rectangle {
-        anchors.centerIn: parent
-        width: Math.min(420, parent.width - 48)
-        height: content.height + 16
-        radius: 8
-        color: Cerdr.theme.sidebar
-        border { color: Cerdr.theme.border; width: 1 }
-        MouseArea { anchors.fill: parent }
+    PopupBox {
+        anchors.fill: parent
+        shade: root.canClose ? Qt.alpha(Cerdr.theme.background, 0.6) : Cerdr.theme.background
+        boxWidth: Math.min(420, width - 48)
+        padding: 8
+        onPressedOutside: if (root.canClose) root.close()
 
-        Item {
-            id: menu
-            Keys.onPressed: e => {
-                const number = e.key - Qt.Key_1
-                e.accepted = true
-                if (e.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) e.accepted = false
-                else if (e.key === Qt.Key_Up) root.move(-1)
-                else if (e.key === Qt.Key_Down) root.move(1)
-                else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) root.run(root.selected)
-                else if (number >= 0 && number < Math.min(9, root.choices.length)) root.run(number)
-                else if (e.key === Qt.Key_Tab) root.edit(root.folder)
-                else if (e.key === Qt.Key_Escape && root.canClose) root.close()
-                else e.accepted = false
+        InputField {
+            id: filter
+            objectName: "newFilter"
+            visible: root.more
+            width: parent.width
+            padding: 12
+            hint: qsTr("查找 mod")
+            Keys.onUpPressed: root.move(-1)
+            Keys.onDownPressed: root.move(1)
+            Keys.onTabPressed: root.edit(root.folder)
+            Keys.onEscapePressed: root.showMore(false)
+            onAccepted: root.run(root.selected)
+        }
+        Item { visible: root.more; width: 1; height: 4 }
+        ListView {
+            id: list
+            width: parent.width
+            // 筛选时高度不变，菜单不会跳动；放不下时可以滚动
+            height: Math.min((root.more ? root.mods.length : root.rows.length) * 36,
+                             Math.max(108, root.height - (root.editing ? 360 : 180)))
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: root.rows
+            Text {
+                visible: root.rows.length === 0
+                x: 12
+                height: 36
+                verticalAlignment: Text.AlignVCenter
+                text: qsTr("没有找到")
+                color: Cerdr.theme.textDim
+                font.pixelSize: Cerdr.theme.fontSize
+            }
+            delegate: Rectangle {
+                id: choice
+                required property var modelData
+                required property int index
+                objectName: root.more ? "new-" + modelData.id : "program"
+                width: list.width
+                height: 36
+                radius: 4
+                color: root.selected === index ? Cerdr.theme.accentBackground : hover.hovered ? Cerdr.theme.hover : "transparent"
+                HoverHandler { id: hover }
+                TapHandler { onTapped: root.run(choice.index) }
+                Item {
+                    id: icon
+                    visible: root.more
+                    x: 12
+                    width: visible ? 26 : 0
+                    height: parent.height
+                    Image {
+                        anchors.verticalCenter: parent.verticalCenter
+                        source: choice.modelData.icon || ""
+                        sourceSize: Qt.size(16, 16)
+                    }
+                    Text {
+                        visible: !choice.modelData.icon || choice.modelData.icon.toString() === ""
+                        width: 16
+                        anchors.verticalCenter: parent.verticalCenter
+                        horizontalAlignment: Text.AlignHCenter
+                        text: choice.modelData.title.slice(0, 1)
+                        textFormat: Text.PlainText
+                        color: Cerdr.theme.textDim
+                        font.pixelSize: Cerdr.theme.fontSize
+                    }
+                }
+                Text {
+                    anchors { left: icon.right; right: number.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: choice.modelData.title
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: choice.modelData.more ? Cerdr.theme.text : Cerdr.theme.textStrong
+                    font.pixelSize: Cerdr.theme.fontSize
+                }
+                Text {
+                    id: number
+                    visible: !root.more && !choice.modelData.more && choice.index < 9
+                    anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    text: choice.index + 1
+                    color: Cerdr.theme.textDim
+                    font.pixelSize: Cerdr.theme.smallFontSize
+                }
             }
         }
 
-        Column {
-            id: content
-            x: 8; y: 8
-            width: parent.width - 16
+        Item { width: 1; height: 8 }
+        Rectangle { width: parent.width; height: 1; color: Cerdr.theme.border }
 
-            Rectangle {
-                visible: root.more
-                width: parent.width
-                height: 34
-                radius: 4
-                color: Cerdr.theme.input
-                TextInput {
-                    id: filter
-                    objectName: "newFilter"
-                    anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
-                    verticalAlignment: TextInput.AlignVCenter
-                    color: Cerdr.theme.textStrong
-                    selectionColor: Cerdr.theme.accentBackground
-                    font.pixelSize: Cerdr.theme.fontSize
-                    clip: true
-                    Keys.onUpPressed: root.move(-1)
-                    Keys.onDownPressed: root.move(1)
-                    Keys.onTabPressed: root.edit(root.folder)
-                    Keys.onEscapePressed: root.showMore(false)
-                    onAccepted: root.run(root.selected)
-                }
-                Text {
-                    visible: filter.text === "" && filter.preeditText === ""
-                    anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                    text: qsTr("查找 mod")
-                    color: Cerdr.theme.textDim
-                    font.pixelSize: Cerdr.theme.fontSize
-                }
+        // 目录：平时只显示，点击或按 Tab 后可以修改
+        Item {
+            visible: !root.editing
+            width: parent.width
+            height: 34
+            TapHandler { onTapped: root.edit(root.folder) }
+            Text {
+                objectName: "place"
+                anchors { left: parent.left; leftMargin: 12; right: hint.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                text: qsTr("在 %1").arg(Cerdr.shortPath(root.folder))
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                color: Cerdr.theme.text
+                font.pixelSize: Cerdr.theme.smallFontSize
             }
-            Item { visible: root.more; width: 1; height: 4 }
-            ListView {
-                id: list
+            Text {
+                id: hint
+                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                text: qsTr("换目录  Tab")
+                color: Cerdr.theme.textDim
+                font.pixelSize: Cerdr.theme.smallFontSize
+            }
+        }
+        Column {
+            visible: root.editing
+            width: parent.width
+            topPadding: 8
+            spacing: 6
+            InputField {
+                id: field
+                objectName: "folder"
                 width: parent.width
-                // 筛选时高度不变，菜单不会跳动；放不下时可以滚动
-                height: Math.min((root.more ? root.mods.length : root.rows.length) * 36,
-                                 Math.max(108, root.height - (root.editing ? 360 : 180)))
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                model: root.rows
-                Text {
-                    visible: root.rows.length === 0
-                    x: 12
-                    height: 36
-                    verticalAlignment: Text.AlignVCenter
-                    text: qsTr("没有找到")
-                    color: Cerdr.theme.textDim
-                    font.pixelSize: Cerdr.theme.fontSize
+                border { color: Cerdr.theme.accent; width: 1 }
+                Keys.onUpPressed: root.move(-1)
+                Keys.onDownPressed: root.move(1)
+                Keys.onEscapePressed: {  // 放弃修改，回到菜单
+                    root.problem = ""
+                    root.editing = false
                 }
-                delegate: Rectangle {
-                    id: choice
-                    required property var modelData
-                    required property int index
-                    objectName: root.more ? "new-" + modelData.id : "program"
-                    width: list.width
-                    height: 36
+                onAccepted: root.run(root.selected)
+            }
+            // 其它项目的目录，点击即可填入
+            Repeater {
+                model: Array.from(new Set(Cerdr.workspaces.order.map(w => w.project)))
+                           .filter(f => f && f !== field.text).slice(0, 6)
+                Rectangle {
+                    id: other
+                    required property string modelData
+                    width: parent.width
+                    height: 26
                     radius: 4
-                    color: root.selected === index ? Cerdr.theme.accentBackground : hover.hovered ? Cerdr.theme.hover : "transparent"
-                    HoverHandler { id: hover }
-                    TapHandler { onTapped: root.run(choice.index) }
-                    Item {
-                        id: icon
-                        visible: root.more
-                        x: 12
-                        width: visible ? 26 : 0
-                        height: parent.height
-                        Image {
-                            anchors.verticalCenter: parent.verticalCenter
-                            source: choice.modelData.icon || ""
-                            sourceSize: Qt.size(16, 16)
-                        }
-                        Text {
-                            visible: !choice.modelData.icon || choice.modelData.icon.toString() === ""
-                            width: 16
-                            anchors.verticalCenter: parent.verticalCenter
-                            horizontalAlignment: Text.AlignHCenter
-                            text: choice.modelData.title.slice(0, 1)
-                            textFormat: Text.PlainText
-                            color: Cerdr.theme.textDim
-                            font.pixelSize: Cerdr.theme.fontSize
-                        }
-                    }
+                    color: over.hovered ? Cerdr.theme.hover : "transparent"
+                    HoverHandler { id: over }
+                    TapHandler { onTapped: { field.text = other.modelData; field.forceActiveFocus() } }
                     Text {
-                        anchors { left: icon.right; right: number.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                        text: choice.modelData.title
+                        anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideMiddle
                         textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        color: choice.modelData.more ? Cerdr.theme.text : Cerdr.theme.textStrong
-                        font.pixelSize: Cerdr.theme.fontSize
-                    }
-                    Text {
-                        id: number
-                        visible: !root.more && !choice.modelData.more && choice.index < 9
-                        anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                        text: choice.index + 1
-                        color: Cerdr.theme.textDim
+                        text: Cerdr.shortPath(other.modelData)
+                        color: Cerdr.theme.text
                         font.pixelSize: Cerdr.theme.smallFontSize
                     }
                 }
             }
-
-            Item { width: 1; height: 8 }
-            Rectangle { width: parent.width; height: 1; color: Cerdr.theme.border }
-
-            // 目录：平时只显示，点击或按 Tab 后可以修改
-            Item {
-                visible: !root.editing
-                width: parent.width
-                height: 34
-                TapHandler { onTapped: root.edit(root.folder) }
-                Text {
-                    objectName: "place"
-                    anchors { left: parent.left; leftMargin: 12; right: hint.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                    text: qsTr("在 %1").arg(Cerdr.shortPath(root.folder))
-                    textFormat: Text.PlainText
-                    elide: Text.ElideMiddle
-                    color: Cerdr.theme.text
-                    font.pixelSize: Cerdr.theme.smallFontSize
-                }
-                Text {
-                    id: hint
-                    anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                    text: qsTr("换目录  Tab")
-                    color: Cerdr.theme.textDim
-                    font.pixelSize: Cerdr.theme.smallFontSize
-                }
-            }
-            Column {
-                visible: root.editing
-                width: parent.width
-                topPadding: 8
-                spacing: 6
-                Rectangle {
-                    width: parent.width
-                    height: 34
-                    radius: 4
-                    color: Cerdr.theme.input
-                    border { color: Cerdr.theme.accent; width: 1 }
-                    TextInput {
-                        id: field
-                        objectName: "folder"
-                        anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-                        verticalAlignment: TextInput.AlignVCenter
-                        color: Cerdr.theme.textStrong
-                        selectionColor: Cerdr.theme.accentBackground
-                        font.pixelSize: Cerdr.theme.fontSize
-                        clip: true
-                        Keys.onUpPressed: root.move(-1)
-                        Keys.onDownPressed: root.move(1)
-                        Keys.onEscapePressed: {  // 放弃修改，回到菜单
-                            root.problem = ""
-                            root.editing = false
-                        }
-                        onAccepted: root.run(root.selected)
-                    }
-                }
-                // 其它项目的目录，点击即可填入
-                Repeater {
-                    model: Array.from(new Set(Cerdr.workspaces.order.map(w => w.project)))
-                               .filter(f => f && f !== field.text).slice(0, 6)
-                    Rectangle {
-                        id: other
-                        required property string modelData
-                        width: content.width
-                        height: 26
-                        radius: 4
-                        color: over.hovered ? Cerdr.theme.hover : "transparent"
-                        HoverHandler { id: over }
-                        TapHandler { onTapped: { field.text = other.modelData; field.forceActiveFocus() } }
-                        Text {
-                            anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideMiddle
-                            textFormat: Text.PlainText
-                            text: Cerdr.shortPath(other.modelData)
-                            color: Cerdr.theme.text
-                            font.pixelSize: Cerdr.theme.smallFontSize
-                        }
-                    }
-                }
-            }
-            Text {
-                visible: root.problem !== ""
-                width: parent.width
-                padding: 8
-                wrapMode: Text.Wrap
-                text: root.problem
-                textFormat: Text.PlainText
-                color: Cerdr.theme.error
-                font.pixelSize: Cerdr.theme.fontSize
-            }
+        }
+        Text {
+            visible: root.problem !== ""
+            width: parent.width
+            padding: 8
+            wrapMode: Text.Wrap
+            text: root.problem
+            textFormat: Text.PlainText
+            color: Cerdr.theme.error
+            font.pixelSize: Cerdr.theme.fontSize
         }
     }
 }

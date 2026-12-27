@@ -25,7 +25,7 @@ Column {
     }
     Row {
         spacing: 8
-        Button { objectName: "keepComment"; text: qsTr("确定"); primary: true; onClicked: root.review.commit() }
-        Button { text: qsTr("放弃"); onClicked: root.review.discard() }
+        TextButton { objectName: "keepComment"; text: qsTr("确定"); primary: true; onClicked: root.review.commit() }
+        TextButton { text: qsTr("放弃"); onClicked: root.review.discard() }
     }
 }

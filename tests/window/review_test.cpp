@@ -678,6 +678,10 @@ private slots:
         QTest::keyClick(win_, Qt::Key_Return, kCtrlShift);
         QTRY_VERIFY(problem().startsWith("已经写了意见"));
         QVERIFY(got("out1").isEmpty());
+        clickIn("submit");  // 提示盖住了按钮：这一下只关掉提示，不能同时按下看不见的按钮
+        QTRY_VERIFY(problem().isEmpty());
+        QTest::qWait(100);
+        QVERIFY(got("out1").isEmpty() && in("submit")->isVisible());
         clickIn("submit");
         QTRY_VERIFY(got("out1").contains("end"));
         QVERIFY2(got("out1").contains("deny") && got("out1").contains("修改后的第 13 行 `int more = 1;`：不需要这一行"), qPrintable(got("out1")));

@@ -369,25 +369,25 @@ Panel {
             visible: !root.idle
             anchors { right: parent.right; rightMargin: 10; bottom: parent.bottom; bottomMargin: 8 }
             spacing: 8
-            Button {
+            TextButton {
                 objectName: "reject"
                 visible: root.confirming && root.empty
                 text: qsTr("拒绝")
                 onClicked: root.decide(false)
             }
-            Button {
+            TextButton {
                 objectName: "accept"
                 visible: root.confirming && root.empty
                 primary: true
                 text: qsTr("同意，写入")
                 onClicked: root.decide(true)
             }
-            Button {
+            TextButton {
                 visible: root.call !== "" && !root.confirming
                 text: qsTr("取消")
                 onClicked: Cerdr.toggle("review")  // 写了意见时会先确认
             }
-            Button {
+            TextButton {
                 objectName: "submit"
                 visible: !root.confirming || !root.empty
                 primary: true

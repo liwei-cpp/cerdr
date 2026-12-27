@@ -38,11 +38,6 @@ Panel {
         else guide.answer(choice, done)
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: Qt.alpha(Cerdr.theme.background, 0.6)
-    }
-    MouseArea { anchors.fill: parent; onWheel: {} }  // 不让点击落到后面的界面上
     Item {
         id: keys
         Keys.onPressed: e => {
@@ -56,140 +51,121 @@ Panel {
         }
     }
 
-    Rectangle {
-        anchors.centerIn: parent
-        width: Math.min(560, parent.width - 48)
-        height: content.height + 40
-        radius: 8
-        color: Cerdr.theme.sidebar
-        border { color: Cerdr.theme.border; width: 1 }
+    PopupBox {
+        anchors.fill: parent
+        boxWidth: Math.min(560, width - 48)
+        padding: 24
+        verticalPadding: 20
+        spacing: 14
 
-        Column {
-            id: content
-            x: 24; y: 20
-            width: parent.width - 48
-            spacing: 14
-
-            Text {
-                width: parent.width
-                text: root.confirm ? qsTr("%1 写入文件之前，先让你看过？").arg(Cerdr.confirm.agent)
-                                   : qsTr("让 %1 使用 cerdr 的功能？").arg(root.guide.agent)
-                wrapMode: Text.Wrap
-                color: Cerdr.theme.textStrong
-                font.pixelSize: Cerdr.theme.fontSize + 3
-            }
-            Text {
-                width: parent.width
-                text: root.confirm
-                      ? qsTr("它准备修改文件时，旁边会显示修改前后的对比，代替终端里的询问。你可以同意，也可以在某一行写下意见，让它改好再来。\n\n只在 cerdr 的终端里起作用，在其它地方使用 %1 时与原来完全一样。自动模式下它不需要你同意，也就不会显示。").arg(Cerdr.confirm.agent)
-                      : qsTr("安装一份说明后，它就知道可以使用下面的功能。例如你说“改完让我看一下”，它会打开相应的面板，等你处理完再继续。")
-                wrapMode: Text.Wrap
-                color: Cerdr.theme.text
-                font.pixelSize: Cerdr.theme.fontSize
-            }
-            ListView {
-                id: list
-                visible: !root.confirm
-                width: parent.width
-                height: Math.min(contentHeight, Math.max(90, root.height - 360))
-                clip: true
-                spacing: 6
-                boundsBehavior: Flickable.StopAtBounds
-                model: root.confirm ? [] : root.guide.functions
-                delegate: Rectangle {
-                    id: entry
-                    required property var modelData
-                    objectName: "guideFunction"
-                    width: list.width
-                    height: lines.height + 16
-                    radius: 4
-                    color: Cerdr.theme.input
-                    Column {
-                        id: lines
-                        x: 12; y: 8
-                        width: parent.width - 24
-                        spacing: 4
-                        Item {
-                            width: parent.width
-                            height: name.height
-                            Text {
-                                id: name
-                                width: Math.min(implicitWidth, parent.width - from.width - 12)
-                                text: entry.modelData.title
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
-                                color: Cerdr.theme.textStrong
-                                font.pixelSize: Cerdr.theme.fontSize
-                            }
-                            Text {
-                                id: from
-                                anchors { right: parent.right; verticalCenter: name.verticalCenter }
-                                text: (entry.modelData.approved || !root.guide.installed ? "" : qsTr("新增 · "))
-                                      + qsTr("由“%1”提供").arg(entry.modelData.mod)
-                                textFormat: Text.PlainText
-                                color: Cerdr.theme.textDim
-                                font.pixelSize: Cerdr.theme.smallFontSize
-                            }
-                        }
-                        Text {  // 原样显示：这段文字会成为给 agent 的说明
-                            width: parent.width
-                            text: entry.modelData.description
-                            textFormat: Text.PlainText
-                            wrapMode: Text.Wrap
-                            color: Cerdr.theme.text
-                            font.pixelSize: Cerdr.theme.smallFontSize
-                        }
-                    }
-                }
-            }
-            Text {
-                width: parent.width
-                text: root.confirm
-                      ? qsTr("不改动 %1 的设置。以后可以运行 cerdr confirm off 关闭。").arg(Cerdr.confirm.agent)
-                      : qsTr("只写入 %1，不改动 %2 的其它设置。已经在运行的 %2 要重新打开才会生效。")
-                        .arg(Cerdr.shortPath(root.guide.file)).arg(root.guide.agent)
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                color: Cerdr.theme.textDim
-                font.pixelSize: Cerdr.theme.smallFontSize
-            }
-            Text {
-                objectName: "guideNote"
-                visible: text !== ""
-                width: parent.width
-                text: root.problem || (!root.confirm && root.guide.edited ? qsTr("这个文件已经存在，并且不是 cerdr 写入的内容，安装会覆盖它。") : "")
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                color: root.problem ? Cerdr.theme.error : Cerdr.theme.waiting
-                font.pixelSize: Cerdr.theme.smallFontSize
-            }
-            Row {
-                spacing: 10
-                Repeater {
-                    model: root.choices
-                    Rectangle {
-                        id: button
-                        required property var modelData
-                        required property int index
-                        readonly property bool primary: index === 0
-                        objectName: "guide-" + modelData.choice
-                        width: label.implicitWidth + 32
-                        height: 32
-                        radius: 4
-                        opacity: root.busy ? 0.5 : 1
-                        color: primary ? (mouse.hovered ? Cerdr.theme.accent : Cerdr.theme.accentBackground)
-                                       : mouse.hovered ? Cerdr.theme.selected : Cerdr.theme.raised
-                        border { width: root.selected === index ? 2 : 0; color: Cerdr.theme.textStrong }
-                        HoverHandler { id: mouse }
-                        TapHandler { onTapped: root.answer(button.modelData.choice) }
+        Text {
+            width: parent.width
+            text: root.confirm ? qsTr("%1 写入文件之前，先让你看过？").arg(Cerdr.confirm.agent)
+                               : qsTr("让 %1 使用 cerdr 的功能？").arg(root.guide.agent)
+            wrapMode: Text.Wrap
+            color: Cerdr.theme.textStrong
+            font.pixelSize: Cerdr.theme.fontSize + 3
+        }
+        Text {
+            width: parent.width
+            text: root.confirm
+                  ? qsTr("它准备修改文件时，旁边会显示修改前后的对比，代替终端里的询问。你可以同意，也可以在某一行写下意见，让它改好再来。\n\n只在 cerdr 的终端里起作用，在其它地方使用 %1 时与原来完全一样。自动模式下它不需要你同意，也就不会显示。").arg(Cerdr.confirm.agent)
+                  : qsTr("安装一份说明后，它就知道可以使用下面的功能。例如你说“改完让我看一下”，它会打开相应的面板，等你处理完再继续。")
+            wrapMode: Text.Wrap
+            color: Cerdr.theme.text
+            font.pixelSize: Cerdr.theme.fontSize
+        }
+        ListView {
+            id: list
+            visible: !root.confirm
+            width: parent.width
+            height: Math.min(contentHeight, Math.max(90, root.height - 360))
+            clip: true
+            spacing: 6
+            boundsBehavior: Flickable.StopAtBounds
+            model: root.confirm ? [] : root.guide.functions
+            delegate: Rectangle {
+                id: entry
+                required property var modelData
+                objectName: "guideFunction"
+                width: list.width
+                height: lines.height + 16
+                radius: 4
+                color: Cerdr.theme.input
+                Column {
+                    id: lines
+                    x: 12; y: 8
+                    width: parent.width - 24
+                    spacing: 4
+                    Item {
+                        width: parent.width
+                        height: name.height
                         Text {
-                            id: label
-                            anchors.centerIn: parent
-                            text: button.modelData.title
+                            id: name
+                            width: Math.min(implicitWidth, parent.width - from.width - 12)
+                            text: entry.modelData.title
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
                             color: Cerdr.theme.textStrong
                             font.pixelSize: Cerdr.theme.fontSize
                         }
+                        Text {
+                            id: from
+                            anchors { right: parent.right; verticalCenter: name.verticalCenter }
+                            text: (entry.modelData.approved || !root.guide.installed ? "" : qsTr("新增 · "))
+                                  + qsTr("由“%1”提供").arg(entry.modelData.mod)
+                            textFormat: Text.PlainText
+                            color: Cerdr.theme.textDim
+                            font.pixelSize: Cerdr.theme.smallFontSize
+                        }
                     }
+                    Text {  // 原样显示：这段文字会成为给 agent 的说明
+                        width: parent.width
+                        text: entry.modelData.description
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: Cerdr.theme.text
+                        font.pixelSize: Cerdr.theme.smallFontSize
+                    }
+                }
+            }
+        }
+        Text {
+            width: parent.width
+            text: root.confirm
+                  ? qsTr("不改动 %1 的设置。以后可以运行 cerdr confirm off 关闭。").arg(Cerdr.confirm.agent)
+                  : qsTr("只写入 %1，不改动 %2 的其它设置。已经在运行的 %2 要重新打开才会生效。")
+                    .arg(Cerdr.shortPath(root.guide.file)).arg(root.guide.agent)
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: Cerdr.theme.textDim
+            font.pixelSize: Cerdr.theme.smallFontSize
+        }
+        Text {
+            objectName: "guideNote"
+            visible: text !== ""
+            width: parent.width
+            text: root.problem || (!root.confirm && root.guide.edited ? qsTr("这个文件已经存在，并且不是 cerdr 写入的内容，安装会覆盖它。") : "")
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: root.problem ? Cerdr.theme.error : Cerdr.theme.waiting
+            font.pixelSize: Cerdr.theme.smallFontSize
+        }
+        Row {
+            spacing: 10
+            Repeater {
+                model: root.choices
+                TextButton {
+                    required property var modelData
+                    required property int index
+                    objectName: "guide-" + modelData.choice
+                    height: 32
+                    padding: 16
+                    text: modelData.title
+                    primary: index === 0
+                    chosen: root.selected === index
+                    enabled: !root.busy
+                    onClicked: root.answer(modelData.choice)
                 }
             }
         }

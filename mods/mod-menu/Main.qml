@@ -70,31 +70,16 @@ Panel {
             x: 6; y: 6
             width: parent.width - 12
 
-            Rectangle {
+            InputField {
+                id: field
+                objectName: "modFilter"
                 width: parent.width
                 height: 32
-                radius: 4
-                color: Cerdr.theme.input
-                TextInput {
-                    id: field
-                    objectName: "modFilter"
-                    anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-                    verticalAlignment: TextInput.AlignVCenter
-                    color: Cerdr.theme.textStrong
-                    font.pixelSize: Cerdr.theme.fontSize
-                    clip: true
-                    Keys.onUpPressed: root.selected = Math.max(0, root.selected - 1)
-                    Keys.onDownPressed: root.selected = Math.min(root.found.length + root.actions.length - 1, root.selected + 1)
-                    Keys.onEscapePressed: root.close()
-                    onAccepted: root.run(root.selected)
-                }
-                Text {
-                    visible: field.text === "" && field.preeditText === ""
-                    anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
-                    text: root.naming ? qsTr("新 layout 的名称") : qsTr("查找 mod")
-                    color: Cerdr.theme.textDim
-                    font.pixelSize: Cerdr.theme.fontSize
-                }
+                hint: root.naming ? qsTr("新 layout 的名称") : qsTr("查找 mod")
+                Keys.onUpPressed: root.selected = Math.max(0, root.selected - 1)
+                Keys.onDownPressed: root.selected = Math.min(root.found.length + root.actions.length - 1, root.selected + 1)
+                Keys.onEscapePressed: root.close()
+                onAccepted: root.run(root.selected)
             }
             Item { width: 1; height: 4 }
             ListView {

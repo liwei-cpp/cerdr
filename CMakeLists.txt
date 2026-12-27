@@ -88,7 +88,8 @@ if(CERDR_WINDOW)
     cerdr_api.h cerdr_api.cpp theme.h object_list.h status.h terminals.h terminals.cpp workspaces.h workspaces.cpp
     agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
     terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
-    links.h links.cpp watchdog.h watchdog.cpp)
+    links.h links.cpp watchdog.h watchdog.cpp
+    QML TextButton InputField PopupBox)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   # 窗口框架，mod 不能使用
   cerdr_qml_module(cerdr_shell Cerdr.Shell src/window/shell SOURCES

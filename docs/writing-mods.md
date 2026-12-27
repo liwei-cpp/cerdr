@@ -149,6 +149,26 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 - `Terminal`：`address`、`label`（用来显示的名字）、`name`（用户起的）、`title`（其中的程序设置的）、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`state`（`idle`、`working`、`done`、`blocked`、`error`、`interrupted`（重启前没有做完）或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`running`（前台有程序在运行，停在命令提示符时为 `false`）、`program`（它的名称）、`ended`、`exitCode`。
 - `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。鼠标移到网址或文件路径上时显示下划线，单独按住 Ctrl 0.3 秒后全部显示，只包括按触发规则现在有 mod 能打开的，不包括目录；按住 Ctrl 时变成小手，点击后发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
 
+## 控件
+
+`Cerdr` 中有几个常用的控件，样子与自带的 mod 一致。它们都是普通的 QML 元素，大小和位置照常设置。
+
+| 控件 | 说明 |
+|---|---|
+| `TextButton` | 按钮：`text`、`primary`（最主要的那个，用强调色）、`chosen`（按回车就是按它，由 mod 处理按键）、`padding`，按下时发出 `clicked()`。`enabled: false` 时变淡 |
+| `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`border`、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
+| `PopupBox` | 弹出的框：后面变暗，框在中间，写在里面的元素从上到下排列，高度随内容变化。`boxWidth`、`padding`、`verticalPadding`、`spacing`，`shade`（后面的颜色）；点击时发出 `pressedInside()`（框里的空白处）或 `pressedOutside()`。后面的界面收不到鼠标，不用时设 `visible: false` |
+
+```qml
+PopupBox {
+    anchors.fill: parent
+    spacing: 12
+    onPressedOutside: root.close()
+    InputField { id: name; width: parent.width; hint: "名称"; onAccepted: root.save(text) }
+    TextButton { text: "保存"; primary: true; enabled: name.text !== ""; onClicked: root.save(name.text) }
+}
+```
+
 ## 标题栏
 
 工作区里有两个以上的面板时，每个上方都有标题栏，用来换用别的 mod、放大、拖动和关闭，因此 mod 自己不需要标题和关闭按钮，`title` 要能说明内容。只有一个面板时没有，能换用别的 mod 的除外。
@@ -184,7 +204,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 
 ## 注意
 
-- 由 `workspace.new` 等功能临时打开、盖住工作区的面板，背景是透明的，需要自己画背景并接住点击。
+- 由 `workspace.new` 等功能临时打开、盖住工作区的面板，背景是透明的，需要自己画背景并接住点击，通常使用 `PopupBox`。
 - 只引用 `Cerdr` 和 Qt 的模块，不引用 `Cerdr.Shell`。颜色和字体使用 `Cerdr.theme`。加粗写 `font.weight: Font.DemiBold`，写 `font.bold` 时有些字体的汉字会糊成一团。
 - Repeater 或 ListView 直接使用 `Cerdr.workspaces` 时，项目增减不会重建其余的项；使用 `.order` 时顺序变化会重建全部。
 - `cerdr --safe` 只加载自带的 mod。

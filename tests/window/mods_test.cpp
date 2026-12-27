@@ -254,6 +254,58 @@ private slots:
         QCOMPARE(waiting(), QStringList());
     }
 
+    // mod 可以使用的按钮、输入框和弹出的框
+    void controlsForMods() {
+        installMod("controls", "\"title\": \"控件\"",
+                   "Panel {\n  id: root\n  objectName: \"controls\"\n  property string log\n  focusItem: field\n"
+                   "  TextButton { objectName: \"behind\"; anchors.fill: parent; text: \"后面\"; onClicked: root.log += \"behind \" }\n"
+                   "  PopupBox {\n    objectName: \"popup\"; box.objectName: \"box\"\n    anchors.fill: parent\n    boxWidth: 300; spacing: 10\n"
+                   "    onPressedOutside: root.log += \"outside \"; onPressedInside: root.log += \"inside \"\n"
+                   "    InputField { id: field; objectName: \"field\"; width: parent.width; hint: \"名称\"\n"
+                   "      onAccepted: root.log += text + \" \"; Keys.onUpPressed: root.log += \"up \"; Keys.onEscapePressed: root.log += \"esc \" }\n"
+                   "    TextButton { objectName: \"go\"; text: \"确定\"; primary: true; enabled: field.text !== \"\"; onClicked: root.log += \"go \" }\n"
+                   "  }\n}\n");
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("controls"));
+        CerdrApi::of(engine_.get())->open("controls");
+        QTRY_VERIFY(item("controls") && item("field")->hasActiveFocus());
+        QCOMPARE(problem(), QString());
+        const auto log = [&] { return item("controls")->property("log").toString(); };
+        shot("controls");
+        for (const char c : QByteArray("abc")) QTest::keyClick(win_, c);
+        QCOMPARE(textOf("field"), "abc");
+        for (const auto key : {Qt::Key_Return, Qt::Key_Up, Qt::Key_Escape}) QTest::keyClick(win_, key);
+        QTRY_COMPARE(log(), "abc up esc ");
+        const auto color = [&] { return item("go")->property("color").value<QColor>(); };
+        QTest::mouseMove(win_, item("field")->mapToScene({5, 5}).toPoint());
+        QTRY_VERIFY(color() != CerdrApi::of(engine_.get())->theme()->property("accent").value<QColor>());
+        const QColor still = color();
+        QTest::mouseMove(win_, middle("go"));
+        QTRY_VERIFY(color() != still);  // 鼠标移到上面时变色，移开后恢复
+        QTest::mouseMove(win_, item("field")->mapToScene({5, 5}).toPoint());
+        QTRY_COMPARE(color(), still);
+        click("go");
+        QTRY_COMPARE(log(), "abc up esc go ");
+        item("popup")->setVisible(false);  // 鼠标不动，按钮出现在它的下面
+        QTRY_VERIFY(!item("go")->isVisible());
+        QTest::qWait(50);
+        item("popup")->setVisible(true);
+        QTRY_VERIFY(color() != still);
+        // 点击只到最上面的一层：不能用的按钮、框里的空白处和框外都不会点到后面的按钮
+        item("field")->setProperty("text", "");
+        QTRY_VERIFY(!item("go")->isEnabled());
+        click("go");
+        QTRY_COMPARE(log(), "abc up esc go inside ");
+        const QPoint corner = item("box")->mapToScene({4, 4}).toPoint();
+        QTest::mouseClick(win_, Qt::LeftButton, {}, corner);
+        QTRY_COMPARE(log(), "abc up esc go inside inside ");
+        QTest::mouseClick(win_, Qt::LeftButton, {}, corner - QPoint(20, 20));
+        QTRY_COMPARE(log(), "abc up esc go inside inside outside ");
+        item("popup")->setVisible(false);
+        click("behind");
+        QTRY_COMPARE(log(), "abc up esc go inside inside outside behind ");
+        uninstall("controls");
+    }
+
     // layout 可以指定标题栏，以及画在每个面板上层的 mod。后者只用来看，不影响使用面板
     void modsOnPanels() {
         const QString before = current();
