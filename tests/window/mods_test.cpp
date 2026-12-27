@@ -147,6 +147,25 @@ private slots:
         QTRY_VERIFY(findView());
     }
 
+    // 底部的提示：刚出现就切换工作区时留着，过一会儿再切换就清除
+    void noticeStays() {
+        const QString shell = current();
+        run("cat");
+        const QString other = current();
+        CerdrApi::of(engine_.get())->notify("说明");
+        workspaces_->select(workspace(shell));
+        QTRY_COMPARE(current(), shell);
+        QCOMPARE(problem(), "说明");
+        QTest::qWait(2100);
+        QCOMPARE(problem(), "说明");
+        workspaces_->select(workspace(other));
+        QTRY_COMPARE(current(), other);
+        QTRY_COMPARE(problem(), QString());
+        CerdrApi::of(engine_.get())->link()->request("workspace.close", {{"workspace", other}}, nullptr);
+        QTRY_COMPARE(current(), shell);
+        QTRY_VERIFY(findView());
+    }
+
     // 直接打开的 mod 也有标题栏：名字、放大、关闭，可以拖动。打不开的也能这样关闭
     void barOfOpenedMods() {
         const QString shell = current();
@@ -422,6 +441,8 @@ private slots:
                 p.drawText(QRect(0, 0, pdf.width(), pdf.height()), Qt::AlignCenter, QStringLiteral("第 %1 页").arg(i));
             }
         }
+        if (!problem().isEmpty()) click("notice");  // 前一个测试留下的，点一下就关闭
+        QCOMPARE(problem(), QString());
         const QString from = QStringLiteral(CERDR_EXAMPLES "/mods/pdf-reader");
         for (QDirIterator all(from, QDir::Files, QDirIterator::Subdirectories); all.hasNext();) {
             QFile f(all.next());

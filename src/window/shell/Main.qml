@@ -14,6 +14,8 @@ Window {
     property bool safe: false
     property string folder: ""         // 启动时所在的目录
     property string problem: ""
+    property double problemAt: 0  // 什么时候出现的
+    onProblemChanged: problemAt = Date.now()
     property alias asking: question.about  // 正在请用户确认的工作区或面板
 
     // ---- 打开和关闭 ----
@@ -170,7 +172,10 @@ Window {
     }
     Connections {
         target: Cerdr
-        function onNotified(message) { win.problem = message }
+        function onNotified(message) {
+            win.problem = message
+            win.problemAt = Date.now()  // 与正在显示的相同时也算
+        }
         function onOperationRequested(name, input) { win.operate(name, input) }
         function onPanelOpened(id) { win.useOpened(id) }
         function onPanelCloseRequested(info) { win.closePanel(info) }
@@ -193,10 +198,9 @@ Window {
             if (Cerdr.workspaces.count === 0) win.openNew()
             Qt.callLater(win.giveFocus)
         }
-        property bool opened: false
         function onCurrentChanged() {
-            if (opened) win.problem = ""  // 刚打开窗口时留着，例如说明停用了哪个 mod
-            opened = true
+            // 刚出现的留着，用户还没有看到，例如打开窗口时说明停用了哪个 mod
+            if (Date.now() - win.problemAt > 2000) win.problem = ""
             win.asking = null
             win.closeOverlay()
             if (!Cerdr.workspaces.current && Cerdr.workspaces.ready) win.openNew()
