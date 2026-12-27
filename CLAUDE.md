@@ -40,7 +40,7 @@ build/bin/cerdr                       # 打开窗口
 - 终端地址总是带机器名（`TermAddr`）。
 - 窗口只通过协议做事，不直接读写项目文件或启动命令；启动本机 server 和读取自己的设置除外。
 - 后台程序增加窗口必需的能力时，在 `connection.cpp` 的 `caps` 中加一项，并在 `server_link.cpp` 中检查，否则新窗口连上旧的后台程序会出现奇怪的现象。
-- 协议有变化时，同时更新 `docs/protocol.md` 和 `tests/protocol_test.py`。测试要在 `local` 和 `remote` 两种方式下都通过。
+- 协议有变化时，同时更新 `docs/protocol.md` 和协议测试（`tests/protocol_test.py`，公共部分在 `protocol_lab.py`；新的主题另建文件，并在 `CMakeLists.txt` 中登记）。测试要在 `local` 和 `remote` 两种方式下都通过。
 - `cerdr hook` 在用户每次修改文件时运行：除了用户的回答，任何问题都不能输出内容或报错，要让 Claude Code 照常询问。不在 cerdr 里时，Claude Code 的表现要与没有安装 cerdr 完全相同，不改动用户的设置。修改后用真正的 Claude Code 检查一次。
 - 工作区只由 `restore` 写入文件，而且总是写几秒以前的样子：关机时各个程序先后结束，照当时的样子写入会丢失要恢复的内容。工作区或面板增加要保存的内容时，在 `workspace.cpp` 的 `workspaceFields` 或 `panelFields` 中加一项，保存和读回都由它决定。
 - 其它机器只能发来应答和 `fromMachine` 中列出的事件，不能让本机执行任何操作。
@@ -53,7 +53,7 @@ build/bin/cerdr                       # 打开窗口
 - 加粗用 `Font.DemiBold`，不用 `Bold`：对可变字体（例如这台机器上的中文字体），Qt 选用真正的粗体后还会再描粗一遍，汉字会糊成一团。
 - 引号、圆点等在中文字体里有两格宽，而终端只给一格，由 `fitFor` 移动或缩小。测试 `glyphsStayInCells` 检查旁边的字没有被盖住。
 - 绘制文字时重复使用 `QFont` 对象，颜色用 `QSGTextNode::setColor`。每次新建字体或使用排版格式会慢 3 倍以上。
-- 用户的 shell 启动时会运行别的程序（例如 fastfetch），它们可能读走输入、改变终端的状态。替用户输入命令要用 `Session::typeFirst`；测试恢复用 `protocol_test.py` 的 `Lab`，其中的 shell 有这样的启动脚本。
+- 用户的 shell 启动时会运行别的程序（例如 fastfetch），它们可能读走输入、改变终端的状态。替用户输入命令要用 `Session::typeFirst`；测试恢复用 `protocol_lab.py` 的 `Lab`，其中的 shell 有这样的启动脚本。
 - 测试输入要等上一条命令结束，否则提前输入的字符会混入画面。
 - 测量速度时确认确实重新绘制过（`paintCount`），并且没有其它测试同时运行，否则会慢一倍以上。使用电池时也会慢几倍，要与旧版本在相同条件下比较。
 - 场景图中的容器节点要用 `QSGTransformNode`；普通 `QSGNode` 显示之后再加入的内容会丢失位置，画到窗口左上角。截图时留意左上角有没有多余的内容。
