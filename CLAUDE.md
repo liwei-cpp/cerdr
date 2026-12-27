@@ -58,6 +58,7 @@ build/bin/cerdr                       # 打开窗口
 - 测量速度时确认确实重新绘制过（`paintCount`），并且没有其它测试同时运行，否则会慢一倍以上。使用电池时也会慢几倍，要与旧版本在相同条件下比较。
 - 场景图中的容器节点要用 `QSGTransformNode`；普通 `QSGNode` 显示之后再加入的内容会丢失位置，画到窗口左上角。截图时留意左上角有没有多余的内容。
 - 可以滚动的列表里，嵌套的 `TapHandler` 用 `ReleaseWithinBounds` 时点击会被取消，行内的小按钮用 `MouseArea`。界面上能点的，测试要用鼠标真的点一次，不能直接发信号代替。
+- `TapHandler` 不会挡住点击，被它盖住的界面里的 `TapHandler` 同样会收到。盖在别的界面上面的，用 `MouseArea` 接住点击和滚动。
 - 写在 `PanelArea` 里面的元素显示在各个面板的下面；要盖住面板时设置 `parent`。看不看得见不能只查 `visible`，要检查画面上的颜色。
 - 盖住别的元素的 `MouseArea` 不用时要设 `visible: false`。只设 `enabled: false` 时，下面的鼠标样式全都不起作用。测试鼠标样式要看 `win_->cursor()`，不是元素自己的 `cursor()`。
 - 只设 `enabled: false` 的界面仍会收到“鼠标经过”，而且 Qt 只告诉最上面的一个，下面的就不知道鼠标在上面。画在面板上层的 mod 因此放在高度为 0、`clip` 为真的元素里，见 `PanelHost::cover`。

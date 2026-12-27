@@ -306,6 +306,39 @@ private slots:
         uninstall("controls");
     }
 
+    // 底部的提示盖住了面板：点击它只关掉提示，不能同时点到下面看不见的东西
+    void noticeTakesClicks() {
+        installMod("under", "\"title\": \"下面\"",
+                   "Panel {\n  id: root\n  objectName: \"under\"\n  property string log\n"
+                   "  HoverHandler { id: over }\n  property alias over: over.hovered\n"
+                   "  WheelHandler { onWheel: root.log += \"wheel \" }\n  TapHandler { onTapped: root.log += \"tap \" }\n}\n");
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("under"));
+        CerdrApi::of(engine_.get())->open("under");
+        QTRY_VERIFY(item("under"));
+        const auto log = [&] { return item("under")->property("log").toString(); };
+        CerdrApi::of(engine_.get())->notify("一条提示");
+        QTRY_VERIFY(item("notice")->isVisible());
+        const QQuickItem* under = item("under");
+        const QPoint at = under->mapToScene({under->width() / 2, under->height() - 10}).toPoint();
+        QVERIFY(item("notice")->contains(item("notice")->mapFromScene(at)));
+        const auto wheel = [&] {
+            QWheelEvent e(at, win_->mapToGlobal(at), {}, {0, 120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(win_, &e);
+        };
+        QTest::mouseMove(win_, at);
+        QTRY_COMPARE(win_->cursor().shape(), Qt::PointingHandCursor);
+        QVERIFY(!item("under")->property("over").toBool());
+        wheel();
+        QTest::mouseClick(win_, Qt::LeftButton, {}, at);
+        QTRY_VERIFY(!item("notice")->isVisible());
+        QTest::qWait(50);
+        QCOMPARE(log(), "");
+        wheel();
+        QTest::mouseClick(win_, Qt::LeftButton, {}, at);
+        QTRY_COMPARE(log(), "wheel tap ");
+        uninstall("under");
+    }
+
     // layout 可以指定标题栏，以及画在每个面板上层的 mod。后者只用来看，不影响使用面板
     void modsOnPanels() {
         const QString before = current();

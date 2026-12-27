@@ -287,7 +287,14 @@ Window {
                 color: Cerdr.theme.text
                 font.pixelSize: Cerdr.theme.fontSize
             }
-            TapHandler { onTapped: win.problem = "" }
+            MouseArea {  // 不用 TapHandler：点击和滚动不能落到被盖住的面板上，那里可能是“同意”
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: win.problem = ""
+                onWheel: {}
+            }
         }
     }
     Question {

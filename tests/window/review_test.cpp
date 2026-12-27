@@ -726,6 +726,8 @@ private slots:
         QTRY_COMPARE(problem(), "没有等你确认的文件修改");
         QTest::qWait(50);
         shot("confirm-idle");
+        click("notice");  // 它盖住了面板下面的按钮
+        QTRY_VERIFY(problem().isEmpty());
 
         // 换用另一个 mod
         for (const char* name : {"Main.qml", "mod.json", "diff.js", "columns.svg"}) {
