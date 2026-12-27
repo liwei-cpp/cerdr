@@ -43,38 +43,35 @@ Panel {
         const project = w.urgency > 0 ? projectName(w.project, []) : ""
         return [project, place, w.branch].filter(s => s).join("  ·  ")
     }
-    // 以下的 t 是工作区中最需要处理的终端，没有终端时为空
-    function stateColor(t) {
+    // 以下的 s 是工作区的状态
+    function stateColor(s) {
         const theme = Cerdr.theme
-        if (!t) return "transparent"
-        switch (t.state) {
-        case "blocked":
-        case "interrupted": return theme.waiting
-        case "error": return theme.error
+        switch (s.state) {
+        case "error":
+        case "unusable": return theme.error
         case "done": return theme.done
         case "working": return theme.working
         }
-        return t.notified ? theme.waiting : "transparent"
+        return s.urgency > 0 ? theme.waiting : "transparent"
     }
-    function stateText(t) {
-        if (!t) return ""
-        if (t.ended) return qsTr("已结束")
-        switch (t.state) {
+    function stateText(s) {
+        switch (s.state) {
         case "blocked":
-            return ({ permission: qsTr("等你许可"), question: qsTr("等你回答"), auth: qsTr("等你登录") })[t.waitingFor]
-                   || qsTr("等你处理")
-        case "working": return t.progress >= 0 ? qsTr("工作中 %1%").arg(t.progress) : qsTr("工作中")
+            return ({ permission: qsTr("等你许可"), question: qsTr("等你回答"), auth: qsTr("等你登录") })[s.kind] || qsTr("等你处理")
+        case "working": return s.progress >= 0 ? qsTr("工作中 %1%").arg(s.progress) : qsTr("工作中")
         case "done": return qsTr("已完成")
         case "error": return qsTr("出错")
         case "interrupted": return qsTr("被中断")
         case "idle": return qsTr("空闲")
+        case "notice": return qsTr("有通知")
+        case "ended": return qsTr("已结束")
+        case "unusable": return qsTr("无法使用")
         }
-        return t.notified ? qsTr("有通知") : ""
+        return ""
     }
-    function elapsed(t) {
-        if (!t) return ""
-        const minutes = Math.floor((now - t.since) / 60000)
-        if (minutes < 1 || (t.urgency === 0 && t.state !== "working")) return ""
+    function elapsed(s) {
+        const minutes = Math.floor((now - s.since) / 60000)
+        if (minutes < 1 || (s.urgency === 0 && s.state !== "working")) return ""
         return " " + (minutes < 60 ? qsTr("%1 分钟").arg(minutes) : qsTr("%1 小时").arg(Math.floor(minutes / 60)))
     }
 
@@ -116,7 +113,6 @@ Panel {
             Rectangle {
                 id: row
                 required property Workspace workspace
-                readonly property Terminal terminal: workspace.terminal
                 readonly property bool current: Cerdr.workspaces.current === workspace
                 readonly property bool waiting: workspace.urgency > 0
                 objectName: "row-" + workspace.id
@@ -135,7 +131,7 @@ Panel {
                 Rectangle {
                     x: 12; y: 14
                     width: 9; height: 9; radius: 4.5
-                    color: row.workspace.asks ? Cerdr.theme.waiting : root.stateColor(row.terminal)
+                    color: root.stateColor(row.workspace.status)
                     border { width: color.a > 0 ? 0 : 1; color: Cerdr.theme.textDim }
                 }
                 Text {
@@ -176,10 +172,8 @@ Panel {
                     objectName: "status-" + row.workspace.id
                     visible: !edit.visible
                     anchors { right: parent.right; rightMargin: 12; baseline: title.baseline }
-                    text: mouse.hovered ? "✕" : row.workspace.asks ? qsTr("等你处理")
-                          : root.stateText(row.terminal) + root.elapsed(row.terminal)
-                    color: !row.waiting || mouse.hovered ? Cerdr.theme.textDim
-                           : row.workspace.asks ? Cerdr.theme.waiting : root.stateColor(row.terminal)
+                    text: mouse.hovered ? "✕" : root.stateText(row.workspace.status) + root.elapsed(row.workspace.status)
+                    color: !row.waiting || mouse.hovered ? Cerdr.theme.textDim : root.stateColor(row.workspace.status)
                     font.pixelSize: Cerdr.theme.smallFontSize
                     // 不能用 TapHandler：在可以滚动的列表里，它的点击会被取消
                     MouseArea {
@@ -202,7 +196,7 @@ Panel {
                     anchors { left: title.left; right: parent.right; rightMargin: 12 }
                     y: 47
                     height: 18
-                    text: row.workspace.asks ? qsTr("请你%1").arg(row.workspace.asks) : row.terminal ? row.terminal.message : ""
+                    text: row.workspace.status.text
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: Cerdr.theme.textNote

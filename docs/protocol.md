@@ -39,6 +39,7 @@
 | `mod.loading`、`mod.loaded` | `mod` | 由窗口发出：开始加载和加载完一个用户安装的 mod，不论是否成功 |
 | `window.leaving` | | 由窗口发出：正常关闭。没有发出就断开时算作意外退出，加载同一个 mod 后连续两次时停用它 |
 | `mod.failed` | `mod`、`revision`、`message`、`function`；`kept`：仍在显示它的上一个版本 | 由窗口发出：打不开一个 mod。`mod`：应当换成哪个，可能为空。文件修改之前不再选它，`kept` 时除外；`message` 列入 `problems` |
+| `mod.retry` | `mod` | 用户要求再试一次打不开的或停用的 mod：忘掉失败的记录，用到它的面板换回来并重新加载。再次失败时由窗口报告 |
 | `catalog.get` | `safe`：是否只使用自带的内容，省略时不改变 | 见“mod 和 layout” |
 | `workspace.create` | `folder`、`name`、`command` 或 `argv`、`machine`、尺寸、`attach`；后几项用于其中的第一个终端。指定 `mod` 或 `function`（以及 `input`）时以它为主体，不使用 layout，没有终端 | 工作区信息 |
 | `workspace.list` | | `workspaces`：工作区信息的数组；`current`：用户最近查看的工作区 |

@@ -35,7 +35,9 @@ class PanelInfo : public QObject {
     // 看不到：在标签页的后面，或者被占满工作区的面板挡住。用 Cerdr.showPanel 显示
     Q_PROPERTY(bool hidden READ hidden NOTIFY hiddenChanged)
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)  // 用户正在使用的
-    Q_PROPERTY(int urgency READ urgency NOTIFY urgencyChanged)  // 大于 0 表示需要用户处理，越大越紧急
+    // 其中的 mod 或终端在做什么，各项见 status.h
+    Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
+    Q_PROPERTY(int urgency READ urgency NOTIFY statusChanged)  // 大于 0 表示需要用户处理，越大越紧急
     // 没有放大时的大小，由窗口框架填写，打开新的面板时告诉后台
     Q_PROPERTY(QSizeF size MEMBER size NOTIFY sizeChanged)
     // 暂时占满整个工作区。同时只有一个；打开新的面板时还原
@@ -66,7 +68,12 @@ public:
     Q_INVOKABLE void reveal();  // 被挡住时使它显示出来
     bool active() const { return active_; }
     void setActive(bool on);
-    int urgency() const { return urgency_; }
+    QVariantMap status() const { return status_.toMap(); }
+    int urgency() const { return status_.urgency; }
+    // 以下由窗口框架告诉它，由此得出状态
+    void setReport(const QVariantMap& status);    // mod 报告的，没有时为空
+    void setUnusable(const QString& reason);      // 没有能用的 mod，能用时为空
+    void setSeen(bool on);                        // 用户现在看得到它
     QString title() const { return title_; }
     void setTitle(const QString& t) {
         if (t == title_) return;
@@ -87,17 +94,21 @@ signals:
     void tabsChanged();
     void hiddenChanged();
     void activeChanged();
-    void urgencyChanged();
+    void statusChanged();
+    void reported();  // 状态要重新计算
     void sizeChanged();
 
 private:
     friend class WorkspaceInfo;  // 由它根据全部面板计算以下几项
     void bringToFront();
+    void refresh(const TerminalInfo* terminal);  // 其中没有终端时为空
+    void changed();
     QList<PanelInfo*> tabs_;
     QElapsedTimer asked_;
     int front_ = 0;  // 标签页中显示最大的那个，即最近使用的
-    int urgency_ = 0;
-    bool hidden_ = false, active_ = false;
+    bool hidden_ = false, active_ = false, seen_ = false;
+    Status status_, report_;
+    QString unusable_, reason_;  // reason_ 是进入现在的状态的原因，它变化时重新计时
 
     WorkspaceInfo* const workspace_;
     PanelInfo* const target_;
@@ -119,8 +130,9 @@ class WorkspaceInfo : public QObject {
     // 所属的项目，见 Terminal。路径相同但机器不同的，不是同一个项目
     Q_PROPERTY(QString project READ project NOTIFY projectChanged)
     Q_PROPERTY(QString machine READ machine NOTIFY projectChanged)
-    // 大于 0 表示需要用户处理，越大越紧急
-    Q_PROPERTY(int urgency READ urgency NOTIFY urgencyChanged)
+    // 其中最需要用户处理的面板的状态，都不需要时是正在运行的那个
+    Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
+    Q_PROPERTY(int urgency READ urgency NOTIFY urgencyChanged)  // 大于 0 表示需要用户处理，越大越紧急
     // agent 通过功能请用户做的事，例如“审阅代码改动”，没有时为空
     Q_PROPERTY(QString asks READ asks NOTIFY asksChanged)
     // 其中的终端，可能没有。terminal 是最需要用户处理的那个
@@ -145,8 +157,9 @@ public:
     QString branch() const { return branch_; }
     QString project() const { return project_; }
     QString machine() const { return machine_; }
-    int urgency() const;
-    double since() const;
+    QVariantMap status() const { return status_.toMap(); }
+    int urgency() const { return status_.urgency; }
+    double since() const { return status_.since; }
     QString asks() const { return asks_; }
     TerminalInfo* terminal() const { return terminal_; }
     QList<TerminalInfo*> terminals() const { return terminals_; }
@@ -162,7 +175,9 @@ signals:
     void folderChanged();
     void branchChanged();
     void projectChanged();
+    void statusChanged();
     void urgencyChanged();
+    void reported();  // 其中面板的状态要重新计算
     void asksChanged();
     void terminalChanged();
     void terminalsChanged();
@@ -181,9 +196,8 @@ private:
     QString lastFolder_, lastProject_, lastRepo_;  // 没有终端时使用
     QStringList openMods_;
     QString asks_;
-    double asksSince_ = 0;
     bool adjusted_ = false;
-    int lastUrgency_ = 0;
+    Status status_;
     QPointer<TerminalInfo> terminal_;
     QList<TerminalInfo*> terminals_;
     ObjectList panels_{"panel", this};

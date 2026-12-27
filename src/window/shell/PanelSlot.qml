@@ -22,6 +22,12 @@ Rectangle {
         onCloseRequested: Shell.closePanel(slot.panel)
         onRestartRequested: Shell.restartPanel(slot.panel)
         onFailed: message => Cerdr.notify(message)
+        substitute: unusable
+        Unusable {
+            id: unusable
+            anchors.fill: parent
+            host: loader
+        }
     }
     // 高度由标题栏自己决定
     Loader {
@@ -47,15 +53,5 @@ Rectangle {
             onCanceled: dropped = false
             onCentroidChanged: if (active && grabbed) slot.dragged(grabbed, centroid.scenePosition)
         }
-    }
-    Text {
-        visible: !loader.panel
-        anchors.centerIn: loader
-        width: Math.min(implicitWidth, parent.width - 24)
-        wrapMode: Text.Wrap
-        text: loader.problem
-        textFormat: Text.PlainText
-        color: Cerdr.theme.textDim
-        font.pixelSize: Cerdr.theme.fontSize
     }
 }

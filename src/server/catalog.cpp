@@ -57,6 +57,12 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
         r.ok();
     });
     hub.onLocalRequest("mod.failed", [this](const Request& r) { failed(r); });
+    hub.onLocalRequest("mod.retry", [this](const Request& r) {
+        const Json before = describe();
+        choices_.forgetFailure(text(r.params, "mod"));
+        announce(before);
+        r.ok();
+    });
     hub.onLocalRequest("layout.resize", [this](const Request& r) {
         const Json before = describe();
         if (!choices_.resizeWindow(r.params.at("path").get<std::vector<std::size_t>>(),

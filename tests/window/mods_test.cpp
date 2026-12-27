@@ -205,6 +205,122 @@ private slots:
         uninstall("plain");
     }
 
+    // 没有终端的 mod 也能报告自己在做什么，与 agent 一样显示在列表中
+    void statusOfMods() {
+        const QString shell = current();
+        const auto shown = [&] { return textOf(qPrintable("status-" + shell)); };
+        installMod("runner", "\"placement\": \"right\"",
+                   "Panel {\n  objectName: \"runner\"\n  property string now\n"
+                   "  status: ({ state: now, text: \"三项测试\", progress: 40 })\n}\n");
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("runner"));
+        CerdrApi::of(engine_.get())->open("runner");
+        QTRY_VERIFY(item("runner"));
+        const auto say = [&](const char* state) { item("runner")->setProperty("now", state); };
+        QCOMPARE(shown(), "");
+        say("working");
+        QTRY_COMPARE(shown(), "工作中 40%");
+        QCOMPARE(waiting(), QStringList());
+        say("blocked");
+        QTRY_COMPARE(shown(), "等你处理");
+        QCOMPARE(waiting(), QStringList{shell});
+        shot("mod-status");
+        say("unusable");  // 只由 cerdr 设置
+        QTRY_COMPARE(shown(), "");
+        say("done");  // 用户正看着，不用提醒
+        QTRY_COMPARE(shown(), "空闲");
+        QCOMPARE(waiting(), QStringList());
+
+        // 用户在别的工作区时完成，看到以后不再提醒
+        say("working");
+        workspaces_->create({{"folder", "/"}});
+        QTRY_VERIFY(current() != shell && findView());
+        const QString other = current();
+        say("done");
+        QTRY_COMPARE(shown(), "已完成");
+        QCOMPARE(waiting(), QStringList{shell});
+        QTest::keyClick(win_, Qt::Key_J, kCtrlShift);
+        QTRY_COMPARE(current(), shell);
+        QTRY_COMPARE(shown(), "空闲");
+        workspaces_->select(workspace(other));
+        QTRY_VERIFY(current() == other && findView());
+        QCOMPARE(shown(), "空闲");
+        say("error");
+        QTRY_COMPARE(shown(), "出错");
+        workspaces_->closeNow(workspace(other));
+        QTRY_COMPARE(current(), shell);
+        uninstall("runner");
+        QTRY_COMPARE(shown(), "");
+        QCOMPARE(waiting(), QStringList());
+    }
+
+    // 没有能用的 mod 时，面板中说明原因，可以重新加载。点击它以后，关闭的快捷键关闭的是它，不是终端
+    void unusable() {
+        const QString shell = current();
+        auto* api = CerdrApi::of(engine_.get());
+        api->watchdog()->setLimit(300);
+        write("settings.json", "{ \"spin\": true }");
+        QTRY_VERIFY(api->settings()["spin"].toBool());
+        installMod("weak", "\"placement\": \"right\"",
+                   "Panel {\n  Text { objectName: \"weak\"; text: \"ok\" }\n"
+                   "  Component.onCompleted: { while (Cerdr.settings.spin) {} }\n}\n");
+        QTRY_VERIFY(api->catalog()->mod("weak"));
+        const auto broken = [&] { return item("unusable") && item("unusable")->isVisible(); };
+        const auto opened = [&] {
+            api->open("weak");
+            QTRY_VERIFY(broken());
+            QTest::qWait(50);  // 等画面排好
+        };
+        opened();
+        QCOMPARE(textOf("unusableTitle"), "“weak”现在无法使用");
+        QVERIFY2(textOf("unusableNote").contains("打开时一直没有响应"), qPrintable(textOf("unusableNote")));
+        QCOMPARE(textOf("barTitle"), "weak");
+        QVERIFY(problem() == textOf("unusableNote") && !item("notice")->isVisible());  // 不重复说明
+        shot("unusable");
+        QVERIFY(findView());  // 旁边的终端照常使用
+        type("echo beside");
+        QTRY_VERIFY(shows("\nbeside"));
+        QCOMPARE(textOf(qPrintable("status-" + shell)), "");  // 只是其中一个面板
+        QCOMPARE(waiting(), QStringList());
+
+        click("unusableNote");
+        QTRY_VERIFY(item("unusable")->hasActiveFocus() && !view_->hasActiveFocus());
+        QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
+        QTRY_COMPARE(workspace(shell)->panels()->count(), 1);
+        QCOMPARE(workspace(shell)->terminals().size(), 1);
+        QTRY_VERIFY(findView());
+
+        // 再试一次：还是不行时重新说明，好了就显示。用按钮和回车都可以
+        opened();
+        click("unusable-retry");
+        QTRY_VERIFY(!broken());
+        QTRY_VERIFY(broken());
+        write("settings.json", "{ \"spin\": false }");
+        QTRY_VERIFY(!api->settings()["spin"].toBool());
+        QTest::qWait(50);
+        QVERIFY(broken());
+        click("unusableNote");
+        QTRY_VERIFY(item("unusable")->hasActiveFocus());
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(textOf("weak"), "ok");
+        QVERIFY(!broken());
+        QTRY_VERIFY(findView());  // 它不需要键盘，回到终端
+
+        // 以它为主体的工作区，整个都不能用
+        write("settings.json", "{ \"spin\": true }");
+        QTRY_VERIFY(api->settings()["spin"].toBool());
+        workspaces_->create({{"mod", "weak"}});
+        QTRY_VERIFY(current() != shell && broken());
+        QTRY_COMPARE(textOf(qPrintable("status-" + current())), "无法使用");
+        QCOMPARE(waiting(), QStringList());
+        workspaces_->closeNow(workspace(current()));
+        QTRY_COMPARE(current(), shell);
+        api->watchdog()->setLimit(2000);
+        uninstall("weak");
+        QVERIFY(QFile::remove(config() + "/settings.json"));
+        QTRY_VERIFY(!api->settings().contains("spin"));
+        QTRY_VERIFY(findView());
+    }
+
     // mod 出错后换成别的，前一个保存的内容不交给后一个；修好后换回来，内容还在
     void replacedPanel() {
         const auto notes = [](const char* name) {

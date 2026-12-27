@@ -12,8 +12,9 @@ Item {
     property var reasons: []       // 每行一条，太长时省略
     property string note: ""
     property var buttons: []       // 每一个是 { name, text }
-    property int chosen: 0         // 按回车就是按它
+    property int chosen: 0         // 按回车就是按它，没有时为 -1
     signal pressed(int index)
+    signal pressedInside()   // 对话框的空白处
     signal pressedOutside()
 
     MouseArea {
@@ -39,7 +40,11 @@ Item {
         color: Cerdr.theme.sidebar
         border { color: Cerdr.theme.border; width: 1 }
 
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }  // 点在空白处不算点在外面
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onClicked: root.pressedInside()
+        }
         Column {
             id: content
             x: 20; y: 18

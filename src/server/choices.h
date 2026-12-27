@@ -60,6 +60,7 @@ public:
     // 窗口打不开某个版本的 mod。kept 表示仍在显示它的上一个版本，不必换成别的
     void markFailed(const std::string& mod, const std::string& revision, const std::string& message, bool kept);
     std::string problem(const std::string& mod) const;  // 为什么不能用，能用时为空
+    void forgetFailure(const std::string& mod) { failures_.erase(mod); }  // 用户要求再试一次
     std::vector<std::string> problems() const;  // 打不开的、固定使用但已经卸载的，供用户查看
 
     void load(const Json& state);

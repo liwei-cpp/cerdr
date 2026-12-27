@@ -5,6 +5,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include "object_list.h"
+#include "status.h"
 
 class ServerLink;
 
@@ -39,8 +40,6 @@ class TerminalInfo : public QObject {
     Q_PROPERTY(bool ended READ ended NOTIFY endedChanged)       // 程序已结束，只保留画面
     Q_PROPERTY(int exitCode READ exitCode NOTIFY endedChanged)
 public:
-    static constexpr int kBlocked = 4;  // agent 在等用户时的 urgency
-
     TerminalInfo(QString address, QObject* parent) : QObject(parent), address_(std::move(address)) {}
     void update(const QJsonObject& info);
 
@@ -64,6 +63,7 @@ public:
     QString program() const { return program_; }
     bool ended() const { return ended_; }
     int exitCode() const { return exitCode_; }
+    Status status() const;  // 作为面板的状态
 
 signals:
     void nameChanged();

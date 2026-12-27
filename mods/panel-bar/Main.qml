@@ -94,7 +94,6 @@ Panel {
             id: tab
             required property PanelInfo modelData
             readonly property bool current: modelData === root.target
-            readonly property Terminal terminal: Cerdr.terminals.find(modelData.input.term || "")
             objectName: "tab-" + modelData.id
             width: Math.min(220, title.x + title.implicitWidth + 26)
             height: tabs.height
@@ -112,7 +111,7 @@ Panel {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 7; height: 7; radius: 3.5
                 color: {
-                    const state = tab.modelData.asks || !tab.terminal ? "" : tab.terminal.state
+                    const state = tab.modelData.status.state
                     return state === "done" ? Cerdr.theme.done : state === "error" ? Cerdr.theme.error : Cerdr.theme.waiting
                 }
             }

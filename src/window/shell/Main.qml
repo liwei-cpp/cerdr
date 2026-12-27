@@ -113,8 +113,13 @@ Window {
         const view = viewOf(Cerdr.workspaces.current)
         const host = view && view.hosts().find(h => h.info.id === id)
         if (host) host.info.reveal()
-        if (host && host.panel && host.panel.focusItem) view.used = host
+        if (host && host.panel && host.panel.focusItem) view.use(host)
         Qt.callLater(giveFocus)
+    }
+    // 面板中已经说明了这个原因，底部不再重复
+    function explained(text) {
+        const view = viewOf(Cerdr.workspaces.current)
+        return !!view && view.hosts().some(h => !h.panel && !h.info.hidden && h.problem === text)
     }
     function short(title) { return title.slice(0, 30) }
 
@@ -142,7 +147,7 @@ Window {
         if (!inside) return giveFocus()
         asking = null
         const view = host.info && viewOf(host.info.workspace)
-        if (view && view.hosts().includes(host)) view.used = host
+        if (view && view.hosts().includes(host)) view.use(host)
     }
     onActiveFocusItemChanged: Qt.callLater(checkFocus)
     Connections {  // 隐藏的元素仍会保留焦点，例如改名用的输入框
@@ -269,7 +274,7 @@ Window {
 
         Rectangle {
             objectName: "notice"
-            visible: !disconnected.shown && win.problem !== ""
+            visible: !disconnected.shown && win.problem !== "" && !win.explained(win.problem)
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
             height: 32
             color: Cerdr.theme.noticeBackground

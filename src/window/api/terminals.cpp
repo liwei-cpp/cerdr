@@ -35,13 +35,16 @@ void TerminalInfo::update(const QJsonObject& i) {
     const double age = (status.isEmpty() ? notice["age"] : status["age"]).toDouble();
     const double since = double(QDateTime::currentMSecsSinceEpoch()) - age;
     if (entered || std::abs(since - since_) > 2000) set(since_, since, &TerminalInfo::sinceChanged);
-    set(urgency_,
-        state == "blocked" ? kBlocked : state == "error" ? 3 : state == "done" || state == "interrupted" ? 2 : notified_ ? 1 : 0,
-        &TerminalInfo::urgencyChanged);
+    set(urgency_, std::max(Status::urgencyOf(state), notified_ ? 1 : 0), &TerminalInfo::urgencyChanged);
     set(program_, i["program"].toString(), &TerminalInfo::programChanged);
     set(running_, i["program"].isString(), &TerminalInfo::runningChanged);
     exitCode_ = i["exit"].toInt();
     set(ended_, i.contains("exit"), &TerminalInfo::endedChanged);
+}
+
+Status TerminalInfo::status() const {
+    return {ended_ ? QStringLiteral("ended") : state_.isEmpty() && notified_ ? QStringLiteral("notice") : state_,
+            waitingFor_, message_, progress_, since_, urgency_};
 }
 
 Terminals::Terminals(ServerLink* link, QObject* parent) : ObjectList("terminal", parent), link_(link) {

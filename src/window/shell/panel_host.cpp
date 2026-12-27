@@ -2,11 +2,13 @@
 
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQuickWindow>
 
 #include "plugins.h"
 
 namespace {
-constexpr int kAgainMs = 60000;  // 这么久以内再次没有响应，就不再使用这个 mod
+constexpr int kAgainMs = 60000;     // 这么久以内再次没有响应，就不再使用这个 mod
+constexpr int kUnusableMs = 200;    // 等后台换成别的 mod 的时间
 }
 
 PanelHost::~PanelHost() {
@@ -37,6 +39,14 @@ void PanelHost::componentComplete() {
     saveDelay_.setInterval(300);
     connect(&saveDelay_, &QTimer::timeout, this, &PanelHost::save);
     connect(api_->catalog(), &Catalog::changed, this, &PanelHost::choose);
+    unusableDelay_.setSingleShot(true);
+    unusableDelay_.setInterval(kUnusableMs);
+    connect(&unusableDelay_, &QTimer::timeout, this, [this] {
+        if (info_ && !panel_) info_->setUnusable(problem_);
+    });
+    connect(this, &PanelHost::panelChanged, this, &PanelHost::tell);
+    connect(this, &PanelHost::problemChanged, this, &PanelHost::tell);
+    updateSeen();
     if (!info_) return;
     connect(info_, &PanelInfo::modChanged, this, &PanelHost::choose);
     connect(info_, &PanelInfo::inputChanged, this, [this] {
@@ -60,6 +70,7 @@ void PanelHost::geometryChange(const QRectF& now, const QRectF& before) {
 void PanelHost::takeFocus() {
     QQuickItem* target = this;
     if (panel_) target = panel_->focusItem() ? panel_->focusItem() : panel_.data();
+    else if (substitute_ && substitute_->isVisible()) target = substitute_;
     target->forceActiveFocus();
 }
 
@@ -75,7 +86,12 @@ void PanelHost::choose() {
     if (panel_ && mod->id == mod_ && mod->revision == revision_) return;
     if (info_->title().isEmpty()) info_->setTitle(mod->title);  // 打不开时标题栏上也有名字
     const QString version = mod->id + '@' + mod->revision;
-    if (version == failed_) return;
+    if (version == failed_) {
+        // 后台记下以后又忘掉，是用户要求再试一次
+        recorded_ |= !mod->problem.isEmpty();
+        if (!recorded_ || !mod->problem.isEmpty()) return;
+    }
+    recorded_ = !mod->problem.isEmpty();
     if (!mod->problem.isEmpty()) {  // 例如上次打开时使窗口崩溃，因此不能再试
         if (panel_ && mod_ == mod->id) return;  // 仍在显示上一个版本
         failed_ = version;
@@ -89,6 +105,45 @@ void PanelHost::choose() {
     failed_ = error.isEmpty() ? QString() : version;
     setProblem(error.isEmpty() ? QString() : tr("“%1”有错误：%2").arg(mod->title, error));
     if (!error.isEmpty()) report(*mod, problem_);
+}
+
+void PanelHost::tell() {
+    if (!info_) return;
+    info_->setReport(panel_ ? panel_->status() : QVariantMap());
+    if (panel_ || problem_.isEmpty()) {
+        unusableDelay_.stop();
+        info_->setUnusable({});
+    } else if (!unusableDelay_.isActive()) {
+        unusableDelay_.start();
+    }
+}
+
+void PanelHost::updateSeen() {
+    if (info_) info_->setSeen(isVisible() && window() && window()->isActive());
+}
+
+void PanelHost::itemChange(ItemChange change, const ItemChangeData& data) {
+    QQuickItem::itemChange(change, data);
+    if (change == ItemSceneChange) {
+        disconnect(watching_);
+        if (data.window) watching_ = connect(data.window, &QWindow::activeChanged, this, &PanelHost::updateSeen);
+    }
+    if (change == ItemSceneChange || change == ItemVisibleHasChanged) updateSeen();
+}
+
+bool PanelHost::retryable() const {
+    return info_ && api_ && api_->catalog()->mod(info_->mod());
+}
+
+void PanelHost::retry() {
+    if (panel_ || !retryable()) return;
+    const QString before = problem_;
+    setProblem({});  // 再次出错时重新出现，用户由此知道试过了
+    api_->link()->request("mod.retry", {{"mod", info_->mod()}}, [self = QPointer(this), before](const QJsonObject&, const QString& error) {
+        if (!self || error.isEmpty()) return;
+        self->setProblem(before);
+        emit self->failed(error);
+    });
 }
 
 void PanelHost::setProblem(const QString& p) {
@@ -131,6 +186,7 @@ void PanelHost::stopped(const QString& culprit) {
 void PanelHost::retire(const QString& message) {
     const ModInfo mod = *api_->catalog()->mod(mod_);
     const bool focused = panel_->hasActiveFocus();
+    recorded_ = false;
     failed_ = mod.id + '@' + mod.revision;
     discard();
     mod_.clear();
@@ -206,7 +262,7 @@ QString PanelHost::load(const ModInfo& mod) {
         saveDelay_.start();
     });
     // 还没有可用的 mod 时，焦点先由 PanelHost 自己拿着
-    const bool focused = hasActiveFocus() || (panel_ && panel_->hasActiveFocus());
+    const bool focused = hasActiveFocus() || (panel_ && panel_->hasActiveFocus()) || (substitute_ && substitute_->hasActiveFocus());
     discard();
     panel_ = panel;
     context_ = context;
@@ -217,6 +273,7 @@ QString PanelHost::load(const ModInfo& mod) {
         if (info_) info_->setTitle(panel->title().isEmpty() ? name : panel->title());
     };
     connect(panel, &Panel::titleChanged, this, retitle);
+    connect(panel, &Panel::statusChanged, this, &PanelHost::tell);
     retitle();
     emit panelChanged();
     if (focused) takeFocus();

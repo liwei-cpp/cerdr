@@ -67,6 +67,48 @@ void PanelInfo::setActive(bool on) {
     emit activeChanged();
 }
 
+// ---- 面板的状态 ----
+
+void PanelInfo::changed() {
+    if (workspace_) emit reported();  // 其中的终端由 Workspaces 查找
+    else refresh(nullptr);
+}
+
+void PanelInfo::setReport(const QVariantMap& status) {
+    Status next = Status::reported(status);
+    if (next.state == "done" && seen_) next = Status::of("idle", {});  // 用户正看着，不用再提醒
+    if (next == report_) return;
+    report_ = next;
+    changed();
+}
+
+void PanelInfo::setUnusable(const QString& reason) {
+    if (reason == unusable_) return;
+    unusable_ = reason;
+    changed();
+}
+
+void PanelInfo::setSeen(bool on) {
+    if (on == seen_) return;
+    seen_ = on;
+    if (on && report_.state == "done") setReport({{"state", "idle"}});
+}
+
+// 依次取：不能用，有人在等结果，终端的，mod 报告的
+void PanelInfo::refresh(const TerminalInfo* terminal) {
+    Status next = report_;
+    if (!unusable_.isEmpty()) next = Status::of("unusable", unusable_);
+    else if (!asks_.isEmpty()) next = Status::of("blocked", tr("请你%1").arg(asks_));
+    else if (terminal) next = terminal->status();
+    const QString reason = next.state + '\n' + asks_;
+    if (!terminal || next.since == 0)
+        next.since = reason == reason_ ? status_.since : double(QDateTime::currentMSecsSinceEpoch());
+    reason_ = reason;
+    if (next == status_) return;
+    status_ = next;
+    emit statusChanged();
+}
+
 void PanelInfo::bringToFront() {
     static int last = 0;
     front_ = ++last;
@@ -162,6 +204,7 @@ void WorkspaceInfo::update(const QJsonObject& i) {
         } else {
             auto* p = new PanelInfo(o, this, this);
             connect(p, &PanelInfo::titleChanged, this, &WorkspaceInfo::updateLabel);
+            connect(p, &PanelInfo::reported, this, &WorkspaceInfo::reported);
             p->bringToFront();
             panels_.append(p);
             added.append(p);
@@ -185,30 +228,21 @@ void WorkspaceInfo::update(const QJsonObject& i) {
         if (asks.isEmpty()) asks = static_cast<PanelInfo*>(p)->asks();
     if (asks != asks_) {
         asks_ = asks;
-        asksSince_ = double(QDateTime::currentMSecsSinceEpoch());
         emit asksChanged();
     }
 }
 
-int WorkspaceInfo::urgency() const {
-    const int byTerminal = terminal_ ? terminal_->urgency() : 0;
-    return asks_.isEmpty() ? byTerminal : std::max(byTerminal, TerminalInfo::kBlocked);
-}
-
-double WorkspaceInfo::since() const {
-    return !asks_.isEmpty() ? asksSince_ : terminal_ ? terminal_->since() : 0;
-}
-
 void WorkspaceInfo::refresh(const Terminals& all) {
     QList<TerminalInfo*> terminals;
+    const PanelInfo* shown = nullptr;
+    // 同样紧急时，先说明 agent 请用户做的事
+    const auto weight = [](const PanelInfo* p) { return std::pair(p->status_.weight(), !p->asks_.isEmpty()); };
     for (QObject* o : panels_.items()) {
         auto* p = static_cast<PanelInfo*>(o);
         TerminalInfo* t = all.find(p->input()["term"].toString());
         if (t) terminals.append(t);
-        const int urgency = !p->asks().isEmpty() ? TerminalInfo::kBlocked : t ? t->urgency() : 0;
-        if (urgency == p->urgency_) continue;
-        p->urgency_ = urgency;
-        emit p->urgencyChanged();
+        p->refresh(t);
+        if (!shown || weight(p) > weight(shown)) shown = p;
     }
     TerminalInfo* urgent = nullptr;
     for (TerminalInfo* t : std::as_const(terminals))
@@ -227,9 +261,11 @@ void WorkspaceInfo::refresh(const Terminals& all) {
         terminal_ = urgent;
         emit terminalChanged();
     }
-    if (urgency() != lastUrgency_) {
-        lastUrgency_ = urgency();
-        emit urgencyChanged();
+    if (const Status next = shown ? shown->status_ : Status(); next != status_) {
+        const bool other = next.urgency != status_.urgency;
+        status_ = next;
+        emit statusChanged();
+        if (other) emit urgencyChanged();
     }
     set(folder_, first ? first->cwd() : lastFolder_, &WorkspaceInfo::folderChanged);
     set(branch_, first ? first->branch() : QString(), &WorkspaceInfo::branchChanged);
@@ -302,7 +338,13 @@ WorkspaceInfo* Workspaces::put(const QJsonObject& info) {
     const QString id = info["workspace"].toString();
     WorkspaceInfo* w = find(id);
     const bool isNew = !w;
-    if (isNew) w = new WorkspaceInfo(id, this);
+    if (isNew) {
+        w = new WorkspaceInfo(id, this);
+        connect(w, &WorkspaceInfo::reported, this, [this, w] {
+            w->refresh(*terminals_);
+            sort();
+        });
+    }
     w->update(info);
     w->refresh(*terminals_);
     if (isNew) append(w);

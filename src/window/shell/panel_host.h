@@ -16,6 +16,8 @@ class PanelHost : public QQuickItem {
     Q_PROPERTY(PanelInfo* info READ info WRITE setInfo NOTIFY infoChanged REQUIRED)
     Q_PROPERTY(Panel* panel READ panel NOTIFY panelChanged)  // 没有可用的 mod 时为空
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)  // 没有可用的 mod 时，是原因
+    Q_PROPERTY(bool retryable READ retryable NOTIFY problemChanged)  // 没有可用的 mod 时，可以再试一次
+    Q_PROPERTY(QQuickItem* substitute MEMBER substitute_)  // 没有可用的 mod 时，由它接收键盘输入
 public:
     using QQuickItem::QQuickItem;
     ~PanelHost() override;
@@ -24,7 +26,10 @@ public:
     void setInfo(PanelInfo* i);
     Panel* panel() const { return panel_; }
     QString problem() const { return problem_; }
+    bool retryable() const;
     Q_INVOKABLE void takeFocus();
+    // 用户要求再试一次，结果与文件修改以后相同：能用就显示，不能用就再说明原因
+    Q_INVOKABLE void retry();
 
 signals:
     void infoChanged();
@@ -37,12 +42,15 @@ signals:
 protected:
     void componentComplete() override;
     void geometryChange(const QRectF& now, const QRectF& before) override;
+    void itemChange(ItemChange change, const ItemChangeData& data) override;
 
 private:
     void choose();
     QString load(const ModInfo& mod);  // 返回错误说明，成功时为空
     void report(const ModInfo& mod, const QString& message);
     void setProblem(const QString& p);
+    void tell();        // 把 mod 报告的状态，或者为什么不能用，告诉面板
+    void updateSeen();  // 用户是不是看得到它
     // 有 mod 的代码占用太久，已经中断。不知道是哪一个时为空
     void stopped(const QString& culprit);
     void retire(const QString& message);  // 不再使用现在的 mod，由别的代替
@@ -57,6 +65,10 @@ private:
     QPointer<QQmlContext> context_;
     QString mod_, revision_;          // 正在显示的
     QString failed_, problem_;        // 已经报告过有错误的版本；原因
+    bool recorded_ = false;           // 后台已经记下 failed_
+    QPointer<QQuickItem> substitute_;
+    QMetaObject::Connection watching_;  // 所在的窗口有没有焦点
+    QTimer unusableDelay_;            // 后台通常马上换成别的 mod，因此稍等再说不能用
     QElapsedTimer lastStop_;          // 上一次被中断
     QTimer saveDelay_;
 };

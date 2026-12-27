@@ -1268,6 +1268,13 @@ def test_failed_mods(_):
         x = mod_panels(c, w)[p]
         assert (x["mod"], x["state"], x["input"]) == ("two", None, {"repo": "/"}), x
         assert providers(catalog(), "x/review") == ["two", "one"]
+        # 用户要求再试一次：忘掉失败的记录，换回来；仍然打不开时又换掉
+        problem = lambda id_: next(m["problem"] for m in catalog()["mods"] if m["id"] == id_)
+        assert problem("one") == "one 有错误" and c.req("mod.retry", mod="one") == {}
+        assert problem("one") == "" and catalog()["problems"] == [], catalog()["problems"]
+        soon("换回再试一次的 mod", lambda: mod_panels(c, w)[p]["mod"] == "one")
+        assert failed(p, "one") == {} and mod_panels(c, w)[p]["mod"] == "two" and problem("one") == "one 有错误"
+        assert c.req("mod.retry", mod="没有这个 mod") == {}
         c.req("panel.save", panel=p, mod="one", state={"by": "one", "late": 1})  # 换掉以后才送到
         c.req("panel.save", panel=p, state={"by": "two"})
         failed(p, "one")  # 另一个窗口的重复报告

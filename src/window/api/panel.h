@@ -24,6 +24,10 @@ class Panel : public QQuickItem {
     // 现在关闭会丢失内容，因此先询问用户。dirtyReason 说明会丢失什么，显示在询问中，例如“有 2 条意见还没有提交”
     Q_PROPERTY(bool dirty MEMBER dirty_ NOTIFY dirtyChanged)
     Q_PROPERTY(QString dirtyReason MEMBER dirtyReason_ NOTIFY dirtyReasonChanged)
+    // 正在做什么，例如 ({ state: "working", text: "正在测试", progress: 40 })，显示在列表等处。
+    // state 是 idle、working、blocked（等用户处理）、done（用户看到以后变为 idle）或 error。
+    // 不叫 state：每个 Qt Quick 元素已经有这个属性。终端的状态由后台得到，不用报告
+    Q_PROPERTY(QVariantMap status MEMBER status_ NOTIFY statusChanged)
     // agent 或脚本在等这个面板的结果时，是这次调用的编号，完成时应调用 complete；没有人在等时为空。
     // 面板已经打开时可能接到新的调用，内容也许已经变化，应在 onCallChanged 中重新读取
     Q_PROPERTY(QString call READ call NOTIFY callChanged)
@@ -60,6 +64,7 @@ public:
     QQuickItem* focusItem() const { return focusItem_; }
     QString title() const { return title_; }
     bool dirty() const { return dirty_; }
+    QVariantMap status() const { return status_; }
     QString call() const { return call_; }
     void setCall(const QString& c) {
         if (c == call_) return;
@@ -82,6 +87,7 @@ signals:
     void titleChanged();
     void dirtyChanged();
     void dirtyReasonChanged();
+    void statusChanged();
     void callChanged();
     void savedStateChanged();
     void closeRequested();
@@ -97,6 +103,7 @@ private:
     QString title_;
     bool dirty_ = false;
     QString dirtyReason_;
+    QVariantMap status_;
     QString call_;
     QVariant savedState_;
 };

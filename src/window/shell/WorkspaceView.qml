@@ -7,7 +7,27 @@ PanelArea {
     id: root
 
     required property Workspace workspace
-    property PanelHost used: null  // 用户最近使用的面板，它关闭后自动变为空
+    property PanelHost used: null     // 用户最近使用的面板，它关闭后自动变为空
+    property PanelHost earlier: null  // 在它之前使用的
+
+    property bool unusable: false     // used 中没有能用的 mod
+
+    function use(host) {
+        if (host === used) return
+        earlier = used
+        used = host
+        unusable = !host.panel
+    }
+    Connections {
+        target: root.used
+        // 不能用的面板由用户点击后拿到键盘。重新加载以后，如果其中的 mod 不需要键盘，就还给之前的面板。
+        // 只是换用别的 mod 时不还，换回来以后可以接着输入
+        function onPanelChanged() {
+            const loaded = root.unusable && root.used.panel
+            root.unusable = !root.used.panel
+            if (loaded && !root.used.panel.focusItem) root.used = root.earlier
+        }
+    }
 
     // 应当接收键盘输入的面板
     function activeHost() {
