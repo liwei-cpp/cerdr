@@ -22,7 +22,7 @@ build/bin/cerdr                       # 打开窗口
 | 目录 | 内容 |
 |---|---|
 | `src/common` | 协议常量、地址、路径、启动 server，`process` 查看一个程序在哪个终端里 |
-| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和检查文件，`choices` 用户的选择，以及由哪个 mod 提供功能的规则，`arrangement` 面板怎样摆放的规则）；`workspaces` 工作区和面板；`calls` 功能调用，`fields` 按定义检查输入和输出；`commands` 替 mod 运行命令；`agent_guide` 供 Claude Code 阅读的说明；`claude_hook` 终端里加载哪些 Claude Code 的插件和“写入之前确认”的开关；`restore` 重启后恢复工作区，`resume` 程序说明的恢复命令；`crashes` 停用使窗口反复崩溃的 mod；`background` 工作线程，`text_file` 读写整个文件 |
+| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和检查文件，`choices` 用户的选择，以及由哪个 mod 提供功能的规则，`arrangement` 面板怎样摆放的规则）；`workspaces` 全部工作区和其中面板的操作（`workspace` 一个工作区的内容，怎样保存和读回）；`calls` 功能调用，`fields` 按定义检查输入和输出；`commands` 替 mod 运行命令；`agent_guide` 供 Claude Code 阅读的说明；`claude_hook` 终端里加载哪些 Claude Code 的插件和“写入之前确认”的开关；`restore` 重启后恢复工作区，`resume` 程序说明的恢复命令；`crashes` 停用使窗口反复崩溃的 mod；`background` 工作线程，`text_file` 读写整个文件 |
 | `src/cli` | `cerdr` 命令，`functions` 是供 agent 使用的部分，`hook` 由 Claude Code 在会话开始时和修改文件之前运行 |
 | `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`status` 面板的状态，`workspaces`、`terminals`，`theme` 颜色和字体，`terminal_view` 显示一个终端并处理输入，`terminal_painter` 绘制，`links` 找出文字中的网址和路径，`compare` 比较两段文字，`agent_guide` 供 agent 阅读的说明，`edit_confirm` “写入之前确认”的开关；`watchdog` 中断没有响应的 JS，`server_link` 连接和 `catalog` 不提供给 mod |
 | `src/window/shell` | QML 模块 `Cerdr.Shell`，窗口框架：`Main` 焦点、cerdr 自己的操作和提示，`PanelArea` 摆放面板，`PanelSlot` 一个面板、它的标题栏和画在上层的 mod，`DialogBox` 对话框的样子，`Question` 关闭前请用户确认，`Disconnected` 断开后重新连接，`Unusable` 面板里没有能用的 mod，`panel_host` 加载 mod，`plugins` mod 的 C++ 部分 |
@@ -42,7 +42,7 @@ build/bin/cerdr                       # 打开窗口
 - 后台程序增加窗口必需的能力时，在 `connection.cpp` 的 `caps` 中加一项，并在 `server_link.cpp` 中检查，否则新窗口连上旧的后台程序会出现奇怪的现象。
 - 协议有变化时，同时更新 `docs/protocol.md` 和 `tests/protocol_test.py`。测试要在 `local` 和 `remote` 两种方式下都通过。
 - `cerdr hook` 在用户每次修改文件时运行：除了用户的回答，任何问题都不能输出内容或报错，要让 Claude Code 照常询问。不在 cerdr 里时，Claude Code 的表现要与没有安装 cerdr 完全相同，不改动用户的设置。修改后用真正的 Claude Code 检查一次。
-- 工作区只由 `restore` 写入文件，而且总是写几秒以前的样子：关机时各个程序先后结束，照当时的样子写入会丢失要恢复的内容。工作区或面板增加要保存的内容时，同时修改 `Workspaces::saved` 和 `restore`。
+- 工作区只由 `restore` 写入文件，而且总是写几秒以前的样子：关机时各个程序先后结束，照当时的样子写入会丢失要恢复的内容。工作区或面板增加要保存的内容时，在 `workspace.cpp` 的 `workspaceFields` 或 `panelFields` 中加一项，保存和读回都由它决定。
 - 其它机器只能发来应答和 `fromMachine` 中列出的事件，不能让本机执行任何操作。
 
 ## 已知的坑

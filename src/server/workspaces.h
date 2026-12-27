@@ -1,4 +1,4 @@
-// 工作区：每个工作区打开了哪些面板，以及其中 mod 的状态。
+// 全部工作区：新建、打开和关闭面板、移动、换用别的 mod，以及跟随终端的变化。一个工作区的内容见 workspace。
 //
 // 只通过 hub 与终端配合，因此工作区里的终端可以在其它机器上。
 // 规则见 docs/mod-design.md 第 5 节“工作区”。
@@ -13,6 +13,7 @@
 #include "server/catalog.h"
 #include "server/files.h"
 #include "server/hub.h"
+#include "server/workspace.h"
 
 namespace cerdr {
 
@@ -37,42 +38,6 @@ public:
     void onCallMoved(std::function<void(const std::string& call, const std::string& mod)> f) { callMoved_ = std::move(f); }
 
 private:
-    struct Panel {
-        std::string id, function;
-        std::string mod;     // 正在显示它的 mod
-        std::string wanted;  // 打开时选中的 mod，它打不开时与 mod 不同
-        bool switchable = false;  // 见 Choices
-        bool confirms = false;  // 代替 agent 在终端里的询问，见 Choices::confirms
-        std::string area;  // mod 建议的位置
-        Json input = Json::object();
-        std::map<std::string, Json> states;  // 各个 mod 自己保存的内容
-        std::string term;  // 终端面板对应的终端
-        std::string call;  // 等待结果的调用，没有时为空
-        std::string asks;  // 调用请用户做什么，即功能的名称
-        Json describe() const;
-        void show(const std::string& terminal);  // 显示一个终端
-    };
-    struct Workspace {
-        std::string id, name;
-        // 没有终端时使用；其中的终端都结束后，是最后所在的目录
-        std::string folder;
-        GitPlace git;
-        bool reads = false;  // git 由 files_ 读取。folder 来自终端时不是，它可能在其它机器上
-        std::vector<Panel> panels;
-        Arrangement arrangement;  // panels 怎样摆放。增减时只由 insert 和 take 一起修改
-        std::string layout;       // 按哪个 layout 摆放
-        Json basis;               // 当时的 Choices::basis
-        std::string main;         // 以它为主体，不使用 layout 时，是那个面板
-        bool adjusted = false;    // 用户调整过
-        bool local = false;       // 调整只影响这个工作区，没有保存
-        // room 用来决定同一个位置有几个面板时怎样排列
-        void insert(Panel p, const Arrangement::Room& room);
-        void insertMain(Panel p);  // 作为主体
-        void take(std::size_t index);
-        Json describe() const;
-        Json describe(const Panel& p) const;  // 有没有标题栏与其它面板有关
-        bool hasTerminal() const;
-    };
     struct Building;
     struct Restoring;
 
@@ -92,7 +57,6 @@ private:
     void onEvent(const Json& e);
     void termEnded(const std::string& term);
     void adopt();
-    Json saved(const Workspace& w) const;
     void finishRestoring(const std::shared_ptr<Restoring>& all);
 
     // 新建一个终端。完成之前不把新出现的终端当作无主的
@@ -114,6 +78,8 @@ private:
     bool owned(const std::string& term) const;
     void dropCalls(const std::vector<std::string>& calls);
     void removePanel(Workspace& w, std::size_t index);
+    void remove(const Workspace& w);
+    void readGit(Workspace& w);
     void add(Workspace w);
     void publish(const Workspace& w);
 

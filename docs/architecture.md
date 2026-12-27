@@ -33,7 +33,7 @@
 | `terminals` | 终端的创建、输入、画面和 agent 状态 |
 | `commands`、`files` | 替 mod 运行命令；读写文件、监视目录、git 信息 |
 | `catalog` | 登记功能、mod、layout、触发规则和设置。其中 `catalog_files` 读取和检查文件；`choices` 记录用户的选择和对摆放的调整，并决定由哪个 mod 提供功能；`arrangement` 是面板的摆放规则（切分树） |
-| `workspaces` | 工作区和其中的面板 |
+| `workspaces` | 全部工作区：新建、打开和关闭面板、移动、跟随终端的变化。其中 `workspace` 是一个工作区的内容，以及怎样保存和读回 |
 | `restore` | 重启后恢复：什么时候把工作区写入文件，启动时读取并检查目录和对话记录还在不在 |
 | `calls` | 一次功能调用从发起到返回结果的过程；窗口关着时打开它 |
 | `agent_guide` | 供 agent 阅读的说明：什么时候询问用户，写入和更新文件 |
@@ -45,7 +45,7 @@
 - 依赖只有一个方向：`calls` 使用 `catalog` 和 `workspaces`，`restore` 使用 `workspaces`，`workspaces`、`agent_guide`、`claude_hook` 和 `crashes` 使用 `catalog`，`terminals` 和 `workspaces` 通过 `files` 得到所属的项目和 git 分支，所有模块使用 `hub`。其余模块互不依赖，需要配合时由 `server` 连接。
 - `workspaces` 只通过 `hub` 向终端发请求、收事件，不直接引用 `terminals`，因此工作区里的终端可以在其它机器上。
 - 目前 `files` 只提供 git 信息，读写文件在用到时增加。
-- 终端内容（`Terminal`）、状态（`StatusBook`）、`catalog_files`、`choices` 和 `arrangement` 只有逻辑，不涉及网络和进程，可以单独测试。
+- 终端内容（`Terminal`）、状态（`StatusBook`）、`catalog_files`、`choices`、`arrangement` 和 `workspace` 只有逻辑，不涉及网络和进程，可以单独测试。
 
 ### 窗口的模块
 
