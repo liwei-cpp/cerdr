@@ -136,7 +136,7 @@ private slots:
         // 只有一个 mod 能做时，标题栏上只有标题
         openPanel({{"function", "diff.view"}, {"input", QJsonObject{{"repo", repo}}}});
         QTRY_VERIFY(item("review") && item("panelBar"));
-        QCOMPARE(items("panelBar").size(), 1);  // 终端没有
+        QCOMPARE(items("panelBar").size(), 2);  // 旁边的终端也有
         QVERIFY(!item("use-review") || !item("use-review")->isVisible());
         QVERIFY(!item("pin")->isVisible() && item("maximize")->isVisible());
         QTRY_VERIFY(textOf("about").startsWith("2 个文件"));
@@ -151,7 +151,7 @@ private slots:
         }
         QTRY_VERIFY(item("use-review") && item("use-review")->isVisible() && item("use-side-by-side"));
         QVERIFY(item("review"));
-        click("closePanel");
+        clickBar("review", "closePanel");
         QTRY_VERIFY(!item("review") && !item("panelBar"));
         QTRY_VERIFY(findView());
 
@@ -179,7 +179,7 @@ private slots:
         // 从菜单中打开能做同一件事的另一个，是换成它，不是再打开一个。菜单自己没有标题栏
         QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
         QTRY_VERIFY(item("mod-review"));
-        QCOMPARE(items("panelBar").size(), 1);
+        QCOMPARE(items("panelBar").size(), 2);
         QCOMPARE(textOf("note-review"), "代替“左右对照”");
         QCOMPARE(textOf("note-side-by-side"), "已打开");
         QCOMPARE(textOf("note-terminal"), "再开一个（已有 1 个）");
@@ -248,7 +248,7 @@ private slots:
         const int columns = view_->columns();
         const qreal before = item("sideBySide")->width();
         QTRY_VERIFY(item("maximize") && item("maximize")->isVisible());
-        click("maximize");
+        clickBar("side-by-side", "maximize");
         QTRY_COMPARE(item("sideBySide")->width(), item("sideBySide")->window()->width() - 250.0);
         QVERIFY(!view_->isVisible());
         QTRY_VERIFY(item("opinion")->hasActiveFocus());

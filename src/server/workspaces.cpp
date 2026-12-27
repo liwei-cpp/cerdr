@@ -33,7 +33,7 @@ struct Workspaces::Building {
 Json Workspaces::Panel::describe() const {
     const auto state = states.find(mod);
     return {{"panel", id}, {"function", function}, {"mod", mod}, {"input", input},
-            {"state", state != states.end() ? state->second : Json()}, {"call", call}, {"asks", asks}, {"titled", titled},
+            {"state", state != states.end() ? state->second : Json()}, {"call", call}, {"asks", asks}, {"titled", false},
             {"switchable", switchable}, {"confirms", confirms}};
 }
 
@@ -60,13 +60,8 @@ void Workspaces::Workspace::take(std::size_t index) {
 
 Json Workspaces::Workspace::describe(const Panel& p) const {
     Json d = p.describe();
-    const auto same = std::ranges::count_if(panels, [&](const Panel& x) {
-        return p.function.empty() ? x.mod == p.mod : x.function == p.function;
-    });
-    // 做同一件事的有几个时，都要有标题栏，用来分清它们，例如几个终端。
-    // 直接打开的 mod 单独占满工作区时不需要，例如 PDF 阅读器
-    if (same > 1) d["titled"] = true;
-    else if (p.function.empty() && panels.size() == 1) d["titled"] = false;
+    // 单独占满工作区时不需要标题栏，例如终端和 PDF 阅读器，除非能在上面换用别的 mod
+    d["titled"] = panels.size() > 1 || p.switchable;
     return d;
 }
 
@@ -294,7 +289,6 @@ void Workspaces::setCall(Panel& p, const std::string& call) const {
 
 void Workspaces::setMod(Panel& p, const Mod& mod) const {
     p.mod = mod.id;
-    p.titled = catalog_.choices().titled(mod);
     p.switchable = catalog_.choices().switchable(p.function, mod);
 }
 
@@ -317,7 +311,6 @@ void Workspaces::openPanel(const Request& r) {
         if (same->call.empty() || !panel.call.empty()) {
             same->input = panel.input;
             same->function = panel.function;
-            same->titled = panel.titled;
             same->switchable = panel.switchable;
             setCall(*same, panel.call);
             publish(w);

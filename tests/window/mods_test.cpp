@@ -173,14 +173,15 @@ private slots:
         QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("plain"));
         CerdrApi::of(engine_.get())->open("plain");
         QTRY_VERIFY(item("plain") && item("panelBar"));
-        QTRY_COMPARE(textOf("barTitle"), "plain");
+        QTRY_VERIFY(inBar("plain", "barTitle") && inBar("plain", "barTitle")->property("text") == "plain");
+        QCOMPARE(items("panelBar").size(), 2);  // 旁边的终端也有
         QVERIFY(findView());  // 它不需要键盘，仍在终端里
         shot("plain-bar");
 
         // 拖到终端的下面
         const auto place = [&] { return item("plain")->mapToScene({0, 0}); };
         const QPointF before = place();
-        const QPoint from = middle("barTitle"), to = view_->mapToScene({view_->width() / 2, view_->height() - 10}).toPoint();
+        const QPoint from = inBar("plain", "barTitle")->mapToScene({5, 5}).toPoint(), to = view_->mapToScene({view_->width() / 2, view_->height() - 10}).toPoint();
         QTest::mousePress(win_, Qt::LeftButton, {}, from);
         for (int k = 1; k <= 8; ++k) QTest::mouseMove(win_, from + (to - from) * k / 8, 5);
         QTRY_VERIFY(item("shadow") && item("shadow")->isVisible());  // 松手后就在阴影的位置，还没有出现时不移动
@@ -188,7 +189,7 @@ private slots:
         QTRY_VERIFY(place().x() < before.x() - 100 && place().y() > before.y() + 100);
         QTest::qWait(50);
 
-        click("closePanel");
+        clickBar("plain", "closePanel");
         QTRY_COMPARE(workspace(shell)->panels()->count(), 1);
         QTRY_VERIFY(findView());
         QVERIFY(!item("panelBar") || !item("panelBar")->isVisible());
@@ -198,9 +199,9 @@ private slots:
         QTest::qWait(300);
         CerdrApi::of(engine_.get())->open("plain");
         QTRY_VERIFY2(problem().contains("oops"), qPrintable(problem()));
-        QTRY_COMPARE(textOf("barTitle"), "plain");
+        QTRY_VERIFY(inBar("plain", "barTitle") && inBar("plain", "barTitle")->property("text") == "plain");
         QTest::qWait(50);
-        click("closePanel");
+        clickBar("plain", "closePanel");
         QTRY_COMPARE(workspace(shell)->panels()->count(), 1);
         uninstall("plain");
     }
@@ -273,7 +274,7 @@ private slots:
         opened();
         QCOMPARE(textOf("unusableTitle"), "“weak”现在无法使用");
         QVERIFY2(textOf("unusableNote").contains("打开时一直没有响应"), qPrintable(textOf("unusableNote")));
-        QCOMPARE(textOf("barTitle"), "weak");
+        QCOMPARE(inBar("weak", "barTitle")->property("text").toString(), "weak");
         QVERIFY(problem() == textOf("unusableNote") && !item("notice")->isVisible());  // 不重复说明
         shot("unusable");
         QVERIFY(findView());  // 旁边的终端照常使用
@@ -886,7 +887,7 @@ private slots:
             const int number = 1000 + after;
             type(QStringLiteral("echo $((%1 + 1))").arg(number - 1));
             QTRY_VERIFY(shows("\n" + QString::number(number)));
-            QTRY_COMPARE(textOf("barTitle"), "crash-mod");
+            QTRY_VERIFY(inBar("crash-mod", "barTitle") && inBar("crash-mod", "barTitle")->property("text") == "crash-mod");
             shot("mod-crashed");
             // agent 要用它时立即得到失败的结果，不会一直等
             ServerLink* link = CerdrApi::of(engine_.get())->link();

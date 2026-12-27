@@ -81,6 +81,20 @@ QPoint WindowTest::middle(const QString& name) {
     return i ? i->mapToScene({i->width() / 2, i->height() / 2}).toPoint() : QPoint(-1, -1);
 }
 
+QQuickItem* WindowTest::inBar(const QString& mod, const QString& name) const {
+    for (QQuickItem* bar : items("panelBar"))
+        if (const auto* p = bar->property("target").value<PanelInfo*>(); p && p->mod() == mod && bar->isVisible())
+            return items(name, bar).value(0);
+    return nullptr;
+}
+
+void WindowTest::clickBar(const QString& mod, const QString& name) {
+    win_->grabWindow();
+    const QQuickItem* i = inBar(mod, name);
+    QVERIFY2(i && i->isVisible(), qPrintable(mod + " 的标题栏上没有 " + name));
+    QTest::mouseClick(win_, Qt::LeftButton, {}, i->mapToScene({i->width() / 2, i->height() / 2}).toPoint());
+}
+
 void WindowTest::shot(const char* name) {
     const QString d = qEnvironmentVariable("CERDR_SHOTS");
     if (!d.isEmpty()) win_->grabWindow().save(d + "/" + name + ".png");

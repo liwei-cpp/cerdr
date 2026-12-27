@@ -157,7 +157,6 @@ public:
             }
             m.multiple = flag(j, "multiple");
             m.background = flag(j, "background");
-            m.bar = !j.contains("bar") || flag(j, "bar");
             if (const auto it = j.find("minimum"); it != j.end()) {
                 if (!it->is_object()) throw FormatError("minimum 应为一个对象");
                 m.minWidth = real(*it, "width", m.minWidth);

@@ -5,7 +5,6 @@
   "icon": "terminal.svg",
   "provides": ["terminal.open"],
   "placement": "main",
-  "bar": false,
   "multiple": true,
   "minimum": { "columns": 80, "rows": 12 }
 }

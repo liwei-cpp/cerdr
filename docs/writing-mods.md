@@ -52,7 +52,6 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 | `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份；`panel`：面板的标题栏，见下文 |
 | `multiple` | `true` 表示同一个工作区中可以打开多个 |
 | `minimum` | 至少要多大才好用，同时打开几个时据此决定左右、上下或标签页，例如 `{ "width": 500, "height": 300 }`，默认 320 × 240；显示终端的可以写 `{ "columns": 80, "rows": 12 }` |
-| `bar` | `false` 表示不要标题栏；同时打开几个时仍然有，用来分清它们，因此 `title` 要能区分内容。默认有标题栏，用来换用别的 mod、放大、拖动和关闭，因此 mod 自己不需要标题和关闭按钮；工作区里只有它一个、又不是通过功能打开时没有 |
 
 mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `triggers.json` 中附带触发规则，例如点击终端里的 PDF 文件名时打开：
 
@@ -151,6 +150,8 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 - `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。鼠标移到网址或文件路径上时显示下划线，单独按住 Ctrl 0.3 秒后全部显示，只包括按触发规则现在有 mod 能打开的，不包括目录；按住 Ctrl 时变成小手，点击后发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
 
 ## 标题栏
+
+工作区里有两个以上的面板时，每个上方都有标题栏，用来换用别的 mod、放大、拖动和关闭，因此 mod 自己不需要标题和关闭按钮，`title` 要能说明内容。只有一个面板时没有，能换用别的 mod 的除外。
 
 提供 `panel.bar`、`scope` 为 `panel` 的 mod 代替自带的标题栏，每个面板各有一份，例子见 [panel-bar](../mods/panel-bar)。高度由根元素的 `implicitHeight` 决定。
 

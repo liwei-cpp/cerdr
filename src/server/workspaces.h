@@ -41,7 +41,7 @@ private:
         std::string id, function;
         std::string mod;     // 正在显示它的 mod
         std::string wanted;  // 打开时选中的 mod，它打不开时与 mod 不同
-        bool titled = false, switchable = false;  // 见 Choices
+        bool switchable = false;  // 见 Choices
         bool confirms = false;  // 代替 agent 在终端里的询问，见 Choices::confirms
         std::string area;  // mod 建议的位置
         Json input = Json::object();

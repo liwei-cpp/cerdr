@@ -1387,7 +1387,7 @@ def test_chosen_and_pinned_mods(_):
         review = lambda: next((f for f in c.req("catalog.get")["functions"] if f["id"] == "x/review"), {"providers": []})
         order = lambda: review()["providers"]
         for id_ in ("one", "two", "three"):  # 逐个安装，顺序就确定了
-            s.mod(id_, provides=["x/review"], bar=id_ != "three")
+            s.mod(id_, provides=["x/review"])
             soon("装上 " + id_, lambda: id_ in order())
         assert order() == ["one", "two", "three"] and review()["pinned"] == ""
 
@@ -1404,9 +1404,10 @@ def test_chosen_and_pinned_mods(_):
         c.req("panel.use", panel=p, mod="one")
         assert mod_panels(c, w)[p]["state"] == "one" and order() == ["one", "two", "three"]
         c.req("panel.use", panel=p, mod="three")
-        assert not mod_panels(c, w)[p]["titled"], "这个 mod 不要标题栏"
+        assert all(x["titled"] for x in panels(c, w)), "旁边的终端也有"
         assert c.req("call.finish", panel=p, output={"summary": "好"}) == {}
         assert c.req("call.wait", call=call)["status"] == "completed" and mod_panels(c, w) == {}
+        assert [x["titled"] for x in panels(c, w)] == [False], "只剩终端时没有标题栏"
 
         # 固定以后，临时换用别的不影响下次
         assert c.req("function.pin", function="x/review", mod="workspaces")["code"] == "no_provider"
@@ -1428,9 +1429,9 @@ def test_chosen_and_pinned_mods(_):
         p = c.req("panel.open", workspace=w, mod="notes")
         assert p["titled"] and not p["switchable"] and c.req("panel.use", panel=p["panel"], mod="one")["code"] == "bad_request"
         assert mod_panels(c, w)[p["panel"]]["titled"]
-        s.mod("clock", bar=False)
+        s.mod("clock", bar=False)  # 以前可以写这一项，现在忽略
         soon("装上 clock", lambda: any(m["id"] == "clock" for m in c.req("catalog.get")["mods"]))
-        assert not c.req("panel.open", workspace=w, mod="clock")["titled"], "这个 mod 不要标题栏"
+        assert c.req("panel.open", workspace=w, mod="clock")["titled"]
         # 单独占满工作区时没有
         alone = c.req("workspace.create", mod="notes")
         [x] = alone["panels"]
@@ -1439,6 +1440,10 @@ def test_chosen_and_pinned_mods(_):
         assert mod_panels(c, alone["workspace"])[x["panel"]]["titled"]
         c.req("panel.close", panel=q)
         assert not mod_panels(c, alone["workspace"])[x["panel"]]["titled"]
+        c.req("workspace.close", workspace=alone["workspace"])
+        # 能换用别的 mod 的，单独一个时也有
+        alone = c.req("workspace.create", function="x/review", input={"repo": "/"})
+        assert [x["titled"] for x in alone["panels"]] == [True], alone
         c.req("workspace.close", workspace=alone["workspace"])
         assert c.req("panel.open", workspace=w, mod="panel-bar")["code"] == "bad_request"
 

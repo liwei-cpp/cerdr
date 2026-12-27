@@ -32,8 +32,6 @@ public:
     Json basis() const;  // 工作区现在按什么摆放，有变化时说明换了 layout 或者调整过
     void restore(const std::string& layout) { adjusted_.erase(layout); }  // 恢复成 layout 写的样子
     Json layout() const;  // 可以保存为新的 layout 文件的内容，包括用户的调整
-    // 面板上方有没有标题栏。窗口框架自己的界面没有，例如菜单
-    bool titled(const Mod& mod) const { return mod.bar && mod.inWorkspace(); }
     // 打开另一个能做同一件事的 mod 时，由它代替这个面板，而不是再打开一个。
     // 能打开多个的除外：两个终端是两件事
     bool switchable(const std::string& function, const Mod& mod) const {

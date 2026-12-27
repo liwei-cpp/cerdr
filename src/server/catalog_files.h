@@ -17,7 +17,6 @@ struct Mod {
     std::string plugin, pluginRevision;  // C++ 部分所在的子目录，没有时为空；其中的文件有变化时随之变化
     std::vector<std::string> provides;
     bool multiple = false, background = false, bundled = false;
-    bool bar = true;  // 上方有标题栏
     // 至少要多大才好用，决定同时打开几个时怎样排列。按像素，或者按终端的列数和行数，后者不为 0 时优先
     double minWidth = 320, minHeight = 240;
     int minColumns = 0, minRows = 0;

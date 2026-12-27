@@ -48,6 +48,9 @@ protected:
     static QList<QQuickItem*> allItems(QQuickItem* from);
     QString textOf(const char* name) const;
     QPoint middle(const QString& name);
+    // 标题栏中的元素。mod 是标题栏所属的面板显示的，在当前的工作区中
+    QQuickItem* inBar(const QString& mod, const QString& name) const;
+    void clickBar(const QString& mod, const QString& name);
     void click(const QString& name) { QTest::mouseClick(win_, Qt::LeftButton, {}, middle(name)); }
     void shot(const char* name);
 
