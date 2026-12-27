@@ -144,16 +144,29 @@ QVariantMap CerdrApi::shortcuts() const {
     return found;
 }
 
-void CerdrApi::trigger(const QString& on, const QVariantMap& values) {
+std::optional<QJsonObject> CerdrApi::ruleFor(const QString& on, const QVariantMap& values) const {
     const QString target = values[on == "click.url" ? "url" : "path"].toString();
     for (const QJsonObject& t : catalog_.triggers()) {
         if (t["on"] != on) continue;
         const QString match = t["match"].toString();
+        if (match.isEmpty()) return t;
+        // 按住 Ctrl 时要对屏幕上的每一处判断，因此留着编译好的
+        auto pattern = patterns_.find(match);
+        if (pattern == patterns_.end()) pattern = patterns_.insert(match, QRegularExpression::fromWildcard(match, Qt::CaseInsensitive));
         // 不含 / 时只比较文件名
-        const QString text = match.contains('/') ? target : target.section('/', -1);
-        if (match.isEmpty() || QRegularExpression::fromWildcard(match, Qt::CaseInsensitive).match(text).hasMatch())
-            return run(t, values);
+        if (pattern->match(match.contains('/') ? target : target.section('/', -1)).hasMatch()) return t;
     }
+    return {};
+}
+
+void CerdrApi::trigger(const QString& on, const QVariantMap& values) {
+    if (const auto rule = ruleFor(on, values)) run(*rule, values);
+}
+
+bool CerdrApi::handles(const QString& on, const QVariantMap& values) const {
+    const auto rule = ruleFor(on, values);
+    const FunctionInfo* f = rule ? catalog_.function((*rule)["call"].toString()) : nullptr;
+    return f && (f->builtin || !f->providers.isEmpty());
 }
 
 void CerdrApi::run(const QJsonObject& t, const QVariantMap& values, const QString& mod) {

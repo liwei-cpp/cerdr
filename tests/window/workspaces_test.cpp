@@ -281,6 +281,18 @@ private slots:
         QVERIFY(!views[0]->plainText().contains("only-" + views[1]->term().section('/', -1) + ' '));
         QVERIFY(!views[1]->plainText().contains("only-" + views[0]->term().section('/', -1) + ' '));
         shot("two-terminals");
+        // 按住 Ctrl 时，没有焦点的那个也显示能点的
+        for (TerminalView* v : views) {
+            QTest::mouseClick(win_, Qt::LeftButton, {}, v->mapToScene({50, 200}).toPoint());
+            QTRY_VERIFY(v->hasActiveFocus());
+            view_ = v;
+            type("clear; echo https://a.cn");
+            QTRY_VERIFY(v->plainText().startsWith("https://a.cn\n"));
+        }
+        QTest::keyPress(win_, Qt::Key_Control, Qt::ControlModifier);
+        QTRY_VERIFY(underlined(views[0], 5, 0) && underlined(views[1], 5, 0));
+        QTest::keyRelease(win_, Qt::Key_Control);
+        QTRY_VERIFY(!underlined(views[0], 5, 0) && !underlined(views[1], 5, 0));
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);  // 只关闭有焦点的面板
         QTRY_COMPARE(workspaces_->current()->terminals().size(), 1);
         QTRY_VERIFY(findView());

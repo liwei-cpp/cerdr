@@ -34,6 +34,13 @@ int buttonOf(Qt::MouseButton b) {
     }
 }
 
+// 点击一处链接对应的触发规则和其中的值
+QString clickOn(const Link& l) { return l.url.isEmpty() ? QStringLiteral("click.path") : QStringLiteral("click.url"); }
+QVariantMap valuesOf(const Link& l) {
+    if (!l.url.isEmpty()) return {{"url", l.url}};
+    return {{"path", l.path}, {"line", l.line}};
+}
+
 }  // namespace
 
 TerminalView::TerminalView(QQuickItem* parent) : QQuickItem(parent) {
@@ -52,6 +59,11 @@ TerminalView::TerminalView(QQuickItem* parent) : QQuickItem(parent) {
     connect(&blink_, &QTimer::timeout, this, [this] {
         blinkOn_ = !blinkOn_;
         update();
+    });
+    ctrlHeld_.setSingleShot(true);
+    ctrlHeld_.setInterval(300);  // 按快捷键时不闪烁
+    connect(&ctrlHeld_, &QTimer::timeout, this, [this] {
+        showAllLinks(QGuiApplication::queryKeyboardModifiers() == Qt::ControlModifier);
     });
     autoScroll_.setInterval(40);
     connect(&autoScroll_, &QTimer::timeout, this, [this] {
@@ -81,6 +93,7 @@ void TerminalView::componentComplete() {
         attached_.clear();
         attach();
     });
+    connect(api, &CerdrApi::modsChanged, this, qOverload<>(&TerminalView::showLinks));  // 能打开的可能变了
     attach();
 }
 
@@ -159,6 +172,11 @@ void TerminalView::itemChange(ItemChange change, const ItemChangeData& data) {
     if (change == ItemDevicePixelRatioHasChanged || (change == ItemSceneChange && data.window))
         updateMetrics();
     if (change == ItemVisibleHasChanged) data.boolValue ? attach() : detach();
+    if (change == ItemVisibleHasChanged && !data.boolValue) showAllLinks(false);
+    if (change == ItemSceneChange) {
+        if (watched_) watched_->removeEventFilter(this);
+        if (watched_ = data.window; watched_) watched_->installEventFilter(this);
+    }
     QQuickItem::itemChange(change, data);
 }
 
@@ -204,7 +222,7 @@ void TerminalView::applyScreen(const QJsonObject& m) {
         emit backgroundChanged();
     }
     mouseMode_ = m["mouse"].toBool();
-    showLink();  // 鼠标下面的内容可能变了
+    showLinks();  // 鼠标下面的内容可能变了
 
     const Cursor before = screen_.cursor;
     screen_.cursor = {};
@@ -338,8 +356,7 @@ void TerminalView::mousePressEvent(QMouseEvent* e) {
     const QPoint cell = cellAt(e->position());
     if (e->button() == Qt::LeftButton && e->modifiers() & Qt::ControlModifier) {
         const Link link = linkAt(cell);
-        if (!link.url.isEmpty()) return emit linkActivated("click.url", {{"url", link.url}});
-        if (!link.path.isEmpty()) return emit linkActivated("click.path", {{"path", link.path}, {"line", link.line}});
+        if (!link.isEmpty()) return emit linkActivated(clickOn(link), valuesOf(link));
     }
     // 程序需要鼠标时交给程序；按住 Shift 仍可选取文字
     if (mouseMode_ && !(e->modifiers() & Qt::ShiftModifier)) {
@@ -408,55 +425,88 @@ void TerminalView::mouseReleaseEvent(QMouseEvent* e) {
 }
 
 // 鼠标所在的网址或路径加下划线，按住 Ctrl 时变成小手，表示点击就会打开
-void TerminalView::showLink(bool ctrl) {
-    QVector<Span> spans;
-    if (hover_) linkAt(cellAt(*hover_), &spans);
+void TerminalView::showLinks(bool ctrl) {
+    QVector<QVector<Row::Range>> shown(screen_.rows.size());
+    const auto show = [&](const Line& line, const Link& link) {
+        int y = -1;
+        for (qsizetype i = link.from; i < link.from + link.size; ++i) {
+            const Cell& c = line.cells[i];
+            if (c.y == y) shown[y].back().to = std::max(shown[y].back().to, c.to);
+            else shown[y = c.y].append({c.from, c.to});
+        }
+    };
+    if (allLinks_)
+        for (int y = 0; y < screen_.rows.size();) {
+            const Line line = lineAt(y);
+            for (const Link& link : linksIn(line)) show(line, link);
+            y = line.last + 1;
+        }
+    bool clickable = false;
+    if (hover_) {
+        Line line;
+        const Link link = linkAt(cellAt(*hover_), &line);
+        clickable = ctrl && !link.isEmpty();
+        if (!allLinks_ && !link.isEmpty()) show(line, link);
+    }
     for (int y = 0; y < screen_.rows.size(); ++y) {
-        const auto span = std::find_if(spans.cbegin(), spans.cend(), [y](const Span& s) { return s.y == y; });
-        const int from = span == spans.cend() ? -1 : span->from, to = span == spans.cend() ? -1 : span->to;
         Row& row = screen_.rows[y];
-        if (row.linkFrom == from && row.linkTo == to) continue;
-        row.linkFrom = from;
-        row.linkTo = to;
+        if (row.links == shown[y]) continue;
+        row.links = std::move(shown[y]);
         row.dirty = true;
         update();
     }
-    const Qt::CursorShape shape = !spans.isEmpty() && ctrl ? Qt::PointingHandCursor
-                                  : mouseMode_             ? Qt::ArrowCursor
-                                                           : Qt::IBeamCursor;
+    const Qt::CursorShape shape = clickable    ? Qt::PointingHandCursor
+                                  : mouseMode_ ? Qt::ArrowCursor
+                                               : Qt::IBeamCursor;
     if (cursor().shape() != shape) setCursor(shape);
 }
 
-void TerminalView::showLink() {
+void TerminalView::showLinks() {
     // Qt 补发的悬停事件中没有 Ctrl 的状态，因此直接查询
-    showLink(hover_ && QGuiApplication::queryKeyboardModifiers() & Qt::ControlModifier);
+    showLinks(hover_ && QGuiApplication::queryKeyboardModifiers() & Qt::ControlModifier);
 }
 
-// 键盘可能在别的面板中，鼠标在这里的时候从窗口得知按下和松开 Ctrl
+void TerminalView::showAllLinks(bool on) {
+    ctrlHeld_.stop();
+    if (allLinks_ == on) return;
+    allLinks_ = on;
+    showLinks();
+}
+
+// 键盘可能在别的面板中，因此从窗口得知按下和松开 Ctrl
 bool TerminalView::eventFilter(QObject* o, QEvent* e) {
-    if (e->type() == QEvent::KeyPress || e->type() == QEvent::KeyRelease)
-        if (static_cast<QKeyEvent*>(e)->key() == Qt::Key_Control) showLink(e->type() == QEvent::KeyPress);
+    const bool press = e->type() == QEvent::KeyPress;
+    if (isVisible() && (press || e->type() == QEvent::KeyRelease)) {
+        const auto* key = static_cast<QKeyEvent*>(e);
+        if (key->key() != Qt::Key_Control) {
+            if (press) showAllLinks(false);  // 是快捷键
+        } else if (!key->isAutoRepeat()) {
+            showAllLinks(false);
+            if (press) ctrlHeld_.start();
+            showLinks(press);
+        }
+    } else if (e->type() == QEvent::FocusOut) {
+        showAllLinks(false);  // 松开时不会再通知这个窗口
+    }
     return QQuickItem::eventFilter(o, e);
 }
 
 void TerminalView::hoverEnterEvent(QHoverEvent* e) {
     hover_ = e->position();
-    if (window()) window()->installEventFilter(this);
-    showLink();
+    showLinks();
     QQuickItem::hoverEnterEvent(e);
 }
 
 void TerminalView::hoverLeaveEvent(QHoverEvent* e) {
     hover_.reset();
-    if (window()) window()->removeEventFilter(this);
-    showLink();
+    showLinks();
     QQuickItem::hoverLeaveEvent(e);
 }
 
 void TerminalView::hoverMoveEvent(QHoverEvent* e) {
     const QPoint cell = cellAt(e->position());
     hover_ = e->position();
-    showLink();
+    showLinks();
     if (!mouseMode_) return;
     if (cell == lastCell_) return;
     lastCell_ = cell;
@@ -521,11 +571,8 @@ QString TerminalView::plainText() const {
     return all;
 }
 
-// 长的网址会折成几行：一行写满，并且下一行从第一列开始时，看作连在一起
-Link TerminalView::linkAt(QPoint cell, QVector<Span>* spans) const {
-    const TerminalInfo* t = CerdrApi::of(this)->terminals()->find(term_);
-    if (!t || cell.y() >= screen_.rows.size()) return {};
-    constexpr int kMaxRows = 8;
+// 一行写满，并且下一行从第一列开始时，看作连在一起
+TerminalView::Line TerminalView::lineAt(int y) const {
     const auto full = [this](int y) {
         QVector<int> columns;
         const QString s = rowText(y, &columns);
@@ -535,30 +582,41 @@ Link TerminalView::linkAt(QPoint cell, QVector<Span>* spans) const {
         const QString s = rowText(y, nullptr);
         return !s.isEmpty() && !s.front().isSpace() && full(y - 1);
     };
-    int first = cell.y(), last = cell.y();
-    while (first > 0 && last - first < kMaxRows && continues(first)) --first;
-    while (last + 1 < screen_.rows.size() && last - first < kMaxRows && continues(last + 1)) ++last;
-    QString text;
-    QVector<Span> cells;  // 每个字符所在的格子
-    qsizetype position = -1;
-    for (int y = first; y <= last; ++y) {
+    int first = y;
+    while (first > 0 && continues(first)) --first;
+    Line line;
+    line.last = y;
+    while (line.last + 1 < screen_.rows.size() && continues(line.last + 1)) ++line.last;
+    for (int row = first; row <= line.last; ++row) {
         QVector<int> columns;
-        const QString s = rowText(y, &columns);
-        if (y == cell.y())
-            for (qsizetype i = 0; i < columns.size() && columns[i] <= cell.x(); ++i) position = text.size() + i;
-        text += s;
-        for (qsizetype i = 0; i < columns.size(); ++i)
-            cells.append({y, columns[i], i + 1 < columns.size() ? std::max(columns[i], columns[i + 1] - 1) : columns[i]});
-        if (y == cell.y() && (columns.isEmpty() || cell.x() > columns.back() + 1)) return {};
+        line.text += rowText(row, &columns);
+        if (columns.isEmpty()) continue;
+        const Run& end = screen_.rows[row].runs.back();
+        columns.append(end.x + int(end.attr & Attr::Cluster ? 1 : end.points.size()) * end.cw);
+        for (qsizetype i = 0; i + 1 < columns.size(); ++i)
+            line.cells.append({row, columns[i], std::max(columns[i], columns[i + 1] - 1)});
     }
-    if (position < 0) return {};
-    const Link link = findLink(text, position, t->cwd());
-    if (spans && !link.isEmpty())
-        for (const Span& s : std::as_const(cells).mid(link.from, link.size)) {
-            if (spans->isEmpty() || spans->back().y != s.y) spans->append(s);
-            else spans->back().to = std::max(spans->back().to, s.to);
-        }
-    return link;
+    return line;
+}
+
+QVector<Link> TerminalView::linksIn(const Line& line) const {
+    CerdrApi* const api = CerdrApi::of(this);
+    const TerminalInfo* t = api->terminals()->find(term_);
+    if (!t) return {};
+    QVector<Link> links = findLinks(line.text, t->cwd());
+    links.removeIf([api](const Link& l) { return !api->handles(clickOn(l), valuesOf(l)); });
+    return links;
+}
+
+Link TerminalView::linkAt(QPoint cell, Line* line) const {
+    if (cell.y() >= screen_.rows.size()) return {};
+    const Line all = lineAt(cell.y());
+    if (line) *line = all;
+    for (qsizetype i = 0; i < all.cells.size(); ++i)
+        if (const Cell& c = all.cells[i]; c.y == cell.y() && c.from <= cell.x() && cell.x() <= c.to)
+            for (const Link& l : linksIn(all))
+                if (l.from <= i && i < l.from + l.size) return l;
+    return {};
 }
 
 QSGNode* TerminalView::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {

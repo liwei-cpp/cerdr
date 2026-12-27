@@ -3,19 +3,9 @@
 #include <QDir>
 #include <QRegularExpression>
 #include <QUrl>
+#include <algorithm>
 
 namespace {
-
-// 包含 position 的那一处匹配，from 是它的开头
-QString matchAt(const QRegularExpression& pattern, const QString& text, qsizetype position, qsizetype& from) {
-    for (auto it = pattern.globalMatch(text); it.hasNext();) {
-        const auto m = it.next();
-        if (m.capturedStart() > position || position >= m.capturedEnd()) continue;
-        from = m.capturedStart();
-        return m.captured();
-    }
-    return {};
-}
 
 // 句子的标点不属于网址；括号只在成对时保留，例如维基百科的网址
 QString trimmed(QString s) {
@@ -30,29 +20,39 @@ QString trimmed(QString s) {
 
 }  // namespace
 
-Link findLink(const QString& text, qsizetype position, const QString& folder) {
+QVector<Link> findLinks(const QString& text, const QString& folder) {
     static const QRegularExpression url(R"((?:https?|file)://[^\s<>"'`，。；、）」》”]+)");
     static const QRegularExpression path(R"([^\s<>"'`|()\[\]{}，。；：、（）「」《》“”]+)");
     static const QRegularExpression numbered(R"(^(.+?):(\d+)(?::\d+)?:?$)");
     static const QRegularExpression named(R"(^[^/].*\.[A-Za-z][A-Za-z0-9]{0,9}$)");
 
-    Link link;
-    QString found = trimmed(matchAt(url, text, position, link.from));
-    link.size = found.size();
-    if (found.startsWith("file://")) link.path = QUrl(found).toLocalFile();
-    else link.url = found;
-    if (!found.isEmpty()) return link;
-
-    found = matchAt(path, text, position, link.from);
-    link.size = trimmed(found).size();
-    if (const auto m = numbered.match(found); m.hasMatch()) {
-        found = m.captured(1);
-        link.line = m.captured(2).toInt();
+    QVector<Link> links;
+    for (auto it = url.globalMatch(text); it.hasNext();) {
+        const auto m = it.next();
+        const QString found = trimmed(m.captured());
+        Link link{.from = m.capturedStart(), .size = found.size()};
+        if (found.startsWith("file://")) link.path = QUrl(found).toLocalFile();
+        else link.url = found;
+        links.append(link);
     }
-    found = trimmed(found);
-    // 普通的文字不算：要么含有 /，要么像文件名
-    if (!(found.contains('/') && found != "/") && !named.match(found).hasMatch()) return {};
-    if (found.startsWith("~/")) found = QDir::homePath() + found.mid(1);
-    link.path = QDir::cleanPath(QDir::isAbsolutePath(found) ? found : folder + '/' + found);
-    return link;
+    const qsizetype urls = links.size();
+    for (auto it = path.globalMatch(text); it.hasNext();) {
+        const auto m = it.next();
+        const auto inUrl = [&m](const Link& l) { return l.from < m.capturedEnd() && m.capturedStart() < l.from + l.size; };
+        if (std::any_of(links.cbegin(), links.cbegin() + urls, inUrl)) continue;
+        QString found = m.captured();
+        Link link{.from = m.capturedStart(), .size = trimmed(found).size()};
+        if (const auto n = numbered.match(found); n.hasMatch()) {
+            found = n.captured(1);
+            link.line = n.captured(2).toInt();
+        }
+        found = trimmed(found);
+        // 普通的文字不算：要么含有 /，要么像文件名
+        if (!(found.contains('/') && !found.endsWith('/')) && !named.match(found).hasMatch()) continue;
+        if (found.startsWith("~/")) found = QDir::homePath() + found.mid(1);
+        link.path = QDir::cleanPath(QDir::isAbsolutePath(found) ? found : folder + '/' + found);
+        if ((folder + '/').startsWith(link.path + '/')) continue;
+        links.append(link);
+    }
+    return links;
 }

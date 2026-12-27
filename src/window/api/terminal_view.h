@@ -94,13 +94,21 @@ private:
     void extendSelection(QPointF pos);
     QPoint cellAt(QPointF pos) const;
     QString rowText(int y, QVector<int>* columns) const;
-    // 网址可能折成几行，spans 是每一行中的位置
-    struct Span {
+    // 长的网址会折成几行，这里是连在一起的几行
+    struct Cell {
         int y, from, to;
     };
-    Link linkAt(QPoint cell, QVector<Span>* spans = nullptr) const;
-    void showLink(bool ctrl);
-    void showLink();
+    struct Line {
+        QString text;
+        QVector<Cell> cells;  // 每个字符所在的格子
+        int last = 0;         // 最后一行
+    };
+    Line lineAt(int y) const;
+    QVector<Link> linksIn(const Line& line) const;  // 只包括现在有办法打开的
+    Link linkAt(QPoint cell, Line* line = nullptr) const;
+    void showLinks(bool ctrl);
+    void showLinks();
+    void showAllLinks(bool on);
     void pasteText(const QString& text);
 
     QPointer<ServerLink> link_;
@@ -122,6 +130,9 @@ private:
     bool selecting_ = false, dragged_ = false;
     int reportedButton_ = 0;
     std::optional<QPointF> hover_;  // 鼠标的位置，不在这里时为空
+    QPointer<QQuickWindow> watched_;  // 从它得知按下和松开 Ctrl
+    QTimer ctrlHeld_;
+    bool allLinks_ = false;  // 单独按住 Ctrl 时，显示全部能点的
     qreal wheelRest_ = 0;
     double lastPaintMs_ = 0;
     int lastPaintRows_ = 0, paintCount_ = 0;

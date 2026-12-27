@@ -11,6 +11,12 @@
 
 class TerminalTest : public WindowTest {
     Q_OBJECT
+    // 能打开文件的 mod。没有它时，文件的路径不显示为能点
+    void installEditor() {
+        installMod("editor", "\"provides\": [\"text.edit\"]", "Panel { }\n");
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("editor"));
+    }
+
 private slots:
     void typing() {
         type("echo Hello-$((40+2))");
@@ -191,8 +197,11 @@ private slots:
 
     void links() {
         const auto at = [](const QString& text, const QString& part) {
-            const Link l = findLink(text, text.indexOf(part) + 1, "/work");
-            return l.url + l.path + (l.line ? ":" + QString::number(l.line) : QString());
+            const qsizetype position = text.indexOf(part) + 1;
+            for (const Link& l : findLinks(text, "/work"))
+                if (l.from <= position && position < l.from + l.size)
+                    return l.url + l.path + (l.line ? ":" + QString::number(l.line) : QString());
+            return QString();
         };
         QCOMPARE(at("见 https://a.cn/x_(y)?q=1。然后", "a.cn"), "https://a.cn/x_(y)?q=1");
         QCOMPARE(at("(https://a.cn/x).", "a.cn"), "https://a.cn/x");
@@ -201,11 +210,14 @@ private slots:
         QCOMPARE(at("⏺ Update(src/../a.h)", "a.h"), "/work/a.h");
         QCOMPARE(at("file:///tmp/a%20b.pdf", "tmp"), "/tmp/a b.pdf");
         QCOMPARE(at("~/notes.md.", "notes"), QDir::homePath() + "/notes.md");
+        QCOMPARE(at("/work/a", "work"), "/work/a");
+        for (const char* folder : {"/work", "/work/", "src/", "../"}) QCOMPARE(at(folder, ""), QString());  // 是目录
         for (const char* plain : {"hello world", "3.14", "a / b"}) QCOMPARE(at(plain, "").isEmpty(), true);
     }
 
     // 能点的文字看得出来：鼠标移上去有下划线，按住 Ctrl 时变成小手
     void linksLookClickable() {
+        installEditor();
         type("clear; echo '见 src/a.cpp:20 结束'");
         QTRY_VERIFY(view_->plainText().startsWith("见 src/a.cpp:20 结束"));
         const auto move = [&](int x, int y, Qt::KeyboardModifiers mods) {
@@ -225,18 +237,7 @@ private slots:
         QTest::keyRelease(win_, Qt::Key_Control);
         QTRY_COMPARE(shape(), Qt::IBeamCursor);
 
-        // 有一行像素从头到尾都是同一种颜色，并且不是背景
-        const auto underlined = [&](int x, int y) {
-            const QImage image = win_->grabWindow();
-            const QRect r = view_->mapRectToScene(view_->cellRect(x, y)).toRect();
-            for (int py = r.center().y(); py <= r.bottom(); ++py) {
-                const QColor c = image.pixelColor(r.left(), py);
-                bool all = c != view_->background();
-                for (int px = r.left(); px < r.right(); ++px) all = all && image.pixelColor(px, py) == c;
-                if (all) return true;
-            }
-            return false;
-        };
+        const auto underlined = [&](int x, int y) { return WindowTest::underlined(view_, x, y); };
         // 从头到尾，包括行号，不包括两边
         move(5, 0, {});
         QTRY_VERIFY(underlined(5, 0));
@@ -261,6 +262,65 @@ private slots:
         // 离开终端
         QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, {}, QPoint(20, win_->height() / 2));
         QTRY_VERIFY(!underlined(5, 0) && !underlined(5, 1));
+    }
+
+    // 单独按住 Ctrl 一会儿，屏幕上能点的都有下划线，不论鼠标在哪里
+    void ctrlShowsLinks() {
+        const auto underlined = [&](int x, int y) { return WindowTest::underlined(view_, x, y); };
+        const auto hold = [&] { QTest::keyPress(win_, Qt::Key_Control, Qt::ControlModifier); };
+        const auto release = [&] { QTest::keyRelease(win_, Qt::Key_Control); };
+        QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, {}, QPoint(20, win_->height() / 2));
+        installEditor();
+        type("clear; echo 'src/a.cpp:20 plain https://a.cn/b. ~/说明 end'; sleep 1.5; echo lib/z.h");
+        QTRY_VERIFY(view_->plainText().startsWith("src/a.cpp:20 plain"));
+        QVERIFY(!underlined(5, 0));
+        hold();
+        QVERIFY(!underlined(5, 0));  // 不是立即显示
+        QTRY_VERIFY(underlined(5, 0));
+        shot("links");
+        // 路径 0–11，网址 19–32，不包括句号，汉字占两格 35–40
+        for (const int x : {0, 11, 19, 32, 35, 38, 40}) QVERIFY2(underlined(x, 0), qPrintable(QString::number(x)));
+        for (const int x : {12, 14, 18, 33, 34, 41, 43}) QVERIFY2(!underlined(x, 0), qPrintable(QString::number(x)));
+        QTRY_VERIFY(view_->plainText().contains("\nlib/z.h"));  // 按住期间新的输出
+        QTRY_VERIFY(underlined(3, 1));
+        release();
+        QTRY_VERIFY(!underlined(5, 0) && !underlined(19, 0) && !underlined(3, 1));
+
+        // 没有 mod 能打开的不显示，点击时与普通文字相同
+        hold();
+        QTRY_VERIFY(underlined(5, 0));
+        QVERIFY(QDir(config() + "/mods/editor").removeRecursively());
+        QTRY_VERIFY(!CerdrApi::of(engine_.get())->catalog()->mod("editor"));
+        QTRY_VERIFY(!underlined(5, 0) && underlined(19, 0));  // 网址由系统打开
+        QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, view_->mapToScene(view_->cellRect(5, 0).center()).toPoint());
+        QTest::qWait(100);
+        QCOMPARE(problem(), QString());
+        release();
+        installEditor();
+        QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, {}, QPoint(20, win_->height() / 2));
+
+        // 快捷键不显示，已经显示的也收起
+        hold();
+        QTest::keyClick(win_, Qt::Key_L, Qt::ControlModifier);
+        QTest::qWait(500);
+        QVERIFY(!underlined(5, 0));
+        release();
+        type("clear; echo src/a.cpp");
+        QTRY_VERIFY(view_->plainText().startsWith("src/a.cpp\n"));
+        hold();
+        QTRY_VERIFY(underlined(5, 0));
+        QTest::keyClick(win_, Qt::Key_Shift, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(!underlined(5, 0));
+        release();
+        // 按住时切换到别的窗口，松开时这个窗口不知道
+        hold();
+        QTRY_VERIFY(underlined(5, 0));
+        QFocusEvent out(QEvent::FocusOut), in(QEvent::FocusIn);
+        QCoreApplication::sendEvent(win_, &out);
+        QTRY_VERIFY(!underlined(5, 0));
+        QCoreApplication::sendEvent(win_, &in);
+        release();
+        QTRY_VERIFY(findView());
     }
 
     // 手动检查其它程序的界面：设置 CERDR_TEST_COMMAND 和 CERDR_SHOTS 后查看截图

@@ -25,7 +25,11 @@ public:
     struct Row {
         QVector<Run> runs;
         int selectFrom = -1, selectTo = -1;
-        int linkFrom = -1, linkTo = -1;  // 鼠标所在的网址或路径，加下划线
+        struct Range {
+            int from, to;
+            bool operator==(const Range&) const = default;
+        };
+        QVector<Range> links;  // 现在显示为能点的网址和路径，加下划线
         bool dirty = true;
     };
     struct Cursor {

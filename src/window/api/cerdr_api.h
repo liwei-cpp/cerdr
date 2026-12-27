@@ -1,8 +1,12 @@
 // mod 能使用的全部能力的入口，在 QML 中写作 Cerdr.xxx。
 // 增加一种能力时，在这里增加一个对象（docs/architecture.md 第 1 节）。
 #pragma once
+#include <QHash>
+#include <QJsonObject>
 #include <QObject>
+#include <QRegularExpression>
 #include <QtQml/qqmlregistration.h>
+#include <optional>
 
 #include "agent_guide.h"
 #include "catalog.h"
@@ -92,6 +96,7 @@ public:
     void start(const QString& function, const QVariantMap& input, const QString& mod);
     void press(const QString& function, const QString& mod);
     bool hasButton(const QString& function) const;
+    bool handles(const QString& on, const QVariantMap& values) const;  // trigger 能不能做到：有规则，也有能用的 mod
     QPointer<PanelInfo> activePanel;  // 用户正在使用的面板
     QString startFolder;              // 启动时所在的目录
 
@@ -107,6 +112,7 @@ signals:
 
 private:
     void openPanel(QJsonObject params);
+    std::optional<QJsonObject> ruleFor(const QString& on, const QVariantMap& values) const;
     QVariant variable(const QString& name, const QVariantMap& values) const;
 
     ServerLink link_;
@@ -118,5 +124,6 @@ private:
     EditConfirm confirm_;
     Watchdog watchdog_;
     QVariantMap settings_;
+    mutable QHash<QString, QRegularExpression> patterns_;
     bool safe_ = false;
 };

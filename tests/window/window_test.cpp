@@ -119,6 +119,19 @@ bool WindowTest::findView() {
     return view_ && view_->hasActiveFocus();
 }
 
+// 下半格中有一行像素从头到尾都是同一种颜色，并且不是背景
+bool WindowTest::underlined(TerminalView* v, int x, int y) {
+    const QImage image = v->window()->grabWindow();
+    const QRect r = v->mapRectToScene(v->cellRect(x, y)).toRect();
+    for (int py = r.center().y(); py <= r.bottom(); ++py) {
+        const QColor c = image.pixelColor(r.left(), py);
+        bool all = c != v->background();
+        for (int px = r.left(); px < r.right(); ++px) all = all && image.pixelColor(px, py) == c;
+        if (all) return true;
+    }
+    return false;
+}
+
 void WindowTest::type(const QString& s) {
     for (const QChar c : s) {
         if (c.unicode() < 0x80) {

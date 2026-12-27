@@ -334,8 +334,8 @@ void TerminalPainter::buildRow(QSGNode* node, const Row& row) {
         if (r.attr & Attr::Strike) addRect(front, x, baseline_ * 0.68, w, line_, color);
         if (r.attr & Attr::Overline) addRect(front, x, 0, w, line_, color);
     }
-    if (row.linkFrom >= 0)
-        addRect(front, row.linkFrom * cellW_, under, (row.linkTo - row.linkFrom + 1) * cellW_, line_, QColor::fromRgb(QRgb(fg_)));
+    for (const auto& [from, to] : row.links)
+        addRect(front, from * cellW_, under, (to - from + 1) * cellW_, line_, QColor::fromRgb(QRgb(fg_)));
     if (row.selectFrom >= 0)
         addRect(back, row.selectFrom * cellW_, 0, (row.selectTo - row.selectFrom + 1) * cellW_, cellH_,
                 QColor::fromRgb(QRgb(kSelection)));
