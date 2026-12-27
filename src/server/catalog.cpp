@@ -13,6 +13,7 @@ namespace fs = std::filesystem;
 namespace cerdr {
 namespace {
 constexpr std::uint64_t kSettleMs = 120;  // 保存文件常分成几步，等停止变化后再读取
+constexpr std::uint64_t kLookMs = 3000;   // 不能监视时，隔这么久自己读取一次
 }
 
 Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateFile)
@@ -159,8 +160,8 @@ void Catalog::setSafe(bool safe) {
     apply(readCatalog(dirs_, data_, safe_));
 }
 
-void Catalog::changed() {
-    uv_timer_start(delay_.get(), [](uv_timer_t* t) { static_cast<Catalog*>(t->data)->reload(); }, kSettleMs, 0);
+void Catalog::reloadAfter(std::uint64_t ms) {
+    uv_timer_start(delay_.get(), [](uv_timer_t* t) { static_cast<Catalog*>(t->data)->reload(); }, ms, 0);
 }
 
 void Catalog::reload() {
@@ -215,7 +216,7 @@ void Catalog::announce(const Json& before) {
 }
 
 void Catalog::watch() {
-    bool added = false;
+    bool added = false, missing = false;
     std::map<CatalogData::Folder, Handle<uv_fs_event_t>> next;
     for (const auto& f : data_.folders) {
         if (const auto it = watches_.find(f); it != watches_.end()) {
@@ -226,14 +227,18 @@ void Catalog::watch() {
         uv_fs_event_init(loop_, h.get());
         h->data = this;
         if (uv_fs_event_start(
-                h.get(), [](uv_fs_event_t* h, const char*, int, int) { static_cast<Catalog*>(h->data)->changed(); },
-                f.path.c_str(), 0) == 0)
+                h.get(), [](uv_fs_event_t* h, const char*, int, int) { static_cast<Catalog*>(h->data)->reloadAfter(kSettleMs); },
+                f.path.c_str(), 0) == 0) {
             added = true;
-        next.emplace(f, std::move(h));
+            next.emplace(f, std::move(h));
+        } else {
+            missing = true;  // 系统给每个用户的数量有限，可能被别的程序用完。下次读取时再试
+        }
     }
     watches_ = std::move(next);
     // 读取之后、开始监视之前可能又有变化，再读取一次
-    if (added) changed();
+    if (added) reloadAfter(kSettleMs);
+    else if (missing && !uv_is_active(reinterpret_cast<uv_handle_t*>(delay_.get()))) reloadAfter(kLookMs);
 }
 
 }  // namespace cerdr

@@ -419,6 +419,37 @@ def test_choice_of_mods(_):
         assert next(m for m in latest()["mods"] if m["id"] == "terminal")["bundled"]
 
 
+def test_files_that_cannot_be_watched(_):
+    """系统的文件监视被别的程序用完时，仍然能发现新的 mod；有空余以后恢复监视。"""
+    apart = ["unshare", "--user", "--map-current-user", "--keep-caps"]  # 只限制其中的程序，不影响用户的
+    if subprocess.run([*apart, "true"], stderr=subprocess.DEVNULL).returncode != 0:
+        return print("跳过：这台机器不能单独限制文件监视的数量", flush=True)
+
+    class Limited(OwnServer):
+        through = [*apart, "sh", "-c", """
+            limit=/proc/sys/user/max_inotify_instances
+            echo 0 > $limit || exit 1
+            ( (for i in $(seq 200); do [ -e "$0" ] && break; sleep 0.1; done; echo 100 > $limit) & )
+            exec "$@" """]
+
+        def start(self, **more):
+            self.through = [*Limited.through, self.base + "/free"]
+            super().start(**more)
+
+    with Limited() as s:
+        c = s.client()
+        known = lambda: {m["id"]: m["title"] for m in c.req("catalog.get")["mods"]}
+        time.sleep(0.5)  # 启动时的读取已经结束
+        s.mod("one")
+        soon("自己检查", lambda: "one" in known(), 6)
+        s.mod("one", title="改过")
+        soon("再次检查", lambda: known()["one"] == "改过", 6)
+        open(s.base + "/free", "w").close()
+        time.sleep(3.6)
+        s.mod("two")
+        soon("恢复监视", lambda: "two" in known(), 1)
+
+
 def test_function_files(_):
     with OwnServer() as s:
         define = {"id": "acme/db.query", "version": 1, "title": "查询", "description": "查询数据库", "input": {}}

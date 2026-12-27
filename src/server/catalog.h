@@ -32,7 +32,7 @@ private:
     void reload();
     void apply(CatalogData data);
     void watch();
-    void changed();
+    void reloadAfter(std::uint64_t ms);
     void failed(const Request& r);
     void saveLayout(const Request& r);
     void saveState() const;
