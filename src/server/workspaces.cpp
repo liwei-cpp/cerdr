@@ -28,6 +28,7 @@ struct Workspaces::Building {
     std::vector<Json> rest;  // 还没有处理的面板，格式与 layout 中相同
     bool main = false;       // 其中只有一个，作为主体
     bool started = false;    // 已经有一个终端
+    std::string note;        // 已经新建，但是有需要告诉用户的
 };
 
 Workspaces::Workspaces(Hub& hub, Catalog& catalog, Files& files)
@@ -114,6 +115,20 @@ void Workspaces::create(const Request& r) {
             b->rest.insert(b->rest.end(), static_cast<std::size_t>(std::max(s->open, 0)),
                            {{"function", s->function}, {"mod", s->mod}, {"input", s->input}});
     }
+    if (!r.params.contains("worktree") || !r.params["worktree"].is_object()) return build(b);
+    // 先新建 worktree。可能要很久，期间出现的终端与它无关
+    Json p{{"folder", b->workspace.folder}, {"branch", text(r.params["worktree"], "branch")}};
+    if (r.params.contains("machine")) p["machine"] = r.params["machine"];
+    hub_.call(r.clientSerial(), "worktree.create", std::move(p), [this, b](const Json& made, const RequestError* e) {
+        if (e) return b->request.fail(e->code, e->what());
+        b->workspace.folder = text(made, "folder");
+        b->workspace.used({text(b->request.params, "machine", std::string(kLocalMachine)), text(made, "path"), text(made, "project"), "cerdr"});
+        b->note = text(made, "note");
+        build(b);
+    });
+}
+
+void Workspaces::build(const std::shared_ptr<Building>& b) {
     ++starting_;  // 整个过程中出现的终端都可能属于它
     buildNext(b);
 }
@@ -139,7 +154,8 @@ void Workspaces::buildNext(const std::shared_ptr<Building>& b) {
         return prepare(b->request, std::move(panel), std::move(p), [this, b](Panel ready, const RequestError* e) {
             if (e && !b->started) {
                 --starting_;
-                b->request.fail(e->code, e->what());
+                const auto& made = b->workspace.worktrees;
+                b->request.fail(e->code, e->what() + (made.empty() ? "" : "。已经新建了 worktree：" + made[0].path));
                 return adopt();
             }
             if (!e) {
@@ -166,7 +182,9 @@ void Workspaces::finishBuilding(const std::shared_ptr<Building>& b) {
         readGit(w);
     }
     add(w);
-    b->request.ok(w.describe());
+    Json d = w.describe();
+    if (!b->note.empty()) d["note"] = b->note;
+    b->request.ok(std::move(d));
     --starting_;
     adopt();
 }
@@ -211,6 +229,34 @@ void Workspaces::readGit(Workspace& w) {
 void Workspaces::add(Workspace w) {
     workspaces_.push_back(std::move(w));
     publish(workspaces_.back());
+    noteEntered(workspaces_.back());
+}
+
+// 记下其中的终端现在所在的 git worktree
+void Workspaces::noteEntered(Workspace& w) {
+    for (const Panel& p : w.panels)
+        if (const auto info = terms_.find(p.term); info != terms_.end())
+            noteWorktree(w, p.term, text(info->second, "repo"), text(info->second, "project"));
+}
+
+void Workspaces::noteWorktree(Workspace& w, const std::string& term, const std::string& path, const std::string& project) {
+    const auto address = TermAddr::parse(term);
+    if (!address || path.empty() || project.empty() || path == project) return;  // 主仓库不是
+    const std::string machine = address->machine();
+    const bool own = address->isLocal() && path.starts_with(catalog_.worktreeFolder() + "/");
+    if (!w.used({machine, path, project, own ? "cerdr" : path.starts_with(project + "/.claude/worktrees/") ? "claude" : ""})) return;
+    publish(w);
+    // 子 agent 没有改动时，它的会自动删除，不能越积越多
+    Json paths = Json::array();
+    for (const Worktree& t : w.worktrees)
+        if (t.machine == machine) paths.push_back(t.path);
+    hub_.call(0, "worktree.missing", {{"machine", machine}, {"paths", paths}}, [this, id = w.id, machine](const Json& ok, const RequestError* e) {
+        const auto it = std::ranges::find(workspaces_, id, &Workspace::id);
+        if (e || it == workspaces_.end()) return;
+        const auto gone = ok.at("missing").get<std::vector<std::string>>();
+        if (std::erase_if(it->worktrees, [&](const Worktree& t) { return t.machine == machine && std::ranges::find(gone, t.path) != gone.end(); }))
+            publish(*it);
+    });
 }
 
 // ---- 面板 ----
@@ -293,6 +339,7 @@ void Workspaces::openPanel(const Request& r) {
         it->insert(std::move(ready), room);
         publish(*it);
         r.ok(it->describe(it->panels.back()));
+        noteEntered(*it);
     });
 }
 
@@ -484,8 +531,17 @@ void Workspaces::restart(const Request& r) {
 void Workspaces::onEvent(const Json& e) {
     const std::string type = text(e, "t");
     if (type == "term.info") {
-        terms_[text(e, "term")] = e;
+        const std::string term = text(e, "term");
+        terms_[term] = e;
+        for (Workspace& w : workspaces_)
+            if (std::ranges::find(w.panels, term, &Panel::term) != w.panels.end())
+                noteWorktree(w, term, text(e, "repo"), text(e, "project"));
         adopt();
+    } else if (type == "term.worktree") {
+        const std::string term = text(e, "term");
+        for (Workspace& w : workspaces_)
+            if (std::ranges::find(w.panels, term, &Panel::term) != w.panels.end())
+                noteWorktree(w, term, text(e, "path"), text(e, "project"));
     } else if (type == "term.exit") {
         if (!flag(e, "kept")) termEnded(text(e, "term"));
     } else if (type == "machine.offline") {

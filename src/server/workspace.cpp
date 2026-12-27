@@ -5,9 +5,12 @@
 #include "common/address.h"
 
 namespace cerdr {
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Worktree, machine, path, project, by)
+
 namespace {
 
-// 要保存的内容只在这里列出，保存和读回都用它
+// 要保存的内容只在这里列出，保存和读回都用它。以后增加的写在 later 中，原来保存的文件里没有
 template <class P, class F>
 void panelFields(P& p, F field) {
     field("panel", p.id);
@@ -17,8 +20,8 @@ void panelFields(P& p, F field) {
     field("area", p.area);
     field("states", p.states);
 }
-template <class W, class F>
-void workspaceFields(W& w, F field) {
+template <class W, class F, class G>
+void workspaceFields(W& w, F field, G later) {
     field("workspace", w.id);
     field("name", w.name);
     field("folder", w.folder);
@@ -27,6 +30,7 @@ void workspaceFields(W& w, F field) {
     field("main", w.main);
     field("adjusted", w.adjusted);
     field("local", w.local);
+    later("worktrees", w.worktrees);
 }
 
 auto writeTo(Json& to) {
@@ -34,6 +38,9 @@ auto writeTo(Json& to) {
 }
 auto readFrom(const Json& from) {
     return [&from](const char* key, auto& value) { from.at(key).get_to(value); };
+}
+auto readIfPresent(const Json& from) {
+    return [&from](const char* key, auto& value) { if (from.contains(key)) from.at(key).get_to(value); };
 }
 
 // 终端中可以恢复的部分
@@ -91,11 +98,18 @@ Json Workspace::describe() const {
     Json list = Json::array();
     for (const Panel& p : panels) list.push_back(describe(p));
     return {{"workspace", id}, {"name", name}, {"folder", folder}, {"project", git.project}, {"repo", git.repo},
-            {"panels", list}, {"tree", arrangement.describe()}, {"adjusted", adjusted}};
+            {"panels", list}, {"tree", arrangement.describe()}, {"adjusted", adjusted}, {"worktrees", worktrees}};
 }
 
 bool Workspace::hasTerminal() const {
     return std::ranges::any_of(panels, [](const Panel& p) { return !p.term.empty(); });
+}
+
+bool Workspace::used(Worktree worktree) {
+    if (std::ranges::any_of(worktrees, [&](const Worktree& x) { return x.machine == worktree.machine && x.path == worktree.path; }))
+        return false;
+    worktrees.push_back(std::move(worktree));
+    return true;
 }
 
 // ---- 保存和读回 ----
@@ -121,13 +135,13 @@ Json Workspace::save(const std::map<std::string, Json>& terms) const {
         list.push_back(std::move(one));
     }
     Json saved{{"panels", list}, {"arrangement", kept.arrangement.whole()}};
-    workspaceFields(kept, writeTo(saved));
+    workspaceFields(kept, writeTo(saved), writeTo(saved));
     return saved;
 }
 
 Workspace Workspace::load(const Json& saved, std::vector<std::pair<std::string, Json>>& terminals) {
     Workspace w;
-    workspaceFields(w, readFrom(saved));
+    workspaceFields(w, readFrom(saved), readIfPresent(saved));
     w.arrangement = Arrangement::fromWhole(saved.at("arrangement"));
     for (const Json& one : saved.at("panels")) {
         Panel p;

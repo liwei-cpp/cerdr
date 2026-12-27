@@ -1629,7 +1629,7 @@ def test_confirm_switch(_):
         both = variable()
         session, plugin = both.split(":")
         with open(session + "/hooks/hooks.json") as f:
-            assert list(json.load(f)["hooks"]) == ["SessionStart"], "关闭以后，修改文件时不能运行任何 hook"
+            assert list(json.load(f)["hooks"]) == ["SessionStart", "SubagentStart"], "关闭以后，修改文件时不能运行任何 hook"
         with open(plugin + "/hooks/hooks.json") as f:
             [entry] = json.load(f)["hooks"]["PreToolUse"]
         assert entry["matcher"] == "Edit|Write" and entry["hooks"][0]["timeout"] > 3600, entry

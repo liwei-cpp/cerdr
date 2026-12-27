@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "server/arrangement.h"
-#include "server/git_place.h"
+#include "common/git_place.h"
 #include "server/json.h"
 
 namespace cerdr {
@@ -28,6 +28,13 @@ struct Panel {
     void show(const std::string& terminal);  // 显示一个终端
 };
 
+// 用过的 git worktree，不论由谁新建。它可能已经删除，其余内容用到时向 git 查询
+struct Worktree {
+    std::string machine, path;
+    std::string project;  // 主仓库所在的目录
+    std::string by;       // 由谁新建：cerdr、claude，不知道时为空
+};
+
 struct Workspace {
     std::string id, name;
     // 没有终端时使用；其中的终端都结束后，是最后所在的目录
@@ -41,6 +48,7 @@ struct Workspace {
     std::string main;         // 以它为主体，不使用 layout 时，是那个面板
     bool adjusted = false;    // 用户调整过
     bool local = false;       // 调整只影响这个工作区，没有保存
+    std::vector<Worktree> worktrees;  // 按开始使用的顺序
     // room 用来决定同一个位置有几个面板时怎样排列
     void insert(Panel p, const Arrangement::Room& room);
     void insertMain(Panel p);  // 作为主体
@@ -48,6 +56,8 @@ struct Workspace {
     Json describe() const;
     Json describe(const Panel& p) const;  // 有没有标题栏与其它面板有关
     bool hasTerminal() const;
+    // 记下用过的 worktree，返回是不是第一次用
+    bool used(Worktree worktree);
 
     // 重启后可以恢复的内容，没有可以恢复的面板时为空。terms 是所有终端的信息
     Json save(const std::map<std::string, Json>& terms) const;

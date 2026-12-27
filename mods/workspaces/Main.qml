@@ -16,7 +16,8 @@ Panel {
         for (const w of order) {
             const group = w.urgency > 0 ? "" : w.machine + w.project
             if (group !== last)
-                headers.push({ y: next, waiting: group === "", text: group === "" ? qsTr("等你处理") : projectName(w.project, projects) })
+                headers.push({ y: next, waiting: group === "", text: group === "" ? qsTr("等你处理") : projectName(w.project, projects),
+                               folder: group !== "" && canBranch(w) ? w.project : "" })
             if (group !== last) next += headerHeight
             last = group
             y[w.id] = next
@@ -28,6 +29,16 @@ Panel {
     // 有需要处理的，而且现在看不到
     readonly property bool elsewhere: Cerdr.workspaces.waiting.some(
         w => w !== Cerdr.workspaces.current || w.panels.items.some(p => p.urgency > 0 && p.hidden))
+
+    // 能不能从它的目录新建 git worktree：在本机的 git 仓库中
+    function canBranch(w) { return w.machine === "local" && w.branch !== "" }
+    function newWorktree(folder) {
+        return { text: qsTr("新的 worktree…"), run: () => Cerdr.call("workspace.new", { folder: folder, worktree: true }) }
+    }
+    function menuOf(w) {
+        const items = [{ text: qsTr("改名"), run: () => root.editing = w }, { text: qsTr("关闭"), run: () => Cerdr.workspaces.close(w) }]
+        return canBranch(w) ? [newWorktree(w.folder)].concat(items) : items
+    }
 
     function rowHeight(w) { return w.urgency > 0 ? 72 : detail(w) ? 52 : 34 }
     // 项目的目录名。有同名的项目时加上所在的目录，以便区分
@@ -106,6 +117,11 @@ Panel {
                 elide: Text.ElideRight
                 color: modelData.waiting ? Cerdr.theme.waiting : Cerdr.theme.textDim
                 font.pixelSize: Cerdr.theme.smallFontSize
+                TapHandler {
+                    enabled: modelData.folder !== ""
+                    acceptedButtons: Qt.RightButton
+                    onTapped: at => menu.open(parent, at.position, [root.newWorktree(parent.modelData.folder)])
+                }
             }
         }
         Repeater {
@@ -126,6 +142,10 @@ Panel {
                 TapHandler {
                     onTapped: Cerdr.workspaces.select(row.workspace)
                     onDoubleTapped: root.editing = row.workspace
+                }
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: at => menu.open(row, at.position, root.menuOf(row.workspace))
                 }
 
                 Rectangle {
@@ -239,5 +259,11 @@ Panel {
                 }
             }
         }
+    }
+
+    PopupMenu {
+        id: menu
+        objectName: "workspaceMenu"
+        anchors.fill: parent
     }
 }

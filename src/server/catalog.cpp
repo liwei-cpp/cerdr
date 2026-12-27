@@ -1,3 +1,4 @@
+#include "common/paths.h"
 #include "server/catalog.h"
 
 #include "server/background.h"
@@ -151,6 +152,12 @@ Json Catalog::describe() const {
     for (const auto& p : data_.problems) problems.push_back(p);
     return {{"mods", mods}, {"functions", functions}, {"layout", layout}, {"toolbar", choices_.toolbar()},
             {"triggers", data_.triggers}, {"settings", data_.settings}, {"problems", problems}, {"safe", safe_}};
+}
+
+std::string Catalog::worktreeFolder() const {
+    std::string own = expandHome(text(data_.settings, "worktreeFolder", worktreesDir()));
+    while (own.size() > 1 && own.ends_with('/')) own.pop_back();
+    return own;
 }
 
 // 安全模式由最近打开的窗口决定。自带的内容很少，直接读取，不必让窗口等待通知

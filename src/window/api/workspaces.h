@@ -227,7 +227,8 @@ public:
     Q_INVOKABLE void select(WorkspaceInfo* w);
     Q_INVOKABLE void selectNext(int step);
     Q_INVOKABLE void selectWaiting();
-    // what：folder、command（为空时打开 shell）、name；指定 mod 时以它为主体，不打开终端。完成后调用 done(错误说明)，成功时为空
+    // what：folder、command（为空时打开 shell）、name；指定 mod 时以它为主体，不打开终端；指定 worktree 时先从 folder
+    // 新建一个 git worktree，在其中打开，它的 branch 可以为空，由 cerdr 取名。完成后调用 done(错误说明)，成功时为空
     Q_INVOKABLE void create(const QVariantMap& what, const QJSValue& done = {});
     // 其中有未完成的工作时，先由窗口请用户确认
     Q_INVOKABLE void close(WorkspaceInfo* w);

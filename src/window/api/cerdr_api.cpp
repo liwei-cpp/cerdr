@@ -7,7 +7,7 @@
 
 CerdrApi::CerdrApi(QObject* parent)
     : QObject(parent), link_(this), catalog_(&link_, this), terminals_(&link_, this),
-      workspaces_(&link_, &terminals_, this), theme_(this), guide_(&link_, this), confirm_(&link_, this),
+      workspaces_(&link_, &terminals_, this), worktrees_(&link_, this), theme_(this), guide_(&link_, this), confirm_(&link_, this),
       watchdog_(this) {
     // 依次请求，工作区的内容到达时，它用到的终端和 mod 都已经就绪
     connect(&link_, &ServerLink::readyChanged, this, [this] {

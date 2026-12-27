@@ -18,6 +18,7 @@
 #include "server/restore.h"
 #include "server/terminals.h"
 #include "server/workspaces.h"
+#include "server/worktrees.h"
 
 namespace cerdr {
 
@@ -42,6 +43,7 @@ private:
     Workspaces workspaces_;
     Calls calls_;
     Commands commands_;
+    Worktrees worktrees_;
     AgentGuide guide_;
     ClaudeHook hook_;
     Crashes crashes_;

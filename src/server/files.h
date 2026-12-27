@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-#include "server/git_place.h"
+#include "common/git_place.h"
 
 namespace cerdr {
 

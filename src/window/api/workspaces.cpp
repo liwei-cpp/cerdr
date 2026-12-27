@@ -423,10 +423,10 @@ void Workspaces::create(const QVariantMap& what, const QJSValue& done) {
     link_->request("workspace.create", QJsonObject::fromVariantMap(p),
                    [this, done](const QJsonObject& ok, const QString& error) {
                        // 先通知调用者：切换工作区时，它所在的面板可能会关闭
-                       if (done.isCallable())
-                           done.call({error});
-                       else if (!error.isEmpty())
-                           emit failed(error);
+                       // 等待期间用户可能已经关掉了它，这时由窗口提示
+                       const bool told = done.isCallable() && !done.call({error}).isError();
+                       const QString note = error.isEmpty() ? ok["note"].toString() : told ? QString() : error;
+                       if (!note.isEmpty()) emit failed(note);
                        if (error.isEmpty()) setCurrent(put(ok));
                    });
 }

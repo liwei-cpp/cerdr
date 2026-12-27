@@ -14,6 +14,8 @@ std::string expandHome(const std::string& path);
 std::string configDir();
 // cerdr 自己记录的内容，例如 mod 的安装顺序，可用 CERDR_STATE_DIR 指定
 std::string stateDir();
+// 默认在这里新建 git worktree。其中有用户的工作，因此不与 stateDir 放在一起；指定了 CERDR_STATE_DIR 时在它里面
+std::string worktreesDir();
 // Claude Code 的设置目录，可能不存在
 std::string claudeDir();
 // 随程序提供的 mod、功能和 layout

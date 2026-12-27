@@ -68,6 +68,14 @@ Terminals::Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir)
         s.setResume(program, resumeFrom(r.params));
         r.ok();
     });
+    // 其中的程序说明它使用了一个 git worktree，而这个终端没有进入，例如交给子 agent 的。由工作区记录
+    hub.onRequest("term.worktree", [this](const Request& r) {
+        const std::string path = text(r.params, "path"), project = text(r.params, "project");
+        if (!owns(r.params)) throw RequestError("bad_request", "这个程序不在终端 " + text(r.params, "term") + " 里");
+        if (!path.starts_with('/') || !project.starts_with('/')) throw RequestError("bad_request", "path 和 project 应为绝对路径");
+        hub_.broadcast({{"t", "term.worktree"}, {"term", find(r.params).addr().str()}, {"path", path}, {"project", project}});
+        r.ok();
+    });
     hub.onRequest("term.rename", [this](const Request& r) {
         Session& s = find(r.params);
         s.rename(text(r.params, "name"));
@@ -89,7 +97,7 @@ Terminals::Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir)
     hub.onDrained([this](Connection& c) {
         for (auto& [id, s] : sessions_) s->drained(c);
     });
-    for (const char* type : {"term.info", "term.exit", "term.bell"})
+    for (const char* type : {"term.info", "term.exit", "term.bell", "term.worktree"})
         hub.allowRemoteEvent(type, Hub::Audience::Everyone);
     for (const char* type : {"term.screen", "clipboard.write"})
         hub.allowRemoteEvent(type, Hub::Audience::Viewers);

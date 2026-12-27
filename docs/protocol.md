@@ -30,6 +30,7 @@
 | `term.detach`、`term.close` | `term` | |
 | `term.owns` | `term`；`terminal`：一个程序所在的终端，是内核给出的编号 | `owns`：是不是这个终端 |
 | `term.resume` | `term`；`pid`：报告的程序，它的控制终端必须是这个；`argv`：重启后用来继续的命令；`file`：这个文件不存在时不能继续；`fresh`：这时改用的命令 | 由终端里的程序说明怎样恢复它，再次报告时替换。程序结束后作废。见 [mod-design.md](mod-design.md) 第 5 节“重启后恢复” |
+| `term.worktree` | `term`；`terminal`：同 `term.owns`；`path`、`project`：git worktree 和它的主仓库的目录 | 由终端里的程序说明它使用了一个 git worktree，而这个终端没有进入，例如交给子 agent 的。不在这个终端里的程序不能报告 |
 | `term.rename` | `term`、`name`（为空时恢复显示标题） | 终端信息 |
 | `term.copy` | `term` | `text`：选中的文字 |
 | `term.read` | `term` | `text`：全部文字，包括历史输出 |
@@ -41,7 +42,10 @@
 | `mod.failed` | `mod`、`revision`、`message`、`function`；`kept`：仍在显示它的上一个版本 | 由窗口发出：打不开一个 mod。`mod`：应当换成哪个，可能为空。文件修改之前不再选它，`kept` 时除外；`message` 列入 `problems` |
 | `mod.retry` | `mod` | 用户要求再试一次打不开的或停用的 mod：忘掉失败的记录，用到它的面板换回来并重新加载。再次失败时由窗口报告 |
 | `catalog.get` | `safe`：是否只使用自带的内容，省略时不改变 | 见“mod 和 layout” |
-| `workspace.create` | `folder`、`name`、`command` 或 `argv`、`machine`、尺寸、`attach`；后几项用于其中的第一个终端。指定 `mod` 或 `function`（以及 `input`）时以它为主体，不使用 layout，没有终端 | 工作区信息 |
+| `workspace.create` | `folder`、`name`、`command` 或 `argv`、`machine`、尺寸、`attach`；后几项用于其中的第一个终端。指定 `mod` 或 `function`（以及 `input`）时以它为主体，不使用 layout，没有终端。指定 `worktree`（`{branch}`，可以为空）时，先用 `worktree.create` 从 `folder` 新建一个，在其中打开；不能新建时返回它的错误，没有新建工作区 | 工作区信息；`note` 同 `worktree.create`，没有要告诉用户的时没有这一项 |
+| `worktree.look` | `folder`、`machine` | 目录在 git 仓库中的位置：`repo`（所在的工作目录）、`branch`、`project`（主仓库），不在仓库中时都为空；`changes`：有几处还没有提交的改动。目录不存在时返回错误 `no_folder` |
+| `worktree.missing` | `paths`、`machine` | `missing`：其中已经不在的 worktree |
+| `worktree.create` | `folder`、`machine`；`branch`：可以为空，这时自动取名 | 从 `folder` 现在的提交新建一个 git worktree，见 [mod-design.md](mod-design.md) 第 5 节“独立的 worktree”。`path`、`branch`、`project`；`folder`：原来在子目录中时是其中的同一个子目录，否则与 `path` 相同；`note`：已经新建，但 `.worktreeinclude` 中的文件没有全部复制的原因，没有时为空。错误：`no_repo`、`no_commit`、`bad_branch`、`branch_in_use`、`no_folder`、`no_git`、`failed` |
 | `workspace.list` | | `workspaces`：工作区信息的数组；`current`：用户最近查看的工作区 |
 | `workspace.select`、`workspace.close` | `workspace` | |
 | `workspace.resize` | `workspace`；`path`：切分树中的一层，依次是各层中的次序，`[]` 是最外层；`sizes`：这一层每一份现在的大小（像素） | 用户拖动了分界线。第一个没有指定大小的仍然占用其余的空间；原来按像素的仍按像素，别的按比例；合计超过 60% 时都按比例。与现在的树不符时返回错误 `bad_request` |
@@ -103,13 +107,15 @@
 {"workspace":"w1","name":"","folder":"/home/me/app","project":"","repo":"",
  "panels":[{"panel":"p1","function":"terminal.open","mod":"terminal","input":{"term":"local/t1"},
             "state":null,"call":"","asks":"","titled":false,"switchable":false,"confirms":false}],
- "tree":{"panel":"p1"},"adjusted":false}
+ "tree":{"panel":"p1"},"adjusted":false,
+ "worktrees":[{"machine":"local","path":"/home/me/.local/share/cerdr/worktrees/app/login","project":"/home/me/app","by":"cerdr"}]}
 ```
 
 - 工作区和面板属于本机，不转发给其它机器；其中的终端可以在其它机器上。规则见 [mod-design.md](mod-design.md) 第 5 节。
 - 终端面板的 `input.term` 是它的终端。终端结束时面板关闭，最后一个面板关闭时工作区关闭。
 - 不是由工作区打开的终端，自动得到一个工作区。
 - `folder` 是新建时的目录；其中的终端都结束后，`folder`、`project` 和 `repo` 是最后一个终端所在的位置。
+- `worktrees` 是这个工作区用过的 git worktree，重启后仍在：从 cerdr 新建的、其中的终端进入过的，以及用 `term.worktree` 说明的；记录新的时，去掉已经不在的。`by` 是由谁新建：`cerdr`、`claude`，不知道时为空。
 - `tree` 是怎样摆放这些面板，见下文“切分树”。没有面板时为 `{}`。`adjusted`：用户调整过这个工作区。
 - 用户用 `workspace.resize` 和 `panel.move` 所做的调整由 server 保存，以后打开的面板和新建的工作区照此摆放，规则见 [mod-design.md](mod-design.md) 第 5 节“保存在哪里”。
 - `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。`titled` 表示上方有标题栏：工作区里有几个面板时都有，只有一个时，能换用别的 mod 的才有；`switchable` 表示打开另一个能做同一件事的 mod 时，由它代替这个面板；`confirms` 表示它代替 agent 在终端里的询问，不是用户打开的。
@@ -199,6 +205,7 @@
 | `clipboard.write` | `text`：程序要求写入剪贴板。只发给接上的窗口 |
 | `term.info` | 终端信息有变化 |
 | `term.bell` | 响铃 |
+| `term.worktree` | `path`、`project`：终端里的程序用同名的请求说明的，由工作区记录 |
 | `term.exit` | `code`：退出代码，被信号结束时为 128 加信号编号；`kept`：是否保留画面。保留的终端在关闭时会再发送一次，`kept` 为假 |
 | `machine.offline` | `machine` |
 | `workspace.info` | 工作区信息，新建或有变化时 |

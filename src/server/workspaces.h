@@ -42,6 +42,7 @@ private:
     struct Restoring;
 
     void create(const Request& r);
+    void build(const std::shared_ptr<Building>& b);
     void buildNext(const std::shared_ptr<Building>& b);
     void finishBuilding(const std::shared_ptr<Building>& b);
     void openPanel(const Request& r);
@@ -79,6 +80,8 @@ private:
     void dropCalls(const std::vector<std::string>& calls);
     void removePanel(Workspace& w, std::size_t index);
     void remove(const Workspace& w);
+    void noteEntered(Workspace& w);
+    void noteWorktree(Workspace& w, const std::string& term, const std::string& path, const std::string& project);
     void readGit(Workspace& w);
     void add(Workspace w);
     void publish(const Workspace& w);

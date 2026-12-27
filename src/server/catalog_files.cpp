@@ -10,6 +10,7 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "common/paths.h"
 #include "server/arrangement.h"
 #include "server/fields.h"
 #include "server/text_file.h"
@@ -318,6 +319,13 @@ public:
         out_.settings["newMenu"] = menu.empty() ? normal : menu;
     }
 
+    void worktreeFolder(const fs::path& file) {
+        const auto it = out_.settings.find("worktreeFolder");
+        if (it == out_.settings.end() || (it->is_string() && expandHome(it->get<std::string>()).starts_with('/'))) return;
+        problem(file, "worktreeFolder 应为绝对路径，或者以 ~/ 开头");
+        out_.settings.erase(it);
+    }
+
     void problem(const fs::path& file, const std::string& what) {
         out_.problems.push_back(file.string() + "：" + what);
     }
@@ -434,6 +442,7 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
 
     read.mergeTriggers(safe ? fs::path() : config / "triggers.json", bundled / "triggers.json");
     read.newMenu(config / "settings.json", safe);
+    read.worktreeFolder(config / "settings.json");
 
     std::ranges::sort(out.folders);
     const auto rest = std::ranges::unique(out.folders);

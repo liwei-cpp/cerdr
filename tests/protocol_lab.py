@@ -118,6 +118,35 @@ def in_terminal(c, **more):
     return w["panels"][0]["input"]["term"], w["workspace"]
 
 
+class Repo:
+    """一个 git 仓库，已经有一次提交"""
+
+    def __init__(self, folder):
+        self.folder = os.path.realpath(folder)
+        os.makedirs(self.folder)
+        self.git("init", "-q", "-b", "main")
+        self.write("src/a.txt", "a\n")
+        self.commit()
+
+    def git(self, *args, cwd=None):
+        env = {**ENV, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+        for who in ("AUTHOR", "COMMITTER"):
+            env |= {f"GIT_{who}_NAME": "test", f"GIT_{who}_EMAIL": "test@example.com"}
+        r = subprocess.run(["git", *args], cwd=cwd or self.folder, env=env, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        return r.stdout.strip()
+
+    def write(self, path, text=""):
+        full = f"{self.folder}/{path}"
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w") as f:
+            f.write(text)
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "一次提交")
+
+
 class OwnServer:
     """使用单独设置的 server，测试 mod、功能和 layout 时不影响其它测试"""
     through = []  # 通过另一个程序启动 server
@@ -180,6 +209,8 @@ while read -r what more; do
     unsaved) tell "$more" ;;
     child) tell "$more" ',"agent_id":"a1"' ;;
     nested) report "$more"; setsid -w sh -c '"$CERDR_CLI" hook < "$0"; exit' "$LAB/in.$$"; echo "nested done" ;;
+    sub) printf '{"hook_event_name":"SubagentStart","session_id":"x","agent_id":"a1","cwd":"%s"}' "$more" > "$LAB/in.$$"
+         echo "sub [$(cd "$more" && "$CERDR_CLI" hook < "$LAB/in.$$" 2>&1)] $more" ;;
     say) printf '\033]7501;state=%s\007' "$more" ;;
     quit) exit ;;
     esac

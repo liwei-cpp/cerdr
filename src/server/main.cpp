@@ -14,6 +14,7 @@
 #include "common/launch.h"
 #include "common/paths.h"
 #include "server/server.h"
+#include "server/worktree_job.h"
 
 namespace {
 
@@ -22,6 +23,7 @@ constexpr const char* kUsage =
     "  --dir <目录>           运行目录，默认为系统的用户运行目录\n"
     "  --daemon               在后台运行\n"
     "  --stdio                通过标准输入输出连接本机的 server，供 SSH 使用\n"
+    "  --worktree <JSON>      查看或新建 git worktree，由后台程序自己使用\n"
     "  --machine <名称>=<JSON> 添加一台机器，JSON 是连接命令的参数数组\n";
 
 bool writeAll(int fd, const char* p, std::size_t n) {
@@ -85,6 +87,8 @@ int main(int argc, char** argv) {
                 background = true;
             } else if (a == "--stdio") {
                 stdio = true;
+            } else if (a == "--worktree" && more) {
+                return cerdr::worktreeJob(argv[++i]);
             } else if (a == "--machine" && more) {
                 const std::string s = argv[++i];
                 const auto eq = s.find('=');

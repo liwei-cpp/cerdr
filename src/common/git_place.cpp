@@ -1,4 +1,4 @@
-#include "server/git_place.h"
+#include "common/git_place.h"
 
 #include <filesystem>
 #include <fstream>

@@ -10,6 +10,17 @@
           }
         ]
       }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$CERDR_CLI\" ] && exec \"$CERDR_CLI\" hook; exit 0",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

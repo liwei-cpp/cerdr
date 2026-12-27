@@ -2,7 +2,7 @@ import QtQuick
 import Cerdr
 
 // 新建菜单：选择要运行的程序，或者作为主体的 mod。目录默认与当前终端相同，按 Tab 可以修改。
-// 菜单里只有用户指定的几项，其余的 mod 在“更多…”中查找。
+// 菜单里只有用户指定的几项，其余的 mod 在“更多…”中查找。目录在 git 仓库中时，可以选择新建一个 worktree。
 Panel {
     id: root
     objectName: "newWorkspace"
@@ -21,27 +21,55 @@ Panel {
     property int selected: 0
     property string folder: "~"
     property bool editing: false  // 正在修改目录
+    readonly property string where: editing ? field.text.trim() : folder
+    property var git: null        // where 在 git 仓库中的位置，还没有得到时为空
+    property bool worktree: false  // 新建一个 worktree
+    readonly property bool offered: git ? git.repo !== "" : worktree
+    property bool naming: false   // 正在填写分支名
     property bool busy: false
     property string problem: ""
 
-    focusItem: editing ? field : more ? filter : menu
+    focusItem: naming ? branch : editing ? field : more ? filter : menu
     onRowsChanged: selected = 0
     onSelectedChanged: list.positionViewAtIndex(selected, ListView.Contain)
     Component.onCompleted: {
         const current = Cerdr.workspaces.current
         folder = input.folder || (current && current.folder) || "~"
+        if (input.worktree) useWorktree(true)
+        look()
+    }
+    onWhereChanged: {
+        git = null
+        pause.restart()
+    }
+
+    Timer {  // 等用户停下来再查看
+        id: pause
+        interval: 250
+        onTriggered: root.look()
+    }
+    function look() {
+        const asked = where
+        Cerdr.worktrees.look(asked, result => { if (asked === root.where) git = result || { repo: "" } })
+    }
+    function useWorktree(on) {
+        problem = ""
+        worktree = naming = on
+        focusItem.forceActiveFocus()
     }
 
     function move(step) { if (rows.length > 0) selected = (selected + step + rows.length) % rows.length }
     function showMore(on) {
         filter.text = ""
         more = on
+        naming = false
         if (!on) selected = rows.length - 1
         focusItem.forceActiveFocus()
     }
     function edit(text) {
-        editing = true
         field.text = text
+        editing = true
+        naming = false
         field.forceActiveFocus()
         field.selectAll()
     }
@@ -51,12 +79,16 @@ Panel {
         if (row.more) return showMore(true)
         selected = index
         busy = true
-        const where = editing ? field.text.trim() : folder
-        Cerdr.workspaces.create(Object.assign({}, more ? { mod: row.id } : row, { folder: where }), error => {
+        problem = ""
+        const what = Object.assign({}, more ? { mod: row.id } : row, { folder: where })
+        if (worktree && offered) what.worktree = { branch: branch.text.trim() }
+        Cerdr.workspaces.create(what, error => {
             busy = false
             if (!error) return close()
             problem = error
-            if (!editing) edit(where)
+            if (what.worktree) naming = true
+            else if (!editing) edit(where)
+            focusItem.forceActiveFocus()
         })
     }
 
@@ -71,6 +103,7 @@ Panel {
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) root.run(root.selected)
             else if (number >= 0 && number < Math.min(9, root.choices.length)) root.run(number)
             else if (e.key === Qt.Key_Tab) root.edit(root.folder)
+            else if (e.key === Qt.Key_W && root.offered) root.useWorktree(!root.worktree)
             else if (e.key === Qt.Key_Escape && root.canClose) root.close()
             else e.accepted = false
         }
@@ -94,6 +127,7 @@ Panel {
             Keys.onDownPressed: root.move(1)
             Keys.onTabPressed: root.edit(root.folder)
             Keys.onEscapePressed: root.showMore(false)
+            onActiveFocusChanged: if (activeFocus) root.naming = false
             onAccepted: root.run(root.selected)
         }
         Item { visible: root.more; width: 1; height: 4 }
@@ -102,7 +136,7 @@ Panel {
             width: parent.width
             // 筛选时高度不变，菜单不会跳动；放不下时可以滚动
             height: Math.min((root.more ? root.mods.length : root.rows.length) * 36,
-                             Math.max(108, root.height - (root.editing ? 360 : 180)))
+                             Math.max(108, root.height - (root.editing ? 360 : 180) - (root.offered ? 40 : 0) - (root.worktree ? 70 : 0)))
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: root.rows
@@ -209,6 +243,7 @@ Panel {
                     root.problem = ""
                     root.editing = false
                 }
+                onActiveFocusChanged: if (activeFocus) root.naming = false
                 onAccepted: root.run(root.selected)
             }
             // 其它项目的目录，点击即可填入
@@ -234,6 +269,79 @@ Panel {
                         font.pixelSize: Cerdr.theme.smallFontSize
                     }
                 }
+            }
+        }
+
+        // 直接使用这个目录，还是新建一个 worktree
+        Item {
+            visible: root.offered
+            width: parent.width
+            height: 40
+            Row {
+                x: 6
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                Repeater {
+                    model: [{ text: qsTr("直接使用"), on: false }, { text: qsTr("新的 worktree"), on: true }]
+                    Rectangle {
+                        id: option
+                        required property var modelData
+                        readonly property bool chosen: modelData.on === root.worktree
+                        objectName: modelData.on ? "newWorktree" : "useFolder"
+                        width: optionText.implicitWidth + 16
+                        height: 24
+                        radius: 4
+                        color: chosen ? Cerdr.theme.selected : pointer.hovered ? Cerdr.theme.hover : "transparent"
+                        HoverHandler { id: pointer }
+                        TapHandler { onTapped: root.useWorktree(option.modelData.on) }
+                        Text {
+                            id: optionText
+                            anchors.centerIn: parent
+                            text: option.modelData.text
+                            color: option.chosen ? Cerdr.theme.textStrong : Cerdr.theme.textDim
+                            font.pixelSize: Cerdr.theme.smallFontSize
+                        }
+                    }
+                }
+            }
+            Text {
+                visible: root.focusItem === menu
+                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                text: qsTr("切换  W")
+                color: Cerdr.theme.textDim
+                font.pixelSize: Cerdr.theme.smallFontSize
+            }
+        }
+        Column {
+            visible: root.offered && root.worktree
+            width: parent.width
+            spacing: 6
+            bottomPadding: 4
+            InputField {
+                id: branch
+                objectName: "branch"
+                width: parent.width
+                hint: qsTr("分支名，空着时自动取名")
+                border { color: Cerdr.theme.accent; width: activeFocus ? 1 : 0 }
+                Keys.onUpPressed: root.move(-1)
+                Keys.onDownPressed: root.move(1)
+                Keys.onTabPressed: root.edit(root.where)
+                Keys.onEscapePressed: root.useWorktree(false)
+                onActiveFocusChanged: if (activeFocus) root.naming = true
+                onAccepted: root.run(root.selected)
+            }
+            Text {
+                objectName: "worktreeNote"
+                width: parent.width
+                leftPadding: 12
+                rightPadding: 12
+                wrapMode: Text.Wrap
+                text: root.busy ? qsTr("正在新建…") : !root.git || !root.git.repo ? ""
+                    : qsTr("从 %1 现在的提交开始。").arg(root.git.branch)
+                      + (root.git.changes > 0 ? qsTr("%1 处还没有提交的改动不会带过去。").arg(root.git.changes) : "")
+                textFormat: Text.PlainText
+                color: Cerdr.theme.textDim
+                font.pixelSize: Cerdr.theme.smallFontSize
             }
         }
         Text {

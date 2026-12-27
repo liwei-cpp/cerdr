@@ -26,16 +26,16 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(UV REQUIRED IMPORTED_TARGET libuv)
 
 # 公共部分：协议、地址、路径。不依赖 Qt
-add_library(cerdr_common STATIC src/common/paths.cpp src/common/launch.cpp src/common/process.cpp)
+add_library(cerdr_common STATIC src/common/paths.cpp src/common/launch.cpp src/common/process.cpp src/common/git_place.cpp)
 target_include_directories(cerdr_common PUBLIC src)
 target_include_directories(cerdr_common SYSTEM PUBLIC third_party)
 
 add_executable(cerdr-server
   src/server/main.cpp src/server/server.cpp src/server/connection.cpp
-  src/server/terminal.cpp src/server/pty.cpp src/server/status.cpp src/server/git_place.cpp
+  src/server/terminal.cpp src/server/pty.cpp src/server/status.cpp
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
   src/server/files.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspace.cpp src/server/workspaces.cpp
-  src/server/calls.cpp src/server/commands.cpp src/server/fields.cpp
+  src/server/calls.cpp src/server/commands.cpp src/server/worktrees.cpp src/server/worktree_job.cpp src/server/fields.cpp
   src/server/agent_guide.cpp src/server/claude_hook.cpp src/server/crashes.cpp src/server/resume.cpp src/server/restore.cpp src/server/background.cpp src/server/text_file.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)
 
@@ -86,10 +86,10 @@ if(CERDR_WINDOW)
   # 公开接口：mod 只能使用这个模块
   cerdr_qml_module(cerdr_api Cerdr src/window/api SOURCES
     cerdr_api.h cerdr_api.cpp theme.h object_list.h status.h terminals.h terminals.cpp workspaces.h workspaces.cpp
-    agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
+    agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp worktrees.h worktrees.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
     terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
     links.h links.cpp watchdog.h watchdog.cpp
-    QML TextButton InputField PopupBox)
+    QML TextButton InputField PopupBox PopupMenu)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   # 窗口框架，mod 不能使用
   cerdr_qml_module(cerdr_shell Cerdr.Shell src/window/shell SOURCES
@@ -102,7 +102,7 @@ if(CERDR_WINDOW)
   target_link_libraries(cerdr-window PRIVATE ${window_libraries})
 
   # 窗口测试。每个程序启动自己的 server，可以同时运行；speed 测量速度，要单独运行
-  set(window_tests terminal workspaces mods review speed)
+  set(window_tests terminal workspaces worktrees mods review speed)
   qt_add_library(window_test STATIC tests/window/window_test.h tests/window/window_test.cpp)
   target_link_libraries(window_test PUBLIC ${window_libraries} Qt6::Test)
   target_compile_definitions(window_test PUBLIC CERDR_EXAMPLES="${CMAKE_SOURCE_DIR}/examples"
@@ -125,8 +125,10 @@ add_test(NAME no-qt-in-server COMMAND ${CMAKE_SOURCE_DIR}/tests/no_qt.sh
   $<TARGET_FILE:cerdr-server> $<TARGET_FILE:cerdr>)
 # 终端在本机，以及在有延迟的“模拟远程”上，各运行一遍（docs/architecture.md 第 5 节）
 foreach(where local remote)
-  add_test(NAME protocol-${where} COMMAND python3 -I ${CMAKE_SOURCE_DIR}/tests/protocol_test.py
-    $<TARGET_FILE:cerdr-server> ${where})
+  foreach(topic protocol worktree)
+    add_test(NAME ${topic}-${where} COMMAND python3 -I ${CMAKE_SOURCE_DIR}/tests/${topic}_test.py
+      $<TARGET_FILE:cerdr-server> ${where})
+  endforeach()
 endforeach()
 if(CERDR_WINDOW)
   foreach(name ${window_tests})

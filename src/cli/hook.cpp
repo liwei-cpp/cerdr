@@ -10,6 +10,7 @@
 #include <iterator>
 #include <optional>
 
+#include "common/git_place.h"
 #include "common/process.h"
 
 namespace fs = std::filesystem;
@@ -108,11 +109,20 @@ static void reportSession(const std::string& term, const Json& hook, const std::
                               {"file", hook.value("transcript_path", "")}, {"fresh", {"claude"}}});
 }
 
+// 子 agent 开始工作。它有单独的 git worktree 时，目录这时已经建好，hook 就在其中运行
+static void reportWorktree(const std::string& term, const Json& hook, const std::function<SendRequest()>& connect) {
+    const GitPlace place = gitPlace(hook.value("cwd", ""));
+    const std::uint64_t terminal = terminalAbove(::getppid());
+    if (!terminal || place.repo.empty() || place.repo == place.project) return;
+    connect()("term.worktree", {{"term", term}, {"terminal", terminal}, {"path", place.repo}, {"project", place.project}});
+}
+
 void hookCommand(const std::function<SendRequest()>& connect) {
     const char* term = std::getenv("CERDR_TERM");
     if (!term || !*term) return;
     const Json hook = Json::parse(std::cin);
     if (hook.value("hook_event_name", "") == "SessionStart") return reportSession(term, hook, connect);
+    if (hook.value("hook_event_name", "") == "SubagentStart") return reportWorktree(term, hook, connect);
     // hook 自己没有终端，从它往上找到的是 Claude Code 所在的
     const std::uint64_t terminal = terminalAbove(::getppid());
     if (!terminal) return;

@@ -593,7 +593,7 @@ Claude Code 由 `integrations/claude-code-session` 中的 `SessionStart` hook �
 | 子 agent 使用的 | Claude Code 的 `SubagentStart` hook，它收到的目录就是子 agent 的 worktree |
 | 用户在终端里 `cd` 进去的 | 终端所在的目录 |
 
-- 记在工作区里，重启后仍在。记录的是路径和由谁新建，其余内容用到时向 git 查询；已经不在的忽略。
+- 记在工作区里，重启后仍在。记录的是路径和由谁新建，其余内容用到时向 git 查询。子 agent 没有改动时，它的会自动删除，因此记录新的时去掉已经不在的。
 - 没有记录到的（例如 Claude 自己运行 `git worktree add`，没有进入），在项目的列表中仍然能看到，见下文。
 - hook 与报告会话编号的在同一个插件里，只在 cerdr 的终端里加载，不输出任何内容。
 

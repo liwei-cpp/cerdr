@@ -17,6 +17,7 @@
 #include "theme.h"
 #include "watchdog.h"
 #include "workspaces.h"
+#include "worktrees.h"
 
 class QQmlEngine;
 
@@ -26,6 +27,7 @@ class CerdrApi : public QObject {
     QML_SINGLETON
     Q_PROPERTY(Workspaces* workspaces READ workspaces CONSTANT)
     Q_PROPERTY(Terminals* terminals READ terminals CONSTANT)
+    Q_PROPERTY(Worktrees* worktrees READ worktrees CONSTANT)
     Q_PROPERTY(Theme* theme READ theme CONSTANT)
     Q_PROPERTY(AgentGuide* guide READ guide CONSTANT)
     Q_PROPERTY(EditConfirm* confirm READ confirm CONSTANT)
@@ -76,6 +78,7 @@ public:
 
     Workspaces* workspaces() { return &workspaces_; }
     Terminals* terminals() { return &terminals_; }
+    Worktrees* worktrees() { return &worktrees_; }
     Theme* theme() { return &theme_; }
     AgentGuide* guide() { return &guide_; }
     EditConfirm* confirm() { return &confirm_; }
@@ -119,6 +122,7 @@ private:
     Catalog catalog_;
     Terminals terminals_;
     Workspaces workspaces_;
+    Worktrees worktrees_;
     Theme theme_;
     AgentGuide guide_;
     EditConfirm confirm_;

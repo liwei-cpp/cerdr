@@ -21,13 +21,13 @@ build/bin/cerdr                       # 打开窗口
 
 | 目录 | 内容 |
 |---|---|
-| `src/common` | 协议常量、地址、路径、启动 server，`process` 查看一个程序在哪个终端里 |
-| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和检查文件，`choices` 用户的选择，以及由哪个 mod 提供功能的规则，`arrangement` 面板怎样摆放的规则）；`workspaces` 全部工作区和其中面板的操作（`workspace` 一个工作区的内容，怎样保存和读回）；`calls` 功能调用，`fields` 按定义检查输入和输出；`commands` 替 mod 运行命令；`agent_guide` 供 Claude Code 阅读的说明；`claude_hook` 终端里加载哪些 Claude Code 的插件和“写入之前确认”的开关；`restore` 重启后恢复工作区，`resume` 程序说明的恢复命令；`crashes` 停用使窗口反复崩溃的 mod；`background` 工作线程，`text_file` 读写整个文件 |
-| `src/cli` | `cerdr` 命令，`functions` 是供 agent 使用的部分，`hook` 由 Claude Code 在会话开始时和修改文件之前运行 |
-| `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`status` 面板的状态，`workspaces`、`terminals`，`theme` 颜色和字体，`TextButton`、`InputField`、`PopupBox` 常用的控件，`terminal_view` 显示一个终端并处理输入，`terminal_painter` 绘制，`links` 找出文字中的网址和路径，`compare` 比较两段文字，`agent_guide` 供 agent 阅读的说明，`edit_confirm` “写入之前确认”的开关；`watchdog` 中断没有响应的 JS，`server_link` 连接和 `catalog` 不提供给 mod |
+| `src/common` | 协议常量、地址、路径、启动 server，`process` 查看一个程序在哪个终端里，`git_place` 一个目录在 git 仓库中的位置 |
+| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和检查文件，`choices` 用户的选择，以及由哪个 mod 提供功能的规则，`arrangement` 面板怎样摆放的规则）；`workspaces` 全部工作区和其中面板的操作（`workspace` 一个工作区的内容，怎样保存和读回）；`calls` 功能调用，`fields` 按定义检查输入和输出；`commands` 替 mod 运行命令；`worktrees` 查看和新建 git worktree（实际的工作 `worktree_job` 在单独的进程中进行）；`agent_guide` 供 Claude Code 阅读的说明；`claude_hook` 终端里加载哪些 Claude Code 的插件和“写入之前确认”的开关；`restore` 重启后恢复工作区，`resume` 程序说明的恢复命令；`crashes` 停用使窗口反复崩溃的 mod；`background` 工作线程，`text_file` 读写整个文件 |
+| `src/cli` | `cerdr` 命令，`functions` 是供 agent 使用的部分，`hook` 由 Claude Code 在会话开始、子 agent 开始和修改文件之前运行 |
+| `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`status` 面板的状态，`workspaces`、`terminals`、`worktrees`，`theme` 颜色和字体，`TextButton`、`InputField`、`PopupBox`、`PopupMenu` 常用的控件，`terminal_view` 显示一个终端并处理输入，`terminal_painter` 绘制，`links` 找出文字中的网址和路径，`compare` 比较两段文字，`agent_guide` 供 agent 阅读的说明，`edit_confirm` “写入之前确认”的开关；`watchdog` 中断没有响应的 JS，`server_link` 连接和 `catalog` 不提供给 mod |
 | `src/window/shell` | QML 模块 `Cerdr.Shell`，窗口框架：`Main` 焦点、cerdr 自己的操作和提示，`PanelArea` 摆放面板，`PanelSlot` 一个面板、它的标题栏和画在上层的 mod，`DialogBox` 窗口自己的对话框，`Question` 关闭前请用户确认，`Disconnected` 断开后重新连接，`Unusable` 面板里没有能用的 mod，`panel_host` 加载 mod，`plugins` mod 的 C++ 部分 |
 | `mods`、`functions`、`layouts`、`triggers.json` | 自带的 mod、功能、layout 和触发规则（包括全部快捷键），构建时复制到 `build/share/cerdr` |
-| `integrations` | 只在 cerdr 的终端里加载的 Claude Code 插件，其中的 hook 运行 `cerdr hook`：`claude-code` 写入之前确认，`claude-code-session` 报告会话编号，重启后用来恢复 |
+| `integrations` | 只在 cerdr 的终端里加载的 Claude Code 插件，其中的 hook 运行 `cerdr hook`：`claude-code` 写入之前确认，`claude-code-session` 报告会话编号，重启后用来恢复，以及子 agent 使用的 git worktree |
 | `examples/mods` | 示例 mod，由窗口测试检查能否使用 |
 
 ## 必须遵守
@@ -42,7 +42,7 @@ build/bin/cerdr                       # 打开窗口
 - 后台程序增加窗口必需的能力时，在 `connection.cpp` 的 `caps` 中加一项，并在 `server_link.cpp` 中检查，否则新窗口连上旧的后台程序会出现奇怪的现象。
 - 协议有变化时，同时更新 `docs/protocol.md` 和协议测试（`tests/protocol_test.py`，公共部分在 `protocol_lab.py`；新的主题另建文件，并在 `CMakeLists.txt` 中登记）。测试要在 `local` 和 `remote` 两种方式下都通过。
 - `cerdr hook` 在用户每次修改文件时运行：除了用户的回答，任何问题都不能输出内容或报错，要让 Claude Code 照常询问。不在 cerdr 里时，Claude Code 的表现要与没有安装 cerdr 完全相同，不改动用户的设置。修改后用真正的 Claude Code 检查一次。
-- 工作区只由 `restore` 写入文件，而且总是写几秒以前的样子：关机时各个程序先后结束，照当时的样子写入会丢失要恢复的内容。工作区或面板增加要保存的内容时，在 `workspace.cpp` 的 `workspaceFields` 或 `panelFields` 中加一项，保存和读回都由它决定。
+- 工作区只由 `restore` 写入文件，而且总是写几秒以前的样子：关机时各个程序先后结束，照当时的样子写入会丢失要恢复的内容。工作区或面板增加要保存的内容时，在 `workspace.cpp` 的 `workspaceFields` 或 `panelFields` 中加一项，保存和读回都由它决定。以后增加的用 `later`：用户现有的文件里没有这一项，不能因此丢掉整个工作区。
 - 其它机器只能发来应答和 `fromMachine` 中列出的事件，不能让本机执行任何操作。
 
 ## 已知的坑
@@ -64,6 +64,7 @@ build/bin/cerdr                       # 打开窗口
 - 只设 `enabled: false` 的界面仍会收到“鼠标经过”，而且 Qt 只告诉最上面的一个，下面的就不知道鼠标在上面。画在面板上层的 mod 因此放在高度为 0、`clip` 为真的元素里，见 `PanelHost::cover`。
 - 隐藏的 QML 元素仍会保留键盘焦点。焦点归谁由 `Main.qml` 的 `checkFocus` 统一处理。
 - 删除 mod 的界面前先删除它的 QQmlContext，否则删除过程中绑定会读到空的 `parent`，输出大量警告。
+- 刚建立的界面要到下一帧才排好位置，这之前各项都在同一个地方，测试点击前要等。
 - QTRY_* 每次等待约 50 毫秒，不能用来测量时间。
 - 刚关闭的面板可能还没有删除，`used` 仍指向它；要用 `activeHost()`，不能直接把焦点交给 `used`。
 - QML 的 Repeater 里不要写 `win: win` 这类同名属性，右边取到的是组件自己尚未赋值的属性。
