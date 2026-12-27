@@ -192,7 +192,7 @@ public:
             try {
                 const Json j = readJson(p);
                 if (!j.is_object()) throw FormatError("应为一个对象");
-                for (const std::string part : {"window", "workspace", "toolbar", "placements"}) {
+                for (const std::string part : {"window", "workspace", "panel", "toolbar", "placements"}) {
                     if (!j.contains(part)) continue;
                     if (j[part].is_object() && (part == "window" || part == "workspace")) {
                         tree(j[part], part);

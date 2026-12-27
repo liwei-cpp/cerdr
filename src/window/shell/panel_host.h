@@ -17,6 +17,9 @@ class PanelHost : public QQuickItem {
     Q_PROPERTY(Panel* panel READ panel NOTIFY panelChanged)  // 没有可用的 mod 时为空
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)  // 没有可用的 mod 时，是原因
     Q_PROPERTY(bool retryable READ retryable NOTIFY problemChanged)  // 没有可用的 mod 时，可以再试一次
+    // 设置以后只用来看，画在这么大的范围上：鼠标和键盘都由下面的界面处理，其中的 mod 也不能改变鼠标的样式。
+    // 这时自己的宽和高必须是 0：Qt 处理鼠标时，不在裁剪内容的元素范围内的，连同其中的全部跳过
+    Q_PROPERTY(QSizeF covering READ covering WRITE cover)
     Q_PROPERTY(QQuickItem* substitute MEMBER substitute_)  // 没有可用的 mod 时，由它接收键盘输入
 public:
     using QQuickItem::QQuickItem;
@@ -27,6 +30,9 @@ public:
     Panel* panel() const { return panel_; }
     QString problem() const { return problem_; }
     bool retryable() const;
+    QSizeF covering() const { return covering_; }
+    void cover(const QSizeF& size);
+    QRectF clipRect() const override;
     Q_INVOKABLE void takeFocus();
     // 用户要求再试一次，结果与文件修改以后相同：能用就显示，不能用就再说明原因
     Q_INVOKABLE void retry();
@@ -65,6 +71,7 @@ private:
     QPointer<QQmlContext> context_;
     QString mod_, revision_;          // 正在显示的
     QString failed_, problem_;        // 已经报告过有错误的版本；原因
+    QSizeF covering_;  // 没有设置时无效
     bool recorded_ = false;           // 后台已经记下 failed_
     QPointer<QQuickItem> substitute_;
     QMetaObject::Connection watching_;  // 所在的窗口有没有焦点

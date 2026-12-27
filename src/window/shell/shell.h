@@ -16,6 +16,7 @@ class Shell : public QObject {
     Q_PROPERTY(QJsonObject tree READ tree NOTIFY catalogChanged)  // panels 怎样摆放
     Q_PROPERTY(QVariantList shortcuts READ shortcuts NOTIFY catalogChanged)  // 触发规则中的快捷键
     Q_PROPERTY(PanelInfo* activePanel READ activePanel WRITE setActivePanel NOTIFY activePanelChanged)
+    Q_PROPERTY(QStringList covers READ covers NOTIFY coversChanged)  // 依次画在每个面板上层的 mod
     Q_PROPERTY(ObjectList* overlays READ overlays CONSTANT)  // 临时打开的，盖住工作区，例如新建界面
 public:
     static Shell* create(QQmlEngine* engine, QJSEngine*);
@@ -47,7 +48,10 @@ public:
     }
     Q_INVOKABLE void closePanel(PanelInfo* p);
     // 面板的标题栏，由提供 panel.bar 的 mod 显示
-    Q_INVOKABLE PanelInfo* bar(PanelInfo* p);
+    Q_INVOKABLE PanelInfo* bar(PanelInfo* p) { return attached(p, QStringLiteral("panel.bar"), api_->catalog()->bar()); }
+    // 画在面板上层的一个 mod，见 covers
+    QStringList covers() const { return covers_; }
+    Q_INVOKABLE PanelInfo* cover(PanelInfo* p, const QString& mod) { return attached(p, {}, mod); }
     Q_INVOKABLE void usePanel(PanelInfo* p, const QString& mod) { api_->workspaces()->usePanel(p, mod); }
     Q_INVOKABLE void closeWorkspace(WorkspaceInfo* w) { api_->workspaces()->closeNow(w); }
     Q_INVOKABLE void restartPanel(PanelInfo* p) { api_->workspaces()->restart(p); }
@@ -71,8 +75,12 @@ signals:
     void errorChanged();
     void catalogChanged();
     void activePanelChanged();
+    void coversChanged();
 
 private:
+    // 附在面板 p 上的，没有时建立。标题栏按功能区分，其余的按 mod 区分
+    static PanelInfo* attached(PanelInfo* p, const QString& function, const QString& mod);
+    QStringList covers_;
     void placePanels();
     void updateBars();
     static void clear(ObjectList& list);

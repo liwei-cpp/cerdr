@@ -33,7 +33,7 @@ Panel {
 }
 ```
 
-可以运行的例子：[compact-list](../examples/mods/compact-list)（代替自带的列表）、[pdf-reader](../examples/mods/pdf-reader)（独立的阅读器，带有自己的功能和触发规则）、[side-by-side](../examples/mods/side-by-side)（左右对照地显示代码改动，与自带的审阅提供同一个功能，可以在标题栏上切换）、[code-view](../examples/mods/code-view)（查看代码，用 C++ 着色，要先编译），以及自带的 [mods](../mods)。复制到上面的目录就能使用，换一个 `id` 就能修改：
+可以运行的例子：[compact-list](../examples/mods/compact-list)（代替自带的列表）、[pdf-reader](../examples/mods/pdf-reader)（独立的阅读器，带有自己的功能和触发规则）、[side-by-side](../examples/mods/side-by-side)（左右对照地显示代码改动，与自带的审阅提供同一个功能，可以在标题栏上切换）、[code-view](../examples/mods/code-view)（查看代码，用 C++ 着色，要先编译）、[running-glow](../examples/mods/running-glow)（面板运行时边框发光，要在 layout 中指定），以及自带的 [mods](../mods)。复制到上面的目录就能使用，换一个 `id` 就能修改：
 
 ```sh
 mkdir -p ~/.config/cerdr/mods     # 后台程序第一次启动时也会建立
@@ -49,7 +49,7 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 | `plugin` | C++ 部分的模块名，见下文“C++ 部分” |
 | `provides` | 提供的功能，见 [functions](../functions)。可以没有，用户仍能从工具栏和菜单打开 |
 | `placement` | 建议的位置，由 layout 和用户最终决定：`left`、`main`、`right`（默认）、`top`、`bottom` |
-| `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份；`panel`：面板的标题栏，见下文 |
+| `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份；`panel`：每个面板各有一份，是标题栏或者画在面板上层，见下文 |
 | `multiple` | `true` 表示同一个工作区中可以打开多个 |
 | `minimum` | 至少要多大才好用，同时打开几个时据此决定左右、上下或标签页，例如 `{ "width": 500, "height": 300 }`，默认 320 × 240；显示终端的可以写 `{ "columns": 80, "rows": 12 }` |
 
@@ -161,6 +161,19 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 - `Cerdr.switchMod(target, mod)`：换用另一个 mod，需要时先请用户确认。
 - `Cerdr.pin(功能, mod)`：以后总用这个 mod，`mod` 为空时取消。
 - `Cerdr.closePanel(target)`：关闭，需要时先请用户确认。
+
+## 画在面板上层
+
+`scope` 为 `panel`、不提供 `panel.bar` 的 mod 画在每个面板的上层，例如运行时的动画，例子见 [running-glow](../examples/mods/running-glow)。安装以后不会自己出现，要由 layout 指定：
+
+```json
+"panel": [{ "function": "panel.bar" }, { "mod": "running-glow" }]
+```
+
+- `target` 是所在的面板，`target.status` 是它的状态，成员与上面的 `status` 相同。
+- 大小与面板相同，包括标题栏。背景是透明的，不要画满，否则会挡住内容。
+- 只用来看：鼠标和键盘都由下面的面板处理，这里的 `MouseArea`、`HoverHandler`、`focusItem` 不起作用。
+- 每次重画都要重画整个窗口，动画只在需要时运行，`visible` 为 `false` 时停止。用 `Timer` 控制每秒重画的次数，20 次通常足够。
 
 ## 出错时
 

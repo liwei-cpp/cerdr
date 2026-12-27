@@ -48,6 +48,10 @@ public:
     // 其中的面板用在 panels 中的次序表示
     Json window() const;
 
+    // 每个面板上都有的：标题栏，以及依次画在面板上层的
+    const Mod* bar() const;
+    std::vector<std::string> covers() const;
+
     // 用户主动打开了一个 mod
     void markUsed(const std::string& mod);
     // 用户选择由它提供某个功能

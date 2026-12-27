@@ -15,6 +15,10 @@ Shell::Shell(QQmlEngine* engine, CerdrApi* api) : engine_(engine), api_(api) {
         placePanels();
         updateBars();
         emit catalogChanged();
+        if (const QStringList now = api_->catalog()->covers(); now != covers_) {
+            covers_ = now;
+            emit coversChanged();
+        }
     });
     connect(api->watchdog(), &Watchdog::stopped, this, [api](const QString& mod) {
         if (mod.isEmpty()) emit api->notified(tr("有 mod 一直没有响应，已经中断它正在做的事"));
@@ -43,16 +47,17 @@ void Shell::placePanels() {
     for (const auto& entry : layout) panels_.append(new PanelInfo(entry.toObject(), nullptr, this));
 }
 
-PanelInfo* Shell::bar(PanelInfo* p) {
-    auto* bar = p->findChild<PanelInfo*>(Qt::FindDirectChildrenOnly);
-    if (!bar) bar = new PanelInfo({{"function", "panel.bar"}, {"mod", api_->catalog()->bar()}}, p->workspace(), p, p);
-    return bar;
+PanelInfo* Shell::attached(PanelInfo* p, const QString& function, const QString& mod) {
+    for (auto* i : p->findChildren<PanelInfo*>(Qt::FindDirectChildrenOnly))
+        if (i->function() == function && (!function.isEmpty() || i->mod() == mod)) return i;
+    return new PanelInfo({{"function", function}, {"mod", mod}}, p->workspace(), p, p);
 }
 
 void Shell::updateBars() {
     for (QObject* w : api_->workspaces()->items())
         for (QObject* p : static_cast<WorkspaceInfo*>(w)->panels()->items())
-            if (auto* bar = p->findChild<PanelInfo*>(Qt::FindDirectChildrenOnly)) bar->setMod(api_->catalog()->bar());
+            for (auto* i : p->findChildren<PanelInfo*>(Qt::FindDirectChildrenOnly))
+                if (i->function() == "panel.bar") i->setMod(api_->catalog()->bar());
 }
 
 QVariantList Shell::shortcuts() const {

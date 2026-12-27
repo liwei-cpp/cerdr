@@ -142,8 +142,9 @@ Json Catalog::describe() const {
         functions.push_back(std::move(f));
     }
     layout["window"] = choices_.window();
-    const Mod* bar = choices_.choose("panel.bar");
+    const Mod* bar = choices_.bar();
     layout["bar"] = bar ? bar->id : "";
+    layout["covers"] = choices_.covers();
     layout["id"] = data_.layoutId;
     layout["adjusted"] = choices_.adjusted();
     for (const auto& p : data_.problems) problems.push_back(p);

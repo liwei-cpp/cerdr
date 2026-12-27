@@ -254,6 +254,121 @@ private slots:
         QCOMPARE(waiting(), QStringList());
     }
 
+    // layout 可以指定标题栏，以及画在每个面板上层的 mod。后者只用来看，不影响使用面板
+    void modsOnPanels() {
+        const QString before = current();
+        workspaces_->create({{"folder", "/usr"}});  // 会留下 agent 的状态，不能用公共的
+        QTRY_VERIFY(current() != before && findView());
+        const QString shell = current();
+        auto* api = CerdrApi::of(engine_.get());
+        const auto shown = [&](const char* name) {  // 其它工作区中的也在，只是看不见
+            QList<QQuickItem*> all = items(name);
+            all.removeIf([](const QQuickItem* i) { return !i->isVisible(); });
+            return all;
+        };
+        copyTree(QStringLiteral(CERDR_EXAMPLES "/mods/running-glow"), "mods/running-glow");
+        // 有意做错的：接收鼠标和键盘，改变鼠标的样式
+        installMod("greedy", "\"scope\": \"panel\"",
+                   "Panel {\n  objectName: \"greedy\"\n  property int hits: 0\n  focusItem: keys\n"
+                   "  MouseArea { id: keys; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.WaitCursor\n"
+                   "    onPressed: hits++; onPositionChanged: hits++; Keys.onPressed: hits++; Component.onCompleted: forceActiveFocus() }\n"
+                   "  Timer { running: true; interval: 1; onTriggered: late.model = 1 }\n"  // 加载以后才出现的
+                   "  Repeater { id: late; model: 0; MouseArea { objectName: \"late\"; width: 5000; height: 5000; hoverEnabled: true\n"
+                   "    cursorShape: Qt.WaitCursor; onPressed: hits++; onPositionChanged: hits++; onEntered: hits++ } }\n"
+                   "  TapHandler { onTapped: hits++ }\n  HoverHandler { cursorShape: Qt.WaitCursor; onHoveredChanged: hits++ }\n}\n");
+        installMod("below", "\"placement\": \"right\"",
+                   "Panel {\n  objectName: \"below\"\n  property int taps: 0\n  property string now\n  status: ({ state: now })\n"
+                   "  property alias over: area.containsMouse\n  MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: taps++ }\n}\n");
+        installMod("plain-bar", "\"scope\": \"panel\", \"provides\": [\"panel.bar\"]",
+                   "Panel { objectName: \"plainBar\"; implicitHeight: 20 }\n");
+        QTRY_VERIFY(api->catalog()->mod("plain-bar") && api->catalog()->mod("below") && api->catalog()->mod("greedy"));
+        api->open("below");
+        QTRY_VERIFY(item("below"));
+        QVERIFY(!item("glow") && !item("greedy"));  // 只由 layout 决定，安装以后不会自己出现
+
+        const QString main = QStringLiteral(R"({ "window": [{ "function": "workspace.list", "area": "left", "size": 250 }],
+            "workspace": [{ "function": "terminal.open", "area": "main" }], "panel": [%1] })");
+        write("layouts/glow.json", main.arg(R"({ "function": "panel.bar", "mod": "plain-bar" }, { "mod": "running-glow" }, { "mod": "greedy" })"));
+        write("settings.json", R"({ "layout": "glow" })");
+        QTRY_COMPARE(shown("glow").size(), 2);
+        QTRY_COMPARE(shown("greedy").size(), 2);  // 列表和工具栏上没有
+        QTRY_COMPARE(shown("late").size(), 2);
+        QTRY_COMPARE(shown("plainBar").size(), 2);
+        QVERIFY(!item("panelBar"));
+
+        // 照常输入、点击，鼠标的样式也不变
+        QTRY_VERIFY(findView());
+        type("echo through");
+        QTRY_VERIFY(shows("\nthrough"));
+        const QPoint at = middle("below");
+        QTest::mouseMove(win_, at + QPoint(5, 5));
+        QTest::mouseMove(win_, at);
+        QTRY_COMPARE(win_->cursor().shape(), Qt::PointingHandCursor);
+        QVERIFY(item("below")->property("over").toBool());
+        QTest::mouseClick(win_, Qt::LeftButton, {}, at);
+        QCOMPARE(item("below")->property("taps").toInt(), 1);
+        QTest::mouseMove(win_, view_->mapToScene({200, 200}).toPoint());
+        QTRY_COMPARE(win_->cursor().shape(), Qt::IBeamCursor);
+        for (const QQuickItem* i : shown("greedy")) QCOMPARE(i->property("hits").toInt(), 0);
+
+        // 只有运行中的那个面板在动，结束后停止
+        const auto glow = [&](const QString& mod) -> QQuickItem* {
+            for (QQuickItem* i : shown("glow"))
+                if (i->property("target").value<PanelInfo*>()->mod() == mod) return i;
+            return nullptr;
+        };
+        const auto head = [&](const char* mod) { return glow(mod)->property("head").toReal(); };
+        QCOMPARE(head("below"), 0.0);
+        item("below")->setProperty("now", "working");
+        QTRY_VERIFY(head("below") > 100);
+        QCOMPARE(head("terminal"), 0.0);
+        shot("glow");
+        const QQuickItem* waiting = items("glowWaiting", glow("below")).value(0);
+        QVERIFY(!waiting->isVisible());
+        item("below")->setProperty("now", "blocked");
+        QTRY_VERIFY(waiting->isVisible());
+        shot("glow-waiting");
+        const qreal stopped = head("below");
+        QTest::qWait(150);
+        QCOMPARE(head("below"), stopped);
+        type(report("state=working") + "echo busy");  // 终端里的 agent 也一样
+        QTRY_VERIFY(head("terminal") > 100);
+        workspaces_->create({{"folder", "/"}});  // 看不见时不动
+        QTRY_VERIFY(current() != shell && findView());
+        QPointer<QQuickItem> hidden;
+        for (QQuickItem* i : items("glow"))
+            if (auto* t = i->property("target").value<PanelInfo*>(); t->workspace()->id() == shell && t->mod() == "terminal") hidden = i;
+        QVERIFY(hidden && !hidden->isVisible());
+        const qreal still = hidden->property("head").toReal();
+        QTest::qWait(150);
+        QCOMPARE(hidden->property("head").toReal(), still);
+        WorkspaceInfo* const extra = workspaces_->current();
+        workspaces_->select(workspace(shell));
+        workspaces_->closeNow(extra);
+        QTRY_VERIFY(current() == shell && findView());
+        type(report("state=idle") + "echo rest");
+        QTRY_COMPARE(info(shell)->state(), "idle");
+
+        // 打不开时只是不显示，说明原因，面板照常使用；标题栏总是有
+        installMod("greedy", "\"scope\": \"panel\"", "Panel { oops: 1 }\n");
+        QTRY_VERIFY2(problem().contains("“greedy”有错误"), qPrintable(problem()));
+        QVERIFY(QDir(config() + "/mods/plain-bar").removeRecursively());
+        QTRY_COMPARE(shown("panelBar").size(), 2);
+        QTRY_VERIFY(!item("plainBar"));
+        type("echo fine");
+        QTRY_VERIFY(shows("\nfine"));
+        write("layouts/glow.json", main.arg(""));
+        QTRY_VERIFY(!item("glow") && !item("greedy"));
+        for (const char* mod : {"greedy", "running-glow"}) QVERIFY(QDir(config() + "/mods/" + mod).removeRecursively());
+        QVERIFY(QFile::remove(config() + "/settings.json"));
+        QTRY_COMPARE(api->layout()["id"].toString(), "main");
+        uninstall("below");
+        workspaces_->select(workspace(before));
+        workspaces_->closeNow(workspace(shell));
+        QTRY_VERIFY(current() == before && findView());
+        QTRY_VERIFY2(problem().isEmpty(), qPrintable(problem()));
+    }
+
     // 没有能用的 mod 时，面板中说明原因，可以重新加载。点击它以后，关闭的快捷键关闭的是它，不是终端
     void unusable() {
         const QString shell = current();
@@ -343,12 +458,18 @@ private slots:
 
         // 重新打开窗口时它已经坏了：换成另一个，并说明原因
         QTest::qWait(400);  // 等状态保存
+        const auto version = [&] {
+            const ModInfo* mod = CerdrApi::of(engine_.get())->catalog()->mod("first");
+            return mod ? mod->revision : QString();
+        };
+        const QString good = version();
         engine_.reset();
         installMod("first", fields, "Panel { oops: 1 }\n");
         openWindow();
+        QTRY_VERIFY(!version().isEmpty() && version() != good);  // 后台读到新的文件以后会再试一次
         QTRY_COMPARE(textOf("second"), "empty");
         QTRY_VERIFY2(problem().contains("“first”有错误") && problem().contains("oops"), qPrintable(problem()));
-        QVERIFY(workspaces_->current()->openMods().contains("second") && !workspaces_->current()->openMods().contains("first"));
+        QTRY_VERIFY(workspaces_->current()->openMods().contains("second") && !workspaces_->current()->openMods().contains("first"));
         QVERIFY(save("second"));
 
         installMod("first", fields, notes("first"));

@@ -64,7 +64,7 @@ void PanelHost::componentComplete() {
 
 void PanelHost::geometryChange(const QRectF& now, const QRectF& before) {
     QQuickItem::geometryChange(now, before);
-    if (panel_) panel_->setSize(now.size());
+    if (panel_ && !covering_.isValid()) panel_->setSize(now.size());
 }
 
 void PanelHost::takeFocus() {
@@ -129,6 +129,18 @@ void PanelHost::itemChange(ItemChange change, const ItemChangeData& data) {
         if (data.window) watching_ = connect(data.window, &QWindow::activeChanged, this, &PanelHost::updateSeen);
     }
     if (change == ItemSceneChange || change == ItemVisibleHasChanged) updateSeen();
+}
+
+void PanelHost::cover(const QSizeF& size) {
+    covering_ = size;
+    setEnabled(false);
+    setClip(true);
+    if (panel_) panel_->setSize(size);
+}
+
+// 只是为了不接收鼠标才设为裁剪，不能真的裁掉。超出面板的部分由 mod 的根元素裁剪
+QRectF PanelHost::clipRect() const {
+    return covering_.isValid() ? QRectF(-1e5, -1e5, 2e5, 2e5) : QQuickItem::clipRect();
 }
 
 bool PanelHost::retryable() const {
@@ -238,7 +250,8 @@ QString PanelHost::load(const ModInfo& mod) {
         panel->setInput(info_->input());
         panel->setSavedState(info_->state);
         panel->setCall(info_->call());
-        panel->setSize(size());
+        panel->setSize(covering_.isValid() ? covering_ : size());
+        if (covering_.isValid()) panel->setClip(true);
         panel->setParentItem(this);
     }
     if (object) component.completeCreate();

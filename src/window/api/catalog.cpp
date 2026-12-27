@@ -53,6 +53,7 @@ void Catalog::apply(const QJsonObject& m) {
     for (const auto& v : m["triggers"].toArray()) triggers_.append(v.toObject());
     window_ = m["layout"].toObject()["window"].toObject();
     bar_ = m["layout"].toObject()["bar"].toString();
+    covers_ = m["layout"].toObject()["covers"].toVariant().toStringList();
     layout_ = {{"id", m["layout"].toObject()["id"].toString()}, {"adjusted", m["layout"].toObject()["adjusted"].toBool()}};
     settings_ = m["settings"].toObject().toVariantMap();
     problems_ = m["problems"].toVariant().toStringList();

@@ -25,6 +25,7 @@ struct Mod {
     bool perWindow() const { return scope == "window"; }
     // 能作为工作区中的面板。其余的组成窗口框架：整个窗口共用的，以及每个面板的标题栏
     bool inWorkspace() const { return scope == "workspace"; }
+    bool onPanel() const { return scope == "panel"; }  // 每个面板上各有一份，由 layout 决定用哪些
 };
 
 struct CatalogDirs {

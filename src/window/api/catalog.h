@@ -38,6 +38,7 @@ public:
     const FunctionInfo* function(const QString& id) const;
     QVariantMap functions() const;               // 供 mod 使用
     QString bar() const { return bar_; }  // 显示面板标题栏的 mod
+    QStringList covers() const { return covers_; }  // 依次画在每个面板上层的 mod
     // 用户能打开的全部 mod，以及工具栏上的按钮，供 mod 使用
     QVariantList openable() const { return openable_; }
     QVariantList toolbar() const { return toolbar_; }
@@ -62,6 +63,7 @@ private:
     QHash<QString, ModInfo> mods_;
     QHash<QString, FunctionInfo> functions_;
     QVariantList openable_, toolbar_;
+    QStringList covers_;
     QList<QJsonObject> triggers_;
     QJsonObject window_;
     QVariantMap settings_, layout_;

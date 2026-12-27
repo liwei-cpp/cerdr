@@ -1,0 +1,6 @@
+{
+  "id": "running-glow",
+  "title": "运行时发光",
+  "main": "Main.qml",
+  "scope": "panel"
+}

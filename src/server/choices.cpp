@@ -8,6 +8,7 @@ namespace fs = std::filesystem;
 
 namespace cerdr {
 namespace {
+constexpr const char* kBar = "panel.bar";
 constexpr std::size_t kRecent = 3;  // 工具栏上最近使用的 mod 的个数
 constexpr std::size_t kChosen = 8;  // 每个功能记住几个选过的 mod
 }
@@ -178,7 +179,28 @@ Json Choices::layout() const {
     Json toolbar = data_.layout.value("toolbar", Json::array());
     for (Json& e : toolbar)  // 图标相对于原来的 layout 文件
         if (const std::string icon = text(e, "icon"); !icon.empty()) e["icon"] = (fs::path(data_.layoutDir) / icon).string();
-    return {{"window", arrangement("window").save()}, {"workspace", arrangement("workspace").save()}, {"toolbar", toolbar}};
+    Json all = {{"window", arrangement("window").save()}, {"workspace", arrangement("workspace").save()}, {"toolbar", toolbar}};
+    if (const auto it = data_.layout.find("panel"); it != data_.layout.end()) all["panel"] = *it;
+    return all;
+}
+
+// ---- 每个面板上的 mod ----
+
+// layout 没有指定，或者指定的不能用时，按功能选择，保证总有标题栏
+const Mod* Choices::bar() const {
+    if (const auto it = data_.layout.find("panel"); it != data_.layout.end())
+        for (const Json& e : *it)
+            if (const Mod* m = chosen(e); m && m->onPanel() && m->canProvide(kBar) && usable(m->id)) return m;
+    return choose(kBar);
+}
+
+std::vector<std::string> Choices::covers() const {
+    std::vector<std::string> out;
+    if (const auto it = data_.layout.find("panel"); it != data_.layout.end())
+        for (const Json& e : *it)
+            if (const Mod* m = chosen(e); m && m->onPanel() && !m->canProvide(kBar) && usable(m->id) && !std::ranges::count(out, m->id))
+                out.push_back(m->id);
+    return out;
 }
 
 // ---- 工具栏 ----
@@ -189,7 +211,7 @@ bool Choices::confirms(const std::string& function) const {
 }
 
 bool Choices::openable(const Mod& mod) const {
-    if (mod.background) return false;
+    if (mod.background || mod.onPanel()) return false;
     if (!mod.provides.empty() && std::ranges::all_of(mod.provides, [&](const auto& f) { return confirms(f); })) return false;
     return std::ranges::none_of(data_.mods, [&](const Mod& frame) {
         return frame.bundled && !frame.inWorkspace() &&

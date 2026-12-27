@@ -1040,6 +1040,30 @@ def test_toolbar(_):
         assert {m["id"] for m in r["mods"] if m["openable"]} == set("abcde") | {"terminal", "review"}, r["mods"]
         assert [e["function"] for e in r["layout"]["window"]["panels"]] == ["mod.bar"], "自动补上工具栏"
         assert r["layout"]["window"]["tree"] == {"column": [{"panel": "0", "height": 34}, {"content": True}]}
+        assert (r["layout"]["bar"], r["layout"]["covers"]) == ("panel-bar", []), r["layout"]
+
+        # 每个面板上的 mod 由 layout 指定，用户不能自己打开
+        for name in ("glow", "pet"):
+            s.mod(name, scope="panel")
+        for name in ("bar1", "bar2"):
+            s.mod(name, scope="panel", provides=["panel.bar"])
+        mine = {"toolbar": [{"function": "x/view", "icon": "eye.svg"}, {"mod": "gone"}]}
+        s.write("layouts/mine.json", mine | {"panel": [{"mod": "pet"}, {"mod": "bar2"}, {"mod": "gone"}, {"mod": "a"}, {"mod": "glow"}, {"mod": "pet"}]})
+        r = settled(c, lambda e: e["layout"]["covers"] == ["pet", "glow"])
+        assert r["layout"]["bar"] == "bar2", r["layout"]
+        assert not {m["id"] for m in r["mods"] if m["openable"]} & {"glow", "pet", "bar1", "bar2"}
+        version = {m["id"]: m["revision"] for m in r["mods"]}
+        assert c.req("mod.failed", mod="pet", revision=version["pet"], message="坏了") == {"mod": ""}
+        assert c.req("mod.failed", mod="bar2", revision=version["bar2"], function="panel.bar", message="坏了") == {"mod": "bar1"}
+        r = c.req("catalog.get")["layout"]
+        assert (r["bar"], r["covers"]) == ("bar1", ["glow"]), "不能用的不显示，标题栏总是有"
+        assert c.req("layout.save", name="copy") == {"layout": "copy"}
+        assert json.load(open(s.config + "/layouts/copy.json"))["panel"][0] == {"mod": "pet"}, "另存时不丢"
+        for name in ("glow", "pet", "bar1", "bar2"):
+            shutil.rmtree(s.config + "/mods/" + name)
+        s.write("layouts/mine.json", mine)
+        s.write("settings.json", {"layout": "mine"})
+        settled(c, lambda e: e["layout"]["id"] == "mine" and "panel" not in e["layout"] and "bar1" not in {m["id"] for m in e["mods"]})
         for name in ("a", "b", "c", "a", "list", "e", "none"):
             c.req("mod.used", mod=name)
         assert buttons() == ["e", "a", "b", "c"]
