@@ -11,6 +11,7 @@
 #include "server/calls.h"
 #include "server/catalog.h"
 #include "server/commands.h"
+#include "server/crashes.h"
 #include "server/files.h"
 #include "server/hub.h"
 #include "server/machines.h"
@@ -42,6 +43,7 @@ private:
     Commands commands_;
     AgentGuide guide_;
     ClaudeHook hook_;
+    Crashes crashes_;
 };
 
 }  // namespace cerdr

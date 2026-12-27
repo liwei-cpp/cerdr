@@ -193,8 +193,10 @@ Window {
             if (Cerdr.workspaces.count === 0) win.openNew()
             Qt.callLater(win.giveFocus)
         }
+        property bool opened: false
         function onCurrentChanged() {
-            win.problem = ""
+            if (opened) win.problem = ""  // 刚打开窗口时留着，例如说明停用了哪个 mod
+            opened = true
             win.asking = null
             win.closeOverlay()
             if (!Cerdr.workspaces.current && Cerdr.workspaces.ready) win.openNew()

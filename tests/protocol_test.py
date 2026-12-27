@@ -1302,6 +1302,8 @@ def test_failed_mods(_):
         failed(x["panel"], "two")
         r = c.req("call.wait", call=x["call"])
         assert r["status"] == "failed" and r["message"] == "two 有错误", r
+        r = c.req("call.start", function="x/review", workspace=w, input={"repo": "/"})
+        assert r.get("code") == "broken_mod" and "有错误" in r["message"], r  # 已经知道打不开，不再等
 
         # 整个窗口共用的面板由窗口自己更换
         shown = lambda: next(e["mod"] for e in catalog()["layout"]["window"]["panels"] if e.get("function") == "workspace.list")
@@ -1314,6 +1316,59 @@ def test_failed_mods(_):
         s.write("layouts/mine.json", {"window": [{"function": "workspace.list", "mod": "gone"}]})
         s.write("settings.json", {"layout": "mine"})
         soon("换用新的 layout", lambda: [e["mod"] for e in catalog()["layout"]["window"]["panels"]] == ["list", "toolbar"])
+
+
+def test_mods_that_crash_the_window(_):
+    """加载 mod 时窗口连续两次意外退出，以后不再使用它，直到文件被修改"""
+    with OwnServer() as s:
+        for name in ("one", "two", "three"):
+            s.mod(name, provides=["text.edit"])
+        c = s.client()
+        soon("mod", lambda: len([m for m in c.req("catalog.get")["mods"] if not m["bundled"]]) == 3)
+        problem = lambda mod: next(m["problem"] for m in c.req("catalog.get")["mods"] if m["id"] == mod)
+
+        def window(*steps, leave=False):
+            """模拟一个窗口：依次加载，然后断开。steps 中以 ! 结尾的没有加载完"""
+            w = s.client()
+            for step in steps:
+                assert w.req("mod.loading", mod=step.rstrip("!")) == {}
+                if not step.endswith("!"):
+                    assert w.req("mod.loaded", mod=step) == {}
+            if leave:
+                assert w.req("window.leaving") == {}
+            w.s.close()
+            c.req("catalog.get")
+            time.sleep(0.05)
+
+        window("one", "two!")
+        assert not problem("two")
+        window("one", "two", leave=True)  # 这次没有问题，重新计算
+        window("one", "two!")
+        assert not problem("two")
+        window("one", "two!")
+        assert "连续两次" in problem("two") and "“two”" in problem("two") and not problem("one"), problem("two")
+        assert problem("two") in c.req("catalog.get")["problems"]
+        # 功能改由别的提供。重新启动后仍记得，修改以后再给它机会
+        assert "two" != next(f for f in c.req("catalog.get")["functions"] if f["id"] == "text.edit")["providers"][0]
+        s.restart()
+        c = s.client()
+        assert problem("two") and not problem("one")
+        s.write("mods/two/Main.qml", "import Cerdr\nPanel { }\n")
+        soon("重新加载", lambda: not problem("two"))
+        window("two!")
+        assert not problem("two")
+        s.restart()
+        c = s.client()
+        window("two!")
+        assert problem("two"), "两次之间重新启动过后台程序"
+
+        # 加载以后很快崩溃也算；不知道是哪一个，因此都算
+        window("one", "three")
+        window("three")
+        assert problem("three") and not problem("one")
+        window("one", leave=True)
+        window("one")
+        assert not problem("one")
 
 
 def test_chosen_and_pinned_mods(_):

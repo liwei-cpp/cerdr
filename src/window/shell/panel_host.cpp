@@ -3,6 +3,12 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 
+#include "plugins.h"
+
+namespace {
+constexpr int kAgainMs = 60000;  // 这么久以内再次没有响应，就不再使用这个 mod
+}
+
 PanelHost::~PanelHost() {
     discard();
 }
@@ -34,11 +40,15 @@ void PanelHost::componentComplete() {
     if (!info_) return;
     connect(info_, &PanelInfo::modChanged, this, &PanelHost::choose);
     connect(info_, &PanelInfo::inputChanged, this, [this] {
+        const Watchdog::Turn turn(panel_);
         if (panel_) panel_->setInput(info_->input());
     });
     connect(info_, &PanelInfo::callChanged, this, [this] {
+        const Watchdog::Turn turn(panel_);
         if (panel_) panel_->setCall(info_->call());
     });
+    // 被中断的代码可能还没有完全退出，稍后再处理
+    connect(api_->watchdog(), &Watchdog::stopped, this, &PanelHost::stopped, Qt::QueuedConnection);
     choose();
 }
 
@@ -65,6 +75,15 @@ void PanelHost::choose() {
     if (panel_ && mod->id == mod_ && mod->revision == revision_) return;
     const QString version = mod->id + '@' + mod->revision;
     if (version == failed_) return;
+    if (!mod->problem.isEmpty()) {  // 例如上次打开时使窗口崩溃，因此不能再试
+        if (panel_ && mod_ == mod->id) return;  // 仍在显示上一个版本
+        failed_ = version;
+        discard();
+        mod_.clear();
+        setProblem(mod->problem);
+        emit panelChanged();
+        return report(*mod, problem_);  // 可能有 agent 在等结果
+    }
     const QString error = load(*mod);
     failed_ = error.isEmpty() ? QString() : version;
     setProblem(error.isEmpty() ? QString() : tr("“%1”有错误：%2").arg(mod->title, error));
@@ -92,6 +111,35 @@ void PanelHost::report(const ModInfo& mod, const QString& message) {
     });
 }
 
+void PanelHost::stopped(const QString& culprit) {
+    const ModInfo* mod = api_->catalog()->mod(mod_);
+    if (!panel_ || !mod || mod->revision != revision_) return;
+    if (culprit.isEmpty() && mod->bundled) {
+        // 它的绑定可能正好在中断时计算，没有得到结果。整个窗口共用的面板和标题栏没有自己的内容，重新加载
+        if (info_->id().isEmpty() && !panel_->dirty()) load(*mod);
+        return;
+    }
+    // 不知道是谁时，每个不是自带的都算，这样最多两次以后窗口总能恢复正常
+    if (!culprit.isEmpty() && culprit != mod_) return;
+    const bool again = lastStop_.isValid() && lastStop_.elapsed() < kAgainMs;
+    lastStop_.start();
+    if (again) retire(tr("“%1”一再没有响应，已经停用。修改它的文件后会重新加载").arg(mod->title));
+    else if (!culprit.isEmpty()) emit api_->notified(tr("“%1”一直没有响应，已经中断它正在做的事").arg(mod->title));
+}
+
+void PanelHost::retire(const QString& message) {
+    const ModInfo mod = *api_->catalog()->mod(mod_);
+    const bool focused = panel_->hasActiveFocus();
+    failed_ = mod.id + '@' + mod.revision;
+    discard();
+    mod_.clear();
+    revision_.clear();
+    setProblem(message);
+    emit panelChanged();
+    if (focused) takeFocus();
+    report(mod, message);
+}
+
 bool PanelHost::answer(const QString& method, const QString& key, const QJsonValue& value) {
     if (!info_ || info_->call().isEmpty()) return false;
     api_->link()->request(method, {{"panel", info_->id()}, {key, value}},
@@ -102,12 +150,20 @@ bool PanelHost::answer(const QString& method, const QString& key, const QJsonVal
 }
 
 QString PanelHost::load(const ModInfo& mod) {
+    Watchdog::Turn turn(this);
+    // 窗口在这期间崩溃时，后台由此知道是谁引起的
+    ServerLink* link = mod.bundled ? nullptr : api_->link();
+    if (link) link->request("mod.loading", {{"mod", mod.id}}, nullptr);
+    const auto loaded = qScopeGuard([link, id = mod.id] {
+        if (link) link->request("mod.loaded", {{"mod", id}}, nullptr);
+    });
     QQmlEngine* engine = qmlEngine(this);
+    if (const QString error = plugins::prepare(engine, mod); !error.isEmpty()) return error;
     QQmlComponent component(engine, mod.main);
-    const auto problem = [&component] {
+    const auto problem = [&component, &mod] {
         if (!component.isError()) return tr("%1 的根元素必须是 Panel").arg(component.url().fileName());
         const QQmlError e = component.errors().constFirst();
-        return QStringLiteral("%1 第 %2 行：%3").arg(e.url().fileName()).arg(e.line()).arg(e.description());
+        return plugins::explain(mod, QStringLiteral("%1 第 %2 行：%3").arg(e.url().fileName()).arg(e.line()).arg(e.description()));
     };
     if (component.isError()) return problem();
     auto* context = new QQmlContext(engine->rootContext());
@@ -119,6 +175,7 @@ QString PanelHost::load(const ModInfo& mod) {
         panel->setParent(this);
         // 这时各个绑定还没有计算。不发出信号，这样 onInputChanged 只在以后真正变化时执行
         const QSignalBlocker quiet(panel);
+        panel->mod = mod.id;
         panel->setWorkspace(info_->workspace());
         panel->setTarget(info_->target());
         panel->setInput(info_->input());
@@ -128,13 +185,15 @@ QString PanelHost::load(const ModInfo& mod) {
         panel->setParentItem(this);
     }
     if (object) component.completeCreate();
-    if (!panel || component.isError()) {
-        const QString text = problem();
+    const bool stuck = turn.stopped();
+    if (!panel || component.isError() || stuck) {
+        const QString text = stuck ? tr("打开时一直没有响应") : problem();
         delete context;
         delete object;
         return text;
     }
 
+    if (plugins::outdated(mod)) emit api_->notified(tr("“%1”的 C++ 部分有更新，重新打开窗口后生效").arg(mod.title));
     connect(panel, &Panel::closeRequested, this, &PanelHost::closeRequested);
     connect(panel, &Panel::restartRequested, this, &PanelHost::restartRequested);
     connect(panel, &Panel::completeRequested, this, [this](const QVariantMap& output) {
@@ -152,6 +211,7 @@ QString PanelHost::load(const ModInfo& mod) {
     context_ = context;
     mod_ = mod.id;
     revision_ = mod.revision;
+    lastStop_.invalidate();
     const auto retitle = [this, panel, name = mod.title] {
         if (info_) info_->setTitle(panel->title().isEmpty() ? name : panel->title());
     };

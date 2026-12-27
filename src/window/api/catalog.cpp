@@ -23,7 +23,8 @@ void Catalog::apply(const QJsonObject& m) {
         const QString dir = o["dir"].toString() + '/', icon = o["icon"].toString();
         ModInfo i{o["id"].toString(), o["title"].toString(), o["revision"].toString(),
                   QUrl::fromLocalFile(dir + o["main"].toString()), icon.isEmpty() ? QUrl() : QUrl::fromLocalFile(dir + icon),
-                  o["openable"].toBool(), o["multiple"].toBool()};
+                  o["openable"].toBool(), o["multiple"].toBool(), o["bundled"].toBool(), o["problem"].toString(),
+                  o["plugin"].toString(), o["pluginRevision"].toString()};
         if (i.openable) openable_.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"icon", i.icon}, {"multiple", i.multiple},
                                                   {"scope", o["scope"].toString()}});
         const ModInfo* before = mod(i.id);

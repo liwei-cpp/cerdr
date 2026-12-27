@@ -134,6 +134,7 @@ void Calls::start(const Request& r) {
             if (term == c.term) with = workspaces_.modOf(panel);
     const Mod& mod = catalog_.choose(c.function, with);
     if (!mod.inWorkspace()) throw RequestError("unsupported", c.function + " 属于窗口框架，不能这样调用");
+    if (const std::string why = catalog_.choices().problem(mod.id); !why.empty()) throw RequestError("broken_mod", why);
 
     c.id = "c" + std::to_string(next_++);
     c.mod = mod.id;

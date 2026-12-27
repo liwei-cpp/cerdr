@@ -276,5 +276,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(TerminalTest)
+CERDR_TEST_MAIN(TerminalTest)
 #include "terminal_test.moc"

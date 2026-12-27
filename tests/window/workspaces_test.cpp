@@ -612,5 +612,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(WorkspacesTest)
+CERDR_TEST_MAIN(WorkspacesTest)
 #include "workspaces_test.moc"

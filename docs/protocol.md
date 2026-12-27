@@ -35,6 +35,8 @@
 | `server.stop` | | |
 | `mod.used` | `mod`：用户主动打开的 mod；有 `function` 时表示用户选择由它提供这个功能 | |
 | `function.pin` | `function`、`mod`（为空时取消） | 以后总用这个 mod 提供该功能 |
+| `mod.loading`、`mod.loaded` | `mod` | 由窗口发出：开始加载和加载完一个用户安装的 mod，不论是否成功 |
+| `window.leaving` | | 由窗口发出：正常关闭。没有发出就断开时算作意外退出，加载同一个 mod 后连续两次时停用它 |
 | `mod.failed` | `mod`、`revision`、`message`、`function`；`kept`：仍在显示它的上一个版本 | 由窗口发出：打不开一个 mod。`mod`：应当换成哪个，可能为空。文件修改之前不再选它，`kept` 时除外；`message` 列入 `problems` |
 | `catalog.get` | `safe`：是否只使用自带的内容，省略时不改变 | 见“mod 和 layout” |
 | `workspace.create` | `folder`、`name`、`command` 或 `argv`、`machine`、尺寸、`attach`；后几项用于其中的第一个终端。指定 `mod` 或 `function`（以及 `input`）时以它为主体，不使用 layout，没有终端 | 工作区信息 |
@@ -132,7 +134,7 @@
 ```
 
 - 每次调用恰好有一个结果。规则见 [mod-design.md](mod-design.md) 第 8 节。结束后仍可以用 `call.wait` 取得，保留最近的 100 个。
-- `call.start` 立即检查功能、输入和 mod，不合格时返回错误：`unknown_function`、`bad_input`、`no_provider`、`unsupported`。没有错误时总会有结果。
+- `call.start` 立即检查功能、输入和 mod，不合格时返回错误：`unknown_function`、`bad_input`、`no_provider`、`unsupported`、`broken_mod`（能用的都已经知道打不开或者停用了）。没有错误时总会有结果。
 - 功能没有 `output` 时，打开面板就算完成。
 - `call.finish` 的 `output` 不符合定义时返回错误 `bad_output`，调用仍在等待。
 - 调用在本机进行。其它机器上的终端还不能使用功能。
@@ -160,7 +162,7 @@
 
 `catalog.get` 的结果和 `catalog.changed` 事件内容相同：
 
-- `mods`：`id`、`title`、`icon`、`main`、`dir`、`scope`、`provides`、`multiple`、`background`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开），以及 `revision`，文件有变化时随之变化。
+- `mods`：`id`、`title`、`icon`、`main`、`dir`、`scope`、`provides`、`multiple`、`background`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开）、`problem`（打不开或者已经停用的原因，能用时为空，窗口不加载这样的 mod）、`plugin`（C++ 部分所在的子目录，没有时为空），以及 `revision` 和 `pluginRevision`，文件或者 C++ 部分有变化时随之变化。
 - `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前；`pinned`：固定使用的 mod，没有时为空，可能已经卸载。
 - `layout`、`settings`：文件的内容。没有工具栏的 layout 会补上；`layout.window` 换成整个窗口共用的面板 `panels`，每一项有 `function`、`mod`（由哪个 mod 显示，没有时为空）和 `input`，以及切分树 `tree`，其中的面板用在 `panels` 中的次序表示，例如 `"0"`；`layout.bar` 是显示面板标题栏的 mod；`layout.id` 是它的名称，安全模式下为空；`layout.adjusted`：用户调整过，`layout.window` 已经是调整后的；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
 - `toolbar`：按钮，每项有 `mod`、`function`（layout 按功能指定时）和 `icon`（layout 指定的图标，绝对路径，可能为空）。先是 layout 指定的，然后是最近使用的三个。

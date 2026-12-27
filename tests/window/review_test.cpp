@@ -820,5 +820,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(ReviewTest)
+CERDR_TEST_MAIN(ReviewTest)
 #include "review_test.moc"

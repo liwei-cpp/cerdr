@@ -36,7 +36,7 @@ add_executable(cerdr-server
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
   src/server/files.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspaces.cpp
   src/server/calls.cpp src/server/commands.cpp src/server/fields.cpp
-  src/server/agent_guide.cpp src/server/claude_hook.cpp src/server/background.cpp src/server/text_file.cpp)
+  src/server/agent_guide.cpp src/server/claude_hook.cpp src/server/crashes.cpp src/server/background.cpp src/server/text_file.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)
 
 # 自带的 mod、功能和 layout 是普通文件，与用户安装的用同样的方式加载。
@@ -88,11 +88,11 @@ if(CERDR_WINDOW)
     cerdr_api.h cerdr_api.cpp theme.h object_list.h terminals.h terminals.cpp workspaces.h workspaces.cpp
     agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
     terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
-    links.h links.cpp)
+    links.h links.cpp watchdog.h watchdog.cpp)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   # 窗口框架，mod 不能使用
   cerdr_qml_module(cerdr_shell Cerdr.Shell src/window/shell SOURCES
-    shell.h shell.cpp panel_host.h panel_host.cpp
+    shell.h shell.cpp panel_host.h panel_host.cpp plugins.h plugins.cpp
     QML Main PanelArea PanelSlot Question WorkspaceView)
   target_link_libraries(cerdr_shell PUBLIC cerdr_api)
   set(window_libraries cerdr_shell cerdr_shellplugin cerdr_api cerdr_apiplugin)
@@ -104,7 +104,15 @@ if(CERDR_WINDOW)
   set(window_tests terminal workspaces mods review speed)
   qt_add_library(window_test STATIC tests/window/window_test.h tests/window/window_test.cpp)
   target_link_libraries(window_test PUBLIC ${window_libraries} Qt6::Test)
-  target_compile_definitions(window_test PUBLIC CERDR_EXAMPLES="${CMAKE_SOURCE_DIR}/examples")
+  target_compile_definitions(window_test PUBLIC CERDR_EXAMPLES="${CMAKE_SOURCE_DIR}/examples"
+    CERDR_PLUGINS="${CMAKE_BINARY_DIR}/plugins")
+  # 带有 C++ 部分的 mod：示例，以及一个会使窗口崩溃的
+  add_subdirectory(examples/mods/code-view ${CMAKE_BINARY_DIR}/plugins/code-view)
+  qt_add_library(crash_mod SHARED)
+  qt_add_qml_module(crash_mod URI CrashMod VERSION 1.0 PLUGIN_TARGET crash_mod NO_PLUGIN_OPTIONAL
+    OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins/crash-mod/CrashMod SOURCES tests/window/crash_mod/crash.h)
+  target_include_directories(crash_mod PRIVATE tests/window/crash_mod)
+  target_link_libraries(crash_mod PRIVATE Qt6::Quick)
   foreach(name ${window_tests})
     qt_add_executable(${name}_test tests/window/${name}_test.cpp)
     target_link_libraries(${name}_test PRIVATE window_test)

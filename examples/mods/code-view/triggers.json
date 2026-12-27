@@ -1,0 +1,17 @@
+[
+  { "on": "click.path", "match": "*.c", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.cpp", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.h", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.hpp", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.rs", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.go", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.java", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.js", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.mjs", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.ts", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.qml", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.json", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.py", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.sh", "call": "code.view", "input": { "file": "$path", "line": "$line" } },
+  { "on": "click.path", "match": "*.cmake", "call": "code.view", "input": { "file": "$path", "line": "$line" } }
+]

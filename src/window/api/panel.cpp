@@ -17,8 +17,9 @@ void Panel::exec(const QVariantMap& what, const QJSValue& done) {
         if (!engine || !done.isCallable()) return;
         QVariantMap r = ok.toVariantMap();
         r["error"] = error;
+        const Watchdog::Turn turn(self);
         const QJSValue thrown = done.call({engine->toScriptValue(r)});
-        if (thrown.isError())
+        if (thrown.isError() && !engine->isInterrupted())
             qWarning("%s:%d: %s", qPrintable(thrown.property("fileName").toString()), thrown.property("lineNumber").toInt(),
                      qPrintable(thrown.toString()));
     });

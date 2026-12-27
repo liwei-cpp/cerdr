@@ -139,6 +139,13 @@ public:
             m.title = required(j, "title");
             m.main = required(j, "main");
             m.icon = text(j, "icon");
+            m.plugin = text(j, "plugin");
+            // 也是 QML 模块的名称。不能遮住 Qt 和 cerdr 自己的模块
+            if (!m.plugin.empty() && (!std::regex_match(m.plugin, std::regex("[A-Z][A-Za-z0-9_]*")) ||
+                                      m.plugin.starts_with("Qt") || m.plugin.starts_with("Cerdr")))
+                throw FormatError("plugin 应为大写字母开头的模块名，不能以 Qt 或 Cerdr 开头");
+            for (const Mod& other : out_.mods)
+                if (!m.plugin.empty() && other.plugin == m.plugin) throw FormatError("plugin 与 " + other.id + " 的重名");
             m.placement = text(j, "placement", "right");
             m.scope = text(j, "scope", "workspace");
             check(m.placement, kAreas, "placement");
@@ -171,6 +178,7 @@ public:
             m = *before;
         }
         m.revision = watchTree(dir);
+        if (!m.plugin.empty()) m.pluginRevision = watchTree(dir / m.plugin);
         if (out_.mod(id)) return problem(dir / "mod.json", "已有名为 " + id + " 的 mod，忽略这一份");
         functions(dir / "functions", dir / "functions");
         triggers(dir / "triggers.json");

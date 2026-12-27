@@ -45,6 +45,8 @@ public:
     // 重新运行面板中已经结束的终端
     Q_INVOKABLE void restart() { emit restartRequested(); }
 
+    QString mod;  // 由哪个 mod 显示，只供 C++ 使用
+
     QVariantMap input() const { return input_; }
     void setInput(const QVariantMap& v) {
         if (v == input_) return;

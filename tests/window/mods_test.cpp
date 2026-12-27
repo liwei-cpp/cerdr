@@ -4,12 +4,24 @@
 #include <QPageSize>
 #include <QPainter>
 #include <QPdfWriter>
+#include <ctime>
 
+#include "panel.h"
 #include "window_test.h"
 
 class ModsTest : public WindowTest {
     Q_OBJECT
     QUrl opened_;  // 最近一次交给浏览器的网址
+
+    // 关闭它的面板并删除，键盘回到终端
+    void uninstall(const QString& mod) {
+        for (QObject* p : workspaces_->current()->panels()->items())
+            if (auto* i = static_cast<PanelInfo*>(p); i->mod() == mod) CerdrApi::of(engine_.get())->closePanel(i);
+        QVERIFY(QDir(config() + "/mods/" + mod).removeRecursively());
+        QTRY_VERIFY(!CerdrApi::of(engine_.get())->catalog()->mod(mod));
+        QTRY_COMPARE(workspaces_->current()->panels()->count(), 1);
+        QTRY_VERIFY(findView());
+    }
 
 public slots:
     void openedUrl(const QUrl& url) { opened_ = url; }
@@ -479,6 +491,243 @@ private slots:
         QTRY_VERIFY(findView());
     }
 
+    // 没有响应的 mod：中断它，一再发生时不再使用，其它部分照常
+    void stuckMod() {
+        Watchdog* dog = CerdrApi::of(engine_.get())->watchdog();
+        const QString shell = current(), spin = "while (true) {}";
+        int version = 0;
+        const auto open = [&](const QString& qml, bool loads = true) {
+            const QString text = QStringLiteral("version-%1").arg(++version);
+            installMod("stuck", "\"provides\": []", "Panel { id: root\n Text { objectName: \"stuckText\"; text: \"" + text + "\" }\n" + qml + "\n}\n");
+            if (version == 1) {
+                QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("stuck"));
+                CerdrApi::of(engine_.get())->open("stuck");
+            }
+            if (loads) QTRY_COMPARE(textOf("stuckText"), text);
+        };
+        const auto works = [&](const QString& word) {
+            view_->forceActiveFocus();
+            type("echo " + word);
+            QTRY_VERIFY(shows("\n" + word));
+        };
+        const auto stopped = [&] { return problem().contains("“stuck”一直没有响应"); };
+        const auto retired = [&] { return problem().contains("“stuck”一再没有响应") && !item("stuckText"); };
+
+        // 点击以后死循环，两秒后中断。try 不能挡住中断
+        open("TapHandler { onTapped: { while (true) { try { " + spin + " } catch (e) {} } } }");
+        const QPoint at = middle("stuckText");
+        const std::clock_t from = std::clock();  // 按占用处理器的时间计算，电脑很忙时钟表时间更长
+        QTest::mouseClick(win_, Qt::LeftButton, {}, at);
+        const double used = double(std::clock() - from) / CLOCKS_PER_SEC;
+        QVERIFY2(used >= 1.9 && used < 3, qPrintable(QString::number(used)));
+        QTRY_VERIFY2(stopped(), qPrintable(problem()));
+        QVERIFY(item("stuckText"));  // 第一次只是中断
+        works("after-first");
+        QTest::mouseClick(win_, Qt::LeftButton, {}, at);
+        QTRY_VERIFY2(retired(), qPrintable(problem()));
+        shot("mod-stuck");
+        works("after-second");
+        dog->setLimit(300);
+
+        // 修改文件后重新加载。各种运行代码的方式都能找到是谁
+        const char* ways[] = {
+            "Timer { interval: 1; running: true; onTriggered: { while (true) {} } }",
+            "MouseArea { anchors.fill: parent; onClicked: { while (true) {} } }",
+            "focusItem: keys\n Item { id: keys; Keys.onPressed: { while (true) {} } }",
+            "Component.onCompleted: Qt.callLater(() => root.exec({ argv: [\"true\"] }, r => { while (true) {} }))",
+            "onInputChanged: { while (true) {} }",
+        };
+        for (const char* way : ways) {
+            const QByteArray w = way;
+            open(way);
+            if (w.contains("MouseArea")) QTest::mouseClick(win_, Qt::LeftButton, {}, middle("stuckText"));
+            if (w.contains("Keys")) {
+                qobject_cast<Panel*>(item("stuckText")->parentItem())->focusItem()->forceActiveFocus();
+                QVERIFY(!view_->hasActiveFocus());
+                QTest::keyClick(win_, Qt::Key_A);
+            }
+            if (w.contains("onInput")) openPanel({{"mod", "stuck"}, {"input", QJsonObject{{"a", 1}}}});
+            QTRY_VERIFY2(stopped(), way);
+            QVERIFY(item("stuckText"));
+            works("alive");
+        }
+
+        // 打开时就不能结束，与有错误相同
+        open("Component.onCompleted: { while (true) {} }", false);
+        QTRY_VERIFY2(problem().contains("“stuck”有错误：打开时一直没有响应"), qPrintable(problem()));
+        works("after-load");
+
+        // 几个 mod 都响应同一个变化时不知道是谁。自带的不受影响，它最多两次以后停用
+        open("Connections { target: Cerdr.workspaces; function onCountChanged() { while (true) {} } }");
+        run("cat");
+        QTRY_VERIFY2(problem().contains("有 mod 一直没有响应"), qPrintable(problem()));
+        QTRY_VERIFY(item("row-" + shell) && item("row-" + shell)->height() > 0 && item("row-" + current()) && item("row-" + current())->height() > 0);
+        shot("mod-stuck-list");
+        CerdrApi::of(engine_.get())->link()->request("workspace.close", {{"workspace", current()}}, nullptr);
+        QTRY_VERIFY2(problem().contains("“stuck”一再没有响应"), qPrintable(problem()));
+        QTRY_COMPARE(current(), shell);
+        QTRY_VERIFY(findView());
+        works("after-all");
+
+        // 占用时间长但能结束的不受影响，等待时间也不算
+        dog->setLimit(2000);
+        open("property int n: 0\n TapHandler { onTapped: { const end = Date.now() + 700; while (Date.now() < end) {} root.n = 1 } }");
+        QTest::mouseClick(win_, Qt::LeftButton, {}, middle("stuckText"));
+        QCOMPARE(item("stuckText")->parentItem()->property("n").toInt(), 1);
+        uninstall("stuck");
+        QCOMPARE(problem(), QString());
+    }
+
+    // 带有 C++ 部分的示例：编译之前、编译以后、由更新的 Qt 编译、更新以后
+    void pluginMod() {
+        const QString shell = current(), code = QFileInfo(dir_.path()).canonicalFilePath() + "/sample.cpp";
+        const QString built = QStringLiteral(CERDR_PLUGINS "/code-view/CodeView"), plugin = config() + "/mods/code-view/CodeView";
+        QFile f(code);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("/* 说明\n   第二行 */\n#include <string>\n");
+        for (int i = 4; i <= 200; ++i) f.write("int value" + QByteArray::number(i) + " = 42;  // 注释\n");
+        f.close();
+        copyTree(QStringLiteral(CERDR_EXAMPLES "/mods/code-view"), "mods/code-view");
+        QDir(plugin).removeRecursively();  // 开发时可能在源码目录中编译过
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("code-view"));
+        CerdrApi::of(engine_.get())->call("code.view", {{"file", code}, {"line", 120}});
+        QTRY_VERIFY2(problem().contains("C++ 部分还没有编译"), qPrintable(problem()));
+
+        // 使用更新的 Qt 编译的，由 Qt 拒绝加载。修改动态库中记录的版本来模拟
+        copyTree(built, "mods/code-view/CodeView");
+        const QString library = plugin + "/libcode_view.so";
+        QFile so(library);
+        QVERIFY(so.open(QIODevice::ReadOnly));
+        const QByteArray good = so.readAll();
+        so.close();
+        QByteArray bad = good;
+        const qsizetype at = bad.indexOf(QByteArrayLiteral("qt-project!\0")) + 12;
+        QCOMPARE(bad[at + 1], char(QT_VERSION_MAJOR));
+        bad[at + 2] = char(QT_VERSION_MINOR + 1);
+        const auto replace = [&](const QByteArray& content) {
+            QVERIFY(QFile::remove(library));
+            QFile out(library);
+            QVERIFY(out.open(QIODevice::WriteOnly) && out.write(content) == content.size());
+        };
+        replace(bad);
+        QTRY_VERIFY2(problem().contains("需要重新编译"), qPrintable(problem()));
+        shot("plugin-incompatible");
+
+        replace(good);
+        QTRY_VERIFY2(item("code"), qPrintable(problem()));
+        QTRY_VERIFY(textOf("code").contains("value200"));
+        QCOMPARE(problem(), QString());
+        // 定位到第 120 行，关键字和注释有不同的颜色
+        QTRY_VERIFY(item("codeView")->property("title") == "sample.cpp");
+        const QImage image = win_->grabWindow();
+        shot("plugin");
+        const QRect area = item("codeView")->mapRectToScene(item("codeView")->boundingRect()).toRect();
+        int keywords = 0, comments = 0;
+        for (int y = area.top(); y < area.bottom(); ++y)
+            for (int x = area.left(); x < area.right(); ++x) {
+                keywords += image.pixelColor(x, y) == QColor("#c792ea");
+                comments += image.pixelColor(x, y) == QColor("#f0a868");
+            }
+        QVERIFY2(keywords > 20 && comments > 20, qPrintable(QStringLiteral("%1 %2").arg(keywords).arg(comments)));
+
+        // 按住 Ctrl 点击终端里的文件名和行号
+        view_->forceActiveFocus();
+        type("cd " + QFileInfo(code).path() + " && clear && echo sample.cpp:7");
+        QTRY_COMPARE(info(shell)->cwd(), QFileInfo(code).path());
+        QTRY_VERIFY(view_->plainText().startsWith("sample.cpp:7"));
+        QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, view_->mapToScene(view_->cellRect(3, 0).center()).toPoint());
+        QTRY_COMPARE(textOf("code").left(item("code")->property("cursorPosition").toInt()).count('\n'), 6);
+        QCOMPARE(problem(), QString());
+
+        // 只改 QML 时立即生效；C++ 部分更新后提示重新打开窗口
+        QFile main(config() + "/mods/code-view/Main.qml");
+        QVERIFY(main.open(QIODevice::ReadWrite));
+        const QByteArray text = main.readAll();
+        main.resize(0);
+        main.seek(0);
+        main.write(QByteArray(text).replace("objectName: \"codeView\"", "objectName: \"codeViewNew\""));
+        main.close();
+        QTRY_VERIFY(item("codeViewNew"));
+        QCOMPARE(problem(), QString());
+        replace(good);
+        QTRY_VERIFY2(problem().contains("C++ 部分有更新，重新打开窗口后生效"), qPrintable(problem()));
+        QVERIFY(item("codeViewNew"));
+
+        uninstall("code-view");
+        QCOMPARE(current(), shell);
+    }
+
+    // 每次都使窗口崩溃的 mod：最多意外退出两次，之后停用它，窗口正常打开，终端一直在运行
+    void crashingMod() {
+        const QString shell = current();
+        type("echo $((40 + 2))");
+        QTRY_VERIFY(shows("\n42"));
+        engine_.reset();
+        const auto install = [&](int after) {
+            installMod("crash-mod", "\"plugin\": \"CrashMod\", \"provides\": [\"text.edit\"]",
+                       QStringLiteral("import CrashMod\nPanel { Crash { after: %1 } }\n").arg(after));
+            copyTree(QStringLiteral(CERDR_PLUGINS "/crash-mod/CrashMod"), "mods/crash-mod/CrashMod");
+        };
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert("QT_QPA_PLATFORM", "offscreen");
+        // 返回是否意外退出。没有退出时说明正常打开了，由这里结束它
+        const auto crashes = [&] {
+            QProcess p;
+            p.setProcessEnvironment(env);
+            p.start(QCoreApplication::applicationDirPath() + "/cerdr-window", QStringList());
+            if (p.waitForFinished(2500)) return p.exitStatus() == QProcess::CrashExit;
+            p.terminate();
+            p.waitForFinished();
+            return false;
+        };
+        // 正常关闭窗口不算，即使刚刚打开
+        installMod("fine", "\"provides\": []", "Panel { Text { objectName: \"fine\"; text: \"ok\" } }\n");
+        for (int i = 0; i < 3; ++i) {
+            openWindow();
+            QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("fine"));
+            if (i == 0) CerdrApi::of(engine_.get())->open("fine");
+            QTRY_VERIFY2(textOf("fine") == "ok", qPrintable(problem()));
+            if (i < 2) engine_.reset();
+        }
+        uninstall("fine");
+        engine_.reset();
+        // 正在加载时，以及加载以后不久
+        for (const int after : {-1, 200}) {
+            install(after);
+            openWindow();
+            QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("crash-mod"));
+            // 不在测试的进程中显示它：先由后台放进工作区，然后立即关闭窗口
+            CerdrApi::of(engine_.get())->link()->send({{"t", "req"}, {"id", 100000}, {"m", "panel.open"}, {"p", QJsonObject{{"mod", "crash-mod"}, {"workspace", current()}}}});
+            engine_.reset();
+            QVERIFY(crashes());
+            QVERIFY(crashes());
+            QVERIFY(!crashes());
+            openWindow();
+            QTRY_VERIFY2(problem().contains("“crash-mod”后窗口连续两次意外退出"), qPrintable(problem()));
+            QCOMPARE(current(), shell);
+            QTRY_VERIFY(findView());
+            QTRY_VERIFY(shows("\n42"));
+            const int number = 1000 + after;
+            type(QStringLiteral("echo $((%1 + 1))").arg(number - 1));
+            QTRY_VERIFY(shows("\n" + QString::number(number)));
+            shot("mod-crashed");
+            // agent 要用它时立即得到失败的结果，不会一直等
+            ServerLink* link = CerdrApi::of(engine_.get())->link();
+            QString status;
+            link->request("call.start", {{"function", "text.edit"}, {"input", QJsonObject{{"file", "/a"}}}, {"workspace", current()}},
+                          [&](const QJsonObject& ok, const QString& error) {
+                              if (!error.isEmpty()) status = error;
+                              else link->request("call.wait", {{"call", ok["call"]}}, [&](const QJsonObject& r, const QString&) {
+                                  status = r["status"].toString() + r["message"].toString();
+                              });
+                          });
+            QTRY_VERIFY2(status.contains("意外退出"), qPrintable(status));
+            uninstall("crash-mod");
+            engine_.reset();
+        }
+        openWindow();
+    }
+
     void onlyPublicInterface() {
         const QString dir = QCoreApplication::applicationDirPath() + "/../share/cerdr/mods";
         QDirIterator files(dir, {"*.qml", "*.mjs", "*.js"}, QDir::Files, QDirIterator::Subdirectories);
@@ -499,5 +748,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(ModsTest)
+CERDR_TEST_MAIN(ModsTest)
 #include "mods_test.moc"

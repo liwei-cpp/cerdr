@@ -1,6 +1,7 @@
 // 加载一个 mod 并显示它的界面。加载失败时告诉后台，由后台决定换成哪一个；
 // mod 的文件更新后重新加载，新版本有错误时继续显示上一个可用版本。
 #pragma once
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -42,6 +43,9 @@ private:
     QString load(const ModInfo& mod);  // 返回错误说明，成功时为空
     void report(const ModInfo& mod, const QString& message);
     void setProblem(const QString& p);
+    // 有 mod 的代码占用太久，已经中断。不知道是哪一个时为空
+    void stopped(const QString& culprit);
+    void retire(const QString& message);  // 不再使用现在的 mod，由别的代替
     void save();
     // 告诉正在等待结果的一方：完成或失败。没有人在等时返回 false
     bool answer(const QString& method, const QString& key, const QJsonValue& value);
@@ -53,5 +57,6 @@ private:
     QPointer<QQmlContext> context_;
     QString mod_, revision_;          // 正在显示的
     QString failed_, problem_;        // 已经报告过有错误的版本；原因
+    QElapsedTimer lastStop_;          // 上一次被中断
     QTimer saveDelay_;
 };

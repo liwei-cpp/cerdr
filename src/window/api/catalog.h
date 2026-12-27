@@ -14,7 +14,9 @@ class ServerLink;
 struct ModInfo {
     QString id, title, revision;
     QUrl main, icon;  // 入口 QML 文件；图标可能没有
-    bool openable = false, multiple = false;
+    bool openable = false, multiple = false, bundled = false;
+    QString problem;                 // 已经发现它不能用，是原因
+    QString plugin, pluginRevision;  // C++ 部分所在的子目录和版本，没有时为空
 };
 
 struct FunctionInfo {

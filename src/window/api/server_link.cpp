@@ -34,6 +34,8 @@ ServerLink::ServerLink(QObject* parent) : QObject(parent) {
 }
 
 ServerLink::~ServerLink() {
+    // 后台由此知道窗口不是意外退出的
+    request("window.leaving", {}, nullptr);
     // 套接字析构时会发出断开通知，那时其它成员已经销毁
     socket_.disconnect(this);
 }

@@ -14,6 +14,7 @@ struct Mod {
     std::string id, title, icon, main, placement, scope;
     std::string dir;       // 所在目录的绝对路径
     std::string revision;  // 目录中的文件有变化时随之变化
+    std::string plugin, pluginRevision;  // C++ 部分所在的子目录，没有时为空；其中的文件有变化时随之变化
     std::vector<std::string> provides;
     bool multiple = false, background = false, bundled = false;
     bool bar = true;  // 通过功能打开时，上方有标题栏

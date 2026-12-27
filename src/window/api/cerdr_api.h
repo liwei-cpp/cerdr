@@ -11,6 +11,7 @@
 #include "server_link.h"
 #include "terminals.h"
 #include "theme.h"
+#include "watchdog.h"
 #include "workspaces.h"
 
 class QQmlEngine;
@@ -84,6 +85,7 @@ public:
     // 以下只供 C++ 使用，不提供给 mod
     ServerLink* link() { return &link_; }
     Catalog* catalog() { return &catalog_; }
+    Watchdog* watchdog() { return &watchdog_; }
     void connectServer(bool safe);
     // 执行一条触发规则
     void run(const QJsonObject& trigger, const QVariantMap& values, const QString& mod = {});
@@ -114,6 +116,7 @@ private:
     Theme theme_;
     AgentGuide guide_;
     EditConfirm confirm_;
+    Watchdog watchdog_;
     QVariantMap settings_;
     bool safe_ = false;
 };

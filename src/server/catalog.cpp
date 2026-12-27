@@ -126,7 +126,8 @@ Json Catalog::describe() const {
         mods.push_back({{"id", m.id}, {"title", m.title}, {"icon", m.icon}, {"main", m.main}, {"dir", m.dir},
                         {"revision", m.revision}, {"scope", m.scope}, {"provides", m.provides},
                         {"multiple", m.multiple}, {"background", m.background}, {"bundled", m.bundled},
-                        {"openable", choices_.openable(m)}});
+                        {"openable", choices_.openable(m)}, {"problem", choices_.problem(m.id)},
+                        {"plugin", m.plugin}, {"pluginRevision", m.pluginRevision}});
     for (const auto& [id, definition] : data_.functions) {
         Json f = definition;
         f["providers"] = Json::array();

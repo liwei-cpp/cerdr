@@ -74,5 +74,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(SpeedTest)
+CERDR_TEST_MAIN(SpeedTest)
 #include "speed_test.moc"

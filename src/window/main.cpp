@@ -1,10 +1,11 @@
 #include <QDir>
-#include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QStandardPaths>
 
+#include "watchdog.h"
+
 int main(int argc, char** argv) {
-    QGuiApplication app(argc, argv);
+    Application app(argc, argv);
     QGuiApplication::setApplicationName("cerdr");
     // 没有安装桌面文件时不能报这个名字，否则系统的门户服务会拒绝，并输出一条警告
     if (!QStandardPaths::locate(QStandardPaths::ApplicationsLocation, "cerdr.desktop").isEmpty())

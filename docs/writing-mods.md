@@ -4,7 +4,7 @@
 
 ## 开始
 
-一个 mod 是一个目录，放在 `~/.config/cerdr/mods/<id>/`，至少有两个文件。保存后立即生效，不需要重新打开窗口。
+一个 mod 是一个目录，放在 `~/.config/cerdr/mods/<id>/`，至少有两个文件。保存后立即生效，不需要重新打开窗口。纯 QML 的 mod 不需要编译。
 
 `mod.json`：
 
@@ -33,7 +33,7 @@ Panel {
 }
 ```
 
-可以运行的例子：[compact-list](../examples/mods/compact-list)（代替自带的列表）、[pdf-reader](../examples/mods/pdf-reader)（独立的阅读器，带有自己的功能和触发规则）、[side-by-side](../examples/mods/side-by-side)（左右对照地显示代码改动，与自带的审阅提供同一个功能，可以在标题栏上切换），以及自带的 [mods](../mods)。复制到上面的目录就能使用，换一个 `id` 就能修改：
+可以运行的例子：[compact-list](../examples/mods/compact-list)（代替自带的列表）、[pdf-reader](../examples/mods/pdf-reader)（独立的阅读器，带有自己的功能和触发规则）、[side-by-side](../examples/mods/side-by-side)（左右对照地显示代码改动，与自带的审阅提供同一个功能，可以在标题栏上切换）、[code-view](../examples/mods/code-view)（查看代码，用 C++ 着色，要先编译），以及自带的 [mods](../mods)。复制到上面的目录就能使用，换一个 `id` 就能修改：
 
 ```sh
 mkdir -p ~/.config/cerdr/mods     # 后台程序第一次启动时也会建立
@@ -46,6 +46,7 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 |---|---|
 | `id`、`title`、`main` | 必需。`id` 与目录名相同，不能与自带的 mod 重名 |
 | `icon` | 图标文件，显示为 16×16，建议用 SVG，颜色要适合深色背景。没有时显示名称的首字 |
+| `plugin` | C++ 部分的模块名，见下文“C++ 部分” |
 | `provides` | 提供的功能，见 [functions](../functions)。可以没有，用户仍能从工具栏和菜单打开 |
 | `placement` | 建议的位置，由 layout 和用户最终决定：`left`、`main`、`right`（默认）、`top`、`bottom` |
 | `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份；`panel`：面板的标题栏，见下文 |
@@ -70,6 +71,25 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 - 用 `complete({ accept: true })` 同意写入；写了意见时 `accept` 为 `false`，意见会交给 agent。
 - 用户按“同意”的快捷键（Ctrl+Shift+Enter）时，`Panel` 发出信号 `agreed`，用 `onAgreed` 处理，与点击“同意”按钮相同。显示快捷键用 `Cerdr.shortcuts["edit.accept"]`。
 - 用户也可能在终端里取消，这时 `call` 变为空。面板此后还会留着，等待下一处修改，因此 `call` 为空时不要让用户再填写，也不算有没提交的内容；`call` 变化时清除上一次的意见。
+
+## C++ 部分
+
+JS 太慢或者做不到的事，例如解析大文件、给代码着色，可以用 C++ 写成 Qt 标准的 QML 模块，在 `Main.qml` 中 `import` 使用。完整的例子见 [code-view](../examples/mods/code-view)，把它的 [CMakeLists.txt](../examples/mods/code-view/CMakeLists.txt) 复制过来，改掉名称就能用。
+
+1. 在 `mod.json` 中写 `"plugin": "CodeView"`。它是模块名，也是编译结果所在的子目录：以大写字母开头，不能以 Qt 或 Cerdr 开头，不能与别的 mod 重名。
+2. 类中写 `Q_OBJECT` 和 `QML_ELEMENT`，各占一行。
+3. 在 mod 的目录中编译。构建目录以 `.` 开头，cerdr 不会监视它：
+
+```sh
+cd ~/.config/cerdr/mods/code-view
+cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
+```
+
+- 需要安装 Qt 的开发文件，版本不能比 cerdr 使用的新。Qt 更新以后，如果提示需要重新编译，再运行一次上面的命令。
+- 只改 QML 时立即生效；C++ 部分重新编译后，要重新打开窗口，终端和 agent 不受影响。
+- 不要用 `cp` 直接覆盖正在使用的动态库，窗口会崩溃。先删除旧的再复制；上面的命令已经这样做。
+- 动态库不能使用 cerdr 的 C++ 代码。它需要的内容由 QML 通过属性传给它；仍然用 `exec` 读取文件，不要直接读写，否则以后在远程机器上不能用。
+- C++ 出错会使整个窗口崩溃，agent 不受影响。见下文“出错时”。
 
 ## 怎样打开
 
@@ -139,11 +159,17 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 - `Cerdr.pin(功能, mod)`：以后总用这个 mod，`mod` 为空时取消。
 - `Cerdr.closePanel(target)`：关闭，需要时先请用户确认。
 
+## 出错时
+
+- 有错误时，窗口底部显示文件和行号，并继续使用上一个可用版本；从未成功过时改用下一个能提供该功能的 mod。
+- JS 连续运行超过 2 秒会被中断，窗口底部说明是哪个 mod；一分钟内再次发生时停用它。耗时的工作放在 C++ 中，或者分成几次用 `Qt.callLater` 完成。
+- 加载以后 10 秒内窗口意外退出，连续两次时停用它，窗口照常打开。
+- 停用以后，修改 mod 的任何一个文件就会重新加载；没有要修改的内容时，运行 `touch ~/.config/cerdr/mods/<id>/mod.json`。
+
 ## 注意
 
 - 由 `workspace.new` 等功能临时打开、盖住工作区的面板，背景是透明的，需要自己画背景并接住点击。
 - 只引用 `Cerdr` 和 Qt 的模块，不引用 `Cerdr.Shell`。颜色和字体使用 `Cerdr.theme`。加粗写 `font.weight: Font.DemiBold`，写 `font.bold` 时有些字体的汉字会糊成一团。
 - Repeater 或 ListView 直接使用 `Cerdr.workspaces` 时，项目增减不会重建其余的项；使用 `.order` 时顺序变化会重建全部。
-- 有错误时，窗口底部显示文件和行号，并继续使用上一个可用版本；从未成功过时改用下一个能提供该功能的 mod。
 - `cerdr --safe` 只加载自带的 mod。
-- 还不能使用：直接读写文件（可以用 `exec` 运行命令）；取得 `Cerdr.call` 的结果；C++ 动态库（3.7）。
+- 还不能使用：直接读写文件（可以用 `exec` 运行命令）；取得 `Cerdr.call` 的结果。

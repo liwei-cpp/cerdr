@@ -1,6 +1,10 @@
 #include "shell.h"
 
-Shell* Shell::create(QQmlEngine* engine, QJSEngine*) { return new Shell(engine, CerdrApi::of(engine)); }
+Shell* Shell::create(QQmlEngine* engine, QJSEngine*) {
+    CerdrApi* api = CerdrApi::of(engine);
+    api->watchdog()->watch(engine);
+    return new Shell(engine, api);
+}
 
 Shell::Shell(QQmlEngine* engine, CerdrApi* api) : engine_(engine), api_(api) {
     connect(api->link(), &ServerLink::readyChanged, this, &Shell::connectedChanged);
@@ -11,6 +15,9 @@ Shell::Shell(QQmlEngine* engine, CerdrApi* api) : engine_(engine), api_(api) {
         placePanels();
         updateBars();
         emit catalogChanged();
+    });
+    connect(api->watchdog(), &Watchdog::stopped, this, [api](const QString& mod) {
+        if (mod.isEmpty()) emit api->notified(tr("有 mod 一直没有响应，已经中断它正在做的事"));
     });
     connect(api, &CerdrApi::windowPanelOpened, this, [this](const QJsonObject& info) {
         // 再按一次同样的快捷键或按钮就关闭

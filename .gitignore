@@ -1,5 +1,7 @@
 # 构建结果
 /build*/
+/examples/mods/*/.build/
+/examples/mods/code-view/CodeView/
 
 # 下载的工具和第三方源码，版本见 scripts/setup.sh
 /.toolchain/

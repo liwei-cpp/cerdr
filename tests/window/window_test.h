@@ -66,6 +66,8 @@ protected:
     // ---- 用户的文件和 mod ----
     QString config() const { return dir_.path() + "/config"; }
     void write(const QString& path, const QString& content) const;
+    // 复制整个目录，例如示例 mod。目标在设置目录中
+    void copyTree(const QString& from, const QString& to) const;
     void installMod(const QString& id, const QString& fields, const QString& qml) const;
     void openPanel(const QJsonObject& what);  // 在当前工作区中打开面板
 
@@ -73,3 +75,12 @@ private slots:
     void initTestCase();
     void cleanupTestCase();
 };
+
+// 与 QTEST_MAIN 相同，但使用与窗口程序一样的 Application
+#define CERDR_TEST_MAIN(Test) \
+    int main(int argc, char** argv) { \
+        Application app(argc, argv); \
+        app.setAttribute(Qt::AA_Use96Dpi, true); \
+        Test test; \
+        return QTest::qExec(&test, argc, argv); \
+    }

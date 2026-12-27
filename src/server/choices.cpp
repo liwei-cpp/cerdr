@@ -88,6 +88,11 @@ void Choices::markFailed(const std::string& mod, const std::string& revision, co
     failures_[mod] = {revision, message, kept};
 }
 
+std::string Choices::problem(const std::string& mod) const {
+    const Failure* f = failure(mod);
+    return f && !f->kept ? f->message : "";
+}
+
 std::vector<std::string> Choices::problems() const {
     std::vector<std::string> out;
     for (const auto& [mod, _] : failures_)

@@ -1,5 +1,6 @@
 #include "window_test.h"
 
+#include <QDirIterator>
 #include <QInputMethodEvent>
 #include <algorithm>
 
@@ -162,6 +163,15 @@ void WindowTest::write(const QString& path, const QString& content) const {
     QFile f(full);
     QVERIFY(f.open(QIODevice::WriteOnly));
     f.write(content.toUtf8());
+}
+
+void WindowTest::copyTree(const QString& from, const QString& to) const {
+    for (QDirIterator all(from, QDir::Files, QDirIterator::Subdirectories); all.hasNext();) {
+        const QString file = all.next(), target = config() + '/' + to + file.mid(from.size());
+        QDir().mkpath(QFileInfo(target).path());
+        QFile::remove(target);  // 不能直接覆盖正在使用的动态库
+        QVERIFY(QFile::copy(file, target));
+    }
 }
 
 void WindowTest::installMod(const QString& id, const QString& fields, const QString& qml) const {

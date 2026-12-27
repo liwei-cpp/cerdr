@@ -25,7 +25,8 @@ Server::Server(std::string dir, std::vector<MachineSpec> machines)
       catalog_(&loop_, hub_, {bundledDir(), configDir()}, stateDir() + "/state.json"),
       workspaces_(hub_, catalog_, files_), calls_(&loop_, hub_, catalog_, workspaces_, dir_), commands_(&loop_, hub_),
       guide_(&loop_, hub_, catalog_, claudeDir(), stateDir() + "/agent-guide.json"),
-      hook_(&loop_, hub_, catalog_, claudeDir(), stateDir() + "/claude-hook.json") {
+      hook_(&loop_, hub_, catalog_, claudeDir(), stateDir() + "/claude-hook.json"),
+      crashes_(&loop_, hub_, catalog_, stateDir() + "/mod-crashes.json") {
     machines_.focused = [this](const std::string& term) { terminals_.setCurrent(term); };
     terminals_.environment = [this] { return hook_.environment(); };
     hub_.onRequest("server.stop", [this](const Request& r) {
