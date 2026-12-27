@@ -41,7 +41,7 @@ ServerLink::~ServerLink() {
 }
 
 void ServerLink::open() {
-    if (ready_ || retry_.isActive()) return;
+    if (ready_ || retry_.isActive() || socket_.state() != QLocalSocket::UnconnectedState) return;  // 正在连接
     attempts_ = 0;
     started_ = false;
     setError({});
@@ -87,7 +87,7 @@ void ServerLink::received() {
             // 更新程序后，之前启动的后台程序可能仍在运行
             if (!m["caps"].toArray().contains("layout")) {
                 socket_.disconnectFromServer();
-                return setError(tr("后台程序还是旧版本。请先运行 cerdr stop（其中的终端会结束），再重新打开窗口"));
+                return setError(tr("后台程序还是旧版本。请先运行 cerdr stop（其中的终端会结束），再重新连接"));
             }
             ready_ = true;
             emit readyChanged();

@@ -3,6 +3,13 @@
 
 class WorkspacesTest : public WindowTest {
     Q_OBJECT
+
+    // 停止后台程序，窗口仍然开着
+    void stopServer() {
+        QCOMPARE(QProcess::execute(QCoreApplication::applicationDirPath() + "/cerdr", {"stop"}), 0);
+        QTRY_VERIFY(item("disconnected")->isVisible());
+    }
+
 private slots:
     void agents() {
         const QString shell = current();
@@ -623,6 +630,74 @@ private slots:
         QTRY_VERIFY(findView());
     }
 
+    // 后台程序停止以后画面停在原处，因此要让用户看出来，除了重新连接什么也不能做
+    void disconnected() {
+        const auto brightest = [&] {  // 左边的列表中最亮的颜色，也就是文字
+            const QImage image = win_->grabWindow();
+            int found = 0;
+            for (int y = 0; y < image.height() / 2; ++y)
+                for (int x = 0; x < 200; ++x) found = std::max(found, image.pixelColor(x, y).lightness());
+            return found;
+        };
+        const QString other = current();
+        workspaces_->create({{"folder", dir_.path()}});
+        QTRY_VERIFY(current() != other && findView());
+        QTRY_VERIFY(shows("$"));
+        type("cat");
+        QTRY_VERIFY(info(current())->running());
+        const QString used = current();
+        const int bright = brightest();
+        QVERIFY(!item("disconnected")->isVisible());
+        setClosing(workspace(used));  // 正在询问时断开，不用再回答
+        QTRY_VERIFY(!closing().isEmpty());
+
+        stopServer();
+        QVERIFY(closing().isEmpty() && problem().isEmpty());
+        QTest::qWait(50);
+        shot("disconnected");
+        QCOMPARE(textOf("disconnectedTitle"), "后台程序已经停止");
+        QVERIFY2(brightest() < bright * 2 / 3, qPrintable(QString("%1 → %2").arg(bright).arg(brightest())));
+        const QQuickItem* box = item("disconnected");
+        QCOMPARE(box->mapRectToScene(box->boundingRect()).center().toPoint(), QPoint(win_->width() / 2, win_->height() / 2));
+
+        const QString text = view_->plainText();
+        click("row-" + other);
+        QTest::mouseClick(win_, Qt::RightButton, {}, {600, 100});
+        for (const auto key : {Qt::Key_N, Qt::Key_W, Qt::Key_Down}) QTest::keyClick(win_, key, kCtrlShift);
+        QTest::keyClick(win_, 'x');
+        qt_handleKeyEvent(win_, QEvent::KeyPress, Qt::Key_Return, {}, "\r", true);  // 一直按着的回车
+        QTest::qWait(100);
+        QVERIFY(item("disconnected")->isVisible() && !item("newWorkspace"));
+        QVERIFY(current() == used && closing().isEmpty() && problem().isEmpty());
+        QCOMPARE(view_->plainText(), text);
+
+        // 刚连上时还是旧画面，这时输入的不能送给终端：重启后终端重新编号，同一个地址可能是别的终端
+        const ServerLink* link = CerdrApi::of(engine_.get())->link();
+        bool early = false, covered = false;
+        const auto connected = connect(link, &ServerLink::readyChanged, this, [&] {
+            QMetaObject::invokeMethod(this, [&] {
+                early = !workspaces_->ready();
+                covered = item("disconnected")->isVisible();
+                for (const char c : QByteArray("lost")) QTest::keyClick(win_, c);
+            }, Qt::QueuedConnection);
+        });
+        QTest::keyClick(win_, Qt::Key_Enter, Qt::KeypadModifier);
+        QTRY_VERIFY(!item("disconnected")->isVisible());
+        disconnect(connected);
+        QVERIFY(early && covered && workspaces_->ready());
+        QCOMPARE(current(), used);
+        QTRY_VERIFY(findView());  // 键盘焦点回到终端
+        QTRY_VERIFY(shows("$"));
+        QVERIFY(problem().isEmpty());
+        type("echo back-$((1+1))");
+        QTRY_VERIFY(shows("back-2"));
+        QVERIFY(!shows("lost"));
+        workspaces_->close(workspace(used));
+        QTRY_VERIFY(!order().contains(used) && findView());
+        workspaces_->select(workspace(other));  // 关闭后换到哪一个，与还有哪些工作区有关
+        QTRY_VERIFY(current() == other && findView());
+    }
+
     // 窗口开着时后台程序停止，重新连接后接着原来的：面板相同，其中换成了新的终端
     void restarted() {
         write("../bin/claude", "#!/bin/sh\necho \"resumed $2\"\nread x\necho \"got $x\"\nread x\n");
@@ -645,10 +720,9 @@ private slots:
         const QStringList before = order();
 
         qputenv("PATH", dir_.path().toUtf8() + "/bin:" + qgetenv("PATH"));
-        QCOMPARE(QProcess::execute(QCoreApplication::applicationDirPath() + "/cerdr", {"stop"}), 0);
-        QTRY_VERIFY(item("notice")->property("message").toString().contains("按回车重新连接"));
-        QTest::keyClick(win_, Qt::Key_Return);
-        QTRY_VERIFY(!item("notice")->property("message").toString().contains("重新连接"));
+        stopServer();
+        click("disconnected-retry");
+        QTRY_VERIFY(!item("disconnected")->isVisible());
         QTRY_COMPARE(waiting(), QStringList{agent});  // 没有做完的排在最上面
         QStringList now = order(), old = before;
         now.sort();

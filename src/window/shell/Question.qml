@@ -46,107 +46,17 @@ Item {
         }
     }
 
-    MouseArea {  // 点击别处就是取消，不落到后面的界面上
+    DialogBox {
         anchors.fill: parent
-        visible: root.about !== null  // 只停用时仍然盖着整个窗口，下面的鼠标样式都不起作用
-        hoverEnabled: true
-        onClicked: root.about = null
-        onWheel: {}
-    }
-    Rectangle {
         visible: root.about !== null
-        x: root.area.x; y: root.area.y
-        width: root.area.width; height: root.area.height
-        color: Qt.alpha(Cerdr.theme.background, 0.6)
-    }
-    Rectangle {
-        id: box
-        objectName: "question"
-        visible: root.about !== null
-        // 面板可能比它窄，仍要完整地显示在窗口里
-        x: Math.round(Math.max(8, Math.min(root.width - width - 8, root.area.x + (root.area.width - width) / 2)))
-        y: Math.round(Math.max(8, Math.min(root.height - height - 8, root.area.y + (root.area.height - height) / 2)))
-        width: Math.min(400, root.width - 16)
-        height: content.height + 36
-        radius: 8
-        color: Cerdr.theme.sidebar
-        border { color: Cerdr.theme.border; width: 1 }
-
-        MouseArea { anchors.fill: parent }  // 点在空白处不算取消
-        Column {
-            id: content
-            x: 20; y: 18
-            width: parent.width - 40
-            spacing: 12
-
-            Text {
-                objectName: "questionTitle"
-                width: parent.width
-                text: root.title
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                maximumLineCount: 2
-                elide: Text.ElideRight
-                color: Cerdr.theme.textStrong
-                font.pixelSize: Cerdr.theme.fontSize + 2
-            }
-            Column {
-                width: parent.width
-                spacing: 4
-                Repeater {
-                    model: root.reasons
-                    Text {
-                        required property string modelData
-                        objectName: "questionReason"
-                        width: parent.width
-                        text: modelData
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        color: Cerdr.theme.text
-                        font.pixelSize: Cerdr.theme.fontSize
-                    }
-                }
-            }
-            Text {
-                visible: text !== ""
-                width: parent.width
-                text: root.note
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                color: Cerdr.theme.textDim
-                font.pixelSize: Cerdr.theme.smallFontSize
-            }
-            Row {
-                anchors.right: parent.right
-                spacing: 10
-                Repeater {
-                    model: [{ name: "cancel", text: qsTr("取消") }, { name: "agree", text: root.agreeText }]
-                    Rectangle {
-                        id: button
-                        required property var modelData
-                        required property int index
-                        objectName: "question-" + modelData.name
-                        width: Math.max(76, label.implicitWidth + 32)
-                        height: 32
-                        radius: 4
-                        color: mouse.containsMouse ? Cerdr.theme.selected : Cerdr.theme.raised
-                        border { width: root.agreeing === (index === 1) ? 2 : 0; color: Cerdr.theme.textStrong }
-                        Text {
-                            id: label
-                            anchors.centerIn: parent
-                            text: button.modelData.text
-                            color: Cerdr.theme.textStrong
-                            font.pixelSize: Cerdr.theme.fontSize
-                        }
-                        MouseArea {
-                            id: mouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            onClicked: button.index === 1 ? root.agree() : root.about = null
-                        }
-                    }
-                }
-            }
-        }
+        name: "question"
+        area: root.area
+        title: root.title
+        reasons: root.reasons
+        note: root.note
+        buttons: [{ name: "cancel", text: qsTr("取消") }, { name: "agree", text: root.agreeText }]
+        chosen: root.agreeing ? 1 : 0
+        onPressed: index => index === 1 ? root.agree() : root.about = null
+        onPressedOutside: root.about = null  // 点击别处就是取消
     }
 }

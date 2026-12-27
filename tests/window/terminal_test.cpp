@@ -184,13 +184,15 @@ private slots:
         win_->requestActivate();
         const ServerLink* link = CerdrApi::of(engine_.get())->link();
         QTRY_VERIFY(link->error().contains("旧版本"));
-        const QQuickItem* notice = item("notice");  // 这时还没有布局，提示也要看得见
-        QVERIFY(notice && notice->isVisible());
-        QCOMPARE(notice->mapRectToScene(notice->boundingRect()), QRectF(0, win_->height() - 32, win_->width(), 32));
+        QTRY_VERIFY(item("disconnected")->isVisible());  // 这时还没有布局，也要看得见
+        QCOMPARE(textOf("disconnectedTitle"), "没有连接到后台程序");
+        QVERIFY(textOf("disconnectedNote").contains("旧版本"));
+        QTest::qWait(50);
         shot("old-server");
         qputenv("CERDR_DIR", real);
         QTest::keyClick(win_, Qt::Key_Return);
         QTRY_VERIFY(link->ready() && link->error().isEmpty());
+        QTRY_VERIFY(!item("disconnected")->isVisible());
         workspaces_ = CerdrApi::of(engine_.get())->workspaces();
         QTRY_VERIFY(findView());
     }

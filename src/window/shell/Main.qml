@@ -119,7 +119,7 @@ Window {
     function short(title) { return title.slice(0, 30) }
 
     // ---- 键盘焦点 ----
-    // 依次给：请用户确认的提示、盖在上面的面板、当前工作区里最近使用的面板。
+    // 依次给：重新连接的对话框、请用户确认的提示、盖在上面的面板、当前工作区里最近使用的面板。
     // 不需要键盘的面板（例如列表）被点击后，焦点仍回到原处；其中的输入框可以自己取得焦点。
 
     function hostOf(item) {
@@ -129,11 +129,14 @@ Window {
     function giveFocus() {
         const view = viewOf(Cerdr.workspaces.current), overlay = overlays.itemAt(0)
         const host = overlay ? overlay.host : view ? view.activeHost() : null
-        if (asking) question.forceActiveFocus()
+        if (disconnected.shown) disconnected.forceActiveFocus()
+        else if (asking) question.forceActiveFocus()
         else if (host) host.takeFocus()
     }
     function checkFocus() {
-        if (!active || activeFocusItem === question) return
+        if (!active) return
+        if (disconnected.shown) return giveFocus()
+        if (activeFocusItem === question) return
         const host = hostOf(activeFocusItem)
         const inside = host && activeFocusItem.visible && activeFocusItem !== host && activeFocusItem !== host.panel
         if (!inside) return giveFocus()
@@ -184,6 +187,10 @@ Window {
     Connections {
         target: Shell
         property string shown: ""
+        function onConnectedChanged() {  // 没有做完的操作都失败了，不用一一说明
+            win.problem = ""
+            win.asking = null
+        }
         function onCatalogChanged() {
             const n = Shell.problems.length
             const now = n === 0 ? "" : Shell.problems[0] + (n > 1 ? qsTr("（另有 %1 个问题）").arg(n - 1) : "")
@@ -262,11 +269,7 @@ Window {
 
         Rectangle {
             objectName: "notice"
-            readonly property string message:
-                Shell.error
-                || (!Shell.connected && Cerdr.workspaces.count ? qsTr("与后台程序的连接已断开，按回车重新连接") : "")
-                || win.problem
-            visible: message !== ""
+            visible: !disconnected.shown && win.problem !== ""
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
             height: 32
             color: Cerdr.theme.noticeBackground
@@ -274,7 +277,7 @@ Window {
                 anchors.centerIn: parent
                 width: Math.min(implicitWidth, parent.width - 24)
                 elide: Text.ElideRight
-                text: parent.message
+                text: win.problem
                 textFormat: Text.PlainText
                 color: Cerdr.theme.text
                 font.pixelSize: Cerdr.theme.fontSize
@@ -286,15 +289,21 @@ Window {
         id: question
         anchors.fill: parent
     }
+    Disconnected {
+        id: disconnected
+        anchors.fill: parent
+        onShownChanged: Qt.callLater(win.giveFocus)
+        onReconnect: Shell.open(win.safe, win.folder)
+    }
 
     Instantiator {
         model: Shell.shortcuts
         Shortcut {
             required property var modelData
+            enabled: !disconnected.shown
             sequence: modelData.keys
             autoRepeat: false  // 按住关闭的快捷键时，不能连询问也一起同意了
             onActivated: Shell.press(modelData.index)
         }
     }
-    Shortcut { enabled: !Shell.connected; sequence: "Return"; onActivated: Shell.open(win.safe, win.folder) }
 }
