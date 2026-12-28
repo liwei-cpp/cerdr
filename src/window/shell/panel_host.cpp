@@ -75,7 +75,8 @@ void PanelHost::takeFocus() {
 }
 
 void PanelHost::choose() {
-    if (!info_) return;
+    // 面板关闭以后，到真正删除之前，仍然会收到通知，这时已经不能加载 mod
+    if (!info_ || !qmlEngine(this)) return;
     const ModInfo* mod = api_->catalog()->mod(info_->mod());
     if (!mod) {  // 已经卸载，也没有别的可以代替
         discard();
