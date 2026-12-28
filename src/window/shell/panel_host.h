@@ -63,6 +63,7 @@ private:
     void save();
     // 告诉正在等待结果的一方：完成或失败。没有人在等时返回 false
     bool answer(const QString& method, const QString& key, const QJsonValue& value);
+    void tellKeep();  // 告诉后台，调用结束后面板要不要留着
     void discard();
 
     QPointer<PanelInfo> info_;

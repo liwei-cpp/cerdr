@@ -31,7 +31,7 @@ public:
     std::string current() const;                    // 用户最近查看的，没有工作区时为空
     bool exists(const std::string& workspace) const;
     std::string modOf(const std::string& panel) const;  // 正在显示它的 mod，已经关闭时为空
-    void release(const std::string& panel);  // 不再有人等这个面板的结果
+    bool release(const std::string& panel);  // 不再有人等这个面板的结果。返回可不可以关闭它
     // 有人在等结果的面板被关闭时通知
     void onCallDropped(std::function<void(const std::string& call)> f) { callDropped_ = std::move(f); }
     // 有人在等结果的面板换成由另一个 mod 显示时通知

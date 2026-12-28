@@ -34,7 +34,7 @@ add_executable(cerdr-server
   src/server/main.cpp src/server/server.cpp src/server/connection.cpp
   src/server/terminal.cpp src/server/pty.cpp src/server/status.cpp
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
-  src/server/files.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspace.cpp src/server/workspaces.cpp
+  src/server/files.cpp src/server/documents.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspace.cpp src/server/workspaces.cpp
   src/server/calls.cpp src/server/commands.cpp src/server/worktrees.cpp src/server/worktree_job.cpp src/server/worktree_clean.cpp src/server/git_run.cpp src/server/fields.cpp
   src/server/agent_guide.cpp src/server/claude_hook.cpp src/server/crashes.cpp src/server/resume.cpp src/server/restore.cpp src/server/background.cpp src/server/text_file.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)
@@ -44,9 +44,19 @@ target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV
 set(bundled ${CMAKE_BINARY_DIR}/share/cerdr)
 file(GLOB_RECURSE bundled_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/mods/* ${CMAKE_SOURCE_DIR}/functions/*
   ${CMAKE_SOURCE_DIR}/layouts/* ${CMAKE_SOURCE_DIR}/integrations/* ${CMAKE_SOURCE_DIR}/triggers.json)
+# 自带的编辑器使用 Monaco，由 scripts/setup.sh 下载。没有下载时不带这个 mod
+set(monaco ${CMAKE_SOURCE_DIR}/third_party/monaco)
+if(EXISTS ${monaco}/version)
+  set(with_monaco copy_directory ${monaco} ${bundled}.new/mods/editor/monaco)
+  list(APPEND bundled_files ${monaco}/version)
+else()
+  message(STATUS "没有 Monaco，因此不包括编辑器。运行 scripts/setup.sh 下载")
+  set(with_monaco rm -rf ${bundled}.new/mods/editor)
+endif()
 add_custom_command(OUTPUT ${bundled}/.copied
   COMMAND ${CMAKE_COMMAND} -E rm -rf ${bundled}.new
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/mods ${bundled}.new/mods
+  COMMAND ${CMAKE_COMMAND} -E ${with_monaco}
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/functions ${bundled}.new/functions
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/layouts ${bundled}.new/layouts
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/integrations ${bundled}.new
@@ -100,9 +110,11 @@ if(CERDR_WINDOW)
 
   qt_add_executable(cerdr-window src/window/main.cpp)
   target_link_libraries(cerdr-window PRIVATE ${window_libraries})
+  # Qt 会在整个源码目录中找用到的 QML 模块，包括 mods。它们在运行时才加载，不能成为窗口程序的依赖
+  set_target_properties(cerdr-window PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 
   # 窗口测试。每个程序启动自己的 server，可以同时运行；speed 测量速度，要单独运行
-  set(window_tests terminal workspaces worktrees mods review speed)
+  set(window_tests terminal workspaces worktrees mods review editor speed)
   qt_add_library(window_test STATIC tests/window/window_test.h tests/window/window_test.cpp)
   target_link_libraries(window_test PUBLIC ${window_libraries} Qt6::Test)
   target_compile_definitions(window_test PUBLIC CERDR_EXAMPLES="${CMAKE_SOURCE_DIR}/examples"
@@ -117,6 +129,7 @@ if(CERDR_WINDOW)
   foreach(name ${window_tests})
     qt_add_executable(${name}_test tests/window/${name}_test.cpp)
     target_link_libraries(${name}_test PRIVATE window_test)
+    set_target_properties(${name}_test PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
   endforeach()
 endif()
 
@@ -125,7 +138,7 @@ add_test(NAME no-qt-in-server COMMAND ${CMAKE_SOURCE_DIR}/tests/no_qt.sh
   $<TARGET_FILE:cerdr-server> $<TARGET_FILE:cerdr>)
 # 终端在本机，以及在有延迟的“模拟远程”上，各运行一遍（docs/architecture.md 第 5 节）
 foreach(where local remote)
-  foreach(topic protocol worktree)
+  foreach(topic protocol worktree document)
     add_test(NAME ${topic}-${where} COMMAND python3 -I ${CMAKE_SOURCE_DIR}/tests/${topic}_test.py
       $<TARGET_FILE:cerdr-server> ${where})
   endforeach()

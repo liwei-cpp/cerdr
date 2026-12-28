@@ -13,6 +13,9 @@ class ModsTest : public WindowTest {
     Q_OBJECT
     QUrl opened_;  // 最近一次交给浏览器的网址
 
+    // 自带的 mod 中能单独打开的：终端、审阅，以及编辑器，它在没有下载 Monaco 时没有
+    int bundled() const { return CerdrApi::of(engine_.get())->catalog()->mod("editor") ? 3 : 2; }
+
     // 关闭它的面板并删除，键盘回到终端
     void uninstall(const QString& mod) {
         for (QObject* p : workspaces_->current()->panels()->items())
@@ -587,7 +590,7 @@ private slots:
         const QString shell = current();
         for (const QString& id : QDir(config() + "/mods").entryList(QDir::Dirs | QDir::NoDotAndDotDot))
             QVERIFY(QDir(config() + "/mods/" + id).removeRecursively());  // 之前的测试装上的
-        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 2);
+        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), bundled());
         QTRY_VERIFY(item("button-terminal") && item("button-more"));
         const auto place = [&](const QString& name) { return middle(name).x(); };
 
@@ -659,9 +662,11 @@ private slots:
         }
 
         // 用户改快捷键，保存后立即生效
+        write("functions/x/nobody.json", "{ \"id\": \"x/nobody\", \"version\": 1, \"title\": \"没人会做\", \"description\": \"没有 mod 提供\","
+                                         " \"input\": { \"file\": { \"type\": \"path\", \"required\": true } } }");
         write("triggers.json", "[{ \"on\": \"key:ctrl+shift+y\", \"call\": \"workspace.create\","
                                " \"input\": { \"command\": \"echo from-key; cat\", \"folder\": \"$pane.repo\" } },\n"
-                               " { \"on\": \"key:ctrl+shift+u\", \"call\": \"text.edit\", \"input\": { \"file\": \"$pane.repo\" } }]");
+                               " { \"on\": \"key:ctrl+shift+u\", \"call\": \"x/nobody\", \"input\": { \"file\": \"$pane.repo\" } }]");
         QTRY_VERIFY(std::ranges::any_of(CerdrApi::of(engine_.get())->catalog()->triggers(),
                                         [](const QJsonObject& t) { return t["on"] == "key:ctrl+shift+y"; }));
         const QVariantMap keys = CerdrApi::of(engine_.get())->shortcuts();
@@ -672,7 +677,7 @@ private slots:
         type("cd " + QStringLiteral(CERDR_EXAMPLES));
         QTRY_VERIFY(info(shell)->repo() == QFileInfo(CERDR_EXAMPLES).path());
         QTest::keyClick(win_, Qt::Key_U, kCtrlShift);
-        QVERIFY2(problem().contains("还没有安装能“编辑文本文件”的 mod"), qPrintable(problem()));
+        QVERIFY2(problem().contains("还没有安装能“没人会做”的 mod"), qPrintable(problem()));
         QTest::keyClick(win_, Qt::Key_Y, kCtrlShift);
         QTRY_VERIFY(current() != shell && findView());
         QTRY_VERIFY(shows("from-key"));
@@ -689,7 +694,7 @@ private slots:
             installMod(QStringLiteral("many-%1").arg(i), "\"placement\": \"right\"",
                        QStringLiteral("Panel { objectName: \"many-%1\" }\n").arg(i));
         installMod("shared", "\"scope\": \"window\"", "Panel {}\n");
-        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 43);  // 还有终端、审阅和 shared
+        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 40 + bundled() + 1);  // 还有 shared
         QTRY_VERIFY(findView());
         const auto inside = [&](const QString& name) {  // 在窗口之内，没有被截掉
             const QPoint p = middle(name);
@@ -747,7 +752,7 @@ private slots:
         QTRY_VERIFY(!item("modMenu") && findView());
         for (const QString& id : QDir(config() + "/mods").entryList(QDir::Dirs | QDir::NoDotAndDotDot))
             QVERIFY(QDir(config() + "/mods/" + id).removeRecursively());
-        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 2);
+        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), bundled());
     }
 
     // 用 PDF 阅读器验收：从新建菜单打开，没有终端；重新打开窗口后还在原来那一页；点击终端里的文件名打开
@@ -1043,11 +1048,13 @@ private slots:
     // 每次都使窗口崩溃的 mod：最多意外退出两次，之后停用它，窗口正常打开，终端一直在运行
     void crashingMod() {
         const QString shell = current();
+        write("functions/x/crash.json", "{ \"id\": \"x/crash\", \"version\": 1, \"title\": \"崩溃\", \"description\": \"使窗口崩溃\","
+                                        " \"input\": { \"file\": { \"type\": \"path\" } }, \"output\": { \"done\": { \"type\": \"bool\" } } }");
         type("echo $((40 + 2))");
         QTRY_VERIFY(shows("\n42"));
         engine_.reset();
         const auto install = [&](int after) {
-            installMod("crash-mod", "\"plugin\": \"CrashMod\", \"provides\": [\"text.edit\"]",
+            installMod("crash-mod", "\"plugin\": \"CrashMod\", \"provides\": [\"x/crash\"]",
                        QStringLiteral("import CrashMod\nPanel { Crash { after: %1 } }\n").arg(after));
             copyTree(QStringLiteral(CERDR_PLUGINS "/crash-mod/CrashMod"), "mods/crash-mod/CrashMod");
         };
@@ -1098,7 +1105,7 @@ private slots:
             // agent 要用它时立即得到失败的结果，不会一直等
             ServerLink* link = CerdrApi::of(engine_.get())->link();
             QString status;
-            link->request("call.start", {{"function", "text.edit"}, {"input", QJsonObject{{"file", "/a"}}}, {"workspace", current()}},
+            link->request("call.start", {{"function", "x/crash"}, {"input", QJsonObject{{"file", "/a"}}}, {"workspace", current()}},
                           [&](const QJsonObject& ok, const QString& error) {
                               if (!error.isEmpty()) status = error;
                               else link->request("call.wait", {{"call", ok["call"]}}, [&](const QJsonObject& r, const QString&) {
@@ -1123,7 +1130,7 @@ private slots:
             for (const QString& line : lines)
                 if (line.startsWith("import ")) {
                     const QString what = line.section(' ', 1, 1);
-                    QVERIFY2(what == "Cerdr" || what.startsWith("QtQuick") || what.startsWith('"'),
+                    QVERIFY2(what == "Cerdr" || what.startsWith("Qt") || what.startsWith('"'),
                              qPrintable(f.fileName() + "：" + line));
                 }
             ++n;

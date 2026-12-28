@@ -9,14 +9,15 @@ namespace cerdr {
 namespace {
 
 // 要保存的内容只在这里列出，保存和读回都用它。以后增加的写在 later 中，原来保存的文件里没有
-template <class P, class F>
-void panelFields(P& p, F field) {
+template <class P, class F, class G>
+void panelFields(P& p, F field, G later) {
     field("panel", p.id);
     field("function", p.function);
     field("mod", p.mod);
     field("wanted", p.wanted);
     field("area", p.area);
     field("states", p.states);
+    later("requests", p.requests);
 }
 template <class W, class F, class G>
 void workspaceFields(W& w, F field, G later) {
@@ -57,7 +58,7 @@ Json savedTerminal(const Json& info) {
 
 Json Panel::describe() const {
     const auto state = states.find(mod);
-    return {{"panel", id}, {"function", function}, {"mod", mod}, {"input", input},
+    return {{"panel", id}, {"function", function}, {"mod", mod}, {"input", input}, {"requests", requests}, {"keeps", keeps},
             {"state", state != states.end() ? state->second : Json()}, {"call", call}, {"asks", asks}, {"titled", false},
             {"switchable", switchable}, {"confirms", confirms}};
 }
@@ -127,7 +128,7 @@ Json Workspace::save(const std::map<std::string, Json>& terms) const {
     Json list = Json::array();
     for (const Panel& p : kept.panels) {
         Json one = Json::object();
-        panelFields(p, writeTo(one));
+        panelFields(p, writeTo(one), writeTo(one));
         if (p.term.empty()) one["input"] = p.input;
         else one["terminal"] = savedTerminal(terms.at(p.term));
         list.push_back(std::move(one));
@@ -143,7 +144,7 @@ Workspace Workspace::load(const Json& saved, std::vector<std::pair<std::string, 
     w.arrangement = Arrangement::fromWhole(saved.at("arrangement"));
     for (const Json& one : saved.at("panels")) {
         Panel p;
-        panelFields(p, readFrom(one));
+        panelFields(p, readFrom(one), readIfPresent(one));
         if (one.contains("terminal")) terminals.emplace_back(p.id, one["terminal"]);
         else p.input = one.at("input");
         w.panels.push_back(std::move(p));

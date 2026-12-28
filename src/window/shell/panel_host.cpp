@@ -57,6 +57,10 @@ void PanelHost::componentComplete() {
         const Watchdog::Turn turn(panel_);
         if (panel_) panel_->setCall(info_->call());
     });
+    connect(info_, &PanelInfo::requestsChanged, this, [this] {
+        const Watchdog::Turn turn(panel_);
+        if (panel_) panel_->setRequests(info_->requests());
+    });
     // 被中断的代码可能还没有完全退出，稍后再处理
     connect(api_->watchdog(), &Watchdog::stopped, this, &PanelHost::stopped, Qt::QueuedConnection);
     choose();
@@ -251,6 +255,7 @@ QString PanelHost::load(const ModInfo& mod) {
         panel->setInput(info_->input());
         panel->setSavedState(info_->state);
         panel->setCall(info_->call());
+        panel->setRequests(info_->requests());
         panel->setSize(covering_.isValid() ? covering_ : size());
         if (covering_.isValid()) panel->setClip(true);
         panel->setParentItem(this);
@@ -288,10 +293,18 @@ QString PanelHost::load(const ModInfo& mod) {
     };
     connect(panel, &Panel::titleChanged, this, retitle);
     connect(panel, &Panel::statusChanged, this, &PanelHost::tell);
+    connect(panel, &Panel::keepOpenChanged, this, &PanelHost::tellKeep);
     retitle();
+    tellKeep();
     emit panelChanged();
     if (focused) takeFocus();
     return {};
+}
+
+void PanelHost::tellKeep() {
+    if (!info_ || !panel_ || info_->id().isEmpty() || panel_->keepOpen() == info_->keeps) return;
+    info_->keeps = panel_->keepOpen();
+    api_->link()->request("panel.keep", {{"panel", info_->id()}, {"on", info_->keeps}}, nullptr);
 }
 
 void PanelHost::save() {

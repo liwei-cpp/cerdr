@@ -12,6 +12,7 @@
 #include "server/catalog.h"
 #include "server/commands.h"
 #include "server/crashes.h"
+#include "server/documents.h"
 #include "server/files.h"
 #include "server/hub.h"
 #include "server/machines.h"
@@ -43,6 +44,7 @@ private:
     Workspaces workspaces_;
     Calls calls_;
     Commands commands_;
+    Documents documents_;
     Worktrees worktrees_;
     AgentGuide guide_;
     ClaudeHook hook_;

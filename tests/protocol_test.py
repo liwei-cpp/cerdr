@@ -3,7 +3,7 @@ import base64, json, os, shutil, signal, subprocess, sys, tempfile, time
 
 sys.dont_write_bytecode = True
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from protocol_lab import CLEANUP, ENV, Lab, MACHINE, OwnServer, SERVER, WHERE, in_terminal, main, mod_panels, panels, soon
+from protocol_lab import CLEANUP, EDITOR, ENV, MACHINE, SERVER, WHERE, Lab, OwnServer, in_terminal, main, mod_panels, panels, soon
 
 SHIFT, CTRL, ALT = 1, 2, 4
 
@@ -846,10 +846,9 @@ def test_saved_arrangement(_):
             assert c.req("layout.save", name=bad)["code"] == "bad_request", bad
         s.write("settings.json", '{\n  // 我的说明\n  "newMenu": [{"title": "终端"}]\n}\n')
         os.makedirs(s.config + "/layouts", exist_ok=True)
-        os.chmod(s.config + "/settings.json", 0o600)
-        os.chmod(s.config, 0o500)  # 设置写不进去时，什么都不留下
+        os.chmod(s.config + "/settings.json", 0o400)  # 设置写不进去时，什么都不留下
         r = c.req("layout.save", name="我的 布局")
-        os.chmod(s.config, 0o700)
+        os.chmod(s.config + "/settings.json", 0o600)
         assert "settings.json" in r["message"] and os.listdir(s.config + "/layouts") == [], r
         assert c.req("layout.save", name="我的 布局") == {"layout": "我的 布局"}
         assert os.stat(s.config + "/settings.json").st_mode & 0o777 == 0o600
@@ -937,7 +936,7 @@ def test_toolbar(_):
         names = {*"abcde", "list"}
         r = settled(c, lambda e: names <= {m["id"] for m in e["mods"]} and e["settings"].get("layout") == "mine")
         assert r["toolbar"] == [{"mod": "e", "function": "x/view", "icon": s.config + "/layouts/eye.svg"}], r["toolbar"]
-        assert {m["id"] for m in r["mods"] if m["openable"]} == set("abcde") | {"terminal", "review"}, r["mods"]
+        assert {m["id"] for m in r["mods"] if m["openable"]} == set("abcde") | {"terminal", "review"} | EDITOR, r["mods"]
         assert [e["function"] for e in r["layout"]["window"]["panels"]] == ["mod.bar"], "自动补上工具栏"
         assert r["layout"]["window"]["tree"] == {"column": [{"panel": "0", "height": 34}, {"content": True}]}
         assert (r["layout"]["bar"], r["layout"]["covers"]) == ("panel-bar", []), r["layout"]
@@ -1052,6 +1051,7 @@ def test_calls(_):
     with OwnServer() as s:
         s.write("functions/x/review.json", REVIEW)
         s.write("functions/x/show.json", SHOW)
+        s.write("functions/x/nobody.json", {**SHOW, "id": "x/nobody"})
         s.mod("main-viewer", provides=["x/review", "x/show"])
         s.mod("other", provides=["x/review"])
         s.restart()
@@ -1063,7 +1063,7 @@ def test_calls(_):
             r = c.req("call.start", function="x/review", input=given, term=term)
             assert r["code"] == "bad_input" and reason in r["message"], r
         assert c.req("call.start", function="x/none", term=term)["code"] == "unknown_function"
-        assert c.req("call.start", function="text.edit", input={"file": "/a"}, term=term)["code"] == "no_provider"
+        assert c.req("call.start", function="x/nobody", input={"file": "/a"}, term=term)["code"] == "no_provider"
         assert c.req("call.start", function="panel.close", term=term)["code"] == "unsupported"
         assert c.req("call.start", function="workspace.list", term=term)["code"] == "unsupported"
         assert mod_panels(c, w) == {}, "输入不合格时不打开面板"
@@ -1100,6 +1100,21 @@ def test_calls(_):
         c.req("call.fail", panel=panel, message="坏了")
         assert c.req("call.wait", call=call) == {"call": call, "status": "failed", "message": "坏了"}
         assert c.req("call.wait", call="c99")["code"] == "unknown_call"
+        # 里面还有用户的内容时，调用不论怎样结束，面板都留着，不再等待结果
+        ends = [("completed", lambda call, panel: c.req("call.finish", panel=panel, output={"summary": "好"})),
+                ("failed", lambda call, panel: c.req("call.fail", panel=panel, message="坏了")),
+                ("cancelled", lambda call, panel: c.req("call.cancel", call=call))]
+        for status, end in ends:
+            call, panel = start()
+            c.req("panel.keep", panel=panel, on=True)
+            end(call, panel)
+            assert c.req("call.wait", call=call)["status"] == status
+            assert {p: i["call"] for p, i in mod_panels(c, w).items()} == {panel: ""}, status
+        call, again = start()
+        assert again == panel, "继续使用留下的面板"
+        c.req("panel.keep", panel=panel, on=False)
+        c.req("call.cancel", call=call)
+        assert mod_panels(c, w) == {}
 
         # 指定 mod；没有返回结果的功能，打开面板就算完成，面板留给用户
         call, panel = start(**{"with": "other"})
@@ -1109,7 +1124,11 @@ def test_calls(_):
         call = c.req("call.start", function="x/show", input={"file": "/a.txt"}, term=term)["call"]
         assert c.req("call.wait", call=call) == {"call": call, "status": "completed", "output": {}}
         [info] = mod_panels(c, w).values()
-        assert info["call"] == "" and info["input"] == {"file": "/a.txt"}, info
+        assert info["call"] == "" and info["input"] == {"file": "/a.txt"} and info["requests"] == 1, info
+        # 再次打开同样的内容，也看得出来
+        c.req("call.start", function="x/show", input={"file": "/a.txt"}, term=term)
+        [info] = mod_panels(c, w).values()
+        assert info["requests"] == 2, info
 
 
 def test_calls_at_the_same_time(_):
@@ -1497,7 +1516,8 @@ def test_agent_guide(_):
                 return None
 
         def titles(g):
-            return {f["id"]: f["approved"] for f in g["functions"]}
+            # 自带的编辑器不一定有
+            return {f["id"]: f["approved"] for f in g["functions"] if f["id"] != "text.edit"}
 
         def guide(check, what):
             soon(what, lambda: check(c.req("guide.get")))

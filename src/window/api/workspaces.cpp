@@ -12,6 +12,7 @@
 
 PanelInfo::PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject* parent, PanelInfo* target)
     : QObject(parent), workspace_(workspace), target_(target), id_(info["panel"].toString()) {
+    keeps = info["keeps"].toBool();
     update(info);
 }
 
@@ -43,6 +44,11 @@ void PanelInfo::update(const QJsonObject& i) {
         asked_.start();
         if (!call.isEmpty()) reveal();  // 有新的请求等用户处理，不能被挡住
         emit callChanged();
+    }
+    // 最后通知，这时其余的已经是新的
+    if (const int requests = i["requests"].toInt(); requests != requests_) {
+        requests_ = requests;
+        emit requestsChanged();
     }
 }
 

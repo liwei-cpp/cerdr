@@ -85,7 +85,7 @@ void ServerLink::received() {
         const QString type = m["t"].toString();
         if (type == "hello") {
             // 更新程序后，之前启动的后台程序可能仍在运行
-            if (!m["caps"].toArray().contains("layout")) {
+            if (!m["caps"].toArray().contains("file")) {
                 socket_.disconnectFromServer();
                 return setError(tr("后台程序还是旧版本。请先运行 cerdr stop（其中的终端会结束），再重新连接"));
             }
@@ -93,7 +93,8 @@ void ServerLink::received() {
             emit readyChanged();
         } else if (type == "res") {
             const Callback done = pending_.take(m["id"].toInt());
-            if (done) done(m["ok"].toObject(), m["err"].toObject()["message"].toString());
+            const QJsonObject error = m["err"].toObject();
+            if (done) done(error.isEmpty() ? m["ok"].toObject() : QJsonObject{{"code", error["code"]}}, error["message"].toString());
         } else {
             emit message(m);
         }

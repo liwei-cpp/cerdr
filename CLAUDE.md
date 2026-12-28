@@ -7,7 +7,7 @@
 ## 构建和测试
 
 ```sh
-scripts/setup.sh                      # 首次：在本目录内准备 Zig 和 libghostty-vt
+scripts/setup.sh                      # 首次：在本目录内准备 Zig、libghostty-vt 和编辑器使用的 Monaco
 cmake -S . -B build -G Ninja
 cmake --build build
 ctest --test-dir build -j4 --output-on-failure
@@ -22,7 +22,7 @@ build/bin/cerdr                       # 打开窗口
 | 目录 | 内容 |
 |---|---|
 | `src/common` | 协议常量、地址、路径、启动 server，`process` 查看一个程序在哪个终端里，`git_place` 一个目录在 git 仓库中的位置 |
-| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和检查文件，`choices` 用户的选择，以及由哪个 mod 提供功能的规则，`arrangement` 面板怎样摆放的规则）；`workspaces` 全部工作区和其中面板的操作（`workspace` 一个工作区的内容，怎样保存和读回）；`calls` 功能调用，`fields` 按定义检查输入和输出；`commands` 替 mod 运行命令；`worktrees` 新建、列出和删除 git worktree（实际的工作在单独的进程中进行：`worktree_job` 新建，`worktree_clean` 列出和删除，`git_run` 运行 git）；`agent_guide` 供 Claude Code 阅读的说明；`claude_hook` 终端里加载哪些 Claude Code 的插件和“写入之前确认”的开关；`restore` 重启后恢复工作区，`resume` 程序说明的恢复命令；`crashes` 停用使窗口反复崩溃的 mod；`background` 工作线程，`text_file` 读写整个文件 |
+| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和检查文件，`choices` 用户的选择，以及由哪个 mod 提供功能的规则，`arrangement` 面板怎样摆放的规则）；`workspaces` 全部工作区和其中面板的操作（`workspace` 一个工作区的内容，怎样保存和读回）；`calls` 功能调用，`fields` 按定义检查输入和输出；`commands` 替 mod 运行命令；`documents` 替 mod 读写文本文件；`worktrees` 新建、列出和删除 git worktree（实际的工作在单独的进程中进行：`worktree_job` 新建，`worktree_clean` 列出和删除，`git_run` 运行 git）；`agent_guide` 供 Claude Code 阅读的说明；`claude_hook` 终端里加载哪些 Claude Code 的插件和“写入之前确认”的开关；`restore` 重启后恢复工作区，`resume` 程序说明的恢复命令；`crashes` 停用使窗口反复崩溃的 mod；`background` 工作线程，`text_file` 读写整个文件 |
 | `src/cli` | `cerdr` 命令，`functions` 是供 agent 使用的部分，`hook` 由 Claude Code 在会话开始、子 agent 开始和修改文件之前运行 |
 | `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`status` 面板的状态，`workspaces`、`terminals`、`worktrees`，`theme` 颜色和字体，`TextButton`、`InputField`、`PopupBox`、`PopupMenu`、`WorktreeList` 常用的控件，`terminal_view` 显示一个终端并处理输入，`terminal_painter` 绘制，`links` 找出文字中的网址和路径，`compare` 比较两段文字，`agent_guide` 供 agent 阅读的说明，`edit_confirm` “写入之前确认”的开关；`watchdog` 中断没有响应的 JS，`server_link` 连接和 `catalog` 不提供给 mod |
 | `src/window/shell` | QML 模块 `Cerdr.Shell`，窗口框架：`Main` 焦点、cerdr 自己的操作和提示，`PanelArea` 摆放面板，`PanelSlot` 一个面板、它的标题栏和画在上层的 mod，`DialogBox` 窗口自己的对话框，`Question` 关闭前请用户确认，`Disconnected` 断开后重新连接，`Unusable` 面板里没有能用的 mod，`panel_host` 加载 mod，`plugins` mod 的 C++ 部分 |
@@ -34,7 +34,7 @@ build/bin/cerdr                       # 打开窗口
 
 - 模块的划分和依赖方向见 `docs/architecture.md` 第 1 节。增加请求或事件时，在所属模块中向 `hub` 登记，不修改 `hub`。
 - server 的主循环不读取用户的目录和文件，它们可能没有响应；使用工作线程，见 `files.cpp`。
-- 窗口里看得见的都是 mod（底部提示、关闭前确认、断开时和“无法使用”的对话框除外）。mod 只引用 `Cerdr`，使用 `Cerdr.theme` 的颜色和字体。公开接口有变化时，同时更新 `docs/writing-mods.md`。
+- 窗口里看得见的都是 mod（底部提示、关闭前确认、断开时和“无法使用”的对话框除外）。mod 只引用 `Cerdr` 和 Qt 自己的模块，使用 `Cerdr.theme` 的颜色和字体。公开接口有变化时，同时更新 `docs/writing-mods.md`。
 - 由哪个 mod 提供功能只由 server 的 `choices` 决定，面板怎样摆放只由 `arrangement` 决定，窗口和其它模块不重复这些规则。窗口按切分树计算像素。mod 打不开时，窗口只报告，由后台换成别的。
 - `cerdr-server` 和 `cerdr` 不依赖 Qt。
 - 终端地址总是带机器名（`TermAddr`）。
@@ -62,6 +62,9 @@ build/bin/cerdr                       # 打开窗口
 - 写在 `PanelArea` 里面的元素显示在各个面板的下面；要盖住面板时设置 `parent`。看不看得见不能只查 `visible`，要检查画面上的颜色。
 - 盖住别的元素的 `MouseArea` 不用时要设 `visible: false`。只设 `enabled: false` 时，下面的鼠标样式全都不起作用。测试鼠标样式要看 `win_->cursor()`，不是元素自己的 `cursor()`。
 - 只设 `enabled: false` 的界面仍会收到“鼠标经过”，而且 Qt 只告诉最上面的一个，下面的就不知道鼠标在上面。画在面板上层的 mod 因此放在高度为 0、`clip` 为真的元素里，见 `PanelHost::cover`。
+- Qt 从 JSON 取得文字时会丢掉开头的 BOM，因此由后台的 `documents` 去掉和补上。
+- 网页（Qt WebEngine）里的内容只能异步取得。测试中先等 mod 的 `ready`，再执行 JS；按键和 JS 走不同的路，先发的按键可能后生效，要等文字出现；网页的 `onNavigationRequested` 也会收到第一次载入。
+- 测试中点击没有反应时，先看窗口底部有没有错误提示盖住它（`problem()`）。
 - 隐藏的 QML 元素仍会保留键盘焦点。焦点归谁由 `Main.qml` 的 `checkFocus` 统一处理。
 - 删除 mod 的界面前先删除它的 QQmlContext，否则删除过程中绑定会读到空的 `parent`，输出大量警告。
 - 刚建立的界面要到下一帧才排好位置，这之前各项都在同一个地方，测试点击前要等。

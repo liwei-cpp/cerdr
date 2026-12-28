@@ -63,8 +63,11 @@
 | `panel.restart` | `panel`、尺寸 | 用新的终端重新运行已结束的程序 |
 | `panel.save` | `panel`、`mod`（默认为正在显示的）、`state` | 保存 mod 的状态，任意 JSON。每个 mod 各有一份 |
 | `panel.use` | `panel`、`mod` | 用户换用另一个 mod 显示面板，输入和等待结果的调用不变，并记为最近选过的。错误：`already_open` 已经在这个工作区中打开；`broken_mod` 打不开，还没有修好 |
+| `panel.keep` | `panel`、`on` | 调用结束后面板要不要留着，由窗口按 mod 的 `keepOpen` 发出 |
 | `panel.failed` | `panel`、`mod`、`revision`、`message` | 由窗口发出：不能用这个 mod 显示面板。server 换成别的 mod，修好以后再换回来；没有别的可用时，等待结果的调用失败 |
 | `command.run` | `argv`、`cwd`（默认为主目录）、`timeout`（毫秒，默认 30 秒，最多 10 分钟）、`machine` | `code`、`out`、`err`、`truncated`。没有标准输入；`out` 和 `err` 合计最多 4 MB，超过时结束命令，`truncated` 为真。超时返回错误 `timeout`。发起的连接断开时结束命令，在其它机器上运行的除外 |
+| `file.read` | `path`（绝对路径）、`machine` | `text`、`version`、`writable`。错误：`no_file`、`not_text`（不是普通文件，或者不是 UTF-8）、`too_big`（超过 5 MB）、`failed`。文件开头的 BOM 不在 `text` 中，保存时照原来的样子加上 |
+| `file.write` | `path`、`text`、`version`（读取时得到的，新建时为空）、`machine` | `version`。现在的内容不是这个版本时不写入，返回错误 `changed`；文件已经不在时是 `gone` |
 | `call.start` | `function`、`input`、`with`（指定 mod）、`term`（发起的终端）、`folder`（没有任何工作区时使用） | `call`：调用编号 |
 | `call.wait` | `call` | 结束后才应答，见“功能调用”。可以多次等待 |
 | `call.cancel` | `call` | |
@@ -122,6 +125,7 @@
 - `worktrees` 是这个工作区用过的 git worktree，重启后仍在：从 cerdr 新建的、其中的终端进入过的，以及用 `term.worktree` 说明的；记录新的时，去掉已经不在的。
 - `tree` 是怎样摆放这些面板，见下文“切分树”。没有面板时为 `{}`。`adjusted`：用户调整过这个工作区。
 - 用户用 `workspace.resize` 和 `panel.move` 所做的调整由 server 保存，以后打开的面板和新建的工作区照此摆放，规则见 [mod-design.md](mod-design.md) 第 5 节“保存在哪里”。
+- `requests` 是第几次要求打开它，再次打开时加一，由此能区分没有变化和又打开了一次同样的内容。
 - `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。`titled` 表示上方有标题栏：工作区里有几个面板时都有，只有一个时，能换用别的 mod 的才有；`switchable` 表示打开另一个能做同一件事的 mod 时，由它代替这个面板；`confirms` 表示它代替 agent 在终端里的询问，不是用户打开的。
 
 **worktree**

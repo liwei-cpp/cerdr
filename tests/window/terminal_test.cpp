@@ -13,8 +13,8 @@ class TerminalTest : public WindowTest {
     Q_OBJECT
     // 能打开文件的 mod。没有它时，文件的路径不显示为能点
     void installEditor() {
-        installMod("editor", "\"provides\": [\"text.edit\"]", "Panel { }\n");
-        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("editor"));
+        installMod("opener", "\"provides\": [\"text.edit\"]", "Panel { }\n");
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("opener"));
     }
 
 private slots:
@@ -291,14 +291,13 @@ private slots:
         // 没有 mod 能打开的不显示，点击时与普通文字相同
         hold();
         QTRY_VERIFY(underlined(5, 0));
-        QVERIFY(QDir(config() + "/mods/editor").removeRecursively());
-        QTRY_VERIFY(!CerdrApi::of(engine_.get())->catalog()->mod("editor"));
+        write("triggers.json", "[{ \"on\": \"click.path\", \"call\": \"x/none\" }]\n");
         QTRY_VERIFY(!underlined(5, 0) && underlined(19, 0));  // 网址由系统打开
         QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, view_->mapToScene(view_->cellRect(5, 0).center()).toPoint());
         QTest::qWait(100);
         QCOMPARE(problem(), QString());
         release();
-        installEditor();
+        QVERIFY(QFile::remove(config() + "/triggers.json"));
         QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, {}, QPoint(20, win_->height() / 2));
 
         // 快捷键不显示，已经显示的也收起

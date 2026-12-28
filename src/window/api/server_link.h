@@ -19,7 +19,7 @@ public:
 
     // 连接 server，没有运行时先启动它
     void open();
-    // 回调参数为 (结果, 错误说明)，成功时错误说明为空
+    // 回调参数为 (结果, 错误说明)，成功时错误说明为空。失败时结果中只有 code，是错误的种类
     void request(const QString& method, const QJsonObject& params, Callback done);
     void send(const QJsonObject& message);
 

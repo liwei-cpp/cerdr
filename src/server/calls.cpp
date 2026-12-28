@@ -213,11 +213,11 @@ void Calls::finish(Call& c, const std::string& status, Json output, const std::s
     const bool keep = c.confirms && status != "failed" && busy(c.term), confirms = c.confirms;
     for (const Request& w : std::exchange(c.waiters, {})) w.ok(c.result);
     if (!panel.empty()) {
-        workspaces_.release(panel);
+        const bool closes = workspaces_.release(panel);
         if (keep) {
             kept_[panel] = c.term;
             uv_timer_start(watching_.get(), [](uv_timer_t* t) { static_cast<Calls*>(t->data)->closeKept(); }, kWatchMs, kWatchMs);
-        } else {
+        } else if (closes) {
             hub_.call(0, "panel.close", {{"panel", panel}}, kIgnore);
         }
     }

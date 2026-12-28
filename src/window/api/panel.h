@@ -1,6 +1,7 @@
 // 每个 mod 的界面都以 Panel 为根元素。它是 mod 与 cerdr 之间的联系。
 #pragma once
 #include <QJSValue>
+#include <QJsonObject>
 #include <QPointer>
 #include <QQuickItem>
 #include <QVariantMap>
@@ -13,6 +14,9 @@ class Panel : public QQuickItem {
     QML_ELEMENT
     // 打开时传入的内容，创建时已经就绪，之后可能变化；没有时为空对象
     Q_PROPERTY(QVariantMap input READ input NOTIFY inputChanged)
+    // 第几次被要求打开。再次打开时加一，即使 input 没有变化；重新打开窗口时不变。
+    // 把处理过的记在 savedState 中，就能知道有没有还没处理的，例如窗口关着时 agent 要求打开的
+    Q_PROPERTY(int requests READ requests NOTIFY requestsChanged)
     // 所属的工作区。整个窗口共用的面板为空，应使用 Cerdr.workspaces.current
     Q_PROPERTY(WorkspaceInfo* workspace READ workspace CONSTANT)
     // 标题栏所属的面板，只用于提供 panel.bar 的 mod，其它的为空
@@ -31,6 +35,8 @@ class Panel : public QQuickItem {
     // agent 或脚本在等这个面板的结果时，是这次调用的编号，完成时应调用 complete；没有人在等时为空。
     // 面板已经打开时可能接到新的调用，内容也许已经变化，应在 onCallChanged 中重新读取
     Q_PROPERTY(QString call READ call NOTIFY callChanged)
+    // 里面还有调用以外的内容，例如用户自己打开的文件，因此调用结束或者取消以后面板留着
+    Q_PROPERTY(bool keepOpen MEMBER keepOpen_ NOTIFY keepOpenChanged)
     // 可以保存为 JSON 的状态。重新打开窗口或 mod 更新后交还。修改时要整个重新赋值
     Q_PROPERTY(QVariant savedState READ savedState WRITE setSavedState NOTIFY savedStateChanged)
 public:
@@ -38,7 +44,7 @@ public:
 
     // 关闭面板，不再询问用户
     Q_INVOKABLE void close() { emit closeRequested(); }
-    // 工作完成，关闭面板。output 按功能定义中的 output 填写，交给正在等待的一方
+    // 工作完成，关闭面板（keepOpen 时留着）。output 按功能定义中的 output 填写，交给正在等待的一方
     Q_INVOKABLE void complete(const QVariantMap& output = {}) { emit completeRequested(output); }
     // 无法完成，把原因告诉正在等待的一方。没有人在等时不起作用
     Q_INVOKABLE void fail(const QString& message) { emit failRequested(message); }
@@ -46,6 +52,12 @@ public:
     // timeout（毫秒，默认 30 秒）。结束后调用 done，参数中是 code、out、err、truncated；
     // 无法运行时 error 是原因，否则为空。面板关闭后不再调用
     Q_INVOKABLE void exec(const QVariantMap& what, const QJSValue& done);
+    // 读取工作区所在的机器上的一个文本文件（UTF-8，最多 5 MB），path 是绝对路径。结束后调用 done，参数中是 text、
+    // version（内容的版本，保存时交回）、writable；不能读取时 error 是原因，code 是种类，例如 no_file、not_text、too_big
+    Q_INVOKABLE void readFile(const QString& path, const QJSValue& done);
+    // 保存，what 中是 path、text 和 version（读取或上次保存时得到的，新建时为空）。结束后调用 done，参数中是新的 version。
+    // 内容已经不是那个版本时不写入，这时 code 是 changed；文件已经不在时是 gone
+    Q_INVOKABLE void writeFile(const QVariantMap& what, const QJSValue& done);
     // 重新运行面板中已经结束的终端
     Q_INVOKABLE void restart() { emit restartRequested(); }
 
@@ -57,6 +69,12 @@ public:
         input_ = v;
         emit inputChanged();
     }
+    int requests() const { return requests_; }
+    void setRequests(int n) {
+        if (n == requests_) return;
+        requests_ = n;
+        emit requestsChanged();
+    }
     WorkspaceInfo* workspace() const { return workspace_; }
     void setWorkspace(WorkspaceInfo* w) { workspace_ = w; }
     PanelInfo* target() const { return target_; }
@@ -65,6 +83,7 @@ public:
     QString title() const { return title_; }
     bool dirty() const { return dirty_; }
     QVariantMap status() const { return status_; }
+    bool keepOpen() const { return keepOpen_; }
     QString call() const { return call_; }
     void setCall(const QString& c) {
         if (c == call_) return;
@@ -83,12 +102,14 @@ signals:
     // 用户按了“同意”的快捷键。只发给正在请用户确认（edit.confirm）的面板，与点击其中的“同意”按钮相同
     void agreed();
     void inputChanged();
+    void requestsChanged();
     void focusItemChanged();
     void titleChanged();
     void dirtyChanged();
     void dirtyReasonChanged();
     void statusChanged();
     void callChanged();
+    void keepOpenChanged();
     void savedStateChanged();
     void closeRequested();
     void completeRequested(const QVariantMap& output);
@@ -96,7 +117,11 @@ signals:
     void restartRequested();
 
 private:
+    // 向工作区所在的机器发出请求，结果交给 done。面板关闭后不再调用
+    void ask(const QString& method, QJsonObject params, const QJSValue& done);
+
     QVariantMap input_;
+    int requests_ = 0;
     QPointer<WorkspaceInfo> workspace_;
     QPointer<PanelInfo> target_;
     QPointer<QQuickItem> focusItem_;
@@ -105,5 +130,6 @@ private:
     QString dirtyReason_;
     QVariantMap status_;
     QString call_;
+    bool keepOpen_ = false;
     QVariant savedState_;
 };

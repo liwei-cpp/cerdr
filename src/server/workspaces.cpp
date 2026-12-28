@@ -67,6 +67,11 @@ Workspaces::Workspaces(Hub& hub, Catalog& catalog, Files& files)
         w->panels[i].states[text(r.params, "mod", w->panels[i].mod)] = r.params.value("state", Json());
         r.ok();
     });
+    hub.onLocalRequest("panel.keep", [this](const Request& r) {
+        const auto [w, i] = findPanel(text(r.params, "panel"));
+        w->panels[i].keeps = flag(r.params, "on");
+        r.ok();
+    });
     hub.onLocalRequest("panel.move", [this](const Request& r) { movePanel(r); });
     hub.onLocalRequest("workspace.resize", [this](const Request& r) {
         Workspace& w = find(r.params);
@@ -316,6 +321,7 @@ void Workspaces::openPanel(const Request& r) {
         // 有人在等结果时，用户再次打开的是同一个面板，不能换成别的内容
         if (same->call.empty() || !panel.call.empty()) {
             same->input = panel.input;
+            ++same->requests;
             same->function = panel.function;
             same->switchable = panel.switchable;
             setCall(*same, panel.call);
@@ -721,13 +727,17 @@ bool Workspaces::exists(const std::string& id) const {
     return std::ranges::find(workspaces_, id, &Workspace::id) != workspaces_.end();
 }
 
-void Workspaces::release(const std::string& panel) {
+bool Workspaces::release(const std::string& panel) {
     for (Workspace& w : workspaces_)
         for (Panel& p : w.panels)
-            if (p.id == panel && !p.call.empty()) {
-                setCall(p, "");
-                return publish(w);
+            if (p.id == panel) {
+                if (!p.call.empty()) {
+                    setCall(p, "");
+                    publish(w);
+                }
+                return !p.keeps;
             }
+    return true;
 }
 
 // ---- 查找 ----

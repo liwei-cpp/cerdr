@@ -87,7 +87,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 - 需要安装 Qt 的开发文件，版本不能比 cerdr 使用的新。Qt 更新以后，如果提示需要重新编译，再运行一次上面的命令。
 - 只改 QML 时立即生效；C++ 部分重新编译后，要重新打开窗口，终端和 agent 不受影响。
 - 不要用 `cp` 直接覆盖正在使用的动态库，窗口会崩溃。先删除旧的再复制；上面的命令已经这样做。
-- 动态库不能使用 cerdr 的 C++ 代码。它需要的内容由 QML 通过属性传给它；仍然用 `exec` 读取文件，不要直接读写，否则以后在远程机器上不能用。
+- 动态库不能使用 cerdr 的 C++ 代码。它需要的内容由 QML 通过属性传给它；仍然用 `readFile` 和 `writeFile` 读写文件，不要直接读写，否则以后在远程机器上不能用。
 - C++ 出错会使整个窗口崩溃，agent 不受影响。见下文“出错时”。
 
 ## 怎样打开
@@ -107,12 +107,16 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `dirty` | 现在关闭会丢失内容时设为 `true`，用户关闭或换用别的 mod 之前会先确认。没有内容会丢失时应为 `false`，否则每次关闭都要多回答一次 |
 | `dirtyReason` | 会丢失什么，显示在确认的对话框里，例如“有 2 条意见还没有提交”。不写时显示通用的文字 |
 | `status` | 正在做什么，显示在列表和标签上，例如 `status: ({ state: "working", text: "正在测试", progress: 40 })`。`state` 是 `idle`、`working`、`blocked`（等用户处理）、`done`（用户看到以后自动变为 `idle`）或 `error`；后三种使工作区排到列表最上面。`text` 和 `progress`（0 到 100）可以不写。不报告时没有状态；终端的状态由 cerdr 得到，不用报告。窗口关闭后 mod 不运行，也就没有状态 |
+| `requests` | 第几次被要求打开。再次打开时加一，即使 `input` 没有变化，因此要在每次打开时做些什么的，写在 `onRequestsChanged` 中。重新打开窗口时不变：把处理过的记在 `savedState` 中，就能知道有没有还没处理的，例如窗口关着时 agent 要求打开的 |
+| `keepOpen` | 设为 `true` 时，`complete()`、`fail()` 或者取消调用以后面板留着。面板里还有别的内容时使用，例如用户自己打开的文件 |
 | `savedState` | 可以保存为 JSON 的状态，重新打开窗口或 mod 更新后交还。修改时要整个重新赋值，例如 `savedState = { text: "…" }`。用户换用别的 mod 再换回来时也会交还；不会收到别的 mod 保存的内容 |
 | `close()` | 关闭面板。有人在等结果时，对方得到“已取消” |
 | `call` | agent 或脚本在等结果时，是这次调用的编号，否则为空。面板已经打开时可能接到新的调用，内容也许已经变化，在 `onCallChanged` 中重新读取 |
 | `complete(结果)` | 工作完成，按功能定义的 `output` 填写结果；面板随之关闭 |
 | `fail(原因)` | 无法完成，把原因告诉等待的一方。没有人在等时不起作用 |
 | `exec({ argv, cwd, timeout }, r => …)` | 在工作区所在的机器上运行命令。`cwd` 默认为工作区的目录，`timeout` 默认 30000 毫秒。结束后 `r` 中有 `code`、`out`、`err`、`truncated`（输出超过 4 MB）；没有运行成功时 `r.error` 是原因。面板关闭后不再回调 |
+| `readFile(path, r => …)` | 读取工作区所在的机器上的文本文件，`path` 是绝对路径。`r` 中有 `text`、`version`（内容的版本，保存时交回）和 `writable`。不能读取时 `r.error` 是原因，`r.code` 是种类：`no_file`（没有）、`not_text`（不是 UTF-8 的文字）、`too_big`（超过 5 MB）或 `failed` |
+| `writeFile({ path, text, version }, r => …)` | 保存。`version` 是读取或上次保存时得到的，新建文件时不写。成功后 `r.version` 是新的版本。这期间别人改过时不写入，`r.code` 是 `changed`，文件已经不在时是 `gone`：先告诉用户，要覆盖时重新读取，再用得到的版本保存 |
 | `restart()` | 重新运行面板中已结束的终端 |
 
 ## Cerdr
@@ -221,5 +225,6 @@ PopupMenu { id: menu; anchors.fill: parent }  // 写在最后，盖住其它内�
 - 由 `workspace.new` 等功能临时打开、盖住工作区的面板，背景是透明的，需要自己画背景并接住点击，通常使用 `PopupBox`。
 - 只引用 `Cerdr` 和 Qt 的模块，不引用 `Cerdr.Shell`。颜色和字体使用 `Cerdr.theme`。加粗写 `font.weight: Font.DemiBold`，写 `font.bold` 时有些字体的汉字会糊成一团。
 - Repeater 或 ListView 直接使用 `Cerdr.workspaces` 时，项目增减不会重建其余的项；使用 `.order` 时顺序变化会重建全部。
+- 要显示网页，可以使用 Qt WebEngine，需要安装它的 QML 模块，写法见自带的 `editor`。每个网页要占用几十到几百 MB 内存，因此有内容时才载入；网页的进程可能意外结束，这时窗口不受影响，由 mod 重新载入。
 - `cerdr --safe` 只加载自带的 mod。
-- 还不能使用：直接读写文件（可以用 `exec` 运行命令）；取得 `Cerdr.call` 的结果。
+- 还不能使用：知道文件在别处改过（再次读取，比较 `version`）；取得 `Cerdr.call` 的结果。

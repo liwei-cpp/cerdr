@@ -13,6 +13,7 @@
   "placements": [
     { "function": "workspace.new", "area": "main" },
     { "function": "mod.menu", "area": "main" },
-    { "function": "diff.view", "area": "right", "size": 760 }
+    { "function": "diff.view", "area": "right", "size": 760 },
+    { "function": "text.edit", "area": "right", "size": 760 }
   ]
 }

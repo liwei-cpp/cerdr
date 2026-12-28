@@ -1,0 +1,8 @@
+{
+  "id": "editor",
+  "title": "编辑器",
+  "main": "Main.qml",
+  "icon": "editor.svg",
+  "provides": ["text.edit"],
+  "placement": "right"
+}

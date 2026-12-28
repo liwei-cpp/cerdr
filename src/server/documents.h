@@ -1,0 +1,20 @@
+// mod 打开的文本文件：读取和保存。保存时检查内容还是不是读取时的，不覆盖别人的改动。
+//
+// 文件可能在没有响应的网络盘上，因此全部在工作线程中进行。
+#pragma once
+#include <uv.h>
+
+#include "server/hub.h"
+
+namespace cerdr {
+
+class Documents {
+public:
+    Documents(uv_loop_t* loop, Hub& hub);
+
+private:
+    void run(const Request& r, Json (*work)(const Json& params));
+    uv_loop_t* loop_;
+};
+
+}  // namespace cerdr

@@ -1,0 +1,119 @@
+#include "server/documents.h"
+
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstring>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string_view>
+
+#include "server/background.h"
+#include "server/text_file.h"
+
+namespace cerdr {
+namespace {
+
+constexpr off_t kMaxSize = 5 << 20;
+
+// 内容的版本。只由内容决定，不看时间，因此改回原来的内容就不算改过
+std::string versionOf(const std::string& text) {
+    return std::to_string(text.size()) + "-" + std::to_string(std::hash<std::string>{}(text));
+}
+
+// 有的文件开头有这个标记。不交给 mod：它不是文字，而且窗口使用的 Qt 会丢掉它。保存时照原来的样子加上
+constexpr std::string_view kBom = "\xEF\xBB\xBF";
+
+// 是不是 UTF-8 的文字。二进制文件通常很快就会遇到 0
+bool isText(const std::string& s) {
+    const auto at = [&](std::size_t i) { return static_cast<unsigned char>(s[i]); };
+    for (std::size_t i = 0; i < s.size();) {
+        const unsigned char c = at(i);
+        const int more = c == 0 ? -1 : c < 0x80 ? 0 : c < 0xC2 ? -1 : c < 0xE0 ? 1 : c < 0xF0 ? 2 : c < 0xF5 ? 3 : -1;
+        if (more < 0 || i + more >= s.size()) return false;
+        for (int k = 1; k <= more; ++k)
+            if ((at(i + k) & 0xC0) != 0x80) return false;
+        // 过长的写法、代理区和超出范围的
+        if (more == 2 && ((c == 0xE0 && at(i + 1) < 0xA0) || (c == 0xED && at(i + 1) >= 0xA0))) return false;
+        if (more == 3 && ((c == 0xF0 && at(i + 1) < 0x90) || (c == 0xF4 && at(i + 1) >= 0x90))) return false;
+        i += 1 + more;
+    }
+    return true;
+}
+
+// 没有这个文件时为空
+std::optional<std::string> contentOf(const std::string& path) {
+    struct stat st{};
+    if (::stat(path.c_str(), &st) != 0) {
+        if (errno == ENOENT || errno == ENOTDIR) return {};
+        throw RequestError("failed", "无法读取 " + path + "：" + std::strerror(errno));
+    }
+    // 先检查类型：读取管道会一直等待
+    if (S_ISDIR(st.st_mode)) throw RequestError("not_text", path + " 是一个目录");
+    if (!S_ISREG(st.st_mode)) throw RequestError("not_text", path + " 不是普通文件");
+    if (st.st_size > kMaxSize) throw RequestError("too_big", path + " 太大，超过了 5 MB");
+    errno = 0;
+    std::optional<std::string> text = readText(path);
+    if (!text) throw RequestError("failed", "无法读取 " + path + (errno ? std::string("：") + std::strerror(errno) : ""));
+    return text;
+}
+
+std::string pathOf(const Json& p) {
+    const std::string path = text(p, "path");
+    if (!path.starts_with('/')) throw RequestError("bad_request", "path 应为绝对路径");
+    return path;
+}
+
+Json read(const Json& p) {
+    const std::string path = pathOf(p);
+    std::optional<std::string> content = contentOf(path);
+    if (!content) throw RequestError("no_file", "没有这个文件：" + path);
+    if (!isText(*content)) throw RequestError("not_text", path + " 不是 UTF-8 编码的文本文件");
+    const std::string version = versionOf(*content);
+    if (content->starts_with(kBom)) content->erase(0, kBom.size());
+    return {{"text", std::move(*content)}, {"version", version}, {"writable", ::access(path.c_str(), W_OK) == 0}};
+}
+
+Json write(const Json& p) {
+    const std::string path = pathOf(p), given = text(p, "version");
+    std::string content = p.at("text").get<std::string>();
+    if (content.size() > static_cast<std::size_t>(kMaxSize)) throw RequestError("too_big", "内容太大，超过了 5 MB");
+    const std::optional<std::string> now = contentOf(path);
+    if (!now && !given.empty()) throw RequestError("gone", path + " 已经不在了");
+    if (now && given != versionOf(*now)) throw RequestError("changed", path + (given.empty() ? " 已经存在" : " 已经被改过"));
+    if (now && now->starts_with(kBom)) content.insert(0, kBom);
+    if (now != content)
+        if (const std::string error = writeText(path, content); !error.empty()) throw RequestError("failed", error);
+    return {{"version", versionOf(content)}};
+}
+
+}  // namespace
+
+Documents::Documents(uv_loop_t* loop, Hub& hub) : loop_(loop) {
+    hub.onRequest("file.read", [this](const Request& r) { run(r, read); });
+    hub.onRequest("file.write", [this](const Request& r) { run(r, write); });
+}
+
+void Documents::run(const Request& r, Json (*work)(const Json&)) {
+    struct Result {
+        Json ok;
+        std::optional<RequestError> error;
+    };
+    const auto result = std::make_shared<Result>();
+    inBackground(loop_, [r, work, result] {
+        try {
+            result->ok = work(r.params);
+        } catch (const RequestError& e) {
+            result->error = e;
+        } catch (const std::exception& e) {
+            result->error.emplace("bad_request", e.what());
+        }
+    }, [r, result] {
+        if (result->error) r.fail(result->error->code, result->error->what());
+        else r.ok(std::move(result->ok));
+    });
+}
+
+}  // namespace cerdr

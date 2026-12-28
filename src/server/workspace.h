@@ -20,10 +20,12 @@ struct Panel {
     bool confirms = false;  // 代替 agent 在终端里的询问，见 Choices::confirms
     std::string area;  // mod 建议的位置
     Json input = Json::object();
+    int requests = 1;  // 第几次要求打开它。再次打开同样的内容时，mod 由此知道
     std::map<std::string, Json> states;  // 各个 mod 自己保存的内容
     std::string term;  // 终端面板对应的终端
     std::string call;  // 等待结果的调用，没有时为空
     std::string asks;  // 调用请用户做什么，即功能的名称
+    bool keeps = false;  // 里面还有用户的内容，调用结束后不关闭，由窗口说明
     Json describe() const;
     void show(const std::string& terminal);  // 显示一个终端
 };

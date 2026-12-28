@@ -52,6 +52,7 @@ public:
     QString function() const { return function_; }
     QString mod() const { return mod_; }
     QVariantMap input() const { return input_; }
+    int requests() const { return requests_; }
     WorkspaceInfo* workspace() const { return workspace_; }
     QString asks() const { return asks_; }
     QString call() const { return call_; }
@@ -81,10 +82,12 @@ public:
         emit titleChanged();
     }
     QVariant state;  // mod 要求保存的内容
+    bool keeps = false;  // 后台知道的 Panel::keepOpen
     QSizeF size;
 
 signals:
     void inputChanged();
+    void requestsChanged();
     void modChanged();
     void titleChanged();
     void asksChanged();
@@ -116,6 +119,7 @@ private:
     QString id_, function_, mod_, asks_, call_;
     bool titled_ = false, switchable_ = false, maximized_ = false, confirms_ = false;
     QVariantMap input_;
+    int requests_ = 0;
 };
 
 class WorkspaceInfo : public QObject {
