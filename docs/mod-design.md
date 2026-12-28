@@ -34,6 +34,47 @@
 功能 diff.view ──► 选择规则（第 6 节）──► 某个提供 diff.view 的 mod
 ```
 
+### 参数和配置写在哪里
+
+用户 2026-12-27 同意。下面的整合和检查还没有实现，先于声音提醒进行；增加的各组随路线图中的步骤实现。
+
+每个地方只回答一个问题：
+
+| 写在哪里 | 回答什么 |
+|---|---|
+| `mod.json` | 这个 mod 是什么，能做什么 |
+| `Panel` 的成员 | 它现在怎么样，例如状态、有没有没保存的内容 |
+| layout | 怎么摆，什么样子 |
+| `settings.json` | 用户自己的选择 |
+
+同一项几处都写了时，**用户优先，其次 layout，最后是 mod 或自带的默认值**。面板位置已经这样决定，声音、外观和 mod 的选项也用这一条，不各自另立规则。layout 和设置中同一组的写法相同，从一处复制到另一处就能用。
+
+**整合**（改名后不保留旧的写法）
+
+| 现在 | 改为 |
+|---|---|
+| `Terminal` 另有 `state`、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`，与面板的 `status` 重复 | 只有 `status`，格式与面板的相同（第 4 节“面板的状态”） |
+| 异步操作的回调有四种写法：`r.error`，单独的 `error`，失败时为空，`(结果, error)` | 都是一个参数 `r`，失败时 `r.error` 是原因，`r.code` 是种类 |
+| 位置在 `mod.json` 中叫 `placement`，在 layout 中叫 `area`；layout 有区域和切分树两种格式 | 都叫 `area`；layout 只用切分树，`placements` 随之去掉 |
+| 设置中的 `fontSize` 是终端的字号，`Cerdr.theme.fontSize` 是界面的字号；前者和 `fontFamily` 没有写进说明 | 都在 `theme` 中，界面和终端分开命名 |
+| `mod.json` 的 `background` 只起不出现在菜单里的作用，又容易与背景图片混淆 | 去掉，做语言支持时再定 |
+| 关闭、切换、显示等操作分散在 `Cerdr`、`Cerdr.workspaces`、`Cerdr.terminals` | 对象自己的方法，例如 `panel.close()`、`workspace.close()`、`terminal.close()` |
+
+**增加**
+
+| 名称 | 内容 | 写在哪里 | 路线图第二阶段 |
+|---|---|---|---|
+| `sounds` | 每种状态的声音，用状态的名称，例如 `done`、`blocked` | layout、设置 | 第 3 步 |
+| `theme` | 颜色、字体、背景图片、间距、圆角、透明度 | layout、设置 | 第 5 步 |
+| `options` | mod 自己的选项，例如发光的颜色。格式与功能的 `input` 相同，可以检查 | mod 声明，layout 和设置填写 | 第 5 步 |
+| `status` 增加几项 | 正在使用的工具、子任务、剩余的上下文。不另立“agent 信息”，别的 mod 也能报告 | `Panel.status` 和终端 | 第 6 步 |
+
+另外增加几个操作：得知文件的变化（第 4 步），向终端发送按键、只显示而不操作一个终端（第 6 步）。
+
+**检查**：`mod.json`、layout 和 `settings.json` 能写的字段登记在一处，包括名称、类型和默认值。写了不认识的字段时提示用户，其余的照常使用；写的是改名以前的名称时说明新的名称。现在写错时没有任何提示，只是不起作用。
+
+不改动的：`dirty` 与状态分开；功能定义中的 `agent`、`builtin`、`confirm` 说的是不同的事。
+
 ## 3. 功能
 
 功能文件只描述对接方式，不含任何实现。
@@ -212,7 +253,7 @@ Panel {
 | `spawn(argv, options)` | 启动长期运行的程序，可以持续读写，例如语言服务器 |
 | 读写文件、监视目录 | 异步 |
 | `call(function, input)` | 调用其它功能。目前只打开面板，还不能取得结果 |
-| 主题、通知、mod 自己的设置 | 与 cerdr 的风格和设置保持一致 |
+| 主题、通知、mod 自己的选项（`options`，第 2 节） | 与 cerdr 的风格和设置保持一致 |
 
 现成的元素包括按钮、输入框、菜单、简单的代码视图（行号、按行着色）和终端。终端元素用 C++ 绘制，由哪个 mod 使用都一样快：2026-12-24 实测，从文件加载的终端面板与编译进程序的相比，滚动时没有变慢，每次打开不到 1 毫秒。完整的代码编辑器由自带的 `editor` 提供，见下文。
 
@@ -596,7 +637,7 @@ Claude Code 由 `integrations/claude-code-session` 中的 `SessionStart` hook �
 - 从这个目录现在的提交开始，包括还没有推送的。还没有提交的改动不带过去，有的时候写明有几处。
 - 放在项目之外：`~/.local/share/cerdr/worktrees/<项目>/<分支>`，可以用 `settings.json` 的 `worktreeFolder` 换到别处。放在项目里面会被编译器、搜索和 `git status` 当成项目的内容。
 - 当前在仓库的子目录中时，在新的 worktree 里也进入同一个子目录。
-- 由后台程序完成，不做成 mod：窗口关着时也能进行，以后 agent 指挥 agent 时（路线图第 3 步）使用同一个请求。
+- 由后台程序完成，不做成 mod：窗口关着时也能进行，以后 agent 指挥 agent 时（路线图第二阶段第 6 步）使用同一个请求。
 - 直接运行 `claude --worktree` 不受影响。
 
 **复制 git 不管的文件**
@@ -1087,10 +1128,10 @@ hook 不写在用户的设置里，而是放在随 cerdr 提供的插件（`inte
   mods/<id>/       安装的 mod
   layouts/         layout 文件
   triggers.json    用户的触发规则
-  settings.json    用户设置，包括固定使用的 mod
+  settings.json    用户设置
 ```
 
-最近使用、安装顺序和工作区由 cerdr 写入单独的状态文件（`~/.local/state/cerdr/`），用户不需要编辑。cerdr 新建的 worktree 在 `~/.local/share/cerdr/worktrees/`。
+最近使用、固定使用、安装顺序和工作区由 cerdr 写入单独的状态文件（`~/.local/state/cerdr/`），用户不需要编辑。cerdr 新建的 worktree 在 `~/.local/share/cerdr/worktrees/`。
 
 文件修改后自动重新加载。新内容有错误时保留上一个可用版本，并显示错误原因。C++ mod 例外：更新后需要重新打开窗口才生效，agent 不受影响。
 
