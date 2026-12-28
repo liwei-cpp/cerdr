@@ -8,7 +8,7 @@
 
 namespace cerdr {
 
-enum class ConfigFile { Mod, Layout, Settings, Trigger, Function };
+enum class ConfigFile { Mod, Layout, Theme, Settings, Trigger, Function };
 
 // 只留下认识的、类型正确的字段，没有写的填上默认值。其余的说明写进 problems，供用户查看。
 // given 应为一个对象

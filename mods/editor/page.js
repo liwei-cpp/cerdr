@@ -109,10 +109,11 @@ const page = {
         if (at) editor.revealPositionInCenterIfOutsideViewport(at);
         if (document.hasFocus()) editor.focus();
     },
-    style(font, size) {
-        Object.assign(look, { font, size });
-        editor.updateOptions({ fontFamily: font, fontSize: size });
-        comparison?.editor.updateOptions({ fontFamily: font, fontSize: size });
+    // given 是 Main.qml 中的 look
+    style(given) {
+        look = JSON.parse(given);
+        applyColors();
+        for (const shown of [editor, comparison?.editor]) shown?.updateOptions({ fontFamily: look.font, fontSize: look.size });
     },
 };
 
@@ -249,6 +250,11 @@ function reportPlace() {
 }
 
 // 普通的编辑器和对比时相同的
+// 已经在用时，重新定义以后立即生效
+function applyColors() {
+    monaco.editor.defineTheme("cerdr", { base: look.dark ? "vs-dark" : "vs", inherit: true, rules: [], colors: look.colors });
+}
+
 function options() {
     return {
         theme: "cerdr", fontFamily: look.font, fontSize: look.size,
@@ -273,7 +279,7 @@ function start() {
                        html.htmlDefaults, html.handlebarDefaults, html.razorDefaults]) one.setModeConfiguration(off);
     (monaco.json ?? all.json).jsonDefaults.setModeConfiguration({ ...off, tokens: true });  // 着色也由它提供
 
-    monaco.editor.defineTheme("cerdr", { base: "vs-dark", inherit: true, rules: [], colors: look.colors });
+    applyColors();
     editor = monaco.editor.create(document.getElementById("editor"), { ...options(), model: null });
     // 对比时也有效，因此不只登记在一个编辑器上
     const { KeyMod: mod, KeyCode: key } = monaco;

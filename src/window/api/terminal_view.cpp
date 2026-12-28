@@ -89,7 +89,9 @@ void TerminalView::componentComplete() {
     CerdrApi* api = CerdrApi::of(this);
     theme_ = api->theme();
     connect(theme_, &Theme::terminalFontChanged, this, &TerminalView::applyFont);
+    connect(theme_, &Theme::changed, this, &TerminalView::applyColors);
     applyFont();
+    applyColors();
     link_ = api->link();
     connect(link_, &ServerLink::message, this, &TerminalView::onMessage);
     connect(link_, &ServerLink::readyChanged, this, [this] {
@@ -141,6 +143,13 @@ QVariantMap TerminalView::sizeParams() const {
 void TerminalView::applyFont() {
     painter_.setFont(theme_->terminalFont(), theme_->terminalFontSize());
     updateMetrics();
+}
+
+// 其余的颜色由后台随画面给出
+void TerminalView::applyColors() {
+    screen_.selection = theme_->terminalSelection();
+    painter_.rebuild();
+    update();
 }
 
 // 在任何一个终端里缩放，对全部终端生效
@@ -221,6 +230,8 @@ void TerminalView::applyScreen(const QJsonObject& m) {
         }
         screen_.rows[y] = std::move(row);
     }
+    // 使用默认颜色的行内容不变，后台不会重新发送
+    if (m["fg"].toInt(screen_.fg) != screen_.fg || m["bg"].toInt(screen_.bg) != screen_.bg) painter_.rebuild();
     screen_.fg = m["fg"].toInt(screen_.fg);
     if (const int bg = m["bg"].toInt(screen_.bg); bg != screen_.bg) {
         screen_.bg = bg;

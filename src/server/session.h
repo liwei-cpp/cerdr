@@ -21,6 +21,7 @@ public:
     struct Options {
         PtySpec program;
         TerminalSize size;
+        TerminalColors colors;
         std::string command, name;  // 显示用的命令；用户起的名字
         bool keepOnFailure = false;  // 出错退出时保留画面，供用户查看原因
         // 以下用于重启后恢复
@@ -59,6 +60,7 @@ public:
     void signal(int number);
     void tick();
     void setGit(const std::string& folder, const GitPlace& git);
+    void setColors(const TerminalColors& colors);
     void publish();  // 终端信息有变化时通知所有窗口
 
     // 子进程已经退出。返回是否保留画面；启动失败时返回空，started 已经得到通知

@@ -31,6 +31,7 @@
 | `term.owns` | `term`；`terminal`：一个程序所在的终端，是内核给出的编号 | `owns`：是不是这个终端 |
 | `term.resume` | `term`；`pid`：报告的程序，它的控制终端必须是这个；`argv`：重启后用来继续的命令；`file`：这个文件不存在时不能继续；`fresh`：这时改用的命令 | 由终端里的程序说明怎样恢复它，再次报告时替换。程序结束后作废。见 [mod-design.md](mod-design.md) 第 5 节“重启后恢复” |
 | `term.worktree` | `term`；`terminal`：同 `term.owns`；`path`、`project`：git worktree 和它的主仓库的目录 | 由终端里的程序说明它使用了一个 git worktree，而这个终端没有进入，例如交给子 agent 的。不在这个终端里的程序不能报告 |
+| `term.colors` | `terminalText`、`terminalBackground`、`terminalCursor`、`terminalColors`，格式同主题 | 全部终端改用这些颜色，已经显示的内容也一起变化。由后台程序告诉它连接的其它机器：连接时以及主题变化时 |
 | `term.rename` | `term`、`name`（为空时恢复显示标题） | 终端信息 |
 | `term.copy` | `term` | `text`：选中的文字 |
 | `term.read` | `term` | `text`：全部文字，包括历史输出 |
@@ -199,6 +200,7 @@
 - `mods`：`id`、`title`、`icon`、`main`、`dir`、`scope`、`provides`、`multiple`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开）、`problem`（打不开或者已经停用的原因，能用时为空，窗口不加载这样的 mod）、`plugin`（C++ 部分所在的子目录，没有时为空），以及 `revision` 和 `pluginRevision`，文件或者 C++ 部分有变化时随之变化。
 - `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前；`pinned`：固定使用的 mod，没有时为空，可能已经卸载。
 - `layout`、`settings`：文件的内容，只包括认识的字段，layout 没有写的部分用自带的 `main` 的。没有工具栏的 layout 会补上；`layout.window` 换成整个窗口共用的面板 `panels`，每一项有 `function`、`mod`（由哪个 mod 显示，没有时为空）和 `input`，以及切分树 `tree`，其中的面板用在 `panels` 中的次序表示，例如 `"0"`；`layout.bar` 是显示面板标题栏的 mod，`layout.covers` 是依次画在每个面板上层的 mod，都已经去掉不能用的；`layout.id` 是它的名称，安全模式下为空；`layout.adjusted`：用户调整过，`layout.window` 已经是调整后的；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
+- `theme`：合并并推算以后的主题，有全部的颜色（`#rrggbb` 或 `#rrggbbaa`）和字体，窗口直接使用。`dark`：背景是深色的；`terminalCursor` 和 `terminalColors` 可能没有，表示与文字相同和使用终端库自带的。
 - `toolbar`：按钮，每项有 `mod`、`function`（layout 按功能指定时）和 `icon`（layout 指定的图标，绝对路径，可能为空）。先是 layout 指定的，然后是最近使用的三个。
 - `triggers`：合并后的触发规则，每项有 `on`、`call`、`input`、`match`，优先的在前。每个快捷键只有一条。
 - `problems`：打不开的 mod，文件中的错误和写错的字段，以及不能播放声音的原因，供用户查看。有错误的文件继续使用上一个可用版本。

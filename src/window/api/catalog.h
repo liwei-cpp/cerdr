@@ -50,6 +50,7 @@ public:
     QJsonObject window() const { return window_; }
     QVariantMap layout() const { return layout_; }
     QVariantMap settings() const { return settings_; }
+    QVariantMap theme() const { return theme_; }  // 见 theme.h
     QStringList problems() const { return problems_; }
 
 signals:
@@ -66,7 +67,7 @@ private:
     QStringList covers_;
     QList<QJsonObject> triggers_;
     QJsonObject window_;
-    QVariantMap settings_, layout_;
+    QVariantMap settings_, theme_, layout_;
     QStringList problems_;
     QString bar_;
     bool safe_ = false;

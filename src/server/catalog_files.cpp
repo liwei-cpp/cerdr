@@ -13,6 +13,7 @@
 #include "common/paths.h"
 #include "server/arrangement.h"
 #include "server/config_fields.h"
+#include "server/themes.h"
 #include "server/fields.h"
 #include "server/text_file.h"
 
@@ -300,6 +301,17 @@ public:
         out_.settings["newMenu"] = menu.empty() ? normal : menu;
     }
 
+    // file 中写的 theme 改变前面决定的。可以是主题的名称，或者一个对象，其中的 base 是主题的名称
+    void theme(const std::vector<fs::path>& dirs, const fs::path& file, const Json& from) {
+        const std::string base = from.is_string() ? from.get<std::string>() : text(from, "base");
+        if (!base.empty()) {
+            const Json found = themeFile(dirs, base);
+            if (found.is_object()) out_.theme = found;
+            else problem(file, "找不到名为 " + base + " 的主题");
+        }
+        if (from.is_object()) out_.theme = changedTheme(std::move(out_.theme), rightTheme(file, from));
+    }
+
     // 自带的声音。普通的通知默认不响：终端里按 Tab 补全也会响铃
     void standardSounds(const fs::path& dir) {
         sounds_ = dir;
@@ -352,6 +364,33 @@ public:
     }
 
 private:
+    Json rightTheme(const fs::path& file, Json theme) {
+        const auto it = theme.find("terminalColors");
+        if (it == theme.end() || it->size() == 16) return theme;
+        problem(file, "terminalColors 应有 16 种颜色，现在有 " + std::to_string(it->size()) + " 种");
+        theme.erase(it);
+        return theme;
+    }
+
+    // 没有这个主题时为空
+    Json themeFile(const std::vector<fs::path>& dirs, const std::string& id) {
+        if (const auto it = out_.themeFiles.find(id); it != out_.themeFiles.end()) return it->second;
+        std::error_code ec;
+        const auto dir = std::ranges::find_if(dirs, [&](const fs::path& d) { return fs::exists(d / (id + ".json"), ec); });
+        if (dir == dirs.end() || id.find('/') != id.npos) return nullptr;
+        const fs::path p = *dir / (id + ".json");
+        Json theme;
+        try {
+            theme = rightTheme(p, known(ConfigFile::Theme, p, readJson(p)));
+            if (theme.erase("base")) problem(p, "主题文件中不能写 base，它只用在 layout 和设置中");
+        } catch (const std::exception& e) {
+            problem(p, e.what());
+            const auto before = old_.themeFiles.find(id);
+            theme = before != old_.themeFiles.end() ? before->second : Json::object();
+        }
+        return out_.themeFiles[id] = std::move(theme);
+    }
+
     // 记下目录中的所有文件夹，返回由文件的时间和大小算出的版本
     std::string watchTree(const fs::path& dir) {
         std::error_code ec;
@@ -461,6 +500,15 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     read.newMenu(config / "settings.json", safe);
     read.worktreeFolder(config / "settings.json");
     // 后面的优先：自带的，layout，用户的设置
+    std::vector<fs::path> themes{bundled / "themes"};
+    if (!safe) themes.insert(themes.begin(), config / "themes");  // 可以复制自带的 dark 来修改
+    read.theme(themes, bundled / "themes", "dark");
+    if (!safe) {  // 主题写得看不清时，用安全模式恢复
+        read.watch(config / "themes");
+        read.theme(themes, fs::path(out.layoutDir) / (wanted + ".json"), out.layout.value("theme", Json()));
+        read.theme(themes, config / "settings.json", out.settings.value("theme", Json()));
+    }
+    out.theme = completeTheme(out.theme);
     read.standardSounds(bundled / "sounds");
     read.sounds(fs::path(out.layoutDir) / (wanted + ".json"), out.layout.value("sounds", Json()));
     read.sounds(config / "settings.json", out.settings.value("sounds", Json()));

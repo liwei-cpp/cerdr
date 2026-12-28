@@ -104,10 +104,9 @@ Panel {
                         id: icon
                         x: 10
                         width: 16; height: parent.height
-                        Image {
+                        Icon {
                             anchors.centerIn: parent
                             source: row.modelData.icon
-                            sourceSize: Qt.size(16, 16)
                         }
                         Text {
                             visible: row.modelData.icon.toString() === ""

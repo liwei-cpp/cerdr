@@ -39,6 +39,7 @@ Session::Session(uv_loop_t* loop, Hub& hub, Files& files, TermAddr addr, Options
       terminal_(std::make_unique<Terminal>(options_.size, terminalEvents())),
       name_(cleanText(options_.name, 60)), folder_(options_.program.cwd), resume_(options_.resume),
       first_(options_.first), interrupted_(options_.interrupted) {
+    terminal_->setColors(options_.colors);
     if (!options_.intro.empty()) terminal_->write(options_.intro);
     frameTimer_.reset(new uv_timer_t);
     uv_timer_init(loop_, frameTimer_.get());
@@ -251,6 +252,11 @@ void Session::setGit(const std::string& folder, const GitPlace& git) {
     if (folder != folder_ || ended() || starting()) return;
     git_ = git;
     publish();
+}
+
+void Session::setColors(const TerminalColors& colors) {
+    toProgram(terminal_->setColors(colors));
+    schedule();
 }
 
 void Session::tick() {

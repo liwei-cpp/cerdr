@@ -42,6 +42,7 @@ public:
         QVector<Row> rows;
         Cursor cursor;
         int fg = 0xd4d4d4, bg = 0x1e1e1e;
+        QColor selection;  // 选中的文字的底色
     };
     // 画面以外影响显示的内容
     struct View {
@@ -85,8 +86,9 @@ private:
     QHash<quint64, qreal> advances_;
     QHash<quint64, QFont> fonts_;
     QHash<QString, Fit> fits_;
-    QQuickWindow* window_ = nullptr;  // 以下三项只在 paint 期间有效
+    QQuickWindow* window_ = nullptr;  // 以下四项只在 paint 期间有效
     int fg_ = 0, bg_ = 0;
+    QColor selection_;
     bool rebuild_ = true;
     int built_ = 0;
 };

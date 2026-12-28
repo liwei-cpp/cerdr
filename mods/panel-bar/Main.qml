@@ -32,6 +32,7 @@ Panel {
         id: button
         property string hint
         property url icon
+        property color tint: Cerdr.theme.icon
         signal pressed
 
         width: 26
@@ -45,10 +46,11 @@ Panel {
         }
         Component.onDestruction: if (root.pointed === button) root.pointed = null
         TapHandler { onTapped: button.pressed() }
-        Image {
+        Icon {
             anchors.centerIn: parent
+            width: 14; height: 14
             source: button.icon
-            sourceSize: Qt.size(14, 14)
+            color: button.tint
         }
     }
 
@@ -138,10 +140,10 @@ Panel {
                     color: Cerdr.theme.selected
                     visible: over.containsMouse
                 }
-                Image {
+                Icon {
                     anchors.centerIn: parent
+                    width: 12; height: 12
                     source: "close.svg"
-                    sourceSize: Qt.size(12, 12)
                 }
                 MouseArea {  // 不能用 TapHandler：在可以滚动的列表里，它的点击会被取消
                     id: over
@@ -198,6 +200,7 @@ Panel {
         x: (mods.visible ? mods.x + mods.width : tabs.visible ? tabs.x + tabs.width : name.x + name.width) + 2
         anchors.verticalCenter: parent.verticalCenter
         icon: root.pinned ? "pinned.svg" : "pin.svg"
+        tint: root.pinned ? Cerdr.theme.waiting : Cerdr.theme.icon
         hint: root.pinned ? qsTr("总是使用“%1”，点击取消").arg(root.modTitle) : qsTr("以后总是使用“%1”").arg(root.modTitle)
         onPressed: Cerdr.pin(root.target.function, root.pinned ? "" : root.target.mod)
     }

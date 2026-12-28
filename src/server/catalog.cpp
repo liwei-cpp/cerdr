@@ -25,7 +25,7 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
 
     // 预先建立目录，用户放入文件后就能发现
     std::error_code ec;
-    for (const char* d : {"mods", "functions", "layouts"}) fs::create_directories(fs::path(dirs_.config) / d, ec);
+    for (const char* d : {"mods", "functions", "layouts", "themes"}) fs::create_directories(fs::path(dirs_.config) / d, ec);
     if (std::ifstream in(stateFile_); in)
         if (const Json j = Json::parse(in, nullptr, false); j.is_object()) {
             for (const Json& id : j.value("installed", Json::array()))
@@ -152,7 +152,7 @@ Json Catalog::describe() const {
     for (const auto& p : data_.problems) problems.push_back(p);
     for (const auto& [about, what] : warnings_) problems.push_back(what);
     return {{"mods", mods}, {"functions", functions}, {"layout", layout}, {"toolbar", choices_.toolbar()},
-            {"triggers", data_.triggers}, {"settings", data_.settings}, {"problems", problems}, {"safe", safe_}};
+            {"triggers", data_.triggers}, {"settings", data_.settings}, {"theme", data_.theme}, {"problems", problems}, {"safe", safe_}};
 }
 
 std::string Catalog::worktreeFolder() const {

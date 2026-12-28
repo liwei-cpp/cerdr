@@ -25,7 +25,8 @@ Panel {
         }
         return { y: y, headers: headers, height: next }
     }
-    readonly property int headerHeight: 30
+    readonly property real unit: Cerdr.theme.fontSize / 14  // 行高随字号变化
+    readonly property int headerHeight: 30 * unit
     // 有需要处理的，而且现在看不到
     readonly property bool elsewhere: Cerdr.workspaces.waiting.some(
         w => w !== Cerdr.workspaces.current || w.panels.items.some(p => p.urgency > 0 && p.hidden))
@@ -43,7 +44,7 @@ Panel {
         return canBranch(w) ? [newWorktree(w.folder), manage(w.folder)].concat(items) : items
     }
 
-    function rowHeight(w) { return w.urgency > 0 ? 72 : detail(w) ? 52 : 34 }
+    function rowHeight(w) { return Math.round((w.urgency > 0 ? 72 : detail(w) ? 52 : 34) * unit) }
     // 项目的目录名。有同名的项目时加上所在的目录，以便区分
     function projectName(path, all) {
         const short = Cerdr.shortPath(path), parts = short.split("/"), name = parts.pop() || "/"
@@ -161,8 +162,8 @@ Panel {
                     id: title
                     visible: !edit.visible
                     anchors { left: parent.left; leftMargin: 30; right: status.left; rightMargin: 8 }
-                    y: 6
-                    height: 22
+                    y: 6 * root.unit
+                    height: 22 * root.unit
                     verticalAlignment: Text.AlignVCenter
                     font.pixelSize: Cerdr.theme.fontSize
                     text: row.workspace.label
@@ -206,8 +207,8 @@ Panel {
                 }
                 Text {
                     anchors { left: title.left; right: parent.right; rightMargin: 12 }
-                    y: 28
-                    height: 18
+                    y: 28 * root.unit
+                    height: 18 * root.unit
                     text: root.detail(row.workspace)
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -217,8 +218,8 @@ Panel {
                 Text {
                     visible: row.waiting
                     anchors { left: title.left; right: parent.right; rightMargin: 12 }
-                    y: 47
-                    height: 18
+                    y: 47 * root.unit
+                    height: 18 * root.unit
                     text: row.workspace.status.text
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -243,7 +244,7 @@ Panel {
                 id: button
                 required property var modelData
                 width: root.width
-                height: 32
+                height: 32 * root.unit
                 color: area.hovered && modelData.on ? Cerdr.theme.hover : "transparent"
                 opacity: modelData.on ? 1 : 0.4
                 HoverHandler { id: area }

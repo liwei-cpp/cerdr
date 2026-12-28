@@ -5,6 +5,8 @@
 #include <QQmlEngine>
 #include <QRegularExpression>
 
+#include "common/paths.h"
+
 CerdrApi::CerdrApi(QObject* parent)
     : QObject(parent), link_(this), catalog_(&link_, this), terminals_(&link_, this),
       workspaces_(&link_, &terminals_, this), worktrees_(&link_, this), theme_(this), guide_(&link_, this), confirm_(&link_, this),
@@ -20,12 +22,10 @@ CerdrApi::CerdrApi(QObject* parent)
     connect(&terminals_, &Terminals::failed, this, &CerdrApi::notified);
     connect(&workspaces_, &Workspaces::failed, this, &CerdrApi::notified);
     connect(&catalog_, &Catalog::changed, this, [this] {
+        theme_.apply(catalog_.theme());
         emit modsChanged();
         if (settings_ == catalog_.settings()) return;
         settings_ = catalog_.settings();
-        const QVariantMap theme = settings_["theme"].toMap();
-        theme_.setTerminalFont(theme["terminalFont"].toString());
-        if (const qreal size = theme["terminalFontSize"].toReal(); size > 0) theme_.setTerminalFontSize(size);
         emit settingsChanged();
     });
 }
@@ -37,6 +37,7 @@ QString CerdrApi::shortPath(const QString& path) const {
 
 void CerdrApi::connectServer(bool safe) {
     safe_ = safe;
+    if (!safe) theme_.remember(QString::fromStdString(cerdr::stateDir()) + "/window-theme.json");
     link_.open();
 }
 

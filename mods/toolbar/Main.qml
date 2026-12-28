@@ -39,11 +39,9 @@ Panel {
         }
         Component.onDestruction: if (root.pointed === button) root.pointed = null
         TapHandler { onTapped: button.pressed() }
-        Image {
-            visible: status === Image.Ready
+        Icon {
             anchors.centerIn: parent
             source: button.icon
-            sourceSize: Qt.size(16, 16)
         }
         Text {
             visible: button.icon.toString() === ""

@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <stdexcept>
 #include <unordered_map>
+#include <utility>
 
 #include "common/protocol.h"
 
@@ -13,8 +14,6 @@ namespace {
 
 using protocol::Attr;
 
-constexpr GhosttyColorRgb kForeground{0xd4, 0xd4, 0xd4};
-constexpr GhosttyColorRgb kBackground{0x1e, 0x1e, 0x1e};
 constexpr std::size_t kScrollbackLines = 10000;
 
 void check(GhosttyResult r, const char* what) {
@@ -29,6 +28,9 @@ std::string_view view(GhosttyString s) {
     return {reinterpret_cast<const char*>(s.ptr), s.len};
 }
 int rgb(GhosttyColorRgb c) { return c.r << 16 | c.g << 8 | c.b; }
+GhosttyColorRgb colorOf(int n) {
+    return {static_cast<uint8_t>(n >> 16), static_cast<uint8_t>(n >> 8), static_cast<uint8_t>(n)};
+}
 
 void appendEscaped(std::string& out, std::string_view s) {
     static constexpr char hex[] = "0123456789abcdef";
@@ -77,8 +79,6 @@ Terminal::Terminal(TerminalSize size, Events events) : size_(size), events_(std:
         check(ghostty_terminal_set(term_, o, v), "terminal_set");
     };
     set(GHOSTTY_TERMINAL_OPT_USERDATA, this);
-    set(GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, &kForeground);
-    set(GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, &kBackground);
     set(GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &kScrollbackLines);
     const GhosttyString terminfo = str("xterm-256color");
     set(GHOSTTY_TERMINAL_OPT_TERMINFO_NAME, &terminfo);
@@ -132,8 +132,8 @@ Terminal::Terminal(TerminalSize size, Events events) : size_(size), events_(std:
             return str("cerdr 0.1.0");
         }));
     set(GHOSTTY_TERMINAL_OPT_COLOR_SCHEME,
-        fnPtr(+[](GhosttyTerminal, void*, GhosttyColorScheme* out) -> bool {
-            *out = GHOSTTY_COLOR_SCHEME_DARK;
+        fnPtr(+[](GhosttyTerminal, void* u, GhosttyColorScheme* out) -> bool {
+            *out = static_cast<Terminal*>(u)->dark_ ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT;
             return true;
         }));
     set(GHOSTTY_TERMINAL_OPT_SIZE,
@@ -459,6 +459,25 @@ std::string Terminal::allText() {
 }
 
 // ---- 画面 ----
+
+std::string Terminal::setColors(const TerminalColors& c) {
+    const auto set = [this](GhosttyTerminalOption o, const void* v) { check(ghostty_terminal_set(term_, o, v), "set_color"); };
+    const GhosttyColorRgb text = colorOf(c.text), background = colorOf(c.background), cursor = colorOf(c.cursor);
+    set(GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, &text);
+    set(GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, &background);
+    set(GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, c.cursor >= 0 ? &cursor : nullptr);
+    GhosttyColorRgb palette[256];
+    ghostty_color_palette_default(palette);
+    for (std::size_t i = 0; i < c.palette.size() && i < 16; ++i) palette[i] = colorOf(c.palette[i]);
+    set(GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, palette);
+    rebuildAll_ = true;
+    if (std::exchange(dark_, c.dark) == c.dark || !modeEnabled(GHOSTTY_MODE_COLOR_SCHEME_REPORT)) return {};
+    char report[32];
+    size_t n = 0;
+    check(ghostty_color_scheme_report_encode(dark_ ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT, report,
+                                             sizeof report, &n), "color_scheme_report");
+    return {report, n};
+}
 
 bool Terminal::refresh() {
     check(ghostty_render_state_update(render_, term_), "render_state_update");

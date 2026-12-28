@@ -17,6 +17,7 @@ public:
     Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir);
     // 其它模块要求在新建的终端中加入的环境变量
     std::function<std::vector<std::pair<std::string, std::string>>()> environment;
+    void setColors(const TerminalColors& colors);  // 已经打开的也随之变化
     void processesExited();  // 收到 SIGCHLD
     void stop();
     void setCurrent(const std::string& term) { current_ = term; }
@@ -33,6 +34,7 @@ private:
     Hub& hub_;
     Files& files_;
     std::string dir_;
+    TerminalColors colors_;
     std::uint64_t nextId_ = 1;
     std::string current_;  // 用户最近查看的终端，可能在其它机器上
     std::map<std::string, std::unique_ptr<Session>> sessions_;

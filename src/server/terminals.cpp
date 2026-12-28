@@ -8,6 +8,7 @@
 #include "common/paths.h"
 #include "common/process.h"
 #include "server/resume.h"
+#include "server/themes.h"
 
 namespace cerdr {
 namespace {
@@ -55,6 +56,11 @@ Terminals::Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir)
             remove(s.addr().id(), s.exitCode());
         else
             s.close();
+        r.ok();
+    });
+    // 由连接到这台机器的后台程序告诉它
+    hub.onRequest("term.colors", [this](const Request& r) {
+        setColors(terminalColorsOf(r.params));
         r.ok();
     });
     hub.onRequest("term.owns", [this](const Request& r) { r.ok({{"owns", owns(r.params)}}); });
@@ -117,6 +123,11 @@ Terminals::Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir)
         kTickMs, kTickMs);
 }
 
+void Terminals::setColors(const TerminalColors& colors) {
+    colors_ = colors;
+    for (auto& [id, s] : sessions_) s->setColors(colors);
+}
+
 bool Terminals::attended(const std::string& term, std::uint64_t ms) const {
     const auto a = TermAddr::parse(term);
     const auto it = a && a->isLocal() ? sessions_.find(a->id()) : sessions_.end();
@@ -165,6 +176,7 @@ void Terminals::create(const Request& r) {
     o.name = text(p, "name");
     program.cwd = expandHome(text(p, "cwd", "~"));
     o.size = sizeFrom(p, {});
+    o.colors = colors_;
     program.cols = o.size.cols;
     program.rows = o.size.rows;
     program.env = {{"TERM", "xterm-256color"}, {"COLORTERM", "truecolor"},

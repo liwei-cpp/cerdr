@@ -27,6 +27,9 @@ void renameMachine(Json& m, const std::string& machine) {
                     if (u.is_object()) rename(u, "term");
 }
 
+// 不需要应答的请求
+Json notice(const std::string& method, const Json& params) { return {{"t", "req"}, {"id", 0}, {"m", method}, {"p", params}}; }
+
 std::string localAddress(const std::string& term) {
     return TermAddr::parse(term)->on(kLocalMachine).str();
 }
@@ -104,6 +107,14 @@ void Machines::connect(Machine& m) {
     m.link = link;
     link->start();
     link->send(helloMessage());
+    for (const auto& [method, params] : told_) link->send(notice(method, params));
+}
+
+void Machines::tell(const std::string& method, Json params) {
+    const Json message = notice(method, params);
+    told_[method] = std::move(params);
+    for (auto& [name, m] : machines_)
+        if (m->link) m->link->send(message);
 }
 
 void Machines::forwardRequest(const Request& r, const std::string& machine, const std::string& method) {
@@ -182,8 +193,7 @@ void Machines::clientClosed(Connection& c) {
                 continue;
             }
             if (m->link)
-                m->link->send({{"t", "req"}, {"id", 0}, {"m", "term.detach"},
-                               {"p", {{"term", localAddress(it->first)}}}});
+                m->link->send(notice("term.detach", {{"term", localAddress(it->first)}}));
             it = m->viewers.erase(it);
         }
     }

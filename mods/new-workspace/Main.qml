@@ -166,10 +166,9 @@ Panel {
                     x: 12
                     width: visible ? 26 : 0
                     height: parent.height
-                    Image {
+                    Icon {
                         anchors.verticalCenter: parent.verticalCenter
                         source: choice.modelData.icon || ""
-                        sourceSize: Qt.size(16, 16)
                     }
                     Text {
                         visible: !choice.modelData.icon || choice.modelData.icon.toString() === ""

@@ -1,0 +1,7 @@
+// 浅色的主题。没有写的颜色由这几种推算
+{
+  "background": "#ffffff",
+  "text": "#24292f",
+  "accent": "#1f6fb5",
+  "border": "#d5d8dc"
+}

@@ -47,7 +47,7 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 | 字段 | 说明 |
 |---|---|
 | `id`、`title`、`main` | 必需。`id` 与目录名相同，不能与自带的 mod 重名 |
-| `icon` | 图标文件，显示为 16×16，建议用 SVG，颜色要适合深色背景。没有时显示名称的首字 |
+| `icon` | 图标文件，显示为 16×16，建议用 SVG，颜色写作 `currentColor`，这样在深色和浅色的主题中都看得清。没有时显示名称的首字 |
 | `plugin` | C++ 部分的模块名，见下文“C++ 部分” |
 | `provides` | 提供的功能，见 [functions](../functions)。可以没有，用户仍能从工具栏和菜单打开 |
 | `area` | 建议的位置，由 layout 和用户最终决定：`left`、`main`、`right`（默认）、`top`、`bottom` |
@@ -152,7 +152,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.notify(文字)` | 在窗口底部显示提示 |
 | `Cerdr.compare(原来的文字, 现在的文字)` | 按行比较，结果与 `git diff` 中 `@@` 开头的各段格式相同，相同时为空 |
 | `Cerdr.shortPath(路径)` | 用来显示的路径，用户目录写成 `~` |
-| `Cerdr.theme` | 颜色 `background`、`sidebar`、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`addedBackground`、`removedBackground`、`scrollbar`；`terminalFont`；`fontSize`、`smallFontSize`（像素） |
+| `Cerdr.theme` | 现在的主题。颜色 `background`、`sidebar`、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`icon`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`addedBackground`、`removedBackground`、`scrollbar`，终端的 `terminalBackground`、`terminalText`、`terminalSelection`；`dark`（背景是深色的，需要自己选择颜色时使用）；`terminalFont`、`terminalFontSize`（点）；`fontSize`、`smallFontSize`（像素）。用户随时可能换主题，写成绑定就会跟着变化 |
 | `Cerdr.settings` | 用户的 `settings.json`，见下文 |
 | `Cerdr.worktrees` | git worktree。`look(目录, r => …)` 查看一个目录，`r` 中有 `repo`（不在 git 仓库中时为空）、`branch`、`project`、`changes`（还没有提交的改动有几处）。`list(目录, r => …)`：所在项目的全部 worktree，`r` 中有 `project` 和 `worktrees`，每一项的内容见 [protocol.md](protocol.md) 的“worktree”。`remove(其中的几个, r => …)` 删除它们，有些没有删除时 `r.note` 说明原因；还没有提交的改动会丢失，要先让用户看到并同意。新建用 `Cerdr.workspaces.create({ folder: 目录, worktree: { branch: "" } }, …)`，分支名为空时自动取名 |
 | `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, r => …)` |
@@ -174,8 +174,27 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `layout` | 使用哪个 layout，默认 `main` |
 | `newMenu` | 新建菜单中的各项，每项有 `title`，以及 `command`（在终端里运行）或 `mod`（以它为主体），还可以写 `input` |
 | `worktreeFolder` | 在哪里新建 git worktree，默认 `~/.local/share/cerdr/worktrees` |
-| `theme` | `terminalFont`、`terminalFontSize`：终端的字体和字号（点，默认 11） |
+| `theme` | 使用哪个主题，见下文。layout 中也能写，用户的设置优先 |
 | `sounds` | agent 做完（`done`）、等用户处理（`blocked`）、出错（`error`）和普通的通知（`notice`）时的声音。每一项是声音文件、`true`（自带的）或 `false`（不播放）；`"sounds": false` 全部关闭。layout 中也能写，用户的设置优先 |
+
+### 主题
+
+自带 `dark`（默认）和 `light`。用法：
+
+```json
+{ "theme": "light" }
+```
+
+```json
+{ "theme": { "base": "light", "accent": "#b5531f", "terminalFont": "JetBrains Mono", "terminalFontSize": 12 } }
+```
+
+- 写成对象时，`base` 是以哪个主题为准，其余的是改动。没有 `base` 时，在 layout 的主题上改动；layout 也没有时是 `dark`。
+- 自己的主题放在 `~/.config/cerdr/themes/<名称>.json`，保存后立即生效。只写 `background`、`text` 和 `accent` 三种颜色就可以，其余的由它们推算；全部字段见 `build/share/cerdr/themes/dark.json`。与自带的同名时使用自己的，因此也可以复制 `dark.json` 来修改。
+- 颜色写作 `#rrggbb` 或者带透明度的 `#rrggbbaa`。`terminalColors` 是终端中的程序使用的 16 种颜色。
+- 字体：`terminalFont`（终端和编辑器，默认 `monospace`）、`terminalFontSize`（点，默认 11）、`fontSize`（界面，像素，默认 14，从 10 到 18）。
+- 改得看不清时，用 `cerdr --safe` 打开，这时只用自带的 `dark`。
+- 终端里的程序自己指定的颜色不变。Claude Code 用 `/theme` 选“Auto (match terminal)”时，按终端的背景选择深色或浅色。
 
 ## 控件
 
@@ -184,6 +203,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | 控件 | 说明 |
 |---|---|
 | `TextButton` | 按钮：`text`、`primary`（最主要的那个，用强调色）、`chosen`（按回车就是按它，由 mod 处理按键）、`padding`，按下时发出 `clicked()`。`enabled: false` 时变淡 |
+| `Icon` | 图标，填满自己的大小，默认 16×16：`source`、`color`（代替 SVG 中的 `currentColor`，默认是 `Cerdr.theme.icon`）、`ready`（读到了图片）。其它图片照原样显示 |
 | `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`border`、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
 | `PopupBox` | 弹出的框：后面变暗，框在中间，写在里面的元素从上到下排列，高度随内容变化。`boxWidth`、`padding`、`verticalPadding`、`spacing`，`shade`（后面的颜色）；点击时发出 `pressedInside()`（框里的空白处）或 `pressedOutside()`。后面的界面收不到鼠标，不用时设 `visible: false` |
 | `PopupMenu` | 右键菜单，放在 mod 的最上层并充满它。用 `open(元素, 位置, 各项)` 打开，位置相对于这个元素，每项有 `text` 和 `run`；选了一项、点击别处、按 Esc 或者转到别的面板时关闭 |

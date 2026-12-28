@@ -287,17 +287,7 @@ Panel {
     QtObject {
         id: host
         WebChannel.id: "host"
-        function look() {
-            const t = Cerdr.theme, color = c => String(c)
-            return JSON.stringify({
-                font: root.font, size: root.fontSize,
-                colors: {
-                    "editor.background": color(t.background), "editor.foreground": color(t.text),
-                    "editorGutter.background": color(t.background), "editorWidget.background": color(t.sidebar),
-                    "editorWidget.border": color(t.border), "menu.background": color(t.sidebar), "focusBorder": color(t.accent)
-                }
-            })
-        }
+        function look() { return root.look }
         function ready() {
             root.ready = true
             root.waiting.forEach(code => web.runJavaScript(code))
@@ -362,8 +352,19 @@ Panel {
 
     readonly property string font: '"' + Cerdr.theme.terminalFont + '", monospace'
     readonly property real fontSize: measure.fontInfo.pixelSize
-    onFontChanged: tell("style", font, fontSize)
-    onFontSizeChanged: tell("style", font, fontSize)
+    // 网页中使用的样式，见 page.js
+    readonly property string look: {
+        const t = Cerdr.theme, color = c => String(c)
+        return JSON.stringify({
+            font: font, size: fontSize, dark: t.dark,
+            colors: {
+                "editor.background": color(t.background), "editor.foreground": color(t.text),
+                "editorGutter.background": color(t.background), "editorWidget.background": color(t.sidebar),
+                "editorWidget.border": color(t.border), "menu.background": color(t.sidebar), "focusBorder": color(t.accent)
+            }
+        })
+    }
+    onLookChanged: tell("style", look)
     Text {  // 把“点”换算成像素
         id: measure
         visible: false

@@ -81,6 +81,7 @@ private:
 
     void onMessage(const QJsonObject& m);
     void applyFont();
+    void applyColors();
     void zoom(int step);
     void applyScreen(const QJsonObject& m);
     void sendTerm(const char* type, QJsonObject m = {});

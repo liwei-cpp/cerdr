@@ -56,6 +56,7 @@ void Catalog::apply(const QJsonObject& m) {
     covers_ = m["layout"].toObject()["covers"].toVariant().toStringList();
     layout_ = {{"id", m["layout"].toObject()["id"].toString()}, {"adjusted", m["layout"].toObject()["adjusted"].toBool()}};
     settings_ = m["settings"].toObject().toVariantMap();
+    theme_ = m["theme"].toObject().toVariantMap();
     problems_ = m["problems"].toVariant().toStringList();
     safe_ = m["safe"].toBool();
     emit changed();

@@ -20,6 +20,14 @@ struct TerminalSize {
     bool operator==(const TerminalSize&) const = default;
 };
 
+// 颜色都是 0xRRGGBB
+struct TerminalColors {
+    int text = 0, background = 0;
+    int cursor = -1;           // -1 表示与文字相同
+    std::vector<int> palette;  // 程序使用的 16 种颜色，为空时用终端库自带的
+    bool dark = true;          // 背景是深色的，有的程序会询问
+};
+
 class Terminal {
 public:
     struct Events {
@@ -46,6 +54,8 @@ public:
     void write(std::string_view output);
     void resize(TerminalSize size);
     const TerminalSize& size() const { return size_; }
+    // 换用另一组颜色，已经显示的内容也随之变化。返回要写给程序的字节：有的程序要求在深色和浅色之间变化时通知它
+    std::string setColors(const TerminalColors& colors);
     std::string title() const;
     std::string cwd() const;
     bool modeEnabled(GhosttyMode mode) const;
@@ -102,7 +112,7 @@ private:
     GhosttyMouseEvent mouseEvent_ = nullptr;
     GhosttyTrackedGridRef anchor_ = nullptr;
     SelectKind kind_ = SelectKind::Char;
-    bool rebuildAll_ = true;
+    bool rebuildAll_ = true, dark_ = true;
     int buttonsDown_ = 0;
     std::uint64_t version_ = 0, headVersion_ = 0;
     std::string head_;

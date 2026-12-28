@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include "common/paths.h"
+#include "server/themes.h"
 
 namespace cerdr {
 namespace {
@@ -31,6 +32,19 @@ Server::Server(std::string dir, std::vector<MachineSpec> machines)
       restore_(&loop_, workspaces_, stateDir() + "/workspaces.json") {
     machines_.focused = [this](const std::string& term) { terminals_.setCurrent(term); };
     calls_.answered = [this](const std::string& workspace) { sounds_.answered(workspace); };
+    // 终端按本机的主题上色，在哪台机器上都一样
+    auto recolor = [this, used = Json()]() mutable {
+        const Json& theme = catalog_.data().theme;
+        Json colors = Json::object();
+        for (const char* name : {"terminalText", "terminalBackground", "terminalCursor", "terminalColors"})
+            if (const auto it = theme.find(name); it != theme.end()) colors[name] = *it;
+        if (colors == used) return;  // 改了别的设置。这时也不能盖掉连接过来的机器指定的颜色
+        used = colors;
+        terminals_.setColors(terminalColorsOf(colors));
+        machines_.tell("term.colors", std::move(colors));
+    };
+    recolor();
+    catalog_.onChanged(recolor);
     terminals_.environment = [this] { return hook_.environment(); };
     hub_.onRequest("server.stop", [this](const Request& r) {
         restore_.stopping();

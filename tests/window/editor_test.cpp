@@ -341,6 +341,24 @@ private slots:
     }
 
     // 与别处的内容对比，可以直接修改，然后选用一份
+    // 换主题时已经打开的编辑器跟着变化，内容和位置不变
+    void followsTheme() {
+        put("a.txt", "one\ntwo\n");
+        open("a.txt");
+        QTRY_COMPARE_WITH_TIMEOUT(shown(), "one\ntwo\n", 10000);
+        const QString back = "getComputedStyle(document.querySelector('.monaco-editor .monaco-editor-background')).backgroundColor";
+        QTRY_COMPARE(ask(back).toString(), "rgb(30, 30, 30)");
+        const QString text = "getComputedStyle(document.querySelector('.view-line span span')).color";
+        QTRY_COMPARE(ask(text).toString(), "rgb(212, 212, 212)");
+        WindowTest::write("settings.json", "{ \"theme\": { \"base\": \"light\", \"background\": \"#fdf6e3\", \"text\": \"#433422\", \"terminalFontSize\": 15 } }");
+        QTRY_COMPARE(ask(back).toString(), "rgb(253, 246, 227)");
+        QTRY_COMPARE(ask(text).toString(), "rgb(67, 52, 34)");
+        QTRY_COMPARE(ask("editor.getOption(monaco.editor.EditorOption.fontSize)").toDouble(), editor()->property("fontSize").toDouble());
+        QCOMPARE(shown(), "one\ntwo\n");
+        WindowTest::write("settings.json", "{}");
+        QTRY_COMPARE(ask(back).toString(), "rgb(30, 30, 30)");
+    }
+
     void comparesWithTheFile() {
         const QString theirs = "comparison ? comparison.original.getValue() : ''", mine = "comparison ? comparison.editor.getModifiedEditor().getValue() : ''";
         const auto start = [&](const QByteArray& other) {
@@ -368,7 +386,7 @@ private slots:
         put("a.txt", other);
         QTRY_COMPARE(ask(theirs).toString(), QString(other));
         // 在对比中修改，按 Ctrl+S 保存自己的
-        click("editorPage");
+        item("editorPage")->forceActiveFocus();  // 不用点击：它可能在下一行之后才生效，把光标带走
         ask("comparison.editor.getModifiedEditor().setPosition({ lineNumber: 1, column: 1 }); comparison.editor.getModifiedEditor().focus(); 1");
         QTest::keyClick(win_, 'z');
         QTRY_VERIFY(ask(mine).toString().startsWith("zmineline 1\n"));

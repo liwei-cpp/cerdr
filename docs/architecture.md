@@ -32,7 +32,7 @@
 | `machines` | 连接其它机器，转发请求和事件，改写地址，拒绝不允许的消息 |
 | `terminals` | 终端的创建、输入、画面和 agent 状态 |
 | `commands`、`documents`、`files` | 替 mod 运行命令；替 mod 读写文本文件，不覆盖别人的改动，并查看一个路径是文件还是目录；所属的项目和 git 分支 |
-| `catalog` | 登记功能、mod、layout、触发规则和设置。其中 `catalog_files` 读取和检查文件，`config_fields` 登记用户和 mod 能写的全部字段；`choices` 记录用户的选择和对摆放的调整，并决定由哪个 mod 提供功能；`arrangement` 是面板的摆放规则（切分树） |
+| `catalog` | 登记功能、mod、layout、触发规则和设置。其中 `catalog_files` 读取和检查文件，`config_fields` 登记用户和 mod 能写的全部字段，`themes` 推算主题中没有写的颜色；`choices` 记录用户的选择和对摆放的调整，并决定由哪个 mod 提供功能；`arrangement` 是面板的摆放规则（切分树） |
 | `workspaces` | 全部工作区：新建、打开和关闭面板、移动、跟随终端的变化。其中 `workspace` 是一个工作区的内容，以及怎样保存和读回 |
 | `worktrees` | 查看、新建、列出和删除 git worktree。实际的工作（`worktree_job`，其中 `worktree_clean` 列出和删除，并决定能不能删、默认删除哪些）在单独的进程中进行，它运行 git、复制文件，可能很慢 |
 | `restore` | 重启后恢复：什么时候把工作区写入文件，启动时读取并检查目录和对话记录还在不在 |

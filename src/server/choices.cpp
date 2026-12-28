@@ -175,6 +175,7 @@ Json Choices::layout() const {
         if (const std::string icon = text(e, "icon"); !icon.empty()) e["icon"] = (fs::path(data_.layoutDir) / icon).string();
     Json all = {{"window", arrangement("window").save()}, {"workspace", arrangement("workspace").save()}, {"toolbar", toolbar}};
     if (const auto it = data_.layout.find("panel"); it != data_.layout.end()) all["panel"] = *it;
+    if (const auto it = data_.layout.find("theme"); it != data_.layout.end()) all["theme"] = *it;
     if (const auto it = data_.layout.find("sounds"); it != data_.layout.end()) {
         all["sounds"] = *it;
         if (it->is_object())

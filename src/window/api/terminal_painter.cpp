@@ -14,7 +14,6 @@ using Attr = cerdr::protocol::Attr;
 
 namespace {
 
-constexpr int kSelection = 0x3a5a8c;
 
 void addRect(QSGNode* parent, qreal x, qreal y, qreal w, qreal h, const QColor& c) {
     if (w > 0 && h > 0) parent->appendChildNode(new QSGSimpleRectNode(QRectF(x, y, w, h), c));
@@ -337,8 +336,7 @@ void TerminalPainter::buildRow(QSGNode* node, const Row& row) {
     for (const auto& [from, to] : row.links)
         addRect(front, from * cellW_, under, (to - from + 1) * cellW_, line_, QColor::fromRgb(QRgb(fg_)));
     if (row.selectFrom >= 0)
-        addRect(back, row.selectFrom * cellW_, 0, (row.selectTo - row.selectFrom + 1) * cellW_, cellH_,
-                QColor::fromRgb(QRgb(kSelection)));
+        addRect(back, row.selectFrom * cellW_, 0, (row.selectTo - row.selectFrom + 1) * cellW_, cellH_, selection_);
     node->appendChildNode(text);
     node->appendChildNode(front);
 }
@@ -405,6 +403,7 @@ QSGNode* TerminalPainter::paint(QSGNode* old, QQuickWindow* window, Screen& scre
     window_ = window;
     fg_ = screen.fg;
     bg_ = screen.bg;
+    selection_ = screen.selection;
     auto* root = static_cast<RootNode*>(old);
     if (!root) {
         root = new RootNode;
