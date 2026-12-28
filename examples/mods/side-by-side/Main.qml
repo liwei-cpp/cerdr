@@ -59,9 +59,9 @@ Panel {
         if (confirming) return complete(text ? { accept: false, summary: text } : { accept: true })
         if (call !== "" || !text) return complete(text ? { summary: text } : {})
         // 用户自己打开的，把意见填入这个工作区里 agent 的终端
-        const agent = workspace.terminals.find(t => t.state !== "")
+        const agent = workspace.terminals.find(t => t.agent)
         if (!agent) return Cerdr.notify(qsTr("这个工作区里没有 agent"))
-        Cerdr.terminals.paste(agent, text)
+        agent.paste(text)
         complete()
     }
 

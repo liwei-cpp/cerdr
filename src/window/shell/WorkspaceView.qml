@@ -68,7 +68,7 @@ PanelArea {
     onDragEnded: dropped => {
         if (dropped && moving && spot && shadow.width > 0) {
             Shell.movePanel(moving, spot.to, spot.edge)
-            Cerdr.showPanel(moving)
+            moving.show()
         }
         stopMoving()
         given = false

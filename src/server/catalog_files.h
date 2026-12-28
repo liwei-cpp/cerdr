@@ -11,14 +11,14 @@
 namespace cerdr {
 
 struct Mod {
-    std::string id, title, icon, main, placement, scope;
+    std::string id, title, icon, main, area, scope;  // area 是建议的位置
     std::string dir;       // 所在目录的绝对路径
     std::string revision;  // 目录中的文件有变化时随之变化
     std::string plugin, pluginRevision;  // C++ 部分所在的子目录，没有时为空；其中的文件有变化时随之变化
     std::vector<std::string> provides;
-    bool multiple = false, background = false, bundled = false;
+    bool multiple = false, bundled = false;
     // 至少要多大才好用，决定同时打开几个时怎样排列。按像素，或者按终端的列数和行数，后者不为 0 时优先
-    double minWidth = 320, minHeight = 240;
+    double minWidth = 0, minHeight = 0;
     int minColumns = 0, minRows = 0;
 
     bool canProvide(const std::string& function) const;
@@ -35,7 +35,8 @@ struct CatalogDirs {
 struct CatalogData {
     std::vector<Mod> mods;                  // 按安装顺序，自带的在最后
     std::map<std::string, Json> functions;  // id → 定义
-    Json layout = Json::object(), settings = Json::object();
+    // layout 总有 window 和 workspace 两部分，都是切分树
+    Json layout = {{"window", {{"content", true}}}, {"workspace", {{"other", true}}}}, settings = Json::object();
     std::string layoutId;                  // 正在使用的 layout。安全模式下为空，不使用也不保存用户的调整
     std::string layoutDir;                 // layout 文件所在的目录，其中的图标相对于它
     std::map<std::string, Json> triggerFiles;  // 文件 → 其中有效的规则

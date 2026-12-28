@@ -210,8 +210,6 @@ Window {
         }
         function onOperationRequested(name, input) { win.operate(name, input) }
         function onPanelOpened(id) { win.useOpened(id) }
-        function onPanelCloseRequested(info) { win.closePanel(info) }
-        function onModSwitchRequested(info, mod) { win.switchMod(info, mod) }
     }
     Connections {
         target: Shell
@@ -244,7 +242,9 @@ Window {
             Qt.callLater(win.askAboutGuide)
         }
         function onCloseRequested(workspace) { win.closeWorkspace(workspace) }
-        function onPanelWanted(info) { Cerdr.showPanel(info) }
+        function onPanelWanted(info) { win.useOpened(info.id) }
+        function onPanelCloseRequested(info) { win.closePanel(info) }
+        function onModSwitchRequested(info, mod) { win.switchMod(info, mod) }
     }
     Connections {
         target: Shell.overlays

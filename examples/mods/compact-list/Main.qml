@@ -7,10 +7,9 @@ import Cerdr
 Panel {
     id: root
 
-    function colorOf(terminal) {
+    function colorOf(status) {
         const theme = Cerdr.theme
-        if (!terminal) return theme.border
-        return { blocked: theme.waiting, error: theme.error, done: theme.done, working: theme.working }[terminal.state]
+        return { "": theme.border, blocked: theme.waiting, error: theme.error, done: theme.done, working: theme.working }[status.state]
                || theme.textDim
     }
 
@@ -32,7 +31,7 @@ Panel {
             Rectangle {
                 width: 4
                 height: parent.height
-                color: root.colorOf(row.modelData.terminal)
+                color: root.colorOf(row.modelData.status)
             }
             Text {
                 anchors { fill: parent; leftMargin: 14; rightMargin: 8 }
@@ -43,7 +42,7 @@ Panel {
                 color: Cerdr.theme.text
                 font { pixelSize: Cerdr.theme.fontSize; weight: row.modelData.urgency > 0 ? Font.DemiBold : Font.Normal }
             }
-            TapHandler { onTapped: Cerdr.workspaces.select(row.modelData) }
+            TapHandler { onTapped: row.modelData.select() }
         }
     }
     Text {

@@ -3,6 +3,6 @@
   "title": "agent 说明",
   "main": "Main.qml",
   "provides": ["agent.guide"],
-  "placement": "main",
+  "area": "main",
   "scope": "window"
 }

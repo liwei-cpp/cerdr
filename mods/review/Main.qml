@@ -40,7 +40,7 @@ Panel {
     readonly property int count: comments.length + (draft.trim() !== "" && changing < 0 ? 1 : 0)
     readonly property bool empty: count === 0 && summary.trim() === ""
     // 用户自己打开时，把意见交给这个工作区里的 agent
-    readonly property var agent: workspace ? workspace.terminals.find(t => t.state !== "") || null : null
+    readonly property var agent: workspace ? workspace.terminals.find(t => t.agent) || null : null
 
     title: confirming ? qsTr("确认文件修改") : qsTr("审阅")
     dirty: !empty && !idle
@@ -169,7 +169,7 @@ Panel {
         if (call !== "") return complete(text ? { summary: text, comments: list } : { comments: list })
         if (empty) return
         if (agent) {
-            Cerdr.terminals.paste(agent, Changes.asText(list, text))
+            agent.paste(Changes.asText(list, text))
         } else {
             clipboard.text = Changes.asText(list, text)
             clipboard.selectAll()

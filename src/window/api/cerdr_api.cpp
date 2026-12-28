@@ -23,8 +23,9 @@ CerdrApi::CerdrApi(QObject* parent)
         emit modsChanged();
         if (settings_ == catalog_.settings()) return;
         settings_ = catalog_.settings();
-        theme_.setTerminalFont(settings_["fontFamily"].toString());
-        if (const qreal size = settings_["fontSize"].toReal(); size > 0) theme_.setTerminalFontSize(size);
+        const QVariantMap theme = settings_["theme"].toMap();
+        theme_.setTerminalFont(theme["terminalFont"].toString());
+        if (const qreal size = theme["terminalFontSize"].toReal(); size > 0) theme_.setTerminalFontSize(size);
         emit settingsChanged();
     });
 }
@@ -76,8 +77,8 @@ PanelInfo* CerdrApi::panelFor(const QString& mod) const {
 
 void CerdrApi::open(const QString& mod) {
     if (PanelInfo* p = panelFor(mod)) {
-        showPanel(p);
-        if (p->mod() != mod) emit modSwitchRequested(p, mod);
+        p->show();
+        if (p->mod() != mod) p->use(mod);
         return;
     }
     link_.request("mod.used", {{"mod", mod}}, nullptr);
@@ -111,7 +112,7 @@ void CerdrApi::openPanel(QJsonObject p) {
 
 void CerdrApi::toggle(const QString& mod, const QString& function) {
     PanelInfo* p = panelFor(mod);
-    if (p && p->mod() == mod && !p->hidden()) return emit panelCloseRequested(p);
+    if (p && p->mod() == mod && !p->hidden()) return p->close();
     if (p || function.isEmpty()) return open(mod);  // 被挡住时用户是想看它，不是关闭它
     press(function, {});
 }

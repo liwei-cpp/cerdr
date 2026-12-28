@@ -103,7 +103,7 @@ Panel {
                 color: tab.current ? Cerdr.theme.accentBackground : page.hovered ? Cerdr.theme.raised : "transparent"
             }
             HoverHandler { id: page }
-            TapHandler { onTapped: Cerdr.showPanel(tab.modelData) }
+            TapHandler { onTapped: tab.modelData.show() }
             Rectangle {  // 需要用户处理
                 objectName: "tabMark"
                 visible: tab.modelData.urgency > 0
@@ -147,7 +147,7 @@ Panel {
                     id: over
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: Cerdr.closePanel(tab.modelData)
+                    onClicked: tab.modelData.close()
                 }
             }
         }
@@ -178,7 +178,7 @@ Panel {
                 color: choice.current ? Cerdr.theme.accentBackground : pointer.hovered ? Cerdr.theme.raised : "transparent"
             }
             HoverHandler { id: pointer }
-            TapHandler { onTapped: if (!choice.current) Cerdr.switchMod(root.target, choice.modelData.id) }
+            TapHandler { onTapped: if (!choice.current) root.target.use(choice.modelData.id) }
             Text {
                 id: label
                 anchors.centerIn: parent
@@ -226,7 +226,7 @@ Panel {
             visible: root.pages.length === 0  // 标签页上各有一个
             icon: "close.svg"
             hint: qsTr("关闭")
-            onPressed: Cerdr.closePanel(root.target)
+            onPressed: root.target.close()
         }
     }
 }

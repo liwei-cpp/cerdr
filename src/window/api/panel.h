@@ -6,6 +6,7 @@
 #include <QQuickItem>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
+#include <optional>
 
 #include "workspaces.h"
 
@@ -29,9 +30,10 @@ class Panel : public QQuickItem {
     Q_PROPERTY(bool dirty MEMBER dirty_ NOTIFY dirtyChanged)
     Q_PROPERTY(QString dirtyReason MEMBER dirtyReason_ NOTIFY dirtyReasonChanged)
     // 正在做什么，例如 ({ state: "working", text: "正在测试", progress: 40 })，显示在列表等处。
-    // state 是 idle、working、blocked（等用户处理）、done（用户看到以后变为 idle）或 error。
-    // 不叫 state：每个 Qt Quick 元素已经有这个属性。终端的状态由后台得到，不用报告
-    Q_PROPERTY(QVariantMap status MEMBER status_ NOTIFY statusChanged)
+    // 各项和可以用的 state 见 status.h。显示终端的 mod 把终端的 status 交给它。
+    // 从来没有设置过时有默认值：面板中的终端（input.term）的状态，没有终端时为空。
+    // 不叫 state：每个 Qt Quick 元素已经有这个属性
+    Q_PROPERTY(QVariantMap status READ status WRITE setStatus NOTIFY statusChanged)
     // agent 或脚本在等这个面板的结果时，是这次调用的编号，完成时应调用 complete；没有人在等时为空。
     // 面板已经打开时可能接到新的调用，内容也许已经变化，应在 onCallChanged 中重新读取
     Q_PROPERTY(QString call READ call NOTIFY callChanged)
@@ -82,7 +84,8 @@ public:
     QQuickItem* focusItem() const { return focusItem_; }
     QString title() const { return title_; }
     bool dirty() const { return dirty_; }
-    QVariantMap status() const { return status_; }
+    QVariantMap status() const;
+    void setStatus(const QVariantMap& s);
     bool keepOpen() const { return keepOpen_; }
     QString call() const { return call_; }
     void setCall(const QString& c) {
@@ -117,6 +120,8 @@ signals:
     void restartRequested();
 
 private:
+    void componentComplete() override;
+    void followTerminal();
     // 向工作区所在的机器发出请求，结果交给 done。面板关闭后不再调用
     void ask(const QString& method, QJsonObject params, const QJSValue& done);
 
@@ -128,7 +133,8 @@ private:
     QString title_;
     bool dirty_ = false;
     QString dirtyReason_;
-    QVariantMap status_;
+    std::optional<QVariantMap> status_;  // 没有设置过时为空
+    QPointer<TerminalInfo> terminal_;    // 由它得到默认的状态
     QString call_;
     bool keepOpen_ = false;
     QVariant savedState_;

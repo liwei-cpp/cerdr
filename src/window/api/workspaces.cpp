@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <functional>
 
+#include "callback.h"
 #include "server_link.h"
 #include "worktrees.h"
 
@@ -77,8 +78,8 @@ void PanelInfo::setActive(bool on) {
 // ---- 面板的状态 ----
 
 void PanelInfo::changed() {
-    if (workspace_) emit reported();  // 其中的终端由 Workspaces 查找
-    else refresh(nullptr);
+    if (workspace_) emit reported();  // 工作区的状态也要重新计算
+    else refresh();
 }
 
 void PanelInfo::setReport(const QVariantMap& status) {
@@ -101,15 +102,13 @@ void PanelInfo::setSeen(bool on) {
     if (on && report_.state == "done") setReport({{"state", "idle"}});
 }
 
-// 依次取：不能用，有人在等结果，终端的，mod 报告的
-void PanelInfo::refresh(const TerminalInfo* terminal) {
+// 依次取：不能用，有人在等结果，mod 报告的。显示终端的 mod 也一样，见 Panel::status
+void PanelInfo::refresh() {
     Status next = report_;
     if (!unusable_.isEmpty()) next = Status::of("unusable", unusable_);
     else if (!asks_.isEmpty()) next = Status::of("blocked", tr("请你%1").arg(asks_));
-    else if (terminal) next = terminal->status();
     const QString reason = next.state + '\n' + asks_;
-    if (!terminal || next.since == 0)
-        next.since = reason == reason_ ? status_.since : double(QDateTime::currentMSecsSinceEpoch());
+    if (next.since == 0) next.since = reason == reason_ ? status_.since : double(QDateTime::currentMSecsSinceEpoch());
     reason_ = reason;
     if (next == status_) return;
     status_ = next;
@@ -131,7 +130,29 @@ void PanelInfo::reveal() {
     workspace_->updateHidden();
 }
 
+void PanelInfo::close() {
+    if (workspace_) emit workspace_->all()->panelCloseRequested(this);
+}
+
+void PanelInfo::use(const QString& mod) {
+    if (workspace_) emit workspace_->all()->modSwitchRequested(this, mod);
+}
+
+void PanelInfo::show() {
+    if (!workspace_) return;
+    reveal();
+    emit workspace_->all()->panelWanted(this);
+}
+
 // ---- 工作区 ----
+
+WorkspaceInfo::WorkspaceInfo(QString id, Workspaces* all) : QObject(all), all_(all), id_(std::move(id)) {}
+
+void WorkspaceInfo::select() { all_->goTo(this); }
+
+void WorkspaceInfo::close() { emit all_->closeRequested(this); }
+
+void WorkspaceInfo::rename(const QString& name) { all_->request("workspace.rename", {{"workspace", id_}, {"name", name}}); }
 
 PanelInfo* WorkspaceInfo::panel(const QString& id) const {
     for (QObject* p : panels_.items())
@@ -249,7 +270,7 @@ void WorkspaceInfo::refresh(const Terminals& all) {
         auto* p = static_cast<PanelInfo*>(o);
         TerminalInfo* t = all.find(p->input()["term"].toString());
         if (t) terminals.append(t);
-        p->refresh(t);
+        p->refresh();
         if (!shown || weight(p) > weight(shown)) shown = p;
     }
     TerminalInfo* urgent = nullptr;
@@ -412,10 +433,6 @@ void Workspaces::goTo(WorkspaceInfo* w) {
     if (PanelInfo* p = w->urgentPanel()) emit panelWanted(p);
 }
 
-void Workspaces::select(WorkspaceInfo* w) {
-    if (w) goTo(w);
-}
-
 void Workspaces::selectNext(int step) {
     const qsizetype n = order_.size();
     if (n > 0) setCurrent(order_[(order_.indexOf(current_) + step + n) % n]);
@@ -432,19 +449,11 @@ void Workspaces::create(const QVariantMap& what, const QJSValue& done) {
                    [this, done](const QJsonObject& ok, const QString& error) {
                        // 先通知调用者：切换工作区时，它所在的面板可能会关闭
                        // 等待期间用户可能已经关掉了它，这时由窗口提示
-                       const bool told = done.isCallable() && !done.call({error}).isError();
+                       const bool told = giveResult(this, done, ok, error, false);
                        const QString note = error.isEmpty() ? ok["note"].toString() : told ? QString() : error;
                        if (!note.isEmpty()) emit failed(note);
                        if (error.isEmpty()) setCurrent(put(ok));
                    });
-}
-
-void Workspaces::close(WorkspaceInfo* w) {
-    if (w) emit closeRequested(w);
-}
-
-void Workspaces::rename(WorkspaceInfo* w, const QString& name) {
-    if (w) request("workspace.rename", {{"workspace", w->id()}, {"name", name}});
 }
 
 void Workspaces::closeNow(WorkspaceInfo* w, const QVariantList& remove) {

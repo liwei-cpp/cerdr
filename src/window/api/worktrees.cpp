@@ -1,9 +1,8 @@
 #include "worktrees.h"
 
-#include <QJSEngine>
 #include <QJsonObject>
-#include <QtQml/qqml.h>
 
+#include "callback.h"
 #include "server_link.h"
 
 QJsonArray Worktrees::toRemove(const QVariantList& worktrees) {
@@ -21,20 +20,18 @@ QJsonArray Worktrees::toRemove(const QVariantList& worktrees) {
 
 void Worktrees::list(const QString& folder, const QJSValue& done) {
     link_->request("worktree.list", {{"folder", folder}}, [this, done](const QJsonObject& ok, const QString& error) {
-        QJSEngine* js = qjsEngine(this);
-        if (js && done.isCallable()) done.call({error.isEmpty() ? js->toScriptValue(ok) : QJSValue(QJSValue::NullValue), error});
+        giveResult(this, done, ok, error);
     });
 }
 
 void Worktrees::remove(const QVariantList& worktrees, const QJSValue& done) {
-    link_->request("worktree.remove", {{"worktrees", toRemove(worktrees)}}, [done](const QJsonObject& ok, const QString& error) {
-        if (done.isCallable()) done.call({error.isEmpty() ? ok["note"].toString() : error});
+    link_->request("worktree.remove", {{"worktrees", toRemove(worktrees)}}, [this, done](const QJsonObject& ok, const QString& error) {
+        giveResult(this, done, ok, error);
     });
 }
 
 void Worktrees::look(const QString& folder, const QJSValue& done) {
     link_->request("worktree.look", {{"folder", folder}}, [this, done](const QJsonObject& ok, const QString& error) {
-        QJSEngine* js = qjsEngine(this);
-        if (js && done.isCallable()) done.call({error.isEmpty() ? js->toScriptValue(ok) : QJSValue(QJSValue::NullValue)});
+        giveResult(this, done, ok, error);
     });
 }

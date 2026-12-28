@@ -19,7 +19,7 @@ class ModsTest : public WindowTest {
     // 关闭它的面板并删除，键盘回到终端
     void uninstall(const QString& mod) {
         for (QObject* p : workspaces_->current()->panels()->items())
-            if (auto* i = static_cast<PanelInfo*>(p); i->mod() == mod) CerdrApi::of(engine_.get())->closePanel(i);
+            if (auto* i = static_cast<PanelInfo*>(p); i->mod() == mod) i->close();
         QVERIFY(QDir(config() + "/mods/" + mod).removeRecursively());
         QTRY_VERIFY(!CerdrApi::of(engine_.get())->catalog()->mod(mod));
         QTRY_COMPARE(workspaces_->current()->panels()->count(), 1);
@@ -85,7 +85,7 @@ private slots:
     // 工作区中的其它面板：键盘焦点、切换、重新打开窗口、终端结束以后
     void panels() {
         const QString shell = current();
-        installMod("my-notes", "\"placement\": \"right\"",
+        installMod("my-notes", "\"area\": \"right\"",
                    "Panel {\n"
                    "  id: panel\n"
                    "  focusItem: edit\n"
@@ -114,10 +114,10 @@ private slots:
         QVERIFY(!shows("draft"));
         shot("panels");
 
-        workspaces_->select(workspace(shell));
+        workspace(shell)->select();
         QTRY_VERIFY(findView());
         QCOMPARE(textOf("notes"), QString());
-        workspaces_->select(workspace(agent));
+        workspace(agent)->select();
         QTRY_VERIFY(item("notes")->hasActiveFocus());  // 焦点也与离开时一致
         QCOMPARE(textOf("notes"), "draft");
 
@@ -156,12 +156,12 @@ private slots:
         run("cat");
         const QString other = current();
         CerdrApi::of(engine_.get())->notify("说明");
-        workspaces_->select(workspace(shell));
+        workspace(shell)->select();
         QTRY_COMPARE(current(), shell);
         QCOMPARE(problem(), "说明");
         QTest::qWait(2100);
         QCOMPARE(problem(), "说明");
-        workspaces_->select(workspace(other));
+        workspace(other)->select();
         QTRY_COMPARE(current(), other);
         QTRY_COMPARE(problem(), QString());
         CerdrApi::of(engine_.get())->link()->request("workspace.close", {{"workspace", other}}, nullptr);
@@ -172,7 +172,7 @@ private slots:
     // 直接打开的 mod 也有标题栏：名字、放大、关闭，可以拖动。打不开的也能这样关闭
     void barOfOpenedMods() {
         const QString shell = current();
-        installMod("plain", "\"placement\": \"right\"", "Panel { Text { objectName: \"plain\"; text: \"ok\" } }\n");
+        installMod("plain", "\"area\": \"right\"", "Panel { Text { objectName: \"plain\"; text: \"ok\" } }\n");
         QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("plain"));
         CerdrApi::of(engine_.get())->open("plain");
         QTRY_VERIFY(item("plain") && item("panelBar"));
@@ -198,7 +198,7 @@ private slots:
         QVERIFY(!item("panelBar") || !item("panelBar")->isVisible());
         CerdrApi::of(engine_.get())->call("layout.restore");
 
-        installMod("plain", "\"placement\": \"right\"", "Panel { oops: 1 }\n");  // 第一次打开就有错误
+        installMod("plain", "\"area\": \"right\"", "Panel { oops: 1 }\n");  // 第一次打开就有错误
         QTest::qWait(300);
         CerdrApi::of(engine_.get())->open("plain");
         QTRY_VERIFY2(problem().contains("oops"), qPrintable(problem()));
@@ -213,7 +213,7 @@ private slots:
     void statusOfMods() {
         const QString shell = current();
         const auto shown = [&] { return textOf(qPrintable("status-" + shell)); };
-        installMod("runner", "\"placement\": \"right\"",
+        installMod("runner", "\"area\": \"right\"",
                    "Panel {\n  objectName: \"runner\"\n  property string now\n"
                    "  status: ({ state: now, text: \"三项测试\", progress: 40 })\n}\n");
         QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("runner"));
@@ -245,7 +245,7 @@ private slots:
         QTest::keyClick(win_, Qt::Key_J, kCtrlShift);
         QTRY_COMPARE(current(), shell);
         QTRY_COMPARE(shown(), "空闲");
-        workspaces_->select(workspace(other));
+        workspace(other)->select();
         QTRY_VERIFY(current() == other && findView());
         QCOMPARE(shown(), "空闲");
         say("error");
@@ -258,6 +258,53 @@ private slots:
     }
 
     // mod 可以使用的按钮、输入框和弹出的框
+    // 显示终端的 mod 与别的 mod 规则相同：用它报告的。从来没有写过 status 时，默认是其中终端的状态
+    void statusOfTerminalMods() {
+        const auto install = [&](const char* id, const char* status) {
+            installMod(id, "\"area\": \"main\", \"provides\": [\"terminal.open\"], \"multiple\": true",
+                       QStringLiteral("Panel {\n  id: root\n  objectName: \"%1\"\n  property string now\n  focusItem: view\n%2\n"
+                                      "  TerminalView { id: view; objectName: \"terminal\"; anchors.fill: parent; term: root.input.term }\n}\n").arg(id, status));
+            QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod(id));
+        };
+        const auto status = [&](const char* key) { return workspaces_->current()->status()[key].toString(); };
+        const QString blocked = report("state=blocked:kind=permission:app=demo") + "cat";
+        const QString shell = current();
+        install("silent-term", "");
+        run(blocked);
+        QVERIFY(item("silent-term"));
+        QTRY_COMPARE(status("state"), "blocked");
+        QCOMPARE(status("kind"), "permission");
+        const auto remove = [&](const char* mod) {
+            workspaces_->closeNow(workspaces_->current());
+            QTRY_COMPARE(current(), shell);
+            uninstall(mod);
+        };
+        remove("silent-term");
+        install("own-term", "  status: now ? { state: now, text: \"自己报告\" } : {}");
+        run(blocked);
+        const QString own = current();
+        QVERIFY(item("own-term"));
+        QTRY_COMPARE(info(own)->status().state, "blocked");
+        QCOMPARE(status("state"), "");
+        item("own-term")->setProperty("now", "working");
+        QTRY_COMPARE(status("state"), "working");
+        QCOMPARE(status("text"), "自己报告");
+
+        // 没有状态的终端：别的内容有变化时，不通知状态有变化
+        TerminalInfo* plain = info(shell);
+        const Status before = plain->status();
+        int changed = 0;
+        const auto counting = connect(plain, &TerminalInfo::statusChanged, this, [&] { ++changed; });
+        plain->rename("改名");
+        QTRY_COMPARE(plain->name(), "改名");
+        QCOMPARE(changed, 0);
+        QCOMPARE(plain->status().state, before.state);
+        plain->rename("");
+        QTRY_COMPARE(plain->name(), "");
+        disconnect(counting);
+        remove("own-term");
+    }
+
     void controlsForMods() {
         installMod("controls", "\"title\": \"控件\"",
                    "Panel {\n  id: root\n  objectName: \"controls\"\n  property string log\n  focusItem: field\n"
@@ -364,7 +411,7 @@ private slots:
                    "  Repeater { id: late; model: 0; MouseArea { objectName: \"late\"; width: 5000; height: 5000; hoverEnabled: true\n"
                    "    cursorShape: Qt.WaitCursor; onPressed: hits++; onPositionChanged: hits++; onEntered: hits++ } }\n"
                    "  TapHandler { onTapped: hits++ }\n  HoverHandler { cursorShape: Qt.WaitCursor; onHoveredChanged: hits++ }\n}\n");
-        installMod("below", "\"placement\": \"right\"",
+        installMod("below", "\"area\": \"right\"",
                    "Panel {\n  objectName: \"below\"\n  property int taps: 0\n  property string now\n  status: ({ state: now })\n"
                    "  property alias over: area.containsMouse\n  MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: taps++ }\n}\n");
         installMod("plain-bar", "\"scope\": \"panel\", \"provides\": [\"panel.bar\"]",
@@ -374,8 +421,7 @@ private slots:
         QTRY_VERIFY(item("below"));
         QVERIFY(!item("glow") && !item("greedy"));  // 只由 layout 决定，安装以后不会自己出现
 
-        const QString main = QStringLiteral(R"({ "window": [{ "function": "workspace.list", "area": "left", "size": 250 }],
-            "workspace": [{ "function": "terminal.open", "area": "main" }], "panel": [%1] })");
+        const QString main = QStringLiteral(R"({ "panel": [%1] })");
         write("layouts/glow.json", main.arg(R"({ "function": "panel.bar", "mod": "plain-bar" }, { "mod": "running-glow" }, { "mod": "greedy" })"));
         write("settings.json", R"({ "layout": "glow" })");
         QTRY_COMPARE(shown("glow").size(), 2);
@@ -431,11 +477,11 @@ private slots:
         QTest::qWait(150);
         QCOMPARE(hidden->property("head").toReal(), still);
         WorkspaceInfo* const extra = workspaces_->current();
-        workspaces_->select(workspace(shell));
+        workspace(shell)->select();
         workspaces_->closeNow(extra);
         QTRY_VERIFY(current() == shell && findView());
         type(report("state=idle") + "echo rest");
-        QTRY_COMPARE(info(shell)->state(), "idle");
+        QTRY_COMPARE(info(shell)->status().state, "idle");
 
         // 打不开时只是不显示，说明原因，面板照常使用；标题栏总是有
         installMod("greedy", "\"scope\": \"panel\"", "Panel { oops: 1 }\n");
@@ -451,7 +497,7 @@ private slots:
         QVERIFY(QFile::remove(config() + "/settings.json"));
         QTRY_COMPARE(api->layout()["id"].toString(), "main");
         uninstall("below");
-        workspaces_->select(workspace(before));
+        workspace(before)->select();
         workspaces_->closeNow(workspace(shell));
         QTRY_VERIFY(current() == before && findView());
         QTRY_VERIFY2(problem().isEmpty(), qPrintable(problem()));
@@ -462,11 +508,11 @@ private slots:
         const QString shell = current();
         auto* api = CerdrApi::of(engine_.get());
         api->watchdog()->setLimit(300);
-        write("settings.json", "{ \"spin\": true }");
-        QTRY_VERIFY(api->settings()["spin"].toBool());
-        installMod("weak", "\"placement\": \"right\"",
+        write("settings.json", "{ \"worktreeFolder\": \"/spin\" }");
+        QTRY_VERIFY(api->settings().contains("worktreeFolder"));
+        installMod("weak", "\"area\": \"right\"",
                    "Panel {\n  Text { objectName: \"weak\"; text: \"ok\" }\n"
-                   "  Component.onCompleted: { while (Cerdr.settings.spin) {} }\n}\n");
+                   "  Component.onCompleted: { while (Cerdr.settings.worktreeFolder) {} }\n}\n");
         QTRY_VERIFY(api->catalog()->mod("weak"));
         const auto broken = [&] { return item("unusable") && item("unusable")->isVisible(); };
         const auto opened = [&] {
@@ -498,8 +544,8 @@ private slots:
         click("unusable-retry");
         QTRY_VERIFY(!broken());
         QTRY_VERIFY(broken());
-        write("settings.json", "{ \"spin\": false }");
-        QTRY_VERIFY(!api->settings()["spin"].toBool());
+        write("settings.json", "{}");
+        QTRY_VERIFY(!api->settings().contains("worktreeFolder"));
         QTest::qWait(50);
         QVERIFY(broken());
         click("unusableNote");
@@ -510,8 +556,8 @@ private slots:
         QTRY_VERIFY(findView());  // 它不需要键盘，回到终端
 
         // 以它为主体的工作区，整个都不能用
-        write("settings.json", "{ \"spin\": true }");
-        QTRY_VERIFY(api->settings()["spin"].toBool());
+        write("settings.json", "{ \"worktreeFolder\": \"/spin\" }");
+        QTRY_VERIFY(api->settings().contains("worktreeFolder"));
         workspaces_->create({{"mod", "weak"}});
         QTRY_VERIFY(current() != shell && broken());
         QTRY_COMPARE(textOf(qPrintable("status-" + current())), "无法使用");
@@ -521,7 +567,7 @@ private slots:
         api->watchdog()->setLimit(2000);
         uninstall("weak");
         QVERIFY(QFile::remove(config() + "/settings.json"));
-        QTRY_VERIFY(!api->settings().contains("spin"));
+        QTRY_VERIFY(!api->settings().contains("worktreeFolder"));
         QTRY_VERIFY(findView());
     }
 
@@ -612,7 +658,7 @@ private slots:
 
         // 从菜单中找到 mod 并打开，之后它有自己的按钮，再按一次关闭
         for (const char* name : {"notes", "alpha", "beta", "gamma"})
-            installMod(name, "\"placement\": \"right\"",
+            installMod(name, "\"area\": \"right\"",
                        QStringLiteral("Panel { objectName: \"%1\"; Text { text: \"%1\"; color: Cerdr.theme.text } }\n").arg(name));
         QTRY_VERIFY(std::ranges::all_of(QStringList{"notes", "alpha", "beta", "gamma"}, [&](const QString& id) {
             return CerdrApi::of(engine_.get())->catalog()->mod(id); }));
@@ -691,7 +737,7 @@ private slots:
     void moreMods() {
         const QString shell = current();
         for (int i = 10; i < 50; ++i)
-            installMod(QStringLiteral("many-%1").arg(i), "\"placement\": \"right\"",
+            installMod(QStringLiteral("many-%1").arg(i), "\"area\": \"right\"",
                        QStringLiteral("Panel { objectName: \"many-%1\" }\n").arg(i));
         installMod("shared", "\"scope\": \"window\"", "Panel {}\n");
         QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 40 + bundled() + 1);  // 还有 shared
@@ -821,7 +867,7 @@ private slots:
         QCOMPARE(shownPage(), 3);
 
         // 在终端里按住 Ctrl 点击文件名和网址
-        workspaces_->select(workspace(shell));
+        workspace(shell)->select();
         QTRY_VERIFY(findView());
         type("cd " + QFileInfo(other).path() + " && clear && echo other.pdf https://example.com/a");
         QTRY_COMPARE(info(shell)->cwd(), QFileInfo(other).path());

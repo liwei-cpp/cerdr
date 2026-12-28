@@ -2,6 +2,7 @@
 
 #include <QJsonObject>
 
+#include "callback.h"
 #include "server_link.h"
 
 EditConfirm::EditConfirm(ServerLink* link, QObject* parent) : QObject(parent), link_(link) {
@@ -31,7 +32,7 @@ void EditConfirm::markShown() {
 }
 
 void EditConfirm::set(bool on, const QJSValue& done) {
-    link_->request("confirm.set", {{"on", on}}, [done](const QJsonObject&, const QString& error) {
-        if (done.isCallable()) done.call({error});
+    link_->request("confirm.set", {{"on", on}}, [this, done](const QJsonObject& ok, const QString& error) {
+        giveResult(this, done, ok, error);
     });
 }

@@ -12,6 +12,7 @@
 
 #include "common/paths.h"
 #include "server/arrangement.h"
+#include "server/config_fields.h"
 #include "server/fields.h"
 #include "server/text_file.h"
 
@@ -23,7 +24,7 @@ namespace {
 constexpr std::size_t kMaxFiles = 2000;  // 一个目录中最多查看的文件数
 constexpr const char* kToolbar = "mod.bar";
 
-const std::set<std::string> kAreas = {"left", "main", "right", "top", "bottom", "tab", "float"};
+const std::set<std::string> kAreas = {"left", "main", "right", "top", "bottom"};
 
 struct FormatError : std::runtime_error {
     using std::runtime_error::runtime_error;
@@ -109,7 +110,7 @@ public:
             const std::string id = p.lexically_relative(root).replace_extension().string();
             Json f;
             try {
-                f = readJson(p);
+                f = known(ConfigFile::Function, p, readJson(p));
                 if (required(f, "id") != id) throw FormatError("id 应与文件名相同，写作 " + id);
                 if (num(f, "version", 0) < 1) throw FormatError("缺少 version");
                 required(f, "title");
@@ -134,7 +135,7 @@ public:
         Mod m;
         const std::string id = dir.filename().string();
         try {
-            const Json j = readJson(dir / "mod.json");
+            const Json j = known(ConfigFile::Mod, dir / "mod.json", readJson(dir / "mod.json"));
             m.id = required(j, "id");
             if (m.id != id) throw FormatError("id 应与目录名相同，写作 " + id);
             m.title = required(j, "title");
@@ -147,24 +148,17 @@ public:
                 throw FormatError("plugin 应为大写字母开头的模块名，不能以 Qt 或 Cerdr 开头");
             for (const Mod& other : out_.mods)
                 if (!m.plugin.empty() && other.plugin == m.plugin) throw FormatError("plugin 与 " + other.id + " 的重名");
-            m.placement = text(j, "placement", "right");
-            m.scope = text(j, "scope", "workspace");
-            check(m.placement, kAreas, "placement");
+            m.area = text(j, "area");
+            m.scope = text(j, "scope");
+            check(m.area, kAreas, "area");
             check(m.scope, {"workspace", "window", "panel"}, "scope");
-            if (const auto it = j.find("provides"); it != j.end()) {
-                if (!it->is_array()) throw FormatError("provides 应为数组");
-                for (const Json& f : *it)
-                    if (f.is_string()) m.provides.push_back(f.get<std::string>());
-            }
+            m.provides = j.value("provides", std::vector<std::string>{});
             m.multiple = flag(j, "multiple");
-            m.background = flag(j, "background");
-            if (const auto it = j.find("minimum"); it != j.end()) {
-                if (!it->is_object()) throw FormatError("minimum 应为一个对象");
-                m.minWidth = real(*it, "width", m.minWidth);
-                m.minHeight = real(*it, "height", m.minHeight);
-                m.minColumns = num(*it, "columns", 0);
-                m.minRows = num(*it, "rows", 0);
-            }
+            const Json& least = j["minimum"];
+            m.minWidth = real(least, "width", 0);
+            m.minHeight = real(least, "height", 0);
+            m.minColumns = num(least, "columns", 0);
+            m.minRows = num(least, "rows", 0);
             m.bundled = bundled;
             m.dir = dir.string();
             if (!fs::exists(dir / m.main)) throw FormatError("找不到 " + m.main);
@@ -191,21 +185,13 @@ public:
             std::error_code ec;
             if (!fs::exists(p, ec)) continue;
             try {
-                const Json j = readJson(p);
-                if (!j.is_object()) throw FormatError("应为一个对象");
-                for (const std::string part : {"window", "workspace", "panel", "toolbar", "placements"}) {
-                    if (!j.contains(part)) continue;
-                    if (j[part].is_object() && (part == "window" || part == "workspace")) {
-                        tree(j[part], part);
-                        continue;
-                    }
-                    if (!j[part].is_array()) throw FormatError(part + " 应为数组");
-                    for (const Json& e : j[part]) {
-                        if (!e.is_object() || (text(e, "function").empty() && text(e, "mod").empty()))
+                const Json j = known(ConfigFile::Layout, p, readJson(p));
+                for (const char* part : {"window", "workspace"})
+                    if (j.contains(part)) tree(j[part], part);
+                for (const std::string part : {"panel", "toolbar"})
+                    for (const Json& e : j.value(part, Json::array()))
+                        if (text(e, "function").empty() && text(e, "mod").empty())
                             throw FormatError(part + " 中的每一项都要写明 function 或 mod");
-                        check(text(e, "area", "right"), kAreas, "area");
-                    }
-                }
                 out_.layoutDir = dir.string();
                 out_.layoutId = id;
                 return j;
@@ -247,8 +233,7 @@ public:
         }
         for (std::size_t i = 0; i < all.size(); ++i) {
             try {
-                const Json& t = all[i];
-                if (!t.is_object()) throw FormatError("应为一个对象");
+                const Json t = known(ConfigFile::Trigger, file, all[i], "第 " + std::to_string(i + 1) + " 条：");
                 std::string on = required(t, "on");
                 if (on.starts_with("key:"))
                     on = "key:" + keyName(on.substr(4));
@@ -256,7 +241,6 @@ public:
                     check(on, {"button", "click.path", "click.folder", "click.url"}, "on");
                 // call 为 null 表示不使用这个快捷键，交给面板处理
                 if (!t.contains("call") || (!t["call"].is_null() && text(t, "call").empty())) throw FormatError("缺少 call");
-                if (t.contains("input") && !t["input"].is_object()) throw FormatError("input 应为一个对象");
                 rules.push_back({{"on", on}, {"call", t["call"]}, {"input", t.value("input", Json::object())},
                                  {"match", text(t, "match")}});
             } catch (const std::exception& e) {
@@ -301,29 +285,35 @@ public:
     void newMenu(const fs::path& file, bool safe) {
         const Json normal = Json::array({{{"title", "终端"}}});
         Json menu = Json::array();
-        const auto it = out_.settings.find("newMenu");
-        if (it != out_.settings.end() && !it->is_array()) problem(file, "newMenu 应为数组");
-        if (it != out_.settings.end() && it->is_array())
-            for (const Json& e : *it) {
-                const std::string title = e.is_object() ? text(e, "title") : "", id = e.is_object() ? text(e, "mod") : "";
-                const Mod* m = out_.mod(id);
-                if (title.empty())
-                    problem(file, "newMenu 中的每一项都要有 title");
-                else if (!id.empty() && !m && !safe)
-                    problem(file, "newMenu 中的“" + title + "”：没有安装名为 " + id + " 的 mod");
-                else if (m && !m->inWorkspace())
-                    problem(file, "newMenu 中的“" + title + "”：" + id + " 是窗口框架的一部分，不能作为工作区的主体");
-                else if (id.empty() || m)
-                    menu.push_back(e);
-            }
+        for (const Json& e : out_.settings.value("newMenu", Json::array())) {
+            const std::string title = text(e, "title"), id = text(e, "mod");
+            const Mod* m = out_.mod(id);
+            if (title.empty())
+                problem(file, "newMenu 中的每一项都要有 title");
+            else if (!id.empty() && !m && !safe)
+                problem(file, "newMenu 中的“" + title + "”：没有安装名为 " + id + " 的 mod");
+            else if (m && !m->inWorkspace())
+                problem(file, "newMenu 中的“" + title + "”：" + id + " 是窗口框架的一部分，不能作为工作区的主体");
+            else if (id.empty() || m)
+                menu.push_back(e);
+        }
         out_.settings["newMenu"] = menu.empty() ? normal : menu;
     }
 
     void worktreeFolder(const fs::path& file) {
         const auto it = out_.settings.find("worktreeFolder");
-        if (it == out_.settings.end() || (it->is_string() && expandHome(it->get<std::string>()).starts_with('/'))) return;
+        if (it == out_.settings.end() || expandHome(it->get<std::string>()).starts_with('/')) return;
         problem(file, "worktreeFolder 应为绝对路径，或者以 ~/ 开头");
         out_.settings.erase(it);
+    }
+
+    // 只留下认识的字段，其余的告诉用户。where 说明在文件的什么地方
+    Json known(ConfigFile kind, const fs::path& file, const Json& given, const std::string& where = {}) {
+        if (!given.is_object()) throw FormatError("应为一个对象");
+        std::vector<std::string> problems;
+        Json j = knownFields(kind, given, problems);
+        for (const std::string& p : problems) problem(file, where + p);
+        return j;
     }
 
     void problem(const fs::path& file, const std::string& what) {
@@ -385,8 +375,7 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     std::error_code ec;
     if (fs::exists(config / "settings.json", ec)) {
         try {
-            out.settings = readJson(config / "settings.json");
-            if (!out.settings.is_object()) throw FormatError("应为一个对象");
+            out.settings = read.known(ConfigFile::Settings, config / "settings.json", readJson(config / "settings.json"));
         } catch (const std::exception& e) {
             read.problem(config / "settings.json", e.what());
             out.settings = previous.settings;
@@ -417,12 +406,15 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     const std::string wanted = safe ? "main" : text(out.settings, "layout", "main");
     std::vector<fs::path> layouts{bundled / "layouts"};
     if (!safe) layouts.push_back(config / "layouts");
-    out.layout = read.layout(layouts, wanted);
-    if (out.layout.is_null()) {
-        read.problem(config / "settings.json", "找不到名为 " + wanted + " 的 layout");
-        out.layout = read.layout({bundled / "layouts"}, "main");
+    const Json own = read.layout(layouts, wanted);
+    if (own.is_null()) read.problem(config / "settings.json", "找不到名为 " + wanted + " 的 layout");
+    // 没有写的部分与自带的 main 相同，因此 layout 可以只改变其中一部分
+    if (own.is_null() || out.layoutId != "main") {
+        const std::string id = out.layoutId, dir = out.layoutDir;
+        if (const Json main = read.layout({bundled / "layouts"}, "main"); main.is_object()) out.layout.update(main);
+        if (!own.is_null()) out.layoutId = id, out.layoutDir = dir;
     }
-    if (!out.layout.is_object()) out.layout = Json::object();
+    if (!own.is_null()) out.layout.update(own);
     if (safe) out.layoutId.clear();
     // 没有工具栏的 layout 自动补上，保证总能打开任何 mod
     Json& window = out.layout["window"];
@@ -430,15 +422,9 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
         const Mod* m = out.mod(mod);
         return function == kToolbar || (m && m->canProvide(kToolbar));
     };
-    if (window.is_object()) {
-        Arrangement a = Arrangement::read(window);
-        if (std::ranges::none_of(a.slots(), [&](const auto* s) { return isToolbar(s->function, s->mod); }))
-            window = {{"column", Json::array({{{"function", kToolbar}, {"size", 34}}, Json(window)})}};
-    } else {
-        if (!window.is_array()) window = Json::array();
-        if (std::ranges::none_of(window, [&](const Json& e) { return isToolbar(text(e, "function"), text(e, "mod")); }))
-            window.push_back({{"function", kToolbar}, {"area", "top"}});
-    }
+    Arrangement a = Arrangement::read(window);
+    if (std::ranges::none_of(a.slots(), [&](const auto* s) { return isToolbar(s->function, s->mod); }))
+        window = {{"column", Json::array({{{"function", kToolbar}, {"size", 34}}, Json(window)})}};
 
     read.mergeTriggers(safe ? fs::path() : config / "triggers.json", bundled / "triggers.json");
     read.newMenu(config / "settings.json", safe);

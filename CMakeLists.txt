@@ -34,7 +34,7 @@ add_executable(cerdr-server
   src/server/main.cpp src/server/server.cpp src/server/connection.cpp
   src/server/terminal.cpp src/server/pty.cpp src/server/status.cpp
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
-  src/server/files.cpp src/server/documents.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspace.cpp src/server/workspaces.cpp
+  src/server/files.cpp src/server/documents.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/config_fields.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspace.cpp src/server/workspaces.cpp
   src/server/calls.cpp src/server/commands.cpp src/server/worktrees.cpp src/server/worktree_job.cpp src/server/worktree_clean.cpp src/server/git_run.cpp src/server/fields.cpp
   src/server/agent_guide.cpp src/server/claude_hook.cpp src/server/crashes.cpp src/server/resume.cpp src/server/restore.cpp src/server/background.cpp src/server/text_file.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)
@@ -98,7 +98,7 @@ if(CERDR_WINDOW)
     cerdr_api.h cerdr_api.cpp theme.h object_list.h status.h terminals.h terminals.cpp workspaces.h workspaces.cpp
     agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp worktrees.h worktrees.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
     terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
-    links.h links.cpp path_kinds.h path_kinds.cpp watchdog.h watchdog.cpp
+    callback.h callback.cpp links.h links.cpp path_kinds.h path_kinds.cpp watchdog.h watchdog.cpp
     QML TextButton InputField PopupBox PopupMenu WorktreeList)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   # 窗口框架，mod 不能使用

@@ -36,7 +36,7 @@
 
 ### 参数和配置写在哪里
 
-用户 2026-12-27 同意。下面的整合和检查还没有实现，先于声音提醒进行；增加的各组随路线图中的步骤实现。
+用户 2026-12-27 同意。下面的整合和检查已经实现（2026-12-28）；增加的各组随路线图中的步骤实现。
 
 每个地方只回答一个问题：
 
@@ -51,7 +51,7 @@
 
 **整合**（改名后不保留旧的写法）
 
-| 现在 | 改为 |
+| 原来 | 改为 |
 |---|---|
 | `Terminal` 另有 `state`、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`，与面板的 `status` 重复 | 只有 `status`，格式与面板的相同（第 4 节“面板的状态”） |
 | 异步操作的回调有四种写法：`r.error`，单独的 `error`，失败时为空，`(结果, error)` | 都是一个参数 `r`，失败时 `r.error` 是原因，`r.code` 是种类 |
@@ -71,7 +71,9 @@
 
 另外增加几个操作：得知文件的变化（第 4 步），向终端发送按键、只显示而不操作一个终端（第 6 步）。
 
-**检查**：`mod.json`、layout 和 `settings.json` 能写的字段登记在一处，包括名称、类型和默认值。写了不认识的字段时提示用户，其余的照常使用；写的是改名以前的名称时说明新的名称。现在写错时没有任何提示，只是不起作用。
+**检查**：`mod.json`、layout、`settings.json`、触发规则和功能定义能写的字段登记在一处（`config_fields.cpp`），包括名称、类型和默认值。写了不认识的字段或者类型不对时，窗口底部说明在哪个文件的什么地方，只忽略这一项，其余的照常使用；与某个字段只差一两个字母时提示“是不是”，写的是改名以前的名称时说明现在怎样写。原来写错时没有任何提示，只是不起作用。
+
+layout 中没有写的部分与自带的 `main` 相同，因此可以只写要改变的，例如只换工具栏上的按钮。
 
 不改动的：`dirty` 与状态分开；功能定义中的 `agent`、`builtin`、`confirm` 说的是不同的事。
 
@@ -166,7 +168,7 @@
   "icon": "ide.svg",
   "main": "Main.qml",
   "provides": ["text.edit", "diff.view"],
-  "placement": "right"
+  "area": "right"
 }
 ```
 
@@ -178,11 +180,10 @@
 | `plugin` | 否 | C++ 部分的 QML 模块名称，也是存放它的子目录 |
 | `icon` | 否 | 省略时用 `title` 的首字代替 |
 | `provides` | 否 | 提供的功能，默认是空列表 |
-| `placement` | 否 | 建议的位置：`left`、`main`、`right`、`bottom`、`tab`、`float`，默认 `right`。`tab` 和 `float` 尚未实现，目前按 `right` 处理。这只是建议，由 layout 和用户决定 |
+| `area` | 否 | 建议的位置：`left`、`main`、`right`、`top`、`bottom`，默认 `right`。这只是建议，由 layout 和用户决定 |
 | `scope` | 否 | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份，例如 agent 列表；`panel`：每个面板各有一份，例如标题栏，见第 5 节“每个面板上的 mod” |
 | `multiple` | 否 | `true` 表示同一个工作区中可以打开多个面板，例如终端。默认 `false` |
 | `minimum` | 否 | 至少要多大才好用，决定同时打开几个时怎样排列：`{ "width": 320, "height": 240 }`（像素，这是默认值），或者按终端的字符 `{ "columns": 80, "rows": 12 }` |
-| `background` | 否 | `true` 表示没有界面，不显示按钮 |
 
 一个 mod 的目录：
 
@@ -305,14 +306,14 @@ QML 自带的 JS 不支持 `async/await`、对象展开、类字段等较新语�
 | `blocked` | 等你处理。有人在等这个面板的结果时，自动是它 | 同上，以及 cerdr |
 | `done` | 完成，用户看到以后变为空闲 | mod 或终端中的程序 |
 | `error` | 出错 | 同上 |
-| `interrupted` | 重启前没有做完 | cerdr |
-| `notice` | 终端里有还没看到的通知 | 终端中的程序 |
-| `ended` | 终端里的程序已经结束，只留下画面 | cerdr |
+| `interrupted` | 重启前没有做完 | 同上 |
+| `notice` | 有还没看到的通知 | 同上 |
+| `ended` | 其中的程序已经结束，只留下画面 | 同上 |
 | `unusable` | 无法使用，见下文 | 只由 cerdr |
 
 - 状态可以带一句说明和进度。mod 用根元素的 `status` 报告，例如 `status: ({ state: "working", text: "正在测试", progress: 40 })`。不叫 `state`，因为 Qt Quick 的每个元素已经有这个属性，用途不同。
-- 终端的状态仍由后台得到：窗口关着时 mod 不运行，而 agent 还在工作。其它 mod 的状态只在窗口开着时有，不保存。
-- 同时有几种时，依次取：无法使用，有人在等结果，mod 或程序报告的。工作区的状态取其中最需要用户处理的面板；无法使用的不算“等你处理”。
+- 终端的状态由后台得到，在 `Terminal.status` 中：窗口关着时 mod 不运行，而 agent 还在工作。面板的状态只在窗口开着时有，不保存。
+- 同时有几种时，依次取：无法使用，有人在等结果，mod 报告的。显示终端的 mod 也一样，自带的 `terminal` 自己报告终端的状态，cerdr 不为它另立规则（用户 2026-12-28 提出）。`Panel.status` 有默认值：mod 从来没有写过它，而面板里有终端时，是这个终端的状态，因此忘了写也不会漏掉“等你处理”；写了就以它写的为准。工作区的状态取其中最需要用户处理的面板；无法使用的不算“等你处理”。
 - 是否有内容会丢失（`dirty`）不是状态，单独保留：一个面板可以同时在运行，又有没保存的内容。
 
 **谁来显示**：cerdr 只提供状态，怎样显示由 mod 决定，用哪些 mod 由 layout 决定。例如同样是“运行中”，自带的列表显示蓝点，另一个 layout 可以改用有动画的列表，或者在面板上画动画（见第 5 节“每个面板上的 mod”）。状态变化时不移动面板，否则用户正在输入时画面会跳动。
@@ -382,7 +383,6 @@ QML 自带的 JS 不支持 `async/await`、对象展开、类字段等较新语�
   "id": "lang-cpp",
   "title": "C++ 语言支持",
   "main": "Main.qml",
-  "background": true,
   "languages": [
     { "id": "cpp", "extensions": [".cpp", ".h"], "server": ["clangd"] }
   ]
@@ -429,29 +429,33 @@ cerdr 为每个自带功能附带一个简单实现：
 
 ## 5. layout
 
-以下只列出与 mod 有关的部分。`layouts/main.json`：
+layout 是一个 JSON 文件，自带的是 `layouts/main.json`。例如：
 
 ```json
 {
-  "window": [
-    { "function": "workspace.list", "area": "left", "size": 250 },
-    { "function": "mod.bar", "area": "top" }
-  ],
-  "workspace": [
-    { "function": "terminal.open", "area": "main" }
-  ],
+  "window": {
+    "row": [
+      { "function": "workspace.list", "size": 250 },
+      { "column": [{ "function": "mod.bar", "size": 34 }, { "content": true }] }
+    ]
+  },
+  "workspace": {
+    "row": [
+      { "function": "terminal.open", "open": true },
+      { "function": "diff.view", "size": 760 },
+      { "other": true }
+    ]
+  },
   "toolbar": [
     { "function": "diff.view" },
     { "mod": "my-notes", "icon": "notes-dark.svg" }
-  ],
-  "placements": [
-    { "function": "diff.view", "area": "right" },
-    { "mod": "my-notes", "area": "bottom" }
   ]
 }
 ```
 
-- `window` 是整个窗口共用的面板，`workspace` 是新建工作区时打开的面板。后者可以不含终端。
+- 有四部分，都可以不写，这时与 `main` 相同：`window`、`workspace`、`toolbar`，以及 `panel`（见“每个面板上的 mod”）。
+- 前两部分是切分树，写法见“面板位置”。
+- `window` 是整个窗口共用的面板，`workspace` 是工作区中的面板，写了 `open` 的在新建工作区时打开。后者可以不含终端。
 - 每一项可以对应功能，也可以对应具体的 mod。需要通用性时应优先写功能，这样用户安装的 mod 在任何 layout 下都用得上。
 - layout 中没有工具栏（`mod.bar`）时，cerdr 自动补上，保证总能打开任何 mod。
 - 功能按钮的输入由触发规则提供（第 7 节），layout 不需要知道功能有哪些参数。
@@ -742,7 +746,7 @@ Claude Code 由 `integrations/claude-code-session` 中的 `SessionStart` hook �
 
 分工（2026-12-25 与用户确认）：
 
-- **mod 只提建议**（`placement`）。它不知道屏幕上还有什么，也不属于任何 layout。
+- **mod 只提建议**（`area`）。它不知道屏幕上还有什么，也不属于任何 layout。
 - **layout 决定默认的摆放**，是起点，不是限制。
 - **用户的调整优先于前两者**。见下文“用户怎样调整”。
 
@@ -790,7 +794,8 @@ layout 文件中的写法。`window` 和 `workspace` 都可以这样写：
 - `"other": true` 是 layout 没有提到的 mod 的位置。没有写时，放在整个工作区的右边。其中有几个 mod 时上下排列，写 `"together": "row"` 时左右排列。任何已安装的 mod 在任何 layout 下都能打开，layout 不能禁止。
 - 一个位置可以放多个面板，见下文“一个位置放多个面板”。
 - 同一方向的相邻两层合并为一层，只剩一份的层去掉，因此同一种摆法只有一种写法。
-- 用区域（`area`）的写法继续可用，读取时转换成切分树：左右占满整个高度，上方在左边的旁边，下方在中间的下面。这时 `placements` 指定没有一开始打开的面板的位置，每个区域都有自己的 `other`。
+- `other` 可以写成 `"left"`、`"main"`、`"right"`、`"top"` 或 `"bottom"`，只放建议在这个区域的 mod，自带的 `main` 就是这样。没有相应区域的，依次用 `"other": true` 和 `"right"`。
+- 原来还可以按区域写（每一项的 `area`，以及 `placements`），2026-12-28 去掉：同一件事不需要两种格式。
 - 只有一个面板时，它占满整个工作区，不管写了多大。
 
 **一个位置放多个面板**（2026-12-25 与用户确认）
@@ -1217,6 +1222,9 @@ hook 不写在用户的设置里，而是放在随 cerdr 提供的插件（`inte
 76. agent 请用户修改文件时，下方说明它在等，按“完成”后得到有没有保存；用户自己打开的文件不会因此关闭。
 77. 没有运行 `scripts/setup.sh` 下载 Monaco 时，程序照常编译和使用，只是没有编辑器。
 78. 目录不能点，`cd` 到别处以后也一样；装上有 `click.folder` 规则的 mod 以后能点，打开的是那个目录，文件仍由原来的 mod 打开；卸载后又不能点。
+
+79. 写错字段名，例如 `mutliple`，窗口底部说明在哪个文件、是不是 `multiple`，其余的照常使用；写了改名以前的名称时，说明现在怎样写。
+80. 显示终端的 mod 自己报告的状态优先；从来没有写过 `status` 的，列表中仍显示终端的状态。
 
 ## 11. 待定
 

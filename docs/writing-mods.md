@@ -14,7 +14,7 @@
   "title": "紧凑列表",
   "main": "Main.qml",
   "provides": ["workspace.list"],
-  "placement": "left",
+  "area": "left",
   "scope": "window"
 }
 ```
@@ -42,13 +42,15 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 
 ## mod.json
 
+写错的字段会在窗口底部提示，其余的照常使用。
+
 | 字段 | 说明 |
 |---|---|
 | `id`、`title`、`main` | 必需。`id` 与目录名相同，不能与自带的 mod 重名 |
 | `icon` | 图标文件，显示为 16×16，建议用 SVG，颜色要适合深色背景。没有时显示名称的首字 |
 | `plugin` | C++ 部分的模块名，见下文“C++ 部分” |
 | `provides` | 提供的功能，见 [functions](../functions)。可以没有，用户仍能从工具栏和菜单打开 |
-| `placement` | 建议的位置，由 layout 和用户最终决定：`left`、`main`、`right`（默认）、`top`、`bottom` |
+| `area` | 建议的位置，由 layout 和用户最终决定：`left`、`main`、`right`（默认）、`top`、`bottom` |
 | `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份；`panel`：每个面板各有一份，是标题栏或者画在面板上层，见下文 |
 | `multiple` | `true` 表示同一个工作区中可以打开多个 |
 | `minimum` | 至少要多大才好用，同时打开几个时据此决定左右、上下或标签页，例如 `{ "width": 500, "height": 300 }`，默认 320 × 240；显示终端的可以写 `{ "columns": 80, "rows": 12 }` |
@@ -112,7 +114,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `focusItem` | 得到键盘焦点时由哪个元素接收输入。不设置表示不需要键盘，点击后焦点回到原处 |
 | `dirty` | 现在关闭会丢失内容时设为 `true`，用户关闭或换用别的 mod 之前会先确认。没有内容会丢失时应为 `false`，否则每次关闭都要多回答一次 |
 | `dirtyReason` | 会丢失什么，显示在确认的对话框里，例如“有 2 条意见还没有提交”。不写时显示通用的文字 |
-| `status` | 正在做什么，显示在列表和标签上，例如 `status: ({ state: "working", text: "正在测试", progress: 40 })`。`state` 是 `idle`、`working`、`blocked`（等用户处理）、`done`（用户看到以后自动变为 `idle`）或 `error`；后三种使工作区排到列表最上面。`text` 和 `progress`（0 到 100）可以不写。不报告时没有状态；终端的状态由 cerdr 得到，不用报告。窗口关闭后 mod 不运行，也就没有状态 |
+| `status` | 正在做什么，显示在列表和标签上，例如 `status: ({ state: "working", text: "正在测试", progress: 40 })`。`state` 是 `idle`、`working`、`blocked`（等用户处理）、`done`（用户看到以后自动变为 `idle`）、`error`、`interrupted`、`notice` 或 `ended`；需要用户处理的使工作区排到列表最上面。`kind`、`text`、`progress`（0 到 100）和 `since` 可以不写。显示终端的 mod 写 `status: terminal ? terminal.status : ({})`；从来没有写过 `status` 时，默认是面板中的终端（`input.term`）的状态，没有终端时为空。窗口关闭后 mod 不运行，也就没有状态 |
 | `requests` | 第几次被要求打开。再次打开时加一，即使 `input` 没有变化，因此要在每次打开时做些什么的，写在 `onRequestsChanged` 中。重新打开窗口时不变：把处理过的记在 `savedState` 中，就能知道有没有还没处理的，例如窗口关着时 agent 要求打开的 |
 | `keepOpen` | 设为 `true` 时，`complete()`、`fail()` 或者取消调用以后面板留着。面板里还有别的内容时使用，例如用户自己打开的文件 |
 | `savedState` | 可以保存为 JSON 的状态，重新打开窗口或 mod 更新后交还。修改时要整个重新赋值，例如 `savedState = { text: "…" }`。用户换用别的 mod 再换回来时也会交还；不会收到别的 mod 保存的内容 |
@@ -131,10 +133,9 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 |---|---|
 | `Cerdr.workspaces` | 所有工作区，可以直接作为模型，每项的 `workspace` 是一个 `Workspace` |
 | `.current`、`.order`、`.waiting`、`.count` | 当前的；按显示顺序排列的（等待处理的在前，其余的同一项目排在一起）；等待用户处理的；数量 |
-| `.select(w)`、`.selectNext(1)`、`.selectWaiting()` | 切换 |
-| `.create({folder, command, name}, error => …)` | 新建。`command` 为空时打开 shell；写 `mod` 时以它为主体，没有终端；`error` 为空表示成功 |
-| `.close(w)`、`.rename(w, name)` | 关闭（需要时先请用户确认）、改名 |
-| `Cerdr.terminals` | 所有终端，可以作为模型，每项的 `terminal` 是一个 `Terminal`；`.find(address)`、`.close(t)`、`.rename(t, name)`、`.paste(t, 文字)`（与用户粘贴相同，不会按回车） |
+| `.selectNext(1)`、`.selectWaiting()` | 切换到下一个、下一个等待处理的。切换到某一个用它自己的 `select()` |
+| `.create({folder, command, name}, r => …)` | 新建。`command` 为空时打开 shell；写 `mod` 时以它为主体，没有终端 |
+| `Cerdr.terminals` | 所有终端，可以作为模型，每项的 `terminal` 是一个 `Terminal`；`.find(address)` |
 | `Cerdr.call(功能, 输入)` | 使用一个功能，由 cerdr 选择 mod 并打开面板 |
 | `Cerdr.mods` | 用户能打开的全部 mod，每项有 `id`、`title`、`icon`、`multiple`、`scope` |
 | `Cerdr.toolbar` | 工具栏上的按钮，每项有 `mod`、`function`、`title`、`icon`、`multiple` |
@@ -143,22 +144,34 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.layout` | 正在使用的 layout：`id` 是名称，安全模式下为空；`adjusted` 表示用户调整过面板的摆放，可以用 `Cerdr.call("layout.restore")` 恢复，用 `Cerdr.call("layout.save", { name })` 另存 |
 | `Cerdr.open(mod)` | 在当前工作区中打开。只能打开一个的，已经打开时转到它；它能做的事已经有另一个 mod 在做时，换成它 |
 | `Cerdr.toggle(mod, 功能)` | 与按下工具栏按钮相同：没有显示时打开，已经显示时关闭 |
-| `Cerdr.showPanel(面板)` | 显示一个面板并转到它，例如它在标签页的后面时。面板取自 `Workspace.panels.items` |
 | `Cerdr.panelFor(mod)` | `open` 会转到或者换掉的面板，为空时会新打开一个 |
 | `Cerdr.trigger(on, 值)` | 按触发规则处理一次点击：`("click.path", { path, line })`（文件）、`("click.folder", { path })`（目录）或 `("click.url", { url })` |
 | `Cerdr.notify(文字)` | 在窗口底部显示提示 |
 | `Cerdr.compare(原来的文字, 现在的文字)` | 按行比较，结果与 `git diff` 中 `@@` 开头的各段格式相同，相同时为空 |
 | `Cerdr.shortPath(路径)` | 用来显示的路径，用户目录写成 `~` |
 | `Cerdr.theme` | 颜色 `background`、`sidebar`、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`addedBackground`、`removedBackground`、`scrollbar`；`terminalFont`；`fontSize`、`smallFontSize`（像素） |
-| `Cerdr.settings` | 用户的 `settings.json` |
-| `Cerdr.worktrees` | git worktree。`look(目录, 结果 => …)` 查看一个目录：`repo`（不在 git 仓库中时为空）、`branch`、`project`、`changes`（还没有提交的改动有几处），不能查看时为 `null`。`list(目录, (结果, 错误) => …)`：所在项目的全部 worktree，结果有 `project` 和 `worktrees`，每一项的内容见 [protocol.md](protocol.md) 的“worktree”。`remove(其中的几个, 说明 => …)` 删除它们，说明为空时全部成功；还没有提交的改动会丢失，要先让用户看到并同意。新建用 `Cerdr.workspaces.create({ folder: 目录, worktree: { branch: "" } }, …)`，分支名为空时自动取名 |
-| `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, error => …)` |
-| `Cerdr.confirm` | agent 写入文件之前是否先请用户确认，也由自带的询问界面使用：`agent`、`available`、`on`、`set(on, error => …)`。要在用户同意后才能开启 |
+| `Cerdr.settings` | 用户的 `settings.json`，见下文 |
+| `Cerdr.worktrees` | git worktree。`look(目录, r => …)` 查看一个目录，`r` 中有 `repo`（不在 git 仓库中时为空）、`branch`、`project`、`changes`（还没有提交的改动有几处）。`list(目录, r => …)`：所在项目的全部 worktree，`r` 中有 `project` 和 `worktrees`，每一项的内容见 [protocol.md](protocol.md) 的“worktree”。`remove(其中的几个, r => …)` 删除它们，有些没有删除时 `r.note` 说明原因；还没有提交的改动会丢失，要先让用户看到并同意。新建用 `Cerdr.workspaces.create({ folder: 目录, worktree: { branch: "" } }, …)`，分支名为空时自动取名 |
+| `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, r => …)` |
+| `Cerdr.confirm` | agent 写入文件之前是否先请用户确认，也由自带的询问界面使用：`agent`、`available`、`on`、`set(on, r => …)`。要在用户同意后才能开启 |
 
-- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（用户打开的 mod）、`adjusted`（用户调整过其中面板的摆放）、`panels.items`（打开的面板，每项有 `title`、`function`、`mod`、`input`、`status`、`urgency`，`confirms`：正在代替 agent 询问，不是用户打开的，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`status`（其中最需要处理的面板的状态，都不需要时是正在运行的那个）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`terminals`、`terminal`（其中最需要处理的，可能为空）。
-- 面板和工作区的 `status`：`state`（除了 mod 能报告的，还有 `interrupted` 重启前没有做完，`notice` 终端里有还没看到的通知，`ended` 终端里的程序已经结束，`unusable` 没有能用的 mod；没有报告时为空）、`kind`（`blocked` 时在等什么：`permission`、`question`、`auth` 或空）、`text`、`progress`（没有时为 -1）、`since`（与 `Date.now()` 相同）、`urgency`。显示状态时用它，不必区分其中是终端还是别的 mod。
-- `Terminal`：`address`、`label`（用来显示的名字）、`name`（用户起的）、`title`（其中的程序设置的）、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`state`（`idle`、`working`、`done`、`blocked`、`error`、`interrupted`（重启前没有做完）或空）、`waitingFor`、`message`、`progress`、`since`、`notified`、`urgency`、`running`（前台有程序在运行，停在命令提示符时为 `false`）、`program`（它的名称）、`ended`、`exitCode`。
+- **回调**：需要等待的操作都用同样的写法 `r => …`。`r.error` 为空表示成功，否则是原因，这时 `r.code` 是错误的种类；成功时 `r` 中是结果。
+- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（用户打开的 mod）、`adjusted`（用户调整过其中面板的摆放）、`panels.items`（打开的面板，每项有 `title`、`function`、`mod`、`input`、`status`、`urgency`，`confirms`：正在代替 agent 询问，不是用户打开的，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`status`（其中最需要处理的面板的状态，都不需要时是正在运行的那个）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`terminals`、`terminal`（其中最需要处理的，可能为空）。方法：`select()` 切换到它，`close()` 关闭（需要时先请用户确认），`rename(名字)`。
+- 其中的面板有三个方法：`show()` 显示它并转到它，例如它在标签页的后面时；`close()` 关闭，需要时先请用户确认；`use(mod)` 换用另一个 mod。
+- 面板、工作区和终端的 `status` 格式相同：`state`（`interrupted` 重启前没有做完，`notice` 有还没看到的通知，`ended` 其中的程序已经结束，`unusable` 没有能用的 mod，只由 cerdr 设置；没有状态时为空）、`kind`（`blocked` 时在等什么：`permission`、`question`、`auth` 或空）、`text`、`progress`（没有时为 -1）、`since`（与 `Date.now()` 相同）、`urgency`。显示状态时用它，不必区分其中是终端还是别的 mod。
+- `Terminal`：`address`、`label`（用来显示的名字）、`name`（用户起的）、`title`（其中的程序设置的）、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`status`、`agent`（其中的程序会报告自己的状态，也就是 agent）、`running`（前台有程序在运行，停在命令提示符时为 `false`）、`program`（它的名称）、`ended`、`exitCode`。方法：`close()`、`rename(名字)`、`paste(文字)`（与用户粘贴相同，不会按回车）。
 - `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。鼠标移到网址或文件路径上时显示下划线，单独按住 Ctrl 0.3 秒后全部显示，只包括按触发规则现在有 mod 能打开的，不包括目录；按住 Ctrl 时变成小手，点击后发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
+
+## 用户的设置
+
+`~/.config/cerdr/settings.json`，可以写注释，保存后立即生效。没有这个文件时都用默认值：
+
+| 字段 | 说明 |
+|---|---|
+| `layout` | 使用哪个 layout，默认 `main` |
+| `newMenu` | 新建菜单中的各项，每项有 `title`，以及 `command`（在终端里运行）或 `mod`（以它为主体），还可以写 `input` |
+| `worktreeFolder` | 在哪里新建 git worktree，默认 `~/.local/share/cerdr/worktrees` |
+| `theme` | `terminalFont`、`terminalFontSize`：终端的字体和字号（点，默认 11） |
 
 ## 控件
 
@@ -200,11 +213,10 @@ PopupMenu { id: menu; anchors.fill: parent }  // 写在最后，盖住其它内�
 提供 `panel.bar`、`scope` 为 `panel` 的 mod 代替自带的标题栏，每个面板各有一份，例子见 [panel-bar](../mods/panel-bar)。高度由根元素的 `implicitHeight` 决定。
 
 - `target`（`Panel` 的成员）：标题栏所属的面板，有 `title`、`function`、`mod`、`asks`，`switchable`（可以换用别的 mod）、`active`（用户正在使用它），以及 `maximized`（可以修改，暂时占满整个工作区）。
-- `target.tabs`：排成标签页时，是同一个位置的全部面板，包括 `target` 自己；没有时为空。标题栏负责把它们都列出来，用 `Cerdr.showPanel` 切换、`Cerdr.closePanel` 关闭，否则用户看不到后面的面板。`urgency` 大于 0 的应当有标记。
+- `target.tabs`：排成标签页时，是同一个位置的全部面板，包括 `target` 自己；没有时为空。标题栏负责把它们都列出来，用它们的 `show()` 切换、`close()` 关闭，否则用户看不到后面的面板。`urgency` 大于 0 的应当有标记。
 - 用户抓住标题栏可以把面板拖到别处，由 cerdr 处理。标题栏上有几个标签页时，定义函数 `panelAt(x, y)`，返回这个位置的面板；没有定义时是 `target`。
-- `Cerdr.switchMod(target, mod)`：换用另一个 mod，需要时先请用户确认。
+- `target.use(mod)`：换用另一个 mod；`target.close()`：关闭。需要时先请用户确认。
 - `Cerdr.pin(功能, mod)`：以后总用这个 mod，`mod` 为空时取消。
-- `Cerdr.closePanel(target)`：关闭，需要时先请用户确认。
 
 ## 画在面板上层
 

@@ -1,19 +1,39 @@
 {
-  "window": [
-    { "function": "workspace.list", "area": "left", "size": 250 },
-    { "function": "mod.bar", "area": "top" }
-  ],
-  "workspace": [
-    { "function": "terminal.open", "area": "main" }
-  ],
-  "toolbar": [
-    { "function": "terminal.open" },
-    { "function": "diff.view" }
-  ],
-  "placements": [
-    { "function": "workspace.new", "area": "main" },
-    { "function": "mod.menu", "area": "main" },
-    { "function": "diff.view", "area": "right", "size": 760 },
-    { "function": "text.edit", "area": "right", "size": 760 }
-  ]
+  "window": {
+    "row": [
+      { "function": "workspace.list", "size": 250, "line": false },
+      { "column": [{ "function": "mod.bar", "size": 34 }, { "content": true }] }
+    ]
+  },
+
+  // other 是没有提到的 mod 显示在哪里，由它的 area 决定
+  "workspace": {
+    "row": [
+      { "other": "left", "size": 250, "line": false },
+      {
+        "column": [
+          { "other": "top", "size": 34, "together": "row" },
+          {
+            "row": [
+              {
+                "column": [
+                  { "row": [{ "function": "terminal.open", "open": true }, { "other": "main", "together": "row" }] },
+                  { "other": "bottom", "size": 0.35, "together": "row" }
+                ]
+              },
+              {
+                "column": [
+                  { "function": "diff.view", "width": 760 },
+                  { "function": "text.edit", "width": 760 },
+                  { "other": "right", "width": 0.4 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+
+  "toolbar": [{ "function": "terminal.open" }, { "function": "diff.view" }]
 }

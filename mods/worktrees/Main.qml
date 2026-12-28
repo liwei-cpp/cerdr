@@ -17,19 +17,19 @@ Panel {
     Component.onCompleted: look()
 
     function look() {
-        Cerdr.worktrees.list(input.folder, (result, error) => {
+        Cerdr.worktrees.list(input.folder, r => {
             busy = false
-            if (error) note = error
-            project = result ? result.project : project
-            found = result ? result.worktrees : []
+            if (r.error) note = r.error
+            else project = r.project
+            found = r.error ? [] : r.worktrees
         })
     }
     function remove() {
         if (busy || list.chosen.length === 0) return
         busy = true
         note = ""
-        Cerdr.worktrees.remove(list.chosen, problem => {
-            note = problem
+        Cerdr.worktrees.remove(list.chosen, r => {
+            note = r.error || r.note || ""
             look()
         })
     }
@@ -37,7 +37,7 @@ Panel {
     function open(worktree) {
         const there = Cerdr.workspaces.order.find(w => w.terminals.some(t => t.repo === worktree.path))
         close()
-        if (there) Cerdr.workspaces.select(there)
+        if (there) there.select()
         else Cerdr.workspaces.create({ folder: worktree.path })
     }
 

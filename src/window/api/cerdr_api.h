@@ -58,16 +58,8 @@ public:
     Q_INVOKABLE PanelInfo* panelFor(const QString& mod) const;
     // 与按下工具栏按钮相同：没有显示时打开，已经显示时关闭。可以同时打开多个的 mod 总是再打开一个
     Q_INVOKABLE void toggle(const QString& mod, const QString& function = {});
-    // 以下三项供标题栏使用。换用另一个 mod 显示面板，有未提交的内容时先请用户确认
-    Q_INVOKABLE void switchMod(PanelInfo* panel, const QString& mod) { emit modSwitchRequested(panel, mod); }
     // 以后总用这个 mod 提供某个功能，为空时取消
     Q_INVOKABLE void pin(const QString& function, const QString& mod);
-    Q_INVOKABLE void closePanel(PanelInfo* panel) { emit panelCloseRequested(panel); }
-    // 显示面板并转到它，用于标签页
-    Q_INVOKABLE void showPanel(PanelInfo* panel) {
-        panel->reveal();
-        emit panelOpened(panel->id());
-    }
     // 按触发规则处理一次点击。on 为 click.url 时 values 中是 url，click.path（文件）时是 path 和 line，
     // click.folder（目录）时是 path
     Q_INVOKABLE void trigger(const QString& on, const QVariantMap& values);
@@ -112,8 +104,6 @@ signals:
     void notified(const QString& message);
     void operationRequested(const QString& function, const QVariantMap& input);  // cerdr 自己提供的功能
     void panelOpened(const QString& panel);           // 用户在工作区中打开了一个面板
-    void panelCloseRequested(PanelInfo* panel);       // 关闭前可能要请用户确认
-    void modSwitchRequested(PanelInfo* panel, const QString& mod);
     void windowPanelOpened(const QJsonObject& info);  // 打开了整个窗口共用的面板
 
 private:

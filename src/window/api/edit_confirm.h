@@ -25,7 +25,7 @@ public:
     bool on() const { return on_; }
     bool wanted() const { return ask_ && !shown_; }
 
-    // 开启或关闭，用户同意后才能调用。完成后调用 done(错误说明)，成功时为空
+    // 开启或关闭，用户同意后才能调用。完成后调用 done(r)，失败时 r.error 是原因
     Q_INVOKABLE void set(bool on, const QJSValue& done = {});
     // 已经显示给用户，由窗口框架使用
     Q_INVOKABLE void markShown();

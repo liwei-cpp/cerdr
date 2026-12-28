@@ -238,7 +238,7 @@ private slots:
         QTest::qWait(300);
         QVERIFY(QFile::exists(one + "/new.txt"));
         // 不选择时，关闭以后留着
-        workspaces_->select(workspace(id));
+        workspace(id)->select();
         askToClose();
         QCOMPARE(agreeText(), "关闭");
         agree();
@@ -289,7 +289,7 @@ private slots:
         outside.setWorkingDirectory(two);
         outside.start("sleep", {"60"});
         QVERIFY(outside.waitForStarted());
-        workspaces_->select(workspace(shell));
+        workspace(shell)->select();
         QTRY_VERIFY(current() == shell && findView());
         rightClick(rowOf(shell));
         QTest::mouseClick(win_, Qt::LeftButton, {}, choice(1));

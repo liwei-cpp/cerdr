@@ -32,7 +32,7 @@ public:
     bool edited() const { return edited_; }
     bool wanted() const { return ask_ && revision_ != shown_; }
 
-    // choice 为 install、later、never 或 remove。完成后调用 done(错误说明)，成功时为空
+    // choice 为 install、later、never 或 remove。完成后调用 done(r)，失败时 r.error 是原因
     Q_INVOKABLE void answer(const QString& choice, const QJSValue& done = {});
     // 已经显示给用户，由窗口框架使用
     Q_INVOKABLE void markShown();

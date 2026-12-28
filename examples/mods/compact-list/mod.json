@@ -3,6 +3,6 @@
   "title": "紧凑列表",
   "main": "Main.qml",
   "provides": ["workspace.list"],
-  "placement": "left",
+  "area": "left",
   "scope": "window"
 }

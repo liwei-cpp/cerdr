@@ -4,5 +4,5 @@
   "main": "Main.qml",
   "icon": "review.svg",
   "provides": ["diff.view", "edit.confirm"],
-  "placement": "right"
+  "area": "right"
 }

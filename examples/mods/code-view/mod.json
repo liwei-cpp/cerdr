@@ -5,5 +5,5 @@
   "icon": "code.svg",
   "plugin": "CodeView",
   "provides": ["code.view"],
-  "placement": "right"
+  "area": "right"
 }

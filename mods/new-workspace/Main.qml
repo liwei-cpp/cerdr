@@ -50,7 +50,7 @@ Panel {
     }
     function look() {
         const asked = where
-        Cerdr.worktrees.look(asked, result => { if (asked === root.where) git = result || { repo: "" } })
+        Cerdr.worktrees.look(asked, r => { if (root && asked === root.where) git = r.error ? { repo: "" } : r })
     }
     function useWorktree(on) {
         problem = ""
@@ -82,10 +82,10 @@ Panel {
         problem = ""
         const what = Object.assign({}, more ? { mod: row.id } : row, { folder: where })
         if (worktree && offered) what.worktree = { branch: branch.text.trim() }
-        Cerdr.workspaces.create(what, error => {
+        Cerdr.workspaces.create(what, r => {
             busy = false
-            if (!error) return close()
-            problem = error
+            if (!r.error) return close()
+            problem = r.error
             if (what.worktree) naming = true
             else if (!editing) edit(where)
             focusItem.forceActiveFocus()

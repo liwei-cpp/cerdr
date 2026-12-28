@@ -4,5 +4,5 @@
   "main": "Main.qml",
   "icon": "editor.svg",
   "provides": ["text.edit"],
-  "placement": "right"
+  "area": "right"
 }

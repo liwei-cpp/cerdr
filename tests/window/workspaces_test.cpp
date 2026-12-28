@@ -19,7 +19,7 @@ private slots:
         run(report("state=working:app=demo") + "echo agent-B; read x; " + report("state=done:app=demo") + "read x");
         const QString b = current();
         QCOMPARE(order(), QStringList({shell, a, b}));
-        QTRY_COMPARE(info(a)->state(), "working");
+        QTRY_COMPARE(info(a)->status().state, "working");
 
         // 两个 agent 在后台变化，用户正在看 shell
         const auto poke = [&](const QString& id) {
@@ -32,7 +32,7 @@ private slots:
         poke(a);
         QTRY_COMPARE(waiting(), QStringList({a, b}));  // 等待许可比已完成更紧急
         QCOMPARE(order(), QStringList({a, b, shell}));
-        QCOMPARE(info(a)->message(), "rm -rf build");
+        QCOMPARE(info(a)->status().text, "rm -rf build");
         QCOMPARE(current(), shell);  // 不打断用户
         // 两个等待处理的在最上面，其余的在自己项目的标题下面
         QTRY_COMPARE(headings(), QStringList({"等你处理", "cerdr"}));
@@ -52,7 +52,7 @@ private slots:
         QTRY_VERIFY(current() != b && findView());
 
         // 其中有程序在运行，关闭前要先确认。默认是取消；再按一次关闭的快捷键就是同意，一直按住不算
-        workspaces_->select(workspace(a));
+        workspace(a)->select();
         QTRY_VERIFY(findView());
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
         QCOMPARE(closing(), a);
@@ -78,7 +78,7 @@ private slots:
         QTRY_VERIFY(findView());
 
         // 用鼠标和 Tab 键同意；在询问期间结束的，不用再回答
-        workspaces_->select(workspace(b));
+        workspace(b)->select();
         QTRY_VERIFY(findView());
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
         QTRY_COMPARE(closing(), b);
@@ -194,7 +194,7 @@ private slots:
         QTest::qWait(150);
         shot("projects");
         for (const QString& id : {old, moved, app}) {
-            workspaces_->select(workspace(id));
+            workspace(id)->select();
             QTRY_VERIFY(findView());
             type("exit");
             QTRY_VERIFY(!order().contains(id));
@@ -225,7 +225,7 @@ private slots:
         const TerminalView* const typing = view_;
         run("sleep 62");
         const QString other = current();
-        workspaces_->select(workspace(shell));
+        workspace(shell)->select();
         QTRY_VERIFY(win_->activeFocusItem() == typing);
         view_ = qobject_cast<TerminalView*>(win_->activeFocusItem());
         QTest::mouseMove(win_, middle("row-" + other));
@@ -693,9 +693,9 @@ private slots:
         type("echo back-$((1+1))");
         QTRY_VERIFY2(shows("back-2"), qPrintable(state()));
         QVERIFY(!shows("lost"));
-        workspaces_->close(workspace(used));
+        workspace(used)->close();
         QTRY_VERIFY(!order().contains(used) && findView());
-        workspaces_->select(workspace(other));  // 关闭后换到哪一个，与还有哪些工作区有关
+        workspace(other)->select();  // 关闭后换到哪一个，与还有哪些工作区有关
         QTRY_VERIFY(current() == other && findView());
     }
 
@@ -715,8 +715,8 @@ private slots:
         const QString agent = current(), panel = workspace(agent)->panels()->items().value(0)->property("id").toString();
         type("\"$CERDR_CLI\" hook < hook.json; " + report("state=working") + "echo reported; cat");
         QTRY_VERIFY(shows("\nreported"));
-        QTRY_COMPARE(info(agent)->state(), "working");
-        workspaces_->select(workspace(shell));
+        QTRY_COMPARE(info(agent)->status().state, "working");
+        workspace(shell)->select();
         QTRY_VERIFY(current() == shell && findView());
         const QStringList before = order();
 
@@ -750,9 +750,9 @@ private slots:
         QTRY_COMPARE(waiting(), QStringList());
         type("");
         QTRY_VERIFY(!info(agent)->running());  // 退出后回到 shell
-        workspaces_->close(workspace(agent));
+        workspace(agent)->close();
         QTRY_VERIFY(!order().contains(agent));
-        workspaces_->select(workspace(shell));
+        workspace(shell)->select();
         QTRY_VERIFY(current() == shell && findView());
     }
 };

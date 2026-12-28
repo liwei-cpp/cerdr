@@ -1,0 +1,192 @@
+#include "server/config_fields.h"
+
+#include <algorithm>
+#include <map>
+#include <numeric>
+#include <optional>
+
+namespace cerdr {
+namespace {
+
+// type 是 string、bool、number、object、null 或者 kTables 中的一张表，加 [] 表示数组，用 | 分开几种都可以的
+struct Field {
+    std::string name, type;
+    Json standard = nullptr;  // 没有写时使用的，为空时没有默认值
+};
+using Fields = std::vector<Field>;
+
+const std::map<std::string, Fields>& tables() {
+    static const std::map<std::string, Fields> kTables = {
+        {"mod",
+         {{"id", "string"},
+          {"title", "string"},
+          {"main", "string"},
+          {"icon", "string"},
+          {"plugin", "string"},
+          {"provides", "string[]"},
+          {"area", "string", "right"},
+          {"scope", "string", "workspace"},
+          {"multiple", "bool", false},
+          {"minimum", "minimum", Json::object()}}},
+        {"minimum", {{"width", "number", 320}, {"height", "number", 240}, {"columns", "number"}, {"rows", "number"}}},
+
+        // 没有写的部分与自带的 main 相同
+        {"layout", {{"window", "place"}, {"workspace", "place"}, {"panel", "cover[]"}, {"toolbar", "button[]"}}},
+        {"place",
+         {{"row", "place[]"},
+          {"column", "place[]"},
+          {"function", "string"},
+          {"mod", "string"},
+          {"content", "bool"},
+          {"other", "bool|string"},
+          {"open", "bool|number"},
+          {"input", "object"},
+          {"together", "string"},
+          {"size", "number"},
+          {"width", "number"},
+          {"height", "number"},
+          {"line", "bool"}}},
+        {"cover", {{"function", "string"}, {"mod", "string"}}},
+        {"button", {{"function", "string"}, {"mod", "string"}, {"icon", "string"}}},
+
+        {"settings",
+         {{"layout", "string", "main"},
+          {"newMenu", "choice[]"},
+          {"worktreeFolder", "string"},
+          {"theme", "theme"}}},
+        {"choice", {{"title", "string"}, {"command", "string"}, {"mod", "string"}, {"input", "object"}}},
+        {"theme", {{"terminalFont", "string"}, {"terminalFontSize", "number"}}},
+
+        {"trigger", {{"on", "string"}, {"match", "string"}, {"call", "string|null"}, {"input", "object"}}},
+        {"function",
+         {{"id", "string"},
+          {"version", "number"},
+          {"title", "string"},
+          {"description", "string"},
+          {"input", "object"},
+          {"output", "object"},
+          {"agent", "bool"},
+          {"builtin", "bool"},
+          {"confirm", "bool"}}},
+    };
+    return kTables;
+}
+
+// 改过的名称：表，原来的名称，现在怎样写
+struct Renamed {
+    const char *table, *old, *now;
+};
+constexpr Renamed kRenamed[] = {
+    {"mod", "placement", "已经改名为 area"},
+    {"mod", "background", "已经去掉"},
+    {"mod", "bar", "已经去掉，有几个面板时都显示标题栏"},
+    {"place", "area", "已经去掉，位置用 row 和 column 表示"},
+    {"layout", "placements", "已经去掉，写在 workspace 中"},
+    {"settings", "fontFamily", "已经改为 theme 中的 terminalFont"},
+    {"settings", "fontSize", "已经改为 theme 中的 terminalFontSize"},
+};
+
+// 要改几个字母才相同，相邻的两个写反了只算一处
+std::size_t distance(const std::string& a, const std::string& b) {
+    std::vector<std::vector<std::size_t>> d(a.size() + 1, std::vector<std::size_t>(b.size() + 1));
+    for (std::size_t i = 0; i <= a.size(); ++i) d[i][0] = i;
+    std::iota(d[0].begin(), d[0].end(), 0);
+    const auto same = [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); };
+    for (std::size_t i = 1; i <= a.size(); ++i)
+        for (std::size_t j = 1; j <= b.size(); ++j) {
+            d[i][j] = std::min({d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + !same(a[i - 1], b[j - 1])});
+            if (i > 1 && j > 1 && same(a[i - 1], b[j - 2]) && same(a[i - 2], b[j - 1])) d[i][j] = std::min(d[i][j], d[i - 2][j - 2] + 1);
+        }
+    return d[a.size()][b.size()];
+}
+
+// 为什么不能写这个名称
+std::string strange(const std::string& table, const std::string& name) {
+    for (const Renamed& r : kRenamed)
+        if (table == r.table && name == r.old) return name + " " + r.now;
+    const Fields& fields = tables().at(table);
+    const auto near = std::ranges::min_element(fields, {}, [&](const Field& f) { return distance(f.name, name); });
+    if (distance(near->name, name) <= std::min<std::size_t>(2, name.size() / 2)) return "不认识 " + name + "，是不是 " + near->name;
+    std::string all;
+    for (const Field& f : fields) all += (all.empty() ? "" : "、") + f.name;
+    return "不认识 " + name + "，可以写的有 " + all;
+}
+
+class Checker {
+public:
+    explicit Checker(std::vector<std::string>& problems) : problems_(problems) {}
+
+    // where 说明在什么地方，例如“theme：”
+    Json object(const std::string& table, const Json& given, const std::string& where) {
+        const Fields& fields = tables().at(table);
+        Json out = Json::object();
+        for (const auto& [name, v] : given.items()) {
+            const auto f = std::ranges::find(fields, name, &Field::name);
+            if (f == fields.end()) {
+                problems_.push_back(where + strange(table, name));
+                continue;
+            }
+            if (auto value = check(f->type, v, where + name)) out[name] = std::move(*value);
+        }
+        for (const Field& f : fields)
+            if (!f.standard.is_null() && !out.contains(f.name))
+                out[f.name] = tables().contains(f.type) ? object(f.type, f.standard, "") : f.standard;
+        return out;
+    }
+
+private:
+    static bool fits(const std::string& type, const Json& v) {
+        if (type.ends_with("[]")) return v.is_array();
+        if (type == "string") return v.is_string();
+        if (type == "bool") return v.is_boolean();
+        if (type == "number") return v.is_number();
+        if (type == "null") return v.is_null();
+        return v.is_object();
+    }
+    static std::string nameOf(const std::string& type) {
+        static const std::map<std::string, std::string> kNames = {
+            {"string", "文字"}, {"bool", "true 或 false"}, {"number", "数字"}, {"null", "null"}};
+        if (type.ends_with("[]")) return "数组";
+        const auto it = kNames.find(type);
+        return it != kNames.end() ? it->second : "一个对象";
+    }
+
+    // 类型不对时说明原因，返回空
+    std::optional<Json> check(const std::string& type, const Json& v, const std::string& where) {
+        std::string expected;
+        for (std::size_t from = 0; from <= type.size();) {
+            const std::size_t end = std::min(type.find('|', from), type.size());
+            const std::string one = type.substr(from, end - from);
+            from = end + 1;
+            if (!fits(one, v)) {
+                expected += (expected.empty() ? "" : "，或者") + nameOf(one);
+                continue;
+            }
+            if (one.ends_with("[]")) {
+                Json list = Json::array();
+                for (std::size_t i = 0; i < v.size(); ++i)
+                    if (auto item = check(one.substr(0, one.size() - 2), v[i], where + " 第 " + std::to_string(i + 1) + " 项"))
+                        list.push_back(std::move(*item));
+                return list;
+            }
+            return tables().contains(one) ? object(one, v, where + "：") : v;
+        }
+        problems_.push_back(where + " 应为" + expected);
+        return {};
+    }
+
+    std::vector<std::string>& problems_;
+};
+
+}  // namespace
+
+Json knownFields(ConfigFile file, const Json& given, std::vector<std::string>& problems) {
+    static const std::map<ConfigFile, std::string> kFiles = {{ConfigFile::Mod, "mod"},
+                                                             {ConfigFile::Layout, "layout"},
+                                                             {ConfigFile::Settings, "settings"},
+                                                             {ConfigFile::Trigger, "trigger"},
+                                                             {ConfigFile::Function, "function"}};
+    return Checker(problems).object(kFiles.at(file), given, "");
+}
+
+}  // namespace cerdr

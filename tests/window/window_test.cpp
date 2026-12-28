@@ -236,7 +236,7 @@ void WindowTest::initTestCase() {
     qputenv("CERDR_STATE_DIR", dir_.path().toUtf8() + "/state");
     qputenv("CLAUDE_CONFIG_DIR", dir_.path().toUtf8() + "/claude");  // 不能碰用户真正的设置
     if (const QString font = qEnvironmentVariable("CERDR_TEST_FONT"); !font.isEmpty())
-        write("settings.json", "{\"fontFamily\": \"" + font + "\"}");
+        write("settings.json", "{\"theme\": {\"terminalFont\": \"" + font + "\"}}");
     qputenv("SHELL", "/bin/sh");
     qputenv("PS1", "$ ");
     qputenv("ENV", "");

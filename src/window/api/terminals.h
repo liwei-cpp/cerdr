@@ -8,6 +8,7 @@
 #include "status.h"
 
 class ServerLink;
+class Terminals;
 
 // 一个终端。每个属性单独通知变化，界面只重新计算用到的部分
 class TerminalInfo : public QObject {
@@ -25,22 +26,16 @@ class TerminalInfo : public QObject {
     Q_PROPERTY(QString project READ project NOTIFY projectChanged)
     // git 仓库的工作目录的根，worktree 是它自己的目录；不在仓库中时为空
     Q_PROPERTY(QString repo READ repo NOTIFY repoChanged)
-    // agent 的状态：idle、working、done、blocked、error、interrupted（重启前没有做完）；没有报告时为空
-    Q_PROPERTY(QString state READ state NOTIFY stateChanged)
-    // blocked 时在等什么：permission、question、auth，或为空
-    Q_PROPERTY(QString waitingFor READ waitingFor NOTIFY waitingForChanged)
-    Q_PROPERTY(QString message READ message NOTIFY messageChanged)  // 状态的说明，或通知的内容
-    Q_PROPERTY(int progress READ progress NOTIFY progressChanged)   // 0 到 100，-1 表示未知
-    Q_PROPERTY(bool notified READ notified NOTIFY notifiedChanged)  // 有还没看到的通知
-    Q_PROPERTY(double since READ since NOTIFY sinceChanged)  // 进入当前状态的时间，与 Date.now() 相同
-    Q_PROPERTY(int urgency READ urgency NOTIFY urgencyChanged)  // 大于 0 表示需要用户处理，越大越紧急
+    // 在做什么，格式与面板的状态相同，各项见 status.h
+    Q_PROPERTY(QVariantMap status READ statusMap NOTIFY statusChanged)
+    Q_PROPERTY(bool agent READ agent NOTIFY statusChanged)  // 其中的程序会报告自己的状态，也就是 agent
     // 前台有没有程序在运行，以及它的名称；停在命令提示符时没有
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
     Q_PROPERTY(QString program READ program NOTIFY programChanged)
     Q_PROPERTY(bool ended READ ended NOTIFY endedChanged)       // 程序已结束，只保留画面
     Q_PROPERTY(int exitCode READ exitCode NOTIFY endedChanged)
 public:
-    TerminalInfo(QString address, QObject* parent) : QObject(parent), address_(std::move(address)) {}
+    TerminalInfo(QString address, Terminals* all);
     void update(const QJsonObject& info);
 
     QString address() const { return address_; }
@@ -52,18 +47,19 @@ public:
     QString branch() const { return branch_; }
     QString project() const { return project_; }
     QString repo() const { return repo_; }
-    QString state() const { return state_; }
-    QString waitingFor() const { return waitingFor_; }
-    QString message() const { return message_; }
-    int progress() const { return progress_; }
-    bool notified() const { return notified_; }
-    double since() const { return since_; }
-    int urgency() const { return urgency_; }
+    const Status& status() const { return status_; }
+    QVariantMap statusMap() const { return status_.toMap(); }
+    int urgency() const { return status_.urgency; }
+    bool agent() const { return agent_; }
     bool running() const { return running_; }
     QString program() const { return program_; }
     bool ended() const { return ended_; }
     int exitCode() const { return exitCode_; }
-    Status status() const;  // 作为面板的状态
+
+    Q_INVOKABLE void close();
+    Q_INVOKABLE void rename(const QString& name);  // 为空时恢复显示标题
+    // 与用户粘贴相同，不会自动按回车
+    Q_INVOKABLE void paste(const QString& text);
 
 signals:
     void nameChanged();
@@ -74,31 +70,26 @@ signals:
     void branchChanged();
     void projectChanged();
     void repoChanged();
-    void stateChanged();
-    void waitingForChanged();
-    void messageChanged();
-    void progressChanged();
-    void notifiedChanged();
-    void sinceChanged();
-    void urgencyChanged();
+    void statusChanged();
     void runningChanged();
     void programChanged();
     void endedChanged();
 
 private:
+    void updateStatus(const QJsonObject& status, const QJsonObject& notice);
     template <class T>
-    bool set(T& field, const T& value, void (TerminalInfo::*changed)()) {
-        if (field == value) return false;
+    void set(T& field, const T& value, void (TerminalInfo::*changed)()) {
+        if (field == value) return;
         field = value;
         emit(this->*changed)();
-        return true;
     }
 
+    Terminals* const all_;
     const QString address_;
-    QString name_, label_, title_, command_, cwd_, branch_, project_, repo_, state_, waitingFor_, message_, program_;
-    int progress_ = -1, urgency_ = 0, exitCode_ = 0;
-    bool notified_ = false, running_ = false, ended_ = false;
-    double since_ = 0;
+    QString name_, label_, title_, command_, cwd_, branch_, project_, repo_, program_;
+    Status status_;
+    int exitCode_ = 0;
+    bool agent_ = false, running_ = false, ended_ = false;
 };
 
 // 作为模型时按新建的顺序排列，每项的 terminal 是一个 Terminal。
@@ -116,10 +107,6 @@ public:
 
     // 没有这个终端时返回空
     Q_INVOKABLE TerminalInfo* find(const QString& address) const;
-    Q_INVOKABLE void close(TerminalInfo* t);
-    Q_INVOKABLE void rename(TerminalInfo* t, const QString& name);
-    // 与用户粘贴相同，不会自动按回车
-    Q_INVOKABLE void paste(TerminalInfo* t, const QString& text);
 
 signals:
     void newSizeChanged();
@@ -127,6 +114,7 @@ signals:
     void failed(const QString& message);
 
 private:
+    friend class TerminalInfo;  // 它的操作由这里发出
     void received(const QJsonObject& m);
     TerminalInfo* put(const QJsonObject& info);
     void drop(TerminalInfo* t);

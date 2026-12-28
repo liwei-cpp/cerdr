@@ -400,9 +400,9 @@ private slots:
         run("cd '" + repo + "'; " + report("state=working") + "read x; cerdr call diff.view --repo . --wait > ../out.txt; echo $? > ../code.txt; " +
             report("state=idle") + "read y; cerdr call diff.view --repo . --wait > ../again.txt; cat");
         const QString agent = current();
-        QTRY_COMPARE(info(agent)->state(), "working");
+        QTRY_COMPARE(info(agent)->status().state, "working");
         QTRY_COMPARE(info(agent)->cwd(), repo);
-        workspaces_->select(workspace(shell));
+        workspace(shell)->select();
         QTRY_VERIFY(findView());
         CerdrApi::of(engine_.get())->link()->send({{"t", "term.text"}, {"term", info(agent)->address()}, {"text", "\r"}});
         QTRY_COMPARE(workspace(agent)->asks(), "审阅代码改动");

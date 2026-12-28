@@ -3,6 +3,6 @@
   "title": "管理 worktree",
   "main": "Main.qml",
   "provides": ["worktree.manage"],
-  "placement": "main",
+  "area": "main",
   "scope": "window"
 }

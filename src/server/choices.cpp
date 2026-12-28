@@ -110,19 +110,11 @@ std::vector<std::string> Choices::problems() const {
 // ---- 显示在哪里 ----
 
 Json Choices::source(const std::string& part) const {
-    Json from = Json::object();
-    for (const std::string& key : {part, std::string("placements")})
-        if (const auto it = data_.layout.find(key); it != data_.layout.end()) from[key] = *it;
-    return from;
+    return {{part, data_.layout.at(part)}};
 }
 
 Arrangement Choices::original(const std::string& part) const {
-    const Json from = source(part), tree = from.value(part, Json::array());
-    if (tree.is_object()) return Arrangement::read(tree);
-    return Arrangement::fromAreas(tree, from.value("placements", Json::array()), part == "window", [this](const Json& entry) {
-        const Mod* m = chosen(entry);
-        return m ? m->placement : "";
-    });
+    return Arrangement::read(data_.layout.at(part));
 }
 
 const Json* Choices::adjustment(const std::string& part) const {
@@ -211,7 +203,7 @@ bool Choices::confirms(const std::string& function) const {
 }
 
 bool Choices::openable(const Mod& mod) const {
-    if (mod.background || mod.onPanel()) return false;
+    if (mod.onPanel()) return false;
     if (!mod.provides.empty() && std::ranges::all_of(mod.provides, [&](const auto& f) { return confirms(f); })) return false;
     return std::ranges::none_of(data_.mods, [&](const Mod& frame) {
         return frame.bundled && !frame.inWorkspace() &&

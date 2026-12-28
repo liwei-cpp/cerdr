@@ -1,7 +1,6 @@
 #include "server/arrangement.h"
 
 #include <algorithm>
-#include <array>
 #include <functional>
 #include <map>
 #include <stdexcept>
@@ -10,27 +9,8 @@
 namespace cerdr {
 namespace {
 
-// 各个区域中没有指定大小的面板有多大，见 Arrangement::Size
-struct Area {
-    const char* name;
-    double width, height;
-    const char* together;  // 其中的各个位置怎样排列
-};
-constexpr std::array<Area, 5> kAreas = {{{"left", 250, 0, "column"},
-                                         {"top", 0, 34, "row"},
-                                         {"main", 0, 0, "row"},
-                                         {"bottom", 0, 0.35, "row"},
-                                         {"right", 0.4, 0, "column"}}};
 const std::string kAny = "any";
-
-Area areaOf(const std::string& name) {
-    const auto it = std::ranges::find_if(kAreas, [&](const Area& a) { return a.name == name; });
-    return it != kAreas.end() ? *it : kAreas.back();
-}
-
-bool sameThing(const Json& a, const Json& b) {
-    return text(a, "function") == text(b, "function") && text(a, "mod") == text(b, "mod");
-}
+constexpr double kRestWidth = 0.4;  // layout 没有写 other 时，没有提到的 mod 有多宽
 
 }  // namespace
 
@@ -73,60 +53,6 @@ Arrangement::Node Arrangement::readNode(const Json& j, Kind parent) {
     if (!s.together.empty() && s.together != "row" && s.together != "column" && s.together != "tabs")
         throw std::runtime_error("together 不能是 " + s.together);
     return n;
-}
-
-Arrangement Arrangement::fromAreas(const Json& open, const Json& placements, bool frame,
-                                   const std::function<std::string(const Json&)>& suggested) {
-    std::map<std::string, std::vector<Node>> groups;
-    // 位置和大小可以只写在 placements 中
-    const auto add = [&](const Json& entry, bool opened) {
-        const auto same = std::ranges::find_if(placements, [&](const Json& p) { return sameThing(p, entry); });
-        const Json also = same == placements.end() ? Json::object() : *same;
-        const Area area = areaOf(text(entry, "area", text(also, "area", suggested(entry))));
-        std::vector<Node>& group = groups[area.name];
-        const auto existing = std::ranges::find_if(group, [&](const Node& n) {
-            return n.slot.function == text(entry, "function") && n.slot.mod == text(entry, "mod");
-        });
-        if (existing != group.end() && !frame) {
-            existing->slot.open += opened;
-            return;
-        }
-        Node n;
-        n.size = {area.width, area.height};
-        // 中间的分享其余的空间，不能指定大小
-        if (const double size = real(entry, "size", real(also, "size", 0)); size > 0)
-            for (double* side : {&n.size.width, &n.size.height})
-                if (*side > 0) *side = size;
-        n.slot.function = text(entry, "function");
-        n.slot.mod = text(entry, "mod");
-        n.slot.open = opened;
-        if (const auto it = entry.find("input"); it != entry.end() && it->is_object()) n.slot.input = *it;
-        group.push_back(std::move(n));
-    };
-    for (const Json& e : open) add(e, true);
-    if (!frame)
-        for (const Json& e : placements) add(e, false);
-    if (frame) {
-        Node content;
-        content.slot.content = true;
-        groups["main"].insert(groups["main"].begin(), std::move(content));
-    } else {
-        for (const Area& area : kAreas) {
-            Node n;
-            n.size = {area.width, area.height};
-            n.slot.other = area.name;
-            n.slot.together = area.together;
-            groups[area.name].push_back(std::move(n));
-        }
-    }
-    // 左、右占满整个高度，上方在左边的旁边，下方在中间的下面
-    Arrangement a;
-    Node middle = group(Kind::Column, {group(Kind::Row, groups["main"]), group(Kind::Row, groups["bottom"])});
-    Node below = group(Kind::Row, {std::move(middle), group(Kind::Column, groups["right"])});
-    Node beside = group(Kind::Column, {group(Kind::Row, groups["top"]), std::move(below)});
-    a.root_ = group(Kind::Row, {group(Kind::Column, groups["left"], {}, false), std::move(beside)});
-    normalize(a.root_);
-    return a;
 }
 
 Arrangement::Node Arrangement::group(Kind kind, std::vector<Node> children, Size size, bool line) {
@@ -235,13 +161,13 @@ void Arrangement::place(const std::string& panel, const std::string& function, c
     Slot* s = find([&](const Slot& x) { return !x.mod.empty() && x.mod == mod; });
     if (!s && !function.empty()) s = find([&](const Slot& x) { return x.mod.empty() && x.function == function; });
     if (s) return join(*s, panel, room);
-    for (const std::string& where : {std::string(areaOf(area).name), kAny})
+    for (const std::string& where : {area, kAny, std::string("right")})
         for (Slot* other : slots())
             if (other->other == where) return put(*other, panel, function, mod);
     // layout 没有写明时，放在整个工作区的右边
     Node right;
     right.slot.other = kAny;
-    right.size.width = areaOf("right").width;
+    right.size.width = kRestWidth;
     root_ = group(Kind::Row, {std::move(root_), std::move(right)});
     normalize(root_);
     put(root_.children.back().slot, panel, function, mod);

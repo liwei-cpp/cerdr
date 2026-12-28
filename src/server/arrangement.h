@@ -41,10 +41,6 @@ public:
 
     // 读取 layout 文件中的树。格式有错误时抛出 std::runtime_error，说明供用户查看
     static Arrangement read(const Json& tree);
-    // 读取以区域（left、main、right、top、bottom）表示的旧格式。open 是一开始就打开的，placements 只指定位置。
-    // suggested 是没有写区域时使用的。frame 为真时是整个窗口的布局，main 中有工作区
-    static Arrangement fromAreas(const Json& open, const Json& placements, bool frame,
-                                 const std::function<std::string(const Json& entry)>& suggested);
 
     // 全部位置，主体在前，其余从左到右、从上到下。摆放面板后，之前取得的不能再使用
     std::vector<Slot*> slots();

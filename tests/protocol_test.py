@@ -469,8 +469,8 @@ def test_function_files(_):
 def test_panels_without_terminal(_):
     """不含终端的 layout，以及终端结束后仍有其它面板的工作区。"""
     with OwnServer() as s:
-        s.mod("notes", placement="bottom")
-        s.write("layouts/plain.json", {"workspace": [], "placements": [{"mod": "notes", "area": "right", "size": 300}]})
+        s.mod("notes", area="bottom")
+        s.write("layouts/plain.json", {"workspace": {"row": [{"other": "main"}, {"mod": "notes", "size": 300}]}})
         c = s.client()
         c.until("发现 mod", lambda: any(e["t"] == "catalog.changed" and any(m["id"] == "notes" for m in e["mods"])
                                       for e in c.events), 5)
@@ -490,7 +490,7 @@ def test_panels_without_terminal(_):
 
         c.events.clear()
         s.write("settings.json", '{ "layout": "plain" } // 可以写注释\n')
-        c.until("换用新的 layout", lambda: any(e["t"] == "catalog.changed" and e["layout"].get("workspace") == []
+        c.until("换用新的 layout", lambda: any(e["t"] == "catalog.changed" and e["layout"]["id"] == "plain"
                                         for e in c.events), 5)
         w = c.req("workspace.create", folder="/tmp")
         assert w["panels"] == [] and w["tree"] == {} and c.req("term.list")["terms"] == [], w
@@ -507,7 +507,7 @@ def test_panels_without_terminal(_):
 def test_arrangement(_):
     """面板怎样摆放：位置记在切分树中，关闭后再打开仍回到原处。"""
     with OwnServer() as s:
-        for id_, more in {"a": {}, "b": {}, "low": {"placement": "bottom"}, "files": {"placement": "left"},
+        for id_, more in {"a": {}, "b": {}, "low": {"area": "bottom"}, "files": {"area": "left"},
                           "again": {"multiple": True}, "one": {"provides": ["x/view"]}, "two": {"provides": ["x/view"]}}.items():
             s.mod(id_, **more)
         s.write("functions/x/view.json", {"id": "x/view", "version": 1, "title": "看", "description": "看", "input": {}})
@@ -558,7 +558,7 @@ def test_arrangement(_):
                 {"function": "x/view", "size": 500},
                 {"mod": "again", "open": True, "together": "column", "input": {"n": 1}}]}})
         s.write("settings.json", {"layout": "tree"})
-        r = settled(c, lambda e: isinstance(e["layout"].get("workspace"), dict))
+        r = settled(c, lambda e: e["layout"]["id"] == "tree")
         assert r["layout"]["window"]["tree"] == {
             "column": [{"panel": "0", "height": 34}, {"row": [{"content": True}, {"panel": "1", "width": 300}]}]}, "补上工具栏"
         w = c.req("workspace.create", folder="/tmp")["workspace"]
@@ -577,6 +577,45 @@ def test_arrangement(_):
             s.write("layouts/tree.json", {part: wrong})
             r = settled(c, lambda e: any("tree.json" in p and part in p and why in p for p in e["problems"]))
             assert r["layout"]["window"]["tree"]["column"][0]["panel"] == "0"
+
+
+def test_written_wrong(_):
+    """写错的字段、改名以前的名称都要告诉用户，其余的照常使用"""
+    with OwnServer() as s:
+        s.mod("one", mutliple=True, bar=False, placement="left", provides="diff.view", minimum={"widht": 5, "height": "高"})
+        s.write("layouts/mine.json", {"placements": [], "tolbar": [], "workspace": {"row": [
+            {"function": "terminal.open", "open": True, "sise": 5}, {"other": True, "together": 3}]}})
+        s.write("settings.json", {"layout": "mine", "fontSize": 12, "theme": {"terminalfont": "x", "terminalFontSize": 13},
+                                  "newMenu": [{"title": "终端", "cmd": "x"}, 5]})
+        s.write("triggers.json", [{"on": "click.path", "call": "text.edit", "math": "*.md"}, 7])
+        s.write("functions/x/view.json", {"id": "x/view", "version": 1, "title": "看", "description": "看", "input": {}, "agnet": True})
+        c = s.client()
+        r = settled(c, lambda e: e["layout"]["id"] == "mine" and any(m["id"] == "one" for m in e["mods"]))
+        wanted = {
+            "mods/one/mod.json：不认识 mutliple，是不是 multiple",
+            "mods/one/mod.json：placement 已经改名为 area",
+            "mods/one/mod.json：bar 已经去掉，有几个面板时都显示标题栏",
+            "mods/one/mod.json：provides 应为数组",
+            "mods/one/mod.json：minimum：不认识 widht，是不是 width",
+            "mods/one/mod.json：minimum：height 应为数字",
+            "layouts/mine.json：placements 已经去掉，写在 workspace 中",
+            "layouts/mine.json：不认识 tolbar，是不是 toolbar",
+            "layouts/mine.json：workspace：row 第 1 项：不认识 sise，是不是 size",
+            "layouts/mine.json：workspace：row 第 2 项：together 应为文字",
+            "settings.json：fontSize 已经改为 theme 中的 terminalFontSize",
+            "settings.json：theme：不认识 terminalfont，是不是 terminalFont",
+            "settings.json：newMenu 第 1 项：不认识 cmd，可以写的有 title、command、mod、input",
+            "settings.json：newMenu 第 2 项 应为一个对象",
+            "triggers.json：第 1 条：不认识 math，是不是 match",
+            "triggers.json：第 2 条：应为一个对象",
+            "functions/x/view.json：不认识 agnet，是不是 agent",
+        }
+        assert {p.removeprefix(s.config + "/") for p in r["problems"]} == wanted, r["problems"]
+        assert next(m for m in r["mods"] if m["id"] == "one")["multiple"] is False
+        assert r["settings"]["theme"] == {"terminalFontSize": 13} and r["settings"]["newMenu"] == [{"title": "终端"}], r["settings"]
+        # 没有写的部分与自带的相同
+        assert [e["function"] for e in r["layout"]["window"]["panels"]] == ["workspace.list", "mod.bar"], r["layout"]
+        assert [t["function"] for t in r["toolbar"]] == ["terminal.open", "diff.view"], r["toolbar"]
 
 
 def test_several_in_one_place(_):
@@ -644,7 +683,7 @@ def test_several_in_one_place(_):
 def test_moving_panels(_):
     """用户拖动分界线和面板：只试一试时不改变；关闭后再打开仍在新的位置；几个中的一个拖出来只影响它自己。"""
     with OwnServer() as s:
-        for id_, more in {"a": {}, "b": {}, "c": {}, "files": {"placement": "left"}}.items():
+        for id_, more in {"a": {}, "b": {}, "c": {}, "files": {"area": "left"}}.items():
             s.mod(id_, **more)
         c = s.client()
         settled(c, lambda e: len([m for m in e["mods"] if not m["bundled"]]) == 4)
@@ -744,7 +783,7 @@ def test_moving_panels(_):
 def test_saved_arrangement(_):
     """用户的调整：以后照此摆放，不影响别的工作区里已经打开的；能恢复，也能另存为新的 layout。"""
     with OwnServer() as s:
-        for id_, more in {"a": {}, "b": {}, "main-mod": {"placement": "main"}}.items():
+        for id_, more in {"a": {}, "b": {}, "main-mod": {"area": "main"}}.items():
             s.mod(id_, **more)
         c = s.client()
         settled(c, lambda e: len([m for m in e["mods"] if not m["bundled"]]) == 3)
@@ -869,7 +908,7 @@ def test_saved_arrangement(_):
         c.req("layout.resize", path=[], sizes=[280, 920])
         assert c.req("layout.save", name="second") == {"layout": "second"}
         r = settled(c, lambda e: e["layout"]["id"] == "second")
-        assert r["settings"]["other"] == {"layout": "x"}, r["settings"]
+        assert json.load(open(s.config + "/settings.json"))["other"] == {"layout": "x"}, "只改 layout 这一项"
         # layout 文件改过以后，以文件为准
         c.req("layout.resize", path=[], sizes=[290, 910])
         content = json.load(open(s.config + "/layouts/second.json"))
@@ -927,7 +966,8 @@ def test_toolbar(_):
         for name in "abcde":
             s.mod(name, provides=["x/view"] if name == "e" else [])
         s.mod("list", provides=["workspace.list"], scope="window")
-        s.write("layouts/mine.json", {"toolbar": [{"function": "x/view", "icon": "eye.svg"}, {"mod": "gone"}]})
+        mine = {"window": {"content": True}, "toolbar": [{"function": "x/view", "icon": "eye.svg"}, {"mod": "gone"}]}
+        s.write("layouts/mine.json", mine)
         s.write("settings.json", {"layout": "mine"})
         c = s.client()
 
@@ -947,7 +987,6 @@ def test_toolbar(_):
             s.mod(name, scope="panel")
         for name in ("bar1", "bar2"):
             s.mod(name, scope="panel", provides=["panel.bar"])
-        mine = {"toolbar": [{"function": "x/view", "icon": "eye.svg"}, {"mod": "gone"}]}
         s.write("layouts/mine.json", mine | {"panel": [{"mod": "pet"}, {"mod": "bar2"}, {"mod": "gone"}, {"mod": "a"}, {"mod": "glow"}, {"mod": "pet"}]})
         r = settled(c, lambda e: e["layout"]["covers"] == ["pet", "glow"])
         assert r["layout"]["bar"] == "bar2", r["layout"]
@@ -992,7 +1031,7 @@ def test_new_menu_and_mod_workspace(_):
     with OwnServer() as s:
         c = s.client()
         assert c.req("catalog.get")["settings"]["newMenu"] == [{"title": "终端"}]
-        s.mod("reader", placement="right")
+        s.mod("reader", area="right")
         s.mod("bar", scope="window")
         mine = [{"title": "Claude Code", "command": "claude"}, {"title": "PDF", "mod": "reader"}, {"title": "终端"}]
         s.write("settings.json", {"newMenu": [*mine, {"title": "没有", "mod": "gone"}, {"command": "x"},
@@ -1262,9 +1301,9 @@ def test_failed_mods(_):
         # layout 指定的 mod 没有安装时，按功能另选一个
         s.write("mods/list/version", "2")
         soon("list 修好了", lambda: shown() == "list")
-        s.write("layouts/mine.json", {"window": [{"function": "workspace.list", "mod": "gone"}]})
+        s.write("layouts/mine.json", {"window": {"row": [{"function": "workspace.list", "mod": "gone"}, {"content": True}]}})
         s.write("settings.json", {"layout": "mine"})
-        soon("换用新的 layout", lambda: [e["mod"] for e in catalog()["layout"]["window"]["panels"]] == ["list", "toolbar"])
+        soon("换用新的 layout", lambda: sorted(e["mod"] for e in catalog()["layout"]["window"]["panels"]) == ["list", "toolbar"])
 
 
 def test_mods_that_crash_the_window(_):
@@ -1371,7 +1410,7 @@ def test_chosen_and_pinned_mods(_):
         p = c.req("panel.open", workspace=w, mod="notes")
         assert p["titled"] and not p["switchable"] and c.req("panel.use", panel=p["panel"], mod="one")["code"] == "bad_request"
         assert mod_panels(c, w)[p["panel"]]["titled"]
-        s.mod("clock", bar=False)  # 以前可以写这一项，现在忽略
+        s.mod("clock")
         soon("装上 clock", lambda: any(m["id"] == "clock" for m in c.req("catalog.get")["mods"]))
         assert c.req("panel.open", workspace=w, mod="clock")["titled"]
         # 单独占满工作区时没有
@@ -1396,7 +1435,9 @@ def test_chosen_and_pinned_mods(_):
         c.req("catalog.get", safe=False)
         shutil.rmtree(s.config + "/mods/two")
         soon("卸载固定使用的", lambda: order() == ["one", "three"])
-        [problem] = c.req("catalog.get")["problems"]
+        problems = c.req("catalog.get")["problems"]
+        assert len(problems) == 1, problems
+        problem = problems[0]
         assert review()["pinned"] == "two" and "two 已经卸载" in problem, problem
         assert c.req("function.pin", function="x/review", mod="") == {} and review()["pinned"] == ""
         assert c.req("catalog.get")["problems"] == []
@@ -1889,8 +1930,8 @@ def alike(spaces):
 def test_restore(_):
     """用户停止后台程序后再打开：工作区、面板和会话都还在。"""
     with Lab() as s:
-        s.mod("notes", placement="right")
-        s.mod("gone", placement="right")
+        s.mod("notes", area="right")
+        s.mod("gone", area="right")
         soon("mod", lambda: {"notes", "gone"} <= {m["id"] for m in s.c.req("catalog.get")["mods"]})
         os.makedirs(s.base + "/a/deep")
         # 第一个：在 shell 里运行的 claude、另一个终端、有自己内容的 mod，用户调整过摆放
@@ -1962,7 +2003,7 @@ def test_restore(_):
         info = s.terms()[now[1][0]]
         assert info["command"] == "claude" and info["status"]["state"] == "interrupted", info
         s.type(now[1][0], "say working", "say working")
-        soon("继续工作", lambda: s.terms()[now[1][0]]["status"]["state"] == "working")
+        soon("继续工作", lambda: (s.terms()[now[1][0]]["status"] or {}).get("state") == "working")
         # 没有说过话的重新开始；退出了的、会话已经在别处恢复的，只有 shell
         soon("新的会话", lambda: "is new" in s.read(now[2][0]))
         time.sleep(0.5)

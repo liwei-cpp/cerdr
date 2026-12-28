@@ -53,7 +53,7 @@ private slots:
     }
 
     void panelSpeed() {
-        installMod("quick", "\"placement\": \"bottom\"", "Panel { Text { objectName: \"quick\"; text: \"ok\" } }\n");
+        installMod("quick", "\"area\": \"bottom\"", "Panel { Text { objectName: \"quick\"; text: \"ok\" } }\n");
         QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("quick"));
         double worst = 0;
         QStringList times;

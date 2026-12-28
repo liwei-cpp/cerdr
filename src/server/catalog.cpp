@@ -133,7 +133,7 @@ Json Catalog::describe() const {
     for (const Mod& m : data_.mods)
         mods.push_back({{"id", m.id}, {"title", m.title}, {"icon", m.icon}, {"main", m.main}, {"dir", m.dir},
                         {"revision", m.revision}, {"scope", m.scope}, {"provides", m.provides},
-                        {"multiple", m.multiple}, {"background", m.background}, {"bundled", m.bundled},
+                        {"multiple", m.multiple}, {"bundled", m.bundled},
                         {"openable", choices_.openable(m)}, {"problem", choices_.problem(m.id)},
                         {"plugin", m.plugin}, {"pluginRevision", m.pluginRevision}});
     for (const auto& [id, definition] : data_.functions) {

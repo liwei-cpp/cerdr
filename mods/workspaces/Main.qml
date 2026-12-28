@@ -39,7 +39,7 @@ Panel {
         return { text: qsTr("管理 worktree…"), run: () => Cerdr.call("worktree.manage", { folder: folder }) }
     }
     function menuOf(w) {
-        const items = [{ text: qsTr("改名"), run: () => root.editing = w }, { text: qsTr("关闭"), run: () => Cerdr.workspaces.close(w) }]
+        const items = [{ text: qsTr("改名"), run: () => root.editing = w }, { text: qsTr("关闭"), run: () => w.close() }]
         return canBranch(w) ? [newWorktree(w.folder), manage(w.folder)].concat(items) : items
     }
 
@@ -143,7 +143,7 @@ Panel {
 
                 HoverHandler { id: mouse }
                 TapHandler {
-                    onTapped: Cerdr.workspaces.select(row.workspace)
+                    onTapped: row.workspace.select()
                     onDoubleTapped: root.editing = row.workspace
                 }
                 TapHandler {
@@ -186,7 +186,7 @@ Panel {
                     onActiveFocusChanged: if (!activeFocus && visible) root.editing = null
                     Keys.onEscapePressed: root.editing = null
                     onAccepted: {
-                        Cerdr.workspaces.rename(row.workspace, text)
+                        row.workspace.rename(text)
                         root.editing = null
                     }
                 }
@@ -201,7 +201,7 @@ Panel {
                     // 不能用 TapHandler：在可以滚动的列表里，它的点击会被取消
                     MouseArea {
                         anchors { fill: parent; margins: -8 }
-                        onClicked: Cerdr.workspaces.close(row.workspace)
+                        onClicked: row.workspace.close()
                     }
                 }
                 Text {

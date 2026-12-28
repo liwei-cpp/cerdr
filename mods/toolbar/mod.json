@@ -3,6 +3,6 @@
   "title": "工具栏",
   "main": "Main.qml",
   "provides": ["mod.bar"],
-  "placement": "top",
+  "area": "top",
   "scope": "window"
 }

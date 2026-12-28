@@ -2,7 +2,41 @@
 
 #include <QQmlEngine>
 
+#include "callback.h"
 #include "cerdr_api.h"
+
+// ---- 状态 ----
+
+QVariantMap Panel::status() const {
+    return status_ ? *status_ : terminal_ ? terminal_->statusMap() : QVariantMap();
+}
+
+void Panel::setStatus(const QVariantMap& s) {
+    if (status_ == s) return;
+    status_ = s;
+    emit statusChanged();
+}
+
+// 没有设置过 status 的 mod，用面板中终端的状态
+void Panel::followTerminal() {
+    CerdrApi* api = status_ ? nullptr : CerdrApi::of(this);
+    TerminalInfo* t = api ? api->terminals()->find(input_["term"].toString()) : nullptr;
+    if (t == terminal_) return;
+    if (terminal_) terminal_->disconnect(this);
+    terminal_ = t;
+    if (t) connect(t, &TerminalInfo::statusChanged, this, [this] {
+        if (!status_) emit statusChanged();
+    });
+    emit statusChanged();
+}
+
+void Panel::componentComplete() {
+    QQuickItem::componentComplete();
+    connect(this, &Panel::inputChanged, this, &Panel::followTerminal);
+    followTerminal();
+}
+
+// ---- 命令和文件 ----
 
 void Panel::exec(const QVariantMap& what, const QJSValue& done) {
     QJsonObject p = QJsonObject::fromVariantMap(what);
@@ -28,14 +62,8 @@ void Panel::ask(const QString& method, QJsonObject p, const QJSValue& done) {
     if (w && !p.contains("machine")) p["machine"] = w->machine();
     api->link()->request(method, p, [self = QPointer(this), done](const QJsonObject& ok, const QString& error) {
         // 面板关闭后，回调中用到的内容已经失效
-        QJSEngine* engine = self ? qmlEngine(self) : nullptr;
-        if (!engine || !done.isCallable()) return;
-        QVariantMap r = ok.toVariantMap();
-        r["error"] = error;
+        if (!self) return;
         const Watchdog::Turn turn(self);
-        const QJSValue thrown = done.call({engine->toScriptValue(r)});
-        if (thrown.isError() && !engine->isInterrupted())
-            qWarning("%s:%d: %s", qPrintable(thrown.property("fileName").toString()), thrown.property("lineNumber").toInt(),
-                     qPrintable(thrown.toString()));
+        giveResult(self, done, ok, error);
     });
 }

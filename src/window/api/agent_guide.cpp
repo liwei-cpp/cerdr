@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
+#include "callback.h"
 #include "server_link.h"
 
 AgentGuide::AgentGuide(ServerLink* link, QObject* parent) : QObject(parent), link_(link) {
@@ -36,7 +37,7 @@ void AgentGuide::markShown() {
 
 void AgentGuide::answer(const QString& choice, const QJSValue& done) {
     link_->request("guide.answer", {{"choice", choice}, {"revision", revision_}},
-                   [done](const QJsonObject&, const QString& error) {
-                       if (done.isCallable()) done.call({error});
+                   [this, done](const QJsonObject& ok, const QString& error) {
+                       giveResult(this, done, ok, error);
                    });
 }

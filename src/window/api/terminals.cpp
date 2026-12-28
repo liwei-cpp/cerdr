@@ -6,9 +6,9 @@
 
 #include "server_link.h"
 
+TerminalInfo::TerminalInfo(QString address, Terminals* all) : QObject(all), all_(all), address_(std::move(address)) {}
+
 void TerminalInfo::update(const QJsonObject& i) {
-    const QJsonObject status = i["status"].toObject(), notice = i["notice"].toObject();
-    const QString state = status["state"].toString();
     set(name_, i["name"].toString(), &TerminalInfo::nameChanged);
     set(title_, i["title"].toString(), &TerminalInfo::titleChanged);
     set(command_, i["command"].toString(), &TerminalInfo::commandChanged);
@@ -25,27 +25,42 @@ void TerminalInfo::update(const QJsonObject& i) {
         }
     set(label_, label, &TerminalInfo::labelChanged);
 
-    bool entered = set(state_, state, &TerminalInfo::stateChanged);
-    entered |= set(notified_, !notice.isEmpty(), &TerminalInfo::notifiedChanged);
-    set(waitingFor_, status["kind"].toString(), &TerminalInfo::waitingForChanged);
-    set(message_, (status.isEmpty() ? notice["text"] : status["message"]).toString(),
-        &TerminalInfo::messageChanged);
-    set(progress_, status["progress"].toInt(-1), &TerminalInfo::progressChanged);
-    // 时间由经过的毫秒数算出，传输的延迟会带来微小的差别，不算变化
-    const double age = (status.isEmpty() ? notice["age"] : status["age"]).toDouble();
-    const double since = double(QDateTime::currentMSecsSinceEpoch()) - age;
-    if (entered || std::abs(since - since_) > 2000) set(since_, since, &TerminalInfo::sinceChanged);
-    set(urgency_, std::max(Status::urgencyOf(state), notified_ ? 1 : 0), &TerminalInfo::urgencyChanged);
     set(program_, i["program"].toString(), &TerminalInfo::programChanged);
     set(running_, i["program"].isString(), &TerminalInfo::runningChanged);
     exitCode_ = i["exit"].toInt();
     set(ended_, i.contains("exit"), &TerminalInfo::endedChanged);
+    updateStatus(i["status"].toObject(), i["notice"].toObject());
 }
 
-Status TerminalInfo::status() const {
-    return {ended_ ? QStringLiteral("ended") : state_.isEmpty() && notified_ ? QStringLiteral("notice") : state_,
-            waitingFor_, message_, progress_, since_, urgency_};
+// 没有报告状态的程序，用它的通知代替
+void TerminalInfo::updateStatus(const QJsonObject& status, const QJsonObject& notice) {
+    const QJsonObject& from = status.isEmpty() ? notice : status;
+    const QString state = status["state"].toString();
+    Status next;
+    next.state = ended_ ? QStringLiteral("ended") : state.isEmpty() && !notice.isEmpty() ? QStringLiteral("notice") : state;
+    next.kind = status["kind"].toString();
+    next.text = from[status.isEmpty() ? "text" : "message"].toString();
+    next.progress = status["progress"].toInt(-1);
+    next.urgency = std::max(Status::urgencyOf(state), notice.isEmpty() ? 0 : Status::urgencyOf("notice"));
+    // 时间由经过的毫秒数算出，传输的延迟会带来微小的差别，不算变化
+    if (!from.isEmpty()) next.since = double(QDateTime::currentMSecsSinceEpoch()) - from["age"].toDouble();
+    if (next.state == status_.state && std::abs(next.since - status_.since) <= 2000) next.since = status_.since;
+    const bool agent = !state.isEmpty() && !ended_;
+    if (next == status_ && agent == agent_) return;
+    status_ = next;
+    agent_ = agent;
+    emit statusChanged();
 }
+
+void TerminalInfo::close() { all_->request("term.close", {{"term", address_}}); }
+
+void TerminalInfo::rename(const QString& name) { all_->request("term.rename", {{"term", address_}, {"name", name}}); }
+
+void TerminalInfo::paste(const QString& text) {
+    all_->link_->send({{"t", "term.paste"}, {"term", address_}, {"text", text}});
+}
+
+// ---- 全部终端 ----
 
 Terminals::Terminals(ServerLink* link, QObject* parent) : ObjectList("terminal", parent), link_(link) {
     connect(link, &ServerLink::message, this, &Terminals::received);
@@ -95,18 +110,6 @@ void Terminals::drop(TerminalInfo* t) {
     take(t);
     emit changed();
     t->deleteLater();
-}
-
-void Terminals::close(TerminalInfo* t) {
-    if (t) request("term.close", {{"term", t->address()}});
-}
-
-void Terminals::paste(TerminalInfo* t, const QString& text) {
-    if (t) link_->send({{"t", "term.paste"}, {"term", t->address()}, {"text", text}});
-}
-
-void Terminals::rename(TerminalInfo* t, const QString& name) {
-    if (t) request("term.rename", {{"term", t->address()}, {"name", name}});
 }
 
 void Terminals::request(const QString& method, const QJsonObject& params) {

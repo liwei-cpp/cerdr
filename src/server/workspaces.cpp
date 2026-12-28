@@ -276,7 +276,7 @@ Panel Workspaces::makePanel(const Json& what) {
     p.wanted = mod.id;
     p.confirms = catalog_.choices().confirms(p.function);
     setMod(p, mod);
-    p.area = mod.placement;
+    p.area = mod.area;
     if (what.contains("input") && what["input"].is_object()) p.input = what["input"];
     setCall(p, text(what, "call"));
     return p;

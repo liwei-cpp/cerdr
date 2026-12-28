@@ -13,6 +13,7 @@
 
 class ServerLink;
 class WorkspaceInfo;
+class Workspaces;
 
 // 一个面板的位置和内容。由窗口框架使用；标题栏通过 Panel.target 使用，其它 mod 使用的是 Panel
 class PanelInfo : public QObject {
@@ -32,7 +33,7 @@ class PanelInfo : public QObject {
     Q_PROPERTY(bool switchable READ switchable NOTIFY modChanged)  // 可以换用能做同一件事的另一个 mod
     // 与它在同一个位置、一次只显示一个的面板，包括它自己；没有排成标签页时为空
     Q_PROPERTY(QList<PanelInfo*> tabs READ tabs NOTIFY tabsChanged)
-    // 看不到：在标签页的后面，或者被占满工作区的面板挡住。用 Cerdr.showPanel 显示
+    // 看不到：在标签页的后面，或者被占满工作区的面板挡住。用 show() 显示
     Q_PROPERTY(bool hidden READ hidden NOTIFY hiddenChanged)
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)  // 用户正在使用的
     // 其中的 mod 或终端在做什么，各项见 status.h
@@ -61,6 +62,10 @@ public:
     bool confirms() const { return confirms_; }
     // 请用户做的事刚刚出现，用户还来不及看清
     Q_INVOKABLE bool justAsked() const { return !asked_.isValid() || asked_.elapsed() < 400; }
+    // 供标题栏使用。有未完成的工作时，前两项先由窗口请用户确认
+    Q_INVOKABLE void close();
+    Q_INVOKABLE void use(const QString& mod);  // 换用另一个 mod 显示
+    Q_INVOKABLE void show();                   // 使它显示出来并转到它
     PanelInfo* target() const { return target_; }
     bool maximized() const { return maximized_; }
     void setMaximized(bool on);
@@ -104,7 +109,7 @@ signals:
 private:
     friend class WorkspaceInfo;  // 由它根据全部面板计算以下几项
     void bringToFront();
-    void refresh(const TerminalInfo* terminal);  // 其中没有终端时为空
+    void refresh();
     void changed();
     QList<PanelInfo*> tabs_;
     QElapsedTimer asked_;
@@ -148,11 +153,16 @@ class WorkspaceInfo : public QObject {
     // 用户打开的 mod
     Q_PROPERTY(QStringList openMods READ openMods NOTIFY openModsChanged)
 public:
-    WorkspaceInfo(QString id, QObject* parent) : QObject(parent), id_(std::move(id)) {}
+    WorkspaceInfo(QString id, Workspaces* all);
+    Workspaces* all() const { return all_; }
     void update(const QJsonObject& info);
     void refresh(const Terminals& all);  // 终端有变化时重新计算
     void updateHidden();                 // 标签页的次序或放大的面板有变化时
     PanelInfo* urgentPanel() const;      // 最需要用户处理的，没有时为空
+
+    Q_INVOKABLE void select();  // 切换到它
+    Q_INVOKABLE void close();   // 其中有未完成的工作时，先由窗口请用户确认
+    Q_INVOKABLE void rename(const QString& name);
 
     QString id() const { return id_; }
     QString name() const { return name_; }
@@ -195,6 +205,7 @@ private:
     void updateTabs();
     void updateLabel();
 
+    Workspaces* const all_;
     const QString id_;
     QJsonObject tree_;
     QString name_, label_, folder_, branch_, project_, machine_;
@@ -229,17 +240,14 @@ public:
     QList<WorkspaceInfo*> order() const { return order_; }
     QList<WorkspaceInfo*> waiting() const { return waiting_; }
 
-    Q_INVOKABLE void select(WorkspaceInfo* w);
     Q_INVOKABLE void selectNext(int step);
     Q_INVOKABLE void selectWaiting();
     // what：folder、command（为空时打开 shell）、name；指定 mod 时以它为主体，不打开终端；指定 worktree 时先从 folder
-    // 新建一个 git worktree，在其中打开，它的 branch 可以为空，由 cerdr 取名。完成后调用 done(错误说明)，成功时为空
+    // 新建一个 git worktree，在其中打开，它的 branch 可以为空，由 cerdr 取名。完成后调用 done(r)，失败时 r.error 是原因
     Q_INVOKABLE void create(const QVariantMap& what, const QJSValue& done = {});
-    // 其中有未完成的工作时，先由窗口请用户确认
-    Q_INVOKABLE void close(WorkspaceInfo* w);
-    Q_INVOKABLE void rename(WorkspaceInfo* w, const QString& name);
 
     // 以下只供窗口框架使用
+    void goTo(WorkspaceInfo* w);
     // remove 是用户选择一起删除的 worktree
     void closeNow(WorkspaceInfo* w, const QVariantList& remove = {});
     // 它用过的、还在的 worktree，见 Worktrees::list。从来没有用过时立即得到
@@ -264,16 +272,18 @@ signals:
     void currentChanged();
     void orderChanged();
     void closeRequested(WorkspaceInfo* workspace);
+    void panelCloseRequested(PanelInfo* panel);  // 关闭前可能要请用户确认
+    void modSwitchRequested(PanelInfo* panel, const QString& mod);
     void panelWanted(PanelInfo* panel);  // 转到这个面板
     void failed(const QString& message);
 
 private:
+    friend class WorkspaceInfo;  // 它的操作由这里发出
     void received(const QJsonObject& m);
     WorkspaceInfo* find(const QString& id) const;
     WorkspaceInfo* put(const QJsonObject& info);
     void drop(WorkspaceInfo* w);
     void setCurrent(WorkspaceInfo* w);
-    void goTo(WorkspaceInfo* w);
     void refresh();
     void sort();
     void request(const QString& method, const QJsonObject& params);

@@ -4,5 +4,5 @@
   "main": "Main.qml",
   "icon": "pdf.svg",
   "provides": ["pdf.view"],
-  "placement": "right"
+  "area": "right"
 }

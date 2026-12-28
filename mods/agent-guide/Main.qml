@@ -26,10 +26,10 @@ Panel {
     function answer(choice) {
         if (busy) return
         busy = true
-        const done = error => {
+        const done = r => {
             busy = false
-            problem = error
-            if (error) return
+            problem = r.error
+            if (r.error) return
             if (choice === "never") Cerdr.notify(qsTr("以后可以运行 cerdr skill install 安装"))
             if (choice === "off") Cerdr.notify(qsTr("以后可以运行 cerdr confirm on 开启"))
             close()
