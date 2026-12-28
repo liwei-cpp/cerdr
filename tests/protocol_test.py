@@ -904,7 +904,7 @@ def test_triggers(_):
         s.write("mods/viewer/triggers.json", [
             {"on": "key:Shift+Ctrl+Y", "call": "text.edit"}, {"on": "key:ctrl+shift+n", "call": "text.edit"},
             {"on": "key:ctrl+shift+c", "call": "text.edit"}, {"on": "key:ctrl+shift+t", "call": "text.edit"},
-            {"on": "click.path", "call": "view", "match": "*.pdf"}])
+            {"on": "click.path", "call": "view", "match": "*.pdf"}, {"on": "click.folder", "call": "view"}])
         s.write("triggers.json", [
             {"on": "key:ctrl+shift+t", "call": "mod.menu"}, {"on": "key:ctrl+shift+w", "call": None},
             {"on": "click.path", "call": "mine", "match": "*.md"},
@@ -912,6 +912,7 @@ def test_triggers(_):
         r = settled(c, lambda e: rule(e, "key:ctrl+shift+y") and rule(e, "key:ctrl+shift+t") == ["mod.menu"])
         assert rule(r, "key:ctrl+shift+n") == ["workspace.new"] and rule(r, "key:ctrl+shift+w") == [], r["triggers"]
         assert rule(r, "click.path") == ["mine", "view", "text.edit"], r["triggers"]
+        assert rule(r, "click.folder") == ["view"], "自带的规则没有这一项"
         text = "\n".join(r["problems"])
         for part in ("ctrl+shift+n 已经用于", "ctrl+shift+c 已经用于", "第 4 条：快捷键 x 需要", "第 5 条：不认识", "第 6 条：缺少 call"):
             assert part in text, (part, r["problems"])

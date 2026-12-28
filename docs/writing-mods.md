@@ -61,6 +61,12 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 ]
 ```
 
+能打开目录的 mod 用 `click.folder`。终端里的目录平时不能点，有了这样的规则才能点：
+
+```json
+{ "on": "click.folder", "call": "folder.view", "input": { "folder": "$path" } }
+```
+
 规则的格式见 [mod-design.md](mod-design.md) 第 7 节。
 
 功能定义中写 `"agent": true`，表示适合 agent 使用：它会出现在 `cerdr functions` 中，用户同意后也写入 Claude Code 的说明，`description` 要让 agent 能判断什么时候该用。有返回结果的功能要写 `output`。完整的例子见 [diff.view](../functions/diff.view.json) 和提供它的 [review](../mods/review)。
@@ -139,7 +145,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.toggle(mod, 功能)` | 与按下工具栏按钮相同：没有显示时打开，已经显示时关闭 |
 | `Cerdr.showPanel(面板)` | 显示一个面板并转到它，例如它在标签页的后面时。面板取自 `Workspace.panels.items` |
 | `Cerdr.panelFor(mod)` | `open` 会转到或者换掉的面板，为空时会新打开一个 |
-| `Cerdr.trigger(on, 值)` | 按触发规则处理一次点击：`("click.path", { path, line })` 或 `("click.url", { url })` |
+| `Cerdr.trigger(on, 值)` | 按触发规则处理一次点击：`("click.path", { path, line })`（文件）、`("click.folder", { path })`（目录）或 `("click.url", { url })` |
 | `Cerdr.notify(文字)` | 在窗口底部显示提示 |
 | `Cerdr.compare(原来的文字, 现在的文字)` | 按行比较，结果与 `git diff` 中 `@@` 开头的各段格式相同，相同时为空 |
 | `Cerdr.shortPath(路径)` | 用来显示的路径，用户目录写成 `~` |

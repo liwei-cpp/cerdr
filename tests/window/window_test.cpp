@@ -154,6 +154,13 @@ bool WindowTest::underlined(TerminalView* v, int x, int y) {
     return false;
 }
 
+void WindowTest::clickLink(int x, int y) {
+    const QPoint at = view_->mapToScene(view_->cellRect(x, y).center()).toPoint();
+    QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, {}, at);
+    QTRY_VERIFY(underlined(view_, x, y));
+    QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, at);
+}
+
 void WindowTest::type(const QString& s) {
     for (const QChar c : s) {
         if (c.unicode() < 0x80) {

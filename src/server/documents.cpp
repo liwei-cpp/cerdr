@@ -89,11 +89,26 @@ Json write(const Json& p) {
     return {{"version", versionOf(content)}};
 }
 
+// 每个路径是文件、目录，还是都不是（包括不存在）
+Json kinds(const Json& p) {
+    const Json& paths = p.at("paths");
+    if (!paths.is_array()) throw RequestError("bad_request", "paths 应为数组");
+    Json kinds = Json::array();
+    for (const Json& path : paths) {
+        const std::string name = path.get<std::string>();
+        struct stat st{};
+        const bool found = name.starts_with('/') && ::stat(name.c_str(), &st) == 0;
+        kinds.push_back(!found ? "" : S_ISREG(st.st_mode) ? "file" : S_ISDIR(st.st_mode) ? "folder" : "");
+    }
+    return {{"kinds", std::move(kinds)}};
+}
+
 }  // namespace
 
 Documents::Documents(uv_loop_t* loop, Hub& hub) : loop_(loop) {
     hub.onRequest("file.read", [this](const Request& r) { run(r, read); });
     hub.onRequest("file.write", [this](const Request& r) { run(r, write); });
+    hub.onRequest("file.kinds", [this](const Request& r) { run(r, kinds); });
 }
 
 void Documents::run(const Request& r, Json (*work)(const Json&)) {

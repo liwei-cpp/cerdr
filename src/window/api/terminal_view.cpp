@@ -35,9 +35,12 @@ int buttonOf(Qt::MouseButton b) {
 }
 
 // 点击一处链接对应的触发规则和其中的值
-QString clickOn(const Link& l) { return l.url.isEmpty() ? QStringLiteral("click.path") : QStringLiteral("click.url"); }
+QString clickOn(const Link& l) {
+    return !l.url.isEmpty() ? QStringLiteral("click.url") : l.folder ? QStringLiteral("click.folder") : QStringLiteral("click.path");
+}
 QVariantMap valuesOf(const Link& l) {
     if (!l.url.isEmpty()) return {{"url", l.url}};
+    if (l.folder) return {{"path", l.path}};
     return {{"path", l.path}, {"line", l.line}};
 }
 
@@ -93,7 +96,9 @@ void TerminalView::componentComplete() {
         attached_.clear();
         attach();
     });
-    connect(api, &CerdrApi::modsChanged, this, qOverload<>(&TerminalView::showLinks));  // 能打开的可能变了
+    // 能打开的可能变了
+    connect(api, &CerdrApi::modsChanged, this, qOverload<>(&TerminalView::showLinks));
+    connect(api->pathKinds(), &PathKinds::changed, this, qOverload<>(&TerminalView::showLinks));
     attach();
 }
 
@@ -603,8 +608,23 @@ QVector<Link> TerminalView::linksIn(const Line& line) const {
     CerdrApi* const api = CerdrApi::of(this);
     const TerminalInfo* t = api->terminals()->find(term_);
     if (!t) return {};
-    QVector<Link> links = findLinks(line.text, t->cwd());
-    links.removeIf([api](const Link& l) { return !api->handles(clickOn(l), valuesOf(l)); });
+    const auto handled = [api](const Link& l) { return api->handles(clickOn(l), valuesOf(l)); };
+    const QString machine = term_.section('/', 0, 0);
+    QVector<Link> links;
+    for (Link l : findLinks(line.text, t->cwd())) {
+        if (l.url.isEmpty()) {
+            Link folder = l;
+            folder.folder = true;
+            const bool opensFile = handled(l), opensFolder = handled(folder);
+            if (!opensFile && !opensFolder) continue;  // 不论是什么都打不开，不用查看
+            const PathKinds::Kind kind = api->pathKinds()->of(machine, l.path);
+            if (kind == PathKinds::Folder) l = folder;
+            if (!(kind == PathKinds::File ? opensFile : kind == PathKinds::Folder && opensFolder)) continue;
+        } else if (!handled(l)) {
+            continue;
+        }
+        links.append(l);
+    }
     return links;
 }
 

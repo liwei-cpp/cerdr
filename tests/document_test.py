@@ -134,4 +134,21 @@ def test_keeps_attributes(new):
     assert set(os.listdir(p.folder)) == {"run.sh", "link", "one", "two", "note", "closed"}, os.listdir(p.folder)
 
 
+def test_kinds(new):
+    """路径是文件还是目录；不存在、管道和相对路径都不算"""
+    p = Place(new())
+    p.put("文件", "x")
+    os.mkdir(p.path("folder"))
+    os.mkfifo(p.path("pipe"))
+    os.symlink(p.path("folder"), p.path("link"))
+    os.symlink(p.path("none"), p.path("broken"))
+    names = ["文件", "folder", "folder/", "link", "none", "broken", "pipe", "文件/below"]
+    ask = lambda paths: p.c.req("file.kinds", machine=MACHINE, paths=paths)
+    got = ask([p.path(n) for n in names] + ["文件", "", "/"])
+    assert got["kinds"] == ["file", "folder", "folder", "folder", "", "", "", "", "", "", "folder"], got
+    assert ask([])["kinds"] == []
+    for bad in ("x", [1], None):
+        assert ask(bad)["code"] == "bad_request", bad
+
+
 main(globals())

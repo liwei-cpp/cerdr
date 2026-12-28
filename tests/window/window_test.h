@@ -63,6 +63,7 @@ protected:
     void type(const QString& s);
     bool shows(const QString& s) const { return view_ && view_->plainText().contains(s); }
     static bool underlined(TerminalView* v, int x, int y);  // 画面上这一格有没有下划线
+    void clickLink(int x, int y);      // 等终端里的这一格显示为能点的，然后按住 Ctrl 点击
     void run(const QString& command);  // 在新的工作区中运行一条命令，模拟 agent
     static QString report(const char* fields);  // 报告 agent 状态的命令
     QString state() const;  // 失败时说明窗口和后台程序各自的情况

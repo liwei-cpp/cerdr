@@ -116,7 +116,7 @@ private slots:
         type("cd " + folder_ + " && clear && echo src/a.cpp:120");
         QTRY_COMPARE(info(current())->cwd(), folder_);
         QTRY_VERIFY(view_->plainText().startsWith("src/a.cpp:120"));
-        QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, view_->mapToScene(view_->cellRect(3, 0).center()).toPoint());
+        clickLink(3, 0);
         QTRY_COMPARE_WITH_TIMEOUT(line(), 120, 10000);
         QVERIFY(shown().contains("value200"));
         QTRY_COMPARE(title(), "src/a.cpp");
@@ -140,7 +140,7 @@ private slots:
 
         // 移到别处以后，再次点击同样的位置
         ask("editor.setPosition({ lineNumber: 1, column: 1 }); 1");
-        QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, view_->mapToScene(view_->cellRect(3, 0).center()).toPoint());
+        clickLink(3, 0);
         QTRY_COMPARE(line(), 120);
         QCOMPARE(problem(), QString());
         // 焦点在编辑器中时，cerdr 的快捷键仍然有效。没有没保存的修改，因此不询问

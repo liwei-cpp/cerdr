@@ -68,6 +68,7 @@
 | `command.run` | `argv`、`cwd`（默认为主目录）、`timeout`（毫秒，默认 30 秒，最多 10 分钟）、`machine` | `code`、`out`、`err`、`truncated`。没有标准输入；`out` 和 `err` 合计最多 4 MB，超过时结束命令，`truncated` 为真。超时返回错误 `timeout`。发起的连接断开时结束命令，在其它机器上运行的除外 |
 | `file.read` | `path`（绝对路径）、`machine` | `text`、`version`、`writable`。错误：`no_file`、`not_text`（不是普通文件，或者不是 UTF-8）、`too_big`（超过 5 MB）、`failed`。文件开头的 BOM 不在 `text` 中，保存时照原来的样子加上 |
 | `file.write` | `path`、`text`、`version`（读取时得到的，新建时为空）、`machine` | `version`。现在的内容不是这个版本时不写入，返回错误 `changed`；文件已经不在时是 `gone` |
+| `file.kinds` | `paths`（绝对路径的数组）、`machine` | `kinds`：依次说明每个路径是 `file`、`folder`，还是空（不存在，或者是管道等别的东西）。符号链接看它指向的 |
 | `call.start` | `function`、`input`、`with`（指定 mod）、`term`（发起的终端）、`folder`（没有任何工作区时使用） | `call`：调用编号 |
 | `call.wait` | `call` | 结束后才应答，见“功能调用”。可以多次等待 |
 | `call.cancel` | `call` | |

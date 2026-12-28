@@ -253,7 +253,7 @@ public:
                 if (on.starts_with("key:"))
                     on = "key:" + keyName(on.substr(4));
                 else
-                    check(on, {"button", "click.path", "click.url"}, "on");
+                    check(on, {"button", "click.path", "click.folder", "click.url"}, "on");
                 // call 为 null 表示不使用这个快捷键，交给面板处理
                 if (!t.contains("call") || (!t["call"].is_null() && text(t, "call").empty())) throw FormatError("缺少 call");
                 if (t.contains("input") && !t["input"].is_object()) throw FormatError("input 应为一个对象");

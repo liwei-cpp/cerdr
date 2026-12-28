@@ -17,6 +17,17 @@ class TerminalTest : public WindowTest {
         QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("opener"));
     }
 
+    // 几个真的存在的文件，返回它们所在的目录
+    QString makeFiles() {
+        const QString folder = QFileInfo(dir_.path()).canonicalFilePath() + "/links";
+        for (const char* name : {"src/a.cpp", "lib/z.h", "说明"}) {
+            QFile f(folder + "/" + name);
+            QDir().mkpath(QFileInfo(f).path());
+            if (!f.open(QIODevice::WriteOnly)) qWarning("无法建立 %s", name);
+        }
+        return folder;
+    }
+
 private slots:
     void typing() {
         type("echo Hello-$((40+2))");
@@ -213,14 +224,22 @@ private slots:
         QCOMPARE(at("file:///tmp/a%20b.pdf", "tmp"), "/tmp/a b.pdf");
         QCOMPARE(at("~/notes.md.", "notes"), QDir::homePath() + "/notes.md");
         QCOMPARE(at("/work/a", "work"), "/work/a");
-        for (const char* folder : {"/work", "/work/", "src/", "../"}) QCOMPARE(at(folder, ""), QString());  // 是目录
-        for (const char* plain : {"hello world", "3.14", "a / b"}) QCOMPARE(at(plain, "").isEmpty(), true);
+        // 是不是目录、存不存在，由后台查看
+        QCOMPARE(at("在 src/ 里", "src"), "/work/src");
+        QCOMPARE(at("/work/", "work"), "/work");
+        // grep -n 的结果，后面紧接着那一行的内容
+        QCOMPARE(at("todo.py:10:def load():", "todo"), "/work/todo.py:10");
+        QCOMPARE(at("src/a.h:7:42", "a.h"), "/work/src/a.h:7");
+        QCOMPARE(findLinks("todo.py:10:def load():", "/work").value(0).size, 10);
+        QCOMPARE(findLinks("a.cpp:42:7: 错误", "/work").value(0).size, 10);
+        for (const char* plain : {"hello world", "3.14", "a / b", "12:30:45", "//"}) QCOMPARE(at(plain, "").isEmpty(), true);
     }
 
     // 能点的文字看得出来：鼠标移上去有下划线，按住 Ctrl 时变成小手
     void linksLookClickable() {
         installEditor();
-        type("clear; echo '见 src/a.cpp:20 结束'");
+        const QString folder = makeFiles();
+        type("cd " + folder + "; clear; echo '见 src/a.cpp:20 结束'");
         QTRY_VERIFY(view_->plainText().startsWith("见 src/a.cpp:20 结束"));
         const auto move = [&](int x, int y, Qt::KeyboardModifiers mods) {
             QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, mods, view_->mapToScene(view_->cellRect(x, y).center()).toPoint());
@@ -266,6 +285,57 @@ private slots:
         QTRY_VERIFY(!underlined(5, 0) && !underlined(5, 1));
     }
 
+    // 只有真的存在的文件能点。目录要有能打开它的 mod 才能点
+    void filesAndFolders() {
+        installEditor();
+        const QString folder = makeFiles();
+        const auto underlined = [&](int x, int y) { return WindowTest::underlined(view_, x, y); };
+        const auto move = [&](int x, int y) {
+            QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, {}, view_->mapToScene(view_->cellRect(x, y).center()).toPoint());
+        };
+        // 第 0 行是文件，第 1 到 4 行是目录，后两行不存在
+        type("cd " + folder + "/lib; clear; cd ..; for i in src/a.cpp:2:int src/ " + folder + "/lib " + folder + " ../ src/none.cpp node.js; do echo $i; done");
+        QTRY_VERIFY(view_->plainText().contains("\nnode.js\n"));
+        QTRY_COMPARE(info(current())->cwd(), folder);
+        QTest::keyPress(win_, Qt::Key_Control, Qt::ControlModifier);
+        QTRY_VERIFY(underlined(2, 0) && underlined(10, 0));
+        QVERIFY(!underlined(11, 0));  // 不包括后面的内容
+        QTest::qWait(300);
+        for (int y = 1; y <= 6; ++y) QVERIFY2(!underlined(0, y), qPrintable(QString::number(y)));
+        // 点目录与点普通文字相同
+        QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, view_->mapToScene(view_->cellRect(2, 1).center()).toPoint());
+        QTest::qWait(200);
+        QCOMPARE(workspaces_->current()->panels()->count(), 1);
+        QCOMPARE(problem(), QString());
+
+        // 装上能打开目录的 mod 以后可以点，打开的是那个目录；文件仍由原来的 mod 打开
+        write("functions/x/browse.json", "{ \"id\": \"x/browse\", \"version\": 1, \"title\": \"查看目录\", \"description\": \"测试\","
+              "\"input\": { \"folder\": { \"type\": \"path\", \"required\": true } } }");
+        installMod("browser", "\"provides\": [\"x/browse\"]", "Panel { objectName: \"browser\"; property string shown: input.folder ?? \"\" }\n");
+        write("mods/browser/triggers.json", "[{ \"on\": \"click.folder\", \"call\": \"x/browse\", \"input\": { \"folder\": \"$path\" } }]");
+        QTest::keyPress(win_, Qt::Key_Control, Qt::ControlModifier);
+        QTRY_VERIFY2(CerdrApi::of(engine_.get())->catalog()->mod("browser"), qPrintable(problem()));
+        QTRY_VERIFY(underlined(0, 1) && underlined(0, 2) && underlined(0, 3) && underlined(0, 0));
+        QVERIFY(!underlined(0, 5) && !underlined(0, 6));
+        shot("folders");
+        QTest::keyRelease(win_, Qt::Key_Control);
+        clickLink(1, 1);
+        QTRY_VERIFY(item("browser"));
+        QCOMPARE(item("browser")->property("shown").toString(), folder + "/src");
+        // 新建以后就能点，删除以后不能
+        move(0, 6);
+        QTest::qWait(200);
+        QVERIFY(!underlined(0, 6));
+        auto wiggle = [&, x = 0]() mutable { move(x = !x, 6); };
+        QVERIFY(QFile(folder + "/node.js").open(QIODevice::WriteOnly));
+        QTRY_VERIFY((wiggle(), underlined(0, 6)));
+        QVERIFY(QFile::remove(folder + "/node.js"));
+        QTRY_VERIFY((wiggle(), !underlined(0, 6)));
+        QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, {}, QPoint(20, win_->height() / 2));
+        QVERIFY(QDir(config() + "/mods/browser").removeRecursively() && QFile::remove(config() + "/functions/x/browse.json"));
+        QTRY_VERIFY(!item("browser"));
+    }
+
     // 单独按住 Ctrl 一会儿，屏幕上能点的都有下划线，不论鼠标在哪里
     void ctrlShowsLinks() {
         const auto underlined = [&](int x, int y) { return WindowTest::underlined(view_, x, y); };
@@ -273,12 +343,13 @@ private slots:
         const auto release = [&] { QTest::keyRelease(win_, Qt::Key_Control); };
         QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, {}, QPoint(20, win_->height() / 2));
         installEditor();
-        type("clear; echo 'src/a.cpp:20 plain https://a.cn/b. ~/说明 end'; sleep 1.5; echo lib/z.h");
+        const QString folder = makeFiles();
+        type("cd " + folder + "; clear; echo 'src/a.cpp:20 plain https://a.cn/b. ./说明 end'; sleep 1.5; echo lib/z.h");
         QTRY_VERIFY(view_->plainText().startsWith("src/a.cpp:20 plain"));
         QVERIFY(!underlined(5, 0));
         hold();
         QVERIFY(!underlined(5, 0));  // 不是立即显示
-        QTRY_VERIFY(underlined(5, 0));
+        QTRY_VERIFY(underlined(5, 0) && underlined(38, 0));  // 查看的结果可能先后到达
         shot("links");
         // 路径 0–11，网址 19–32，不包括句号，汉字占两格 35–40
         for (const int x : {0, 11, 19, 32, 35, 38, 40}) QVERIFY2(underlined(x, 0), qPrintable(QString::number(x)));

@@ -22,9 +22,9 @@ build/bin/cerdr                       # 打开窗口
 | 目录 | 内容 |
 |---|---|
 | `src/common` | 协议常量、地址、路径、启动 server，`process` 查看一个程序在哪个终端里，`git_place` 一个目录在 git 仓库中的位置 |
-| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和检查文件，`choices` 用户的选择，以及由哪个 mod 提供功能的规则，`arrangement` 面板怎样摆放的规则）；`workspaces` 全部工作区和其中面板的操作（`workspace` 一个工作区的内容，怎样保存和读回）；`calls` 功能调用，`fields` 按定义检查输入和输出；`commands` 替 mod 运行命令；`documents` 替 mod 读写文本文件；`worktrees` 新建、列出和删除 git worktree（实际的工作在单独的进程中进行：`worktree_job` 新建，`worktree_clean` 列出和删除，`git_run` 运行 git）；`agent_guide` 供 Claude Code 阅读的说明；`claude_hook` 终端里加载哪些 Claude Code 的插件和“写入之前确认”的开关；`restore` 重启后恢复工作区，`resume` 程序说明的恢复命令；`crashes` 停用使窗口反复崩溃的 mod；`background` 工作线程，`text_file` 读写整个文件 |
+| `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和检查文件，`choices` 用户的选择，以及由哪个 mod 提供功能的规则，`arrangement` 面板怎样摆放的规则）；`workspaces` 全部工作区和其中面板的操作（`workspace` 一个工作区的内容，怎样保存和读回）；`calls` 功能调用，`fields` 按定义检查输入和输出；`commands` 替 mod 运行命令；`documents` 替 mod 读写文本文件，查看路径是文件还是目录；`worktrees` 新建、列出和删除 git worktree（实际的工作在单独的进程中进行：`worktree_job` 新建，`worktree_clean` 列出和删除，`git_run` 运行 git）；`agent_guide` 供 Claude Code 阅读的说明；`claude_hook` 终端里加载哪些 Claude Code 的插件和“写入之前确认”的开关；`restore` 重启后恢复工作区，`resume` 程序说明的恢复命令；`crashes` 停用使窗口反复崩溃的 mod；`background` 工作线程，`text_file` 读写整个文件 |
 | `src/cli` | `cerdr` 命令，`functions` 是供 agent 使用的部分，`hook` 由 Claude Code 在会话开始、子 agent 开始和修改文件之前运行 |
-| `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`status` 面板的状态，`workspaces`、`terminals`、`worktrees`，`theme` 颜色和字体，`TextButton`、`InputField`、`PopupBox`、`PopupMenu`、`WorktreeList` 常用的控件，`terminal_view` 显示一个终端并处理输入，`terminal_painter` 绘制，`links` 找出文字中的网址和路径，`compare` 比较两段文字，`agent_guide` 供 agent 阅读的说明，`edit_confirm` “写入之前确认”的开关；`watchdog` 中断没有响应的 JS，`server_link` 连接和 `catalog` 不提供给 mod |
+| `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`status` 面板的状态，`workspaces`、`terminals`、`worktrees`，`theme` 颜色和字体，`TextButton`、`InputField`、`PopupBox`、`PopupMenu`、`WorktreeList` 常用的控件，`terminal_view` 显示一个终端并处理输入，`terminal_painter` 绘制，`links` 找出文字中的网址和路径，`path_kinds` 向后台查看这些路径是文件、目录还是不存在，`compare` 比较两段文字，`agent_guide` 供 agent 阅读的说明，`edit_confirm` “写入之前确认”的开关；`watchdog` 中断没有响应的 JS，`server_link` 连接和 `catalog` 不提供给 mod |
 | `src/window/shell` | QML 模块 `Cerdr.Shell`，窗口框架：`Main` 焦点、cerdr 自己的操作和提示，`PanelArea` 摆放面板，`PanelSlot` 一个面板、它的标题栏和画在上层的 mod，`DialogBox` 窗口自己的对话框，`Question` 关闭前请用户确认，`Disconnected` 断开后重新连接，`Unusable` 面板里没有能用的 mod，`panel_host` 加载 mod，`plugins` mod 的 C++ 部分 |
 | `mods`、`functions`、`layouts`、`triggers.json` | 自带的 mod、功能、layout 和触发规则（包括全部快捷键），构建时复制到 `build/share/cerdr` |
 | `integrations` | 只在 cerdr 的终端里加载的 Claude Code 插件，其中的 hook 运行 `cerdr hook`：`claude-code` 写入之前确认，`claude-code-session` 报告会话编号，重启后用来恢复，以及子 agent 使用的 git worktree |
@@ -54,6 +54,7 @@ build/bin/cerdr                       # 打开窗口
 - 引号、圆点等在中文字体里有两格宽，而终端只给一格，由 `fitFor` 移动或缩小。测试 `glyphsStayInCells` 检查旁边的字没有被盖住。
 - 绘制文字时重复使用 `QFont` 对象，颜色用 `QSGTextNode::setColor`。每次新建字体或使用排版格式会慢 3 倍以上。
 - 用户的 shell 启动时会运行别的程序（例如 fastfetch），它们可能读走输入、改变终端的状态。替用户输入命令要用 `Session::typeFirst`；测试恢复用 `protocol_lab.py` 的 `Lab`，其中的 shell 有这样的启动脚本。
+- 终端里的路径要等后台查看以后才能点，测试中用 `clickLink` 点击；文件要真的存在。
 - 测试输入要等上一条命令结束，否则提前输入的字符会混入画面。
 - 测量速度时确认确实重新绘制过（`paintCount`），并且没有其它测试同时运行，否则会慢一倍以上。使用电池时也会慢几倍，要与旧版本在相同条件下比较。
 - 场景图中的容器节点要用 `QSGTransformNode`；普通 `QSGNode` 显示之后再加入的内容会丢失位置，画到窗口左上角。截图时留意左上角有没有多余的内容。

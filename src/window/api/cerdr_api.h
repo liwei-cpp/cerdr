@@ -12,6 +12,7 @@
 #include "catalog.h"
 #include "compare.h"
 #include "edit_confirm.h"
+#include "path_kinds.h"
 #include "server_link.h"
 #include "terminals.h"
 #include "theme.h"
@@ -67,7 +68,8 @@ public:
         panel->reveal();
         emit panelOpened(panel->id());
     }
-    // 按触发规则处理一次点击：on 为 click.url 或 click.path，values 中是 url，或者 path 和 line
+    // 按触发规则处理一次点击。on 为 click.url 时 values 中是 url，click.path（文件）时是 path 和 line，
+    // click.folder（目录）时是 path
     Q_INVOKABLE void trigger(const QString& on, const QVariantMap& values);
     // 用来显示的路径，用户目录写成 ~
     Q_INVOKABLE QString shortPath(const QString& path) const;
@@ -93,6 +95,7 @@ public:
     ServerLink* link() { return &link_; }
     Catalog* catalog() { return &catalog_; }
     Watchdog* watchdog() { return &watchdog_; }
+    PathKinds* pathKinds() { return &pathKinds_; }
     void connectServer(bool safe);
     // 执行一条触发规则
     void run(const QJsonObject& trigger, const QVariantMap& values, const QString& mod = {});
@@ -119,6 +122,7 @@ private:
     QVariant variable(const QString& name, const QVariantMap& values) const;
 
     ServerLink link_;
+    PathKinds pathKinds_{&link_};
     Catalog catalog_;
     Terminals terminals_;
     Workspaces workspaces_;

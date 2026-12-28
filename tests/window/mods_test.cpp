@@ -826,7 +826,7 @@ private slots:
         type("cd " + QFileInfo(other).path() + " && clear && echo other.pdf https://example.com/a");
         QTRY_COMPARE(info(shell)->cwd(), QFileInfo(other).path());
         QTRY_VERIFY(view_->plainText().startsWith("other.pdf https://example.com/a"));
-        QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, view_->mapToScene(view_->cellRect(3, 0).center()).toPoint());
+        clickLink(3, 0);
         QTRY_VERIFY(workspaces_->current()->panels()->count() == 2);
         QTRY_VERIFY(std::ranges::any_of(items("pdfReader"), [&](QQuickItem* i) {
             return i->isVisible() && i->property("file") == other && i->property("pages") == 5; }));
@@ -856,7 +856,7 @@ private slots:
         QTest::qWait(100);
         QVERIFY(inside() > 0);
         QDesktopServices::setUrlHandler("https", this, "openedUrl");
-        QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, view_->mapToScene(view_->cellRect(15, 0).center()).toPoint());
+        clickLink(15, 0);
         QTRY_COMPARE(opened_, QUrl("https://example.com/a"));
         // 没有从菜单打开过，但已经显示，因此工具栏上有按钮，按一下关闭
         QTRY_VERIFY(item("button-pdf-reader"));
@@ -871,7 +871,7 @@ private slots:
         type("clear && echo " + longUrl);
         QTRY_VERIFY(view_->plainText().startsWith("https://example.com/bbb"));
         opened_.clear();
-        QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, view_->mapToScene(view_->cellRect(5, 1).center()).toPoint());
+        clickLink(5, 1);
         QTRY_COMPARE(opened_.toString(), longUrl);
         QDesktopServices::unsetUrlHandler("https");
         workspaces_->closeNow(workspace(reader));
@@ -1023,7 +1023,7 @@ private slots:
         type("cd " + QFileInfo(code).path() + " && clear && echo sample.cpp:7");
         QTRY_COMPARE(info(shell)->cwd(), QFileInfo(code).path());
         QTRY_VERIFY(view_->plainText().startsWith("sample.cpp:7"));
-        QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, view_->mapToScene(view_->cellRect(3, 0).center()).toPoint());
+        clickLink(3, 0);
         QTRY_COMPARE(textOf("code").left(item("code")->property("cursorPosition").toInt()).count('\n'), 6);
         QCOMPARE(problem(), QString());
 
