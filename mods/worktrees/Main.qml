@@ -11,6 +11,8 @@ Panel {
     property string note: ""     // 上一次操作的结果，或者错误
     property bool busy: false
 
+    readonly property var used: list.items.filter(t => t.users.length > 0)
+
     focusItem: keys
     Component.onCompleted: look()
 
@@ -67,7 +69,7 @@ Panel {
             id: list
             width: parent.width
             visible: items.length > 0
-            maximumHeight: Math.max(96, root.height - 260)
+            maximumHeight: Math.max(96, root.height - 290)
             items: root.found || []
             detailed: true
             enabled: !root.busy
@@ -79,6 +81,17 @@ Panel {
             text: root.found ? qsTr("除了主目录，没有别的 worktree。") : qsTr("正在查看…")
             color: Cerdr.theme.textDim
             font.pixelSize: Cerdr.theme.fontSize
+        }
+        Text {
+            objectName: "worktreesUsed"
+            visible: root.used.length > 0
+            width: parent.width
+            // 关闭工作区时，只有用户自己建的就不询问
+            text: root.used.some(t => t.by && t.users.some(u => list.workspaceOf(u)))
+                  ? qsTr("正在使用的不能删除，关闭使用它的工作区时可以一起删除。") : qsTr("正在使用的不能删除。")
+            wrapMode: Text.Wrap
+            color: Cerdr.theme.textDim
+            font.pixelSize: Cerdr.theme.smallFontSize
         }
         Text {
             objectName: "worktreesNote"

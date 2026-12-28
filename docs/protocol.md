@@ -135,7 +135,7 @@
 
 - `by`：由谁新建，`cerdr`、`claude`，不知道时为空。`branch` 没有停在分支上时为空。
 - `changes`：有几处还没有提交的改动，包括新的文件。`commits`：有几个提交在别处找不到；可以删除的几个里面的分支不算“别处”，因为它们可能一起删除。`submodules`：子模块里有几个提交还没有推送；每个 worktree 的子模块各有一份，会一起删掉。
-- `users`：正在使用它的程序的名称，包括不在 cerdr 里的。`locked`：用 `git worktree lock` 锁住的原因；锁的说明里写着是哪个程序（Claude Code 的格式）而它已经结束时，不算锁住。`gone`：目录已经不在，只剩 git 的记录。
+- `users`：正在使用它的程序，每一项是 `{name, term}`；`term` 是所在的终端，不在这个 cerdr 里时为空。`locked`：用 `git worktree lock` 锁住的原因；锁的说明里写着是哪个程序（Claude Code 的格式）而它已经结束时，不算锁住。`gone`：目录已经不在，只剩 git 的记录。
 - `removable`：没有程序使用，也没有锁住。`suggested`：而且是由 cerdr 或 Claude 新建的，删除后不会丢失内容。
 - 删除时，与 worktree 一起新建的分支也删除，它的提交在别处找不到时留下；原来就有的分支总是留下。
 

@@ -23,10 +23,25 @@ ListView {
         current = current < 0 ? (step > 0 ? 0 : items.length - 1) : (current + step + items.length) % items.length
         positionViewAtIndex(current, ListView.Contain)
     }
+    // 正在使用 worktree 的一个程序在哪个工作区里，不在 cerdr 里时为空
+    function workspaceOf(user) {
+        return user.term ? Cerdr.workspaces.order.find(w => w.terminals.some(t => t.address === user.term)) || null : null
+    }
+    function usersOf(t) {
+        const inside = [], others = []
+        for (const u of t.users) {
+            const workspace = workspaceOf(u), group = inside.find(g => g.workspace === workspace)
+            if (!workspace) others.push(u.name)
+            else if (group) group.names.push(u.name)
+            else inside.push({ workspace: workspace, names: [u.name] })
+        }
+        const all = inside.map(g => qsTr("工作区“%1”里的 %2").arg(g.workspace.label).arg(g.names.join(qsTr("、"))))
+        return (others.length > 0 ? all.concat([others.join(qsTr("、"))]) : all).join(qsTr("；"))
+    }
     // 删除后会丢失的
     function loses(t) { return t.changes > 0 || t.submodules > 0 || (t.commits > 0 && t.branch === "") }
     function stateOf(t, on) {
-        if (t.users.length > 0) return qsTr("正在使用：%1").arg(t.users.join(qsTr("、")))
+        if (t.users.length > 0) return qsTr("正在使用：%1").arg(usersOf(t))
         if (t.locked) return qsTr("已锁住：%1").arg(t.locked)
         if (t.gone) return qsTr("目录已经不在，只剩 git 的记录")
         const parts = []
@@ -105,7 +120,7 @@ ListView {
             y: 25
             text: root.stateOf(row.modelData, row.on) + (root.detailed ? "  ·  " + Cerdr.shortPath(row.modelData.path) : "")
             textFormat: Text.PlainText
-            elide: Text.ElideMiddle
+            elide: row.modelData.users.length > 0 ? Text.ElideRight : Text.ElideMiddle  // 由谁使用比路径重要
             color: row.on && root.loses(row.modelData) ? Cerdr.theme.error : Cerdr.theme.textDim
             font.pixelSize: Cerdr.theme.smallFontSize
         }

@@ -120,19 +120,19 @@ int onlyIn(const std::string& project, const std::string& commit, const Strings&
 
 // ---- 谁在使用 ----
 
-// 即将关闭的终端。环境变量会被继承，因此与终端分离的后台程序也认得出来
+// 即将关闭的终端
 struct Closing {
-    std::string dir;
+    std::string dir;              // 我们的 server 的目录
     std::set<std::string> terms;  // 终端的编号，不包括机器名
 
     explicit Closing(const Json& p) : dir(text(p, "dir")) {
         for (const Json& t : p.value("terms", Json::array()))
             if (t.is_string()) terms.insert(t.get<std::string>());
     }
-    bool has(pid_t pid) const {
-        if (terms.empty() || environmentOf(pid, "CERDR_DIR") != dir) return false;
-        const auto a = TermAddr::parse(environmentOf(pid, "CERDR_TERM"));
-        return a && terms.contains(a->id());
+    // 程序在哪个终端里，不在我们的终端里时为空。环境变量会被继承，因此与终端分离的后台程序也认得出来
+    std::optional<TermAddr> termOf(pid_t pid) const {
+        if (environmentOf(pid, "CERDR_DIR") != dir) return {};
+        return TermAddr::parse(environmentOf(pid, "CERDR_TERM"));
     }
 };
 
@@ -147,27 +147,42 @@ pid_t lockedBy(const std::string& lock, bool& known) {
     return start && (!m[2].matched || start == std::stoull(m[2])) ? pid : 0;
 }
 
+struct User {
+    std::string name;  // 程序的名称
+    std::string term;  // 所在的终端，不在我们的终端里时为空
+    auto operator<=>(const User&) const = default;
+};
+void to_json(Json& j, const User& u) { j = {{"name", u.name}, {"term", u.term}}; }
+
 struct Use {
-    std::set<std::string> programs;  // 正在使用它的程序
-    std::string lock;                // 不是由程序锁住的，说明原因
+    std::set<User> programs;  // 正在使用它的程序
+    std::string lock;         // 不是由程序锁住的，说明原因
 };
 
 Use useOf(const Tree& t, const std::vector<Program>& running, const Closing& closing) {
     Use use;
+    const auto add = [&](pid_t pid, const std::string& name) {
+        const auto term = closing.termOf(pid);
+        if (term && closing.terms.contains(term->id())) return;
+        if (!term && ended(pid)) return;  // 查看的时候刚好结束，也就读不到它在哪里
+        use.programs.insert({name, term ? term->str() : ""});
+    };
     for (const Program& p : running)
-        if ((p.folder == t.path || p.folder.starts_with(t.path + "/")) && !closing.has(p.pid)) use.programs.insert(p.name);
+        if (p.folder == t.path || p.folder.starts_with(t.path + "/")) add(p.pid, p.name);
     if (!t.lock) return use;
     bool known = false;
     const pid_t pid = lockedBy(*t.lock, known);
     if (!known) use.lock = t.lock->empty() ? "没有写原因" : *t.lock;
-    if (pid && !closing.has(pid)) {
+    if (pid) {
         const auto p = std::ranges::find(running, pid, &Program::pid);
-        use.programs.insert(p != running.end() ? p->name : "程序 " + std::to_string(pid));
+        add(pid, p != running.end() ? p->name : "程序 " + std::to_string(pid));
     }
     return use;
 }
 
-std::string joined(const std::set<std::string>& all) {
+std::string namesOf(const std::set<User>& users) {
+    std::set<std::string> all;  // 几个终端里可能有同样的程序
+    for (const User& u : users) all.insert(u.name);
     std::string out;
     for (const std::string& one : all) out += (out.empty() ? "" : "、") + one;
     return out;
@@ -184,7 +199,7 @@ std::string removeOne(const Tree& t, const std::vector<Tree>& all, const std::st
     while (use(closing).programs.empty() && !use(nobody).programs.empty() && std::chrono::steady_clock::now() < end)
         std::this_thread::sleep_for(50ms);
     const Use left = use(nobody);
-    if (!left.programs.empty()) throw Failure("in_use", joined(left.programs) + " 还在使用它");
+    if (!left.programs.empty()) throw Failure("in_use", namesOf(left.programs) + " 还在使用它");
     if (!left.lock.empty()) throw Failure("locked", "它已经锁住：" + left.lock);
 
     // 检查以后可能又有了变化，没有得到同意的不能丢

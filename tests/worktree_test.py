@@ -253,11 +253,11 @@ def test_list(new):
         lost = {n: (t["changes"], t["commits"]) for n, t in now.items() if t["changes"] or t["commits"]}
         assert lost == {"dirty": (1, 0), "ahead": (0, 1), "same": (0, 1), "loose": (0, 1)}, lost
         assert {n for n, t in now.items() if not t["removable"]} == {"busy", "kept"}
-        assert now["busy"]["users"] == ["sleep"] and now["kept"]["locked"] == "在移动硬盘上" and now["gone"]["gone"]
+        assert now["busy"]["users"] == [{"name": "sleep", "term": ""}] and now["kept"]["locked"] == "在移动硬盘上" and now["gone"]["gone"]
         assert {n for n, t in now.items() if t["suggested"]} == {"clean", "pushed", "foo", "gone"}, now
         assert now["loose"]["branch"] == "" and now["mine"]["branch"] == "worktree-mine"
         # Claude 锁住的：进程还在时算正在使用；已经结束，或者编号给了别的程序，就可以删除
-        for lock, users in ((claude_lock(sleeper.pid), ["sleep"]), (claude_lock(sleeper.pid, 1), []), (claude_lock(999999999, 1), [])):
+        for lock, users in ((claude_lock(sleeper.pid), [{"name": "sleep", "term": ""}]), (claude_lock(sleeper.pid, 1), []), (claude_lock(999999999, 1), [])):
             r.git("worktree", "lock", "--reason", lock, trees["foo"])
             foo = listed()["foo"]
             assert foo["users"] == users and foo["removable"] == (not users) and foo["locked"] == "", foo
@@ -341,7 +341,9 @@ def test_close(new):
     assert t["machine"] == MACHINE and t["path"] == a and t["removable"] and t["suggested"] and t["users"] == [], t
     # 别的工作区也在使用时不能删除
     other = c.req("workspace.create", machine=MACHINE, folder=a, argv=["sleep", "60"], cols=60, rows=10)
-    soon("在使用", lambda: ask(w)[0]["users"] == ["sleep"])
+    in_other = {"name": "sleep", "term": other["panels"][0]["input"]["term"]}
+    assert in_other["term"].startswith(MACHINE + "/")
+    soon("在使用", lambda: ask(w)[0]["users"] == [in_other])
     assert not ask(w)[0]["removable"]
     c.req("workspace.close", workspace=other["workspace"])
     soon("不再使用", lambda: ask(w)[0]["removable"])
@@ -357,6 +359,12 @@ def test_close(new):
     c.req("workspace.close", workspace=w["workspace"])
     soon("已经关闭", lambda: all(x["workspace"] != w["workspace"] for x in c.req("workspace.list")["workspaces"]))
     assert os.path.exists(b + "/src/a.txt")
+    # 其中不停地有程序启动和结束，仍然认得出是即将关闭的终端里的
+    w = make(worktree={"branch": "many"}, argv=["sh", "-c", "for i in 1 2 3 4; do while :; do setsid /bin/true; done & done; wait"])
+    for _ in range(30):
+        [t] = ask(w)
+        assert t["users"] == [], t
+    assert c.req("workspace.close", workspace=w["workspace"], remove=[t]) == {"worktrees": [], "removed": [t["path"]], "note": ""}
     # 与终端分离、没有跟着结束的程序：说明是哪个，不删除
     w = make(worktree={"branch": "c"}, argv=["sh", "-c", "setsid sleep 7.7 & sleep 60"])
     [t] = ask(w)

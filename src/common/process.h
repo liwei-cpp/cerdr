@@ -18,6 +18,7 @@ bool startingUp(pid_t shell);
 
 // 进程启动的时间（内核给出的，只用来比较），没有这个进程时为 0。编号会重复使用，与时间一起才能确定是哪个
 std::uint64_t startOf(pid_t pid);
+bool ended(pid_t pid);  // 已经结束，包括上级还没有处理的
 
 struct Program {
     pid_t pid = 0;

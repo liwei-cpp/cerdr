@@ -19,6 +19,12 @@ void renameMachine(Json& m, const std::string& machine) {
     if (const auto it = m.find("terms"); it != m.end() && it->is_array())
         for (Json& t : *it)
             if (t.is_object()) rename(t, "term");
+    // 正在使用 worktree 的程序各在哪个终端里
+    if (const auto it = m.find("worktrees"); it != m.end() && it->is_array())
+        for (Json& t : *it)
+            if (const auto users = t.find("users"); users != t.end() && users->is_array())
+                for (Json& u : *users)
+                    if (u.is_object()) rename(u, "term");
 }
 
 std::string localAddress(const std::string& term) {

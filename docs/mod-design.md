@@ -613,7 +613,7 @@ Claude Code 由 `integrations/claude-code-session` 中的 `SessionStart` hook �
 
 由谁新建、分支是不是一起新建的，也以 git 的记录为准：git 为每个 worktree 保存一个目录（`.git/worktrees/<名称>`），cerdr 在其中写一个文件 `cerdr`，删除 worktree 时 git 会一起删掉它。Claude Code 也在那里留下 `CLAUDE_BASE`。
 
-在列表中右键点击工作区或项目，选择“管理 worktree…”，列出这个项目的全部：由谁使用，有没有还没提交的改动和没有合并的提交；可以打开，或者删除选中的几个。默认选中的与上面相同，因此直接按删除就是清理所有没有用的。它是一个 mod，提供功能 `worktree.manage`。
+在列表中右键点击工作区或项目，选择“管理 worktree…”，列出这个项目的全部：由谁使用，有没有还没提交的改动和没有合并的提交；可以打开，或者删除选中的几个。正在使用的写明是哪个工作区里的什么程序，并提示关闭那个工作区时可以一起删除。默认选中的与上面相同，因此直接按删除就是清理所有没有用的。它是一个 mod，提供功能 `worktree.manage`。
 
 **审阅**
 

@@ -285,6 +285,10 @@ private slots:
     void manageAll() {
         const QString shell = current();
         const QString two = create("two"), id = current();
+        QProcess outside;  // 不在 cerdr 里的程序
+        outside.setWorkingDirectory(two);
+        outside.start("sleep", {"60"});
+        QVERIFY(outside.waitForStarted());
         workspaces_->select(workspace(shell));
         QTRY_VERIFY(current() == shell && findView());
         rightClick(rowOf(shell));
@@ -293,7 +297,11 @@ private slots:
         QTest::qWait(50);
         shot("manage-worktrees");
         QVERIFY2(lineOf("one").startsWith("1 处还没有提交的改动"), qPrintable(lineOf("one")));
-        QVERIFY2(lineOf("two").startsWith("正在使用：sh"), qPrintable(lineOf("two")));
+        const QString used = QString("正在使用：工作区“%1”里的 sh；sleep  ·  ").arg(workspace(id)->label());
+        QVERIFY2(lineOf("two").startsWith(used), qPrintable(lineOf("two")));
+        QCOMPARE(textOf("worktreesUsed"), "正在使用的不能删除，关闭使用它的工作区时可以一起删除。");
+        outside.kill();
+        QVERIFY(outside.waitForFinished());
         QVERIFY2(lineOf("login").startsWith("没有会丢失的内容"), qPrintable(lineOf("login")));
         // 正在使用的不能选
         click("worktree-two");
