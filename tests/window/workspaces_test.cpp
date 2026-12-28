@@ -678,7 +678,8 @@ private slots:
             QMetaObject::invokeMethod(this, [&] {
                 early = !workspaces_->ready();
                 covered = item("disconnected")->isVisible();
-                for (const char c : QByteArray("lost")) QTest::keyClick(win_, c);
+                for (const char c : QByteArray("lost"))  // 输入期间可能已经恢复，恢复以后的应该送到
+                    if (!workspaces_->ready()) QTest::keyClick(win_, c);
             }, Qt::QueuedConnection);
         });
         QTest::keyClick(win_, Qt::Key_Enter, Qt::KeypadModifier);
@@ -690,7 +691,7 @@ private slots:
         QTRY_VERIFY(shows("$"));
         QVERIFY(problem().isEmpty());
         type("echo back-$((1+1))");
-        QTRY_VERIFY(shows("back-2"));
+        QTRY_VERIFY2(shows("back-2"), qPrintable(state()));
         QVERIFY(!shows("lost"));
         workspaces_->close(workspace(used));
         QTRY_VERIFY(!order().contains(used) && findView());
