@@ -300,6 +300,32 @@ public:
         out_.settings["newMenu"] = menu.empty() ? normal : menu;
     }
 
+    // 自带的声音。普通的通知默认不响：终端里按 Tab 补全也会响铃
+    void standardSounds(const fs::path& dir) {
+        sounds_ = dir;
+        for (const char* state : {"done", "blocked", "error"}) out_.sounds[state] = standardSound(state);
+    }
+
+    // file 中的 sounds 改变前面决定的。false 不播放，true 用自带的，文字是声音文件，可以相对于 file 所在的目录
+    void sounds(const fs::path& file, const Json& from) {
+        if (from.is_boolean()) {
+            out_.sounds.clear();
+            if (from.get<bool>()) standardSounds(sounds_);
+        }
+        if (!from.is_object()) return;
+        for (const auto& [state, v] : from.items()) {
+            if (v.is_boolean()) {
+                out_.sounds.erase(state);
+                if (v.get<bool>()) out_.sounds[state] = standardSound(state);
+                continue;
+            }
+            const fs::path sound = file.parent_path() / expandHome(v.get<std::string>());
+            std::error_code ec;
+            if (fs::is_regular_file(sound, ec)) out_.sounds[state] = sound.string();
+            else problem(file, "sounds 中的 " + state + "：没有文件 " + sound.string());
+        }
+    }
+
     void worktreeFolder(const fs::path& file) {
         const auto it = out_.settings.find("worktreeFolder");
         if (it == out_.settings.end() || expandHome(it->get<std::string>()).starts_with('/')) return;
@@ -352,8 +378,13 @@ private:
         return std::to_string(std::hash<std::string>{}(all));
     }
 
+    std::string standardSound(const std::string& state) const {
+        return (sounds_ / (state == "done" || state == "notice" ? "done.wav" : "blocked.wav")).string();
+    }
+
     const CatalogData& old_;
     CatalogData& out_;
+    fs::path sounds_;  // 自带的声音所在的目录
 };
 
 }  // namespace
@@ -429,6 +460,10 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     read.mergeTriggers(safe ? fs::path() : config / "triggers.json", bundled / "triggers.json");
     read.newMenu(config / "settings.json", safe);
     read.worktreeFolder(config / "settings.json");
+    // 后面的优先：自带的，layout，用户的设置
+    read.standardSounds(bundled / "sounds");
+    read.sounds(fs::path(out.layoutDir) / (wanted + ".json"), out.layout.value("sounds", Json()));
+    read.sounds(config / "settings.json", out.settings.value("sounds", Json()));
 
     std::ranges::sort(out.folders);
     const auto rest = std::ranges::unique(out.folders);

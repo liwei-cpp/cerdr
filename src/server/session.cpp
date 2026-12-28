@@ -325,7 +325,9 @@ std::optional<bool> Session::processExited(int code) {
 void Session::attach(Connection& c, const Json& size, bool focused) {
     viewers_[c.serial] = {sizeFrom(size, terminal_->size())};
     useSizeOf(c);
-    if (focused) setFocus(c, true);
+    if (!focused) return;
+    operatedAt_ = now();
+    setFocus(c, true);
 }
 
 void Session::detach(const Connection& c) {
@@ -354,6 +356,7 @@ void Session::useSizeOf(const Connection& c) {
 
 void Session::input(Connection& c, const std::string& type, const Json& m) {
     Terminal& term = *terminal_;
+    if (type != "resize") operatedAt_ = now();
     if (type == "resize") {
         if (const auto it = viewers_.find(c.serial); it != viewers_.end())
             it->second.size = sizeFrom(m, it->second.size);

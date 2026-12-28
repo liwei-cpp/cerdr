@@ -20,6 +20,8 @@ public:
     void processesExited();  // 收到 SIGCHLD
     void stop();
     void setCurrent(const std::string& term) { current_ = term; }
+    // 用户正看着这个终端，并且这么多毫秒以内操作过
+    bool attended(const std::string& term, std::uint64_t ms) const;
 
 private:
     void create(const Request& r);

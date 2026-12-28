@@ -48,6 +48,7 @@ Calls::Calls(uv_loop_t* loop, Hub& hub, const Catalog& catalog, Workspaces& work
         } catch (const std::out_of_range&) {
             throw RequestError("bad_output", "功能 " + c.function + " 已经不存在");
         }
+        if (answered) answered(c.workspace);  // 接着可能打开排在后面的，因此先说明
         finish(c, "completed", std::move(output));
         r.ok();
     });
@@ -60,6 +61,7 @@ Calls::Calls(uv_loop_t* loop, Hub& hub, const Catalog& catalog, Workspaces& work
         Call* c = byId(id);
         if (!c || !c->result.is_null()) return;
         c->panel.clear();
+        if (answered) answered(c->workspace);
         finish(*c, "cancelled", nullptr);
     });
     // 面板换了 mod，排在后面的也跟着换，仍然依次显示

@@ -117,6 +117,12 @@ Terminals::Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir)
         kTickMs, kTickMs);
 }
 
+bool Terminals::attended(const std::string& term, std::uint64_t ms) const {
+    const auto a = TermAddr::parse(term);
+    const auto it = a && a->isLocal() ? sessions_.find(a->id()) : sessions_.end();
+    return it != sessions_.end() && it->second->attended(ms);
+}
+
 Session& Terminals::find(const Json& p) const {
     const auto a = TermAddr::parse(text(p, "term"));
     const auto it = a ? sessions_.find(a->id()) : sessions_.end();

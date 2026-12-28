@@ -17,6 +17,7 @@
 #include "server/hub.h"
 #include "server/machines.h"
 #include "server/restore.h"
+#include "server/sounds.h"
 #include "server/terminals.h"
 #include "server/workspaces.h"
 #include "server/worktrees.h"
@@ -49,6 +50,7 @@ private:
     AgentGuide guide_;
     ClaudeHook hook_;
     Crashes crashes_;
+    Sounds sounds_;
     Restore restore_;
 };
 

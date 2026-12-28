@@ -41,6 +41,7 @@ struct CatalogData {
     std::string layoutDir;                 // layout 文件所在的目录，其中的图标相对于它
     std::map<std::string, Json> triggerFiles;  // 文件 → 其中有效的规则
     Json triggers = Json::array();         // 合并后的规则，优先的在前
+    std::map<std::string, std::string> sounds;  // 状态 → 声音文件，不播放的状态不在其中
     std::vector<std::string> problems;   // 供用户查看的错误说明
     std::vector<std::string> installed;  // 用户安装的 mod，按安装顺序，包括暂时有错误的
 

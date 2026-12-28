@@ -27,9 +27,10 @@ Server::Server(std::string dir, std::vector<MachineSpec> machines)
       worktrees_(&loop_, hub_, catalog_, dir_),
       guide_(&loop_, hub_, catalog_, claudeDir(), stateDir() + "/agent-guide.json"),
       hook_(&loop_, hub_, catalog_, claudeDir(), stateDir() + "/claude-hook.json"),
-      crashes_(&loop_, hub_, catalog_, stateDir() + "/mod-crashes.json"),
+      crashes_(&loop_, hub_, catalog_, stateDir() + "/mod-crashes.json"), sounds_(&loop_, hub_, catalog_, terminals_),
       restore_(&loop_, workspaces_, stateDir() + "/workspaces.json") {
     machines_.focused = [this](const std::string& term) { terminals_.setCurrent(term); };
+    calls_.answered = [this](const std::string& workspace) { sounds_.answered(workspace); };
     terminals_.environment = [this] { return hook_.environment(); };
     hub_.onRequest("server.stop", [this](const Request& r) {
         restore_.stopping();

@@ -172,6 +172,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `newMenu` | 新建菜单中的各项，每项有 `title`，以及 `command`（在终端里运行）或 `mod`（以它为主体），还可以写 `input` |
 | `worktreeFolder` | 在哪里新建 git worktree，默认 `~/.local/share/cerdr/worktrees` |
 | `theme` | `terminalFont`、`terminalFontSize`：终端的字体和字号（点，默认 11） |
+| `sounds` | agent 做完（`done`）、等用户处理（`blocked`）、出错（`error`）和普通的通知（`notice`）时的声音。每一项是声音文件、`true`（自带的）或 `false`（不播放）；`"sounds": false` 全部关闭。layout 中也能写，用户的设置优先 |
 
 ## 控件
 

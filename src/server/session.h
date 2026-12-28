@@ -43,6 +43,7 @@ public:
     bool ended() const { return exitCode_.has_value(); }
     int exitCode() const { return exitCode_.value_or(0); }
     Json describe() const;
+    bool attended(std::uint64_t ms) const { return !focused_.empty() && operatedAt_ && now() - operatedAt_ < ms; }
     std::string selectedText() { return terminal_->selectedText(); }
     std::string allText() { return terminal_->allText(); }
 
@@ -111,6 +112,7 @@ private:
     bool eof_ = false, infoChanged_ = false;
     std::map<std::uint64_t, Viewer> viewers_;
     std::set<std::uint64_t> focused_;  // 用户正在其中查看此终端的窗口
+    std::uint64_t operatedAt_ = 0;     // 用户上一次在这个终端里操作的时间
 
     std::string name_, folder_;  // folder_ 是前台程序所在的目录
     GitPlace git_;

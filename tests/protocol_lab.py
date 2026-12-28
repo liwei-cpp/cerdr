@@ -3,7 +3,7 @@
 各个测试文件的用法相同：<文件> <cerdr-server> <local|remote> [名字中含有的词]
 remote：第二个 server 充当另一台机器，中间加入延迟。两种方式运行相同的测试。
 """
-import concurrent.futures, json, os, shutil, socket, subprocess, sys, tempfile, time, traceback
+import atexit, concurrent.futures, json, os, shutil, socket, subprocess, sys, tempfile, time, traceback
 
 SERVER, WHERE = os.path.abspath(sys.argv[1]), sys.argv[2]
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -17,6 +17,14 @@ ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CERDR", "CLAUDE
     "LC_ALL": "C.UTF-8", "SHELL": "/bin/sh", "PS1": "$ "}
 # 不能碰用户真正的 Claude Code 设置
 ENV["CLAUDE_CONFIG_DIR"] = "/nonexistent/cerdr-test"
+
+# 测试不能真的出声：用假的 pw-play 代替，它把要播放的文件记在 PLAYED 中
+SILENT = tempfile.mkdtemp(prefix="cerdr-test-")
+atexit.register(shutil.rmtree, SILENT, ignore_errors=True)
+with open(SILENT + "/pw-play", "w") as f:
+    f.write('#!/bin/sh\n[ -z "$PLAYED" ] || echo "$1" >> "$PLAYED"\n')
+os.chmod(SILENT + "/pw-play", 0o755)
+ENV["PATH"] = SILENT + ":" + ENV["PATH"]
 
 
 class Client:
@@ -152,6 +160,7 @@ class Repo:
 class OwnServer:
     """使用单独设置的 server，测试 mod、功能和 layout 时不影响其它测试"""
     through = []  # 通过另一个程序启动 server
+    more = []     # server 的其它参数
 
     def __enter__(self):
         self.base = tempfile.mkdtemp(prefix="cerdr-test-")
@@ -161,7 +170,7 @@ class OwnServer:
 
     def start(self, **more):
         env = {**ENV, "CERDR_CONFIG_DIR": self.config, "CERDR_STATE_DIR": self.base + "/state", **more}
-        self.process = subprocess.Popen([*self.through, SERVER, "--dir", self.base + "/run"], env=env)
+        self.process = subprocess.Popen([*self.through, SERVER, "--dir", self.base + "/run", *self.more], env=env)
         for _ in range(200):  # 文件出现以后，还要等它开始接受连接
             try:
                 with socket.socket(socket.AF_UNIX) as probe:

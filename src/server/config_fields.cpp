@@ -31,7 +31,7 @@ const std::map<std::string, Fields>& tables() {
         {"minimum", {{"width", "number", 320}, {"height", "number", 240}, {"columns", "number"}, {"rows", "number"}}},
 
         // 没有写的部分与自带的 main 相同
-        {"layout", {{"window", "place"}, {"workspace", "place"}, {"panel", "cover[]"}, {"toolbar", "button[]"}}},
+        {"layout", {{"window", "place"}, {"workspace", "place"}, {"panel", "cover[]"}, {"toolbar", "button[]"}, {"sounds", "bool|sounds"}}},
         {"place",
          {{"row", "place[]"},
           {"column", "place[]"},
@@ -53,9 +53,13 @@ const std::map<std::string, Fields>& tables() {
          {{"layout", "string", "main"},
           {"newMenu", "choice[]"},
           {"worktreeFolder", "string"},
-          {"theme", "theme"}}},
+          {"theme", "theme"},
+          {"sounds", "bool|sounds"}}},
         {"choice", {{"title", "string"}, {"command", "string"}, {"mod", "string"}, {"input", "object"}}},
         {"theme", {{"terminalFont", "string"}, {"terminalFontSize", "number"}}},
+        // 状态的名称。layout 和设置都能写
+        {"sounds",
+         {{"done", "bool|string"}, {"blocked", "bool|string"}, {"error", "bool|string"}, {"notice", "bool|string"}}},
 
         {"trigger", {{"on", "string"}, {"match", "string"}, {"call", "string|null"}, {"input", "object"}}},
         {"function",

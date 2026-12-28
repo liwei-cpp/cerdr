@@ -27,6 +27,8 @@ public:
     void adjust(const Arrangement& workspace);
     void restoreLayout();
     void onChanged(std::function<void()> f) { listeners_.push_back(std::move(f)); }
+    // 与其它错误一起告诉用户。about 相同的只留最后一条，what 为空表示已经好了
+    void warn(const std::string& about, const std::string& what);
 
 private:
     void setSafe(bool safe);
@@ -46,6 +48,7 @@ private:
     const std::string stateFile_;
     CatalogData data_;
     Choices choices_{data_};
+    std::map<std::string, std::string> warnings_;
     bool safe_ = false, reading_ = false, again_ = false;
     std::map<CatalogData::Folder, Handle<uv_fs_event_t>> watches_;
     Handle<uv_timer_t> delay_;

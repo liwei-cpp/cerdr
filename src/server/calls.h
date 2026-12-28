@@ -7,6 +7,7 @@
 #pragma once
 #include <uv.h>
 
+#include <functional>
 #include <list>
 #include <map>
 #include <string>
@@ -23,6 +24,8 @@ class Calls {
 public:
     // dir 是运行目录，自动打开的窗口用它找到这个 server
     Calls(uv_loop_t* loop, Hub& hub, const Catalog& catalog, Workspaces& workspaces, std::string dir);
+    // 用户在这个工作区中做完了请他做的事，或者关掉了它。agent 自己取消的不算
+    std::function<void(const std::string& workspace)> answered;
 
 private:
     struct Call {

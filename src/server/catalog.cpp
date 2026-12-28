@@ -150,6 +150,7 @@ Json Catalog::describe() const {
     layout["id"] = data_.layoutId;
     layout["adjusted"] = choices_.adjusted();
     for (const auto& p : data_.problems) problems.push_back(p);
+    for (const auto& [about, what] : warnings_) problems.push_back(what);
     return {{"mods", mods}, {"functions", functions}, {"layout", layout}, {"toolbar", choices_.toolbar()},
             {"triggers", data_.triggers}, {"settings", data_.settings}, {"problems", problems}, {"safe", safe_}};
 }
@@ -220,6 +221,15 @@ void Catalog::announce(const Json& before) {
     now["t"] = "catalog.changed";
     hub_.broadcast(now);
     for (const auto& f : listeners_) f();
+}
+
+void Catalog::warn(const std::string& about, const std::string& what) {
+    const auto it = warnings_.find(about);
+    if (what == (it != warnings_.end() ? it->second : "")) return;
+    const Json before = describe();
+    if (what.empty()) warnings_.erase(about);
+    else warnings_[about] = what;
+    announce(before);
 }
 
 void Catalog::watch() {

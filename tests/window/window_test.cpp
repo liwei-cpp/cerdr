@@ -237,6 +237,10 @@ void WindowTest::initTestCase() {
     qputenv("CLAUDE_CONFIG_DIR", dir_.path().toUtf8() + "/claude");  // 不能碰用户真正的设置
     if (const QString font = qEnvironmentVariable("CERDR_TEST_FONT"); !font.isEmpty())
         write("settings.json", "{\"theme\": {\"terminalFont\": \"" + font + "\"}}");
+    // 测试不能真的出声，用什么也不做的程序代替
+    write("../silent/pw-play", "#!/bin/sh\n");
+    QFile::setPermissions(dir_.path() + "/silent/pw-play", QFile::ReadOwner | QFile::ExeOwner);
+    qputenv("PATH", (dir_.path() + "/silent:" + qEnvironmentVariable("PATH")).toUtf8());
     qputenv("SHELL", "/bin/sh");
     qputenv("PS1", "$ ");
     qputenv("ENV", "");
