@@ -103,12 +103,36 @@ Json kinds(const Json& p) {
     return {{"kinds", std::move(kinds)}};
 }
 
+// 每个文件的时间、大小和编号，有一项变化就算变了；没有这个文件时为空。不读取内容，因此可以经常查看
+Json stamps(const Json& p) {
+    const Json& paths = p.at("paths");
+    if (!paths.is_array()) throw RequestError("bad_request", "paths 应为数组");
+    Json stamps = Json::array();
+    for (const Json& path : paths) {
+        const std::string name = path.get<std::string>();
+        struct stat st{};
+        if (!name.starts_with('/') || ::stat(name.c_str(), &st) != 0) {
+            stamps.push_back("");
+            continue;
+        }
+        std::string stamp;
+        // 有的程序写入以后把修改时间改回去，因此也看 ctime，它不能随意修改
+        for (const auto n : {static_cast<long long>(st.st_mtim.tv_sec), static_cast<long long>(st.st_mtim.tv_nsec),
+                             static_cast<long long>(st.st_ctim.tv_sec), static_cast<long long>(st.st_ctim.tv_nsec),
+                             static_cast<long long>(st.st_size), static_cast<long long>(st.st_ino)})
+            stamp += std::to_string(n) + '-';
+        stamps.push_back(stamp);
+    }
+    return {{"stamps", std::move(stamps)}};
+}
+
 }  // namespace
 
 Documents::Documents(uv_loop_t* loop, Hub& hub) : loop_(loop) {
     hub.onRequest("file.read", [this](const Request& r) { run(r, read); });
     hub.onRequest("file.write", [this](const Request& r) { run(r, write); });
     hub.onRequest("file.kinds", [this](const Request& r) { run(r, kinds); });
+    hub.onRequest("file.stamps", [this](const Request& r) { run(r, stamps); });
 }
 
 void Documents::run(const Request& r, Json (*work)(const Json&)) {

@@ -222,11 +222,11 @@ private slots:
         put("a.txt", "一\n二\n三\n别人的\n");
         save();
         QTRY_VERIFY2(notice().contains("在别处改过"), qPrintable(notice()));
-        QTRY_VERIFY(item("editorChoice-1"));
+        QTRY_VERIFY(item("editorChoice-2"));
         shot("editor-changed");
         QCOMPARE(content("a.txt"), "一\n二\n三\n别人的\n");
         // 使用新的内容，撤销后回到自己的
-        click("editorChoice-0");
+        click("editorChoice-1");
         QTRY_COMPARE(shown(), "一\n二\n三\n别人的\n");
         QTRY_COMPARE(notice(), QString());
         QTRY_VERIFY(!title().startsWith("●"));
@@ -242,8 +242,8 @@ private slots:
         QTRY_VERIFY(title().startsWith("●"));
         put("a.txt", "又改了\n");
         save();
-        QTRY_VERIFY(notice().contains("在别处改过"));
-        click("editorChoice-1");
+        QTRY_VERIFY(notice().contains("在别处改过") && item("editorChoice-2"));
+        click("editorChoice-2");
         QTRY_COMPARE(content("a.txt"), "2mine一\n二\n三\n");
         QTRY_COMPARE(notice(), QString());
 
@@ -271,6 +271,193 @@ private slots:
         write("5", true);
         QTest::qWait(100);
         QCOMPARE(shown(), "只读\n");
+    }
+
+    // 没有自己的修改时，自动显示别处改过的内容，正在看的地方不动
+    void followsTheFile() {
+        QByteArrayList lines;
+        for (int i = 1; i <= 300; ++i) lines.append("line " + QByteArray::number(i));
+        const auto text = [&] { return lines.join('\n') + "\n"; };
+        put("a.txt", text());
+        put("b.txt", "b\n");
+        open("b.txt");
+        QTRY_COMPARE_WITH_TIMEOUT(shown(), "b\n", 10000);
+        open("a.txt", 150);
+        QTRY_COMPARE(line(), 150);
+        const QString top = "editor.getModel().getLineContent(editor.getVisibleRanges()[0].startLineNumber)";
+        QTest::qWait(300);
+        const QString first = ask(top).toString();
+        QVERIFY2(first.startsWith("line 1"), qPrintable(first));
+        // 上面、光标所在的行和下面各有改动
+        lines.insert(3, "new\nnew\nnew");
+        lines[151] = "// " + lines[151];
+        lines.append("end");
+        put("a.txt", text());
+        QTRY_COMPARE(shown(), QString(text()));
+        QCOMPARE(ask("editor.getModel().getLineContent(editor.getPosition().lineNumber)").toString(), "line 150");
+        QCOMPARE(ask(top).toString(), first);
+        QCOMPARE(title(), path("a.txt"));
+        QCOMPARE(notice(), QString());
+        // 看不见的标签页也一样，切换以后就是新的。大小和修改时间都不变也能发现
+        const QDateTime time = QFileInfo(path("b.txt")).lastModified();
+        put("b.txt", "c\n");
+        QFile b(path("b.txt"));
+        QVERIFY(b.open(QIODevice::ReadWrite) && b.setFileTime(time, QFileDevice::FileModificationTime));
+        b.close();
+        QTRY_VERIFY(ask("files.get('" + path("b.txt") + "').model.getValue()").toString() == "c\n");
+
+        // 有自己的修改时只说明。又改回来，说明就消失
+        const QByteArray before = text();
+        write("mine");
+        put("a.txt", "别人的\n");
+        QTRY_VERIFY2(notice().contains("你的修改还没有保存"), qPrintable(notice()));
+        QVERIFY(shown().startsWith("mineline 1\n"));
+        put("a.txt", before);
+        QTRY_COMPARE(notice(), QString());
+        QVERIFY(title().startsWith("●"));
+        // 别处改成了与自己相同的，就不再是没有保存的
+        put("a.txt", "mine" + before);
+        QTRY_COMPARE(title(), path("a.txt"));
+        QCOMPARE(notice(), QString());
+
+        // 删除后说明，重新出现后显示新的
+        QVERIFY(QFile::remove(path("a.txt")));
+        QTRY_VERIFY2(notice().contains("已经不在了"), qPrintable(notice()));
+        QVERIFY(shown().startsWith("mineline 1\n"));
+        put("a.txt", "又有了\n");
+        QTRY_COMPARE(shown(), "又有了\n");
+        QTRY_COMPARE(notice(), QString());
+
+        // 看不见时不查看，再看见时立即补上
+        const QString here = current();
+        run("cat");
+        QTRY_VERIFY(!editor() || !editor()->isVisible());
+        put("a.txt", "离开以后\n");
+        QTest::qWait(1200);
+        workspace(here)->select();
+        QTRY_VERIFY(editor() && editor()->isVisible());
+        QTRY_COMPARE(shown(), "离开以后\n");
+        QCOMPARE(problem(), QString());
+    }
+
+    // 与别处的内容对比，可以直接修改，然后选用一份
+    void comparesWithTheFile() {
+        const QString theirs = "comparison ? comparison.original.getValue() : ''", mine = "comparison ? comparison.editor.getModifiedEditor().getValue() : ''";
+        const auto start = [&](const QByteArray& other) {
+            put("a.txt", other);
+            QTRY_VERIFY2(notice().contains("在别处改过") && item("editorChoice-2"), qPrintable(notice()));
+            click("editorChoice-0");
+            QTRY_COMPARE(ask(theirs).toString(), QString(other));
+            QTRY_VERIFY(notice().contains("红色只在别处"));
+        };
+        QByteArray text;
+        for (int i = 1; i <= 60; ++i) text += "line " + QByteArray::number(i) + "\n";
+        put("a.txt", text);
+        open("a.txt");
+        QTRY_COMPARE_WITH_TIMEOUT(shown(), QString(text), 10000);
+        write("mine");
+        QTRY_VERIFY(title().startsWith("●"));
+        QByteArray other = text;
+        other.replace("line 40\n", "line 40 改过\n新的一行\n");
+        start(other);
+        QTRY_VERIFY(ask("(comparison.editor.getLineChanges() || []).length").toInt() == 2);
+        QTest::qWait(400);
+        shot("editor-compare");
+        // 对比时别处又有改动，左边随着变化
+        other += "end\n";
+        put("a.txt", other);
+        QTRY_COMPARE(ask(theirs).toString(), QString(other));
+        // 在对比中修改，按 Ctrl+S 保存自己的
+        click("editorPage");
+        ask("comparison.editor.getModifiedEditor().setPosition({ lineNumber: 1, column: 1 }); comparison.editor.getModifiedEditor().focus(); 1");
+        QTest::keyClick(win_, 'z');
+        QTRY_VERIFY(ask(mine).toString().startsWith("zmineline 1\n"));
+        save();
+        QTRY_COMPARE(content("a.txt"), "zmine" + text);
+        QTRY_COMPARE(notice(), QString());
+        QTRY_COMPARE(ask("comparison === null").toBool(), true);
+        QTRY_COMPARE(title(), path("a.txt"));
+        QTest::keyClick(win_, 'y');  // 键盘回到普通的编辑器
+        QTRY_VERIFY(title().startsWith("●"));
+        QTRY_VERIFY(shown().contains('y'));
+
+        // 退出对比，什么都不改变；切换到别的标签页也会退出
+        start("别人的\n");
+        click("editorChoice-2");
+        QTRY_COMPARE(ask("comparison === null").toBool(), true);
+        QVERIFY(notice().contains("在别处改过"));
+        QCOMPARE(content("a.txt"), "别人的\n");
+        QVERIFY(title().startsWith("●"));
+        click("editorChoice-0");
+        QTRY_COMPARE(ask(theirs).toString(), "别人的\n");
+        put("b.txt", "b\n");
+        open("b.txt");
+        QTRY_COMPARE(shown(), "b\n");
+        QCOMPARE(ask("comparison === null").toBool(), true);
+        open("a.txt");
+        QTRY_VERIFY(shown().contains("mine"));
+
+        // 使用别处的
+        start("别人的 2\n");
+        click("editorChoice-1");
+        QTRY_COMPARE(shown(), "别人的 2\n");
+        QTRY_COMPARE(notice(), QString());
+        QTRY_COMPARE(title(), path("a.txt"));
+        QCOMPARE(ask("comparison === null").toBool(), true);
+        QCOMPARE(problem(), QString());
+    }
+
+    // 一段时间看不见以后释放内存，再看见时恢复原来的样子
+    void releasesMemory() {
+        QByteArray text;
+        for (int i = 1; i <= 200; ++i) text += "line " + QByteArray::number(i) + "\n";
+        put("a.txt", text);
+        put("b.txt", "b\n");
+        open("b.txt");
+        QTRY_COMPARE_WITH_TIMEOUT(shown(), "b\n", 10000);
+        open("a.txt", 120);
+        QTRY_COMPARE(line(), 120);
+        QTest::qWait(500);
+        const QString here = current();
+        QPointer<QQuickItem> hidden = editor();
+        const auto ready = [&] { return hidden && hidden->property("ready").toBool(); };
+        hidden->setProperty("releaseAfter", 200);
+        run("cat");
+        const QString other = current();
+        QTRY_VERIFY(!ready());
+        QTest::qWait(300);
+        put("b.txt", "期间改过\n");
+        workspace(here)->select();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
+        QTRY_COMPARE(line(), 120);
+        QCOMPARE(shown(), QString(text));
+        QCOMPARE(tabs(), QStringList({"b.txt", "a.txt"}));
+        QCOMPARE(ask("files.get('" + path("b.txt") + "').model.getValue()").toString(), "期间改过\n");
+        write("ok");
+        QTRY_COMPARE(title(), "● " + path("a.txt"));
+
+        // 有没保存的修改时不释放，因此还能撤销
+        workspace(other)->select();
+        QTRY_VERIFY(findView());
+        QTest::qWait(600);
+        QVERIFY(ready());
+        workspace(here)->select();
+        QTRY_VERIFY(hidden->isVisible());
+        save();
+        QTRY_COMPARE(title(), path("a.txt"));
+
+        // 释放以后 agent 打开其中的文件：再看见时在那一行
+        workspace(other)->select();
+        QTRY_VERIFY(!ready());
+        QString error = "没有应答";
+        CerdrApi::of(engine_.get())->link()->request("panel.open",
+            {{"workspace", here}, {"mod", "editor"}, {"input", QJsonObject{{"file", path("a.txt")}, {"line", 33}}}},
+            [&](const QJsonObject&, const QString& e) { error = e; });
+        QTRY_COMPARE(error, QString());
+        workspace(here)->select();
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
+        QTRY_COMPARE(line(), 33);
+        QCOMPARE(problem(), QString());
     }
 
     void severalFiles() {
@@ -374,8 +561,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(editor()->property("ready").toBool(), 10000);
         QTRY_COMPARE(shown(), "mine一\n二\n三\n");
         // 恢复以后可以保存
-        QTRY_VERIFY(notice().contains("在别处改过") && item("editorChoice-1"));
-        click("editorChoice-1");
+        QTRY_VERIFY(notice().contains("在别处改过") && item("editorChoice-2"));
+        click("editorChoice-2");
         QTRY_COMPARE(content("a.txt"), "mine一\n二\n三\n");
         QTRY_COMPARE(title().left(1) == "●", false);
         QCOMPARE(problem(), QString());

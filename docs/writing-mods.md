@@ -125,6 +125,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `exec({ argv, cwd, timeout }, r => …)` | 在工作区所在的机器上运行命令。`cwd` 默认为工作区的目录，`timeout` 默认 30000 毫秒。结束后 `r` 中有 `code`、`out`、`err`、`truncated`（输出超过 4 MB）；没有运行成功时 `r.error` 是原因。面板关闭后不再回调 |
 | `readFile(path, r => …)` | 读取工作区所在的机器上的文本文件，`path` 是绝对路径。`r` 中有 `text`、`version`（内容的版本，保存时交回）和 `writable`。不能读取时 `r.error` 是原因，`r.code` 是种类：`no_file`（没有）、`not_text`（不是 UTF-8 的文字）、`too_big`（超过 5 MB）或 `failed` |
 | `writeFile({ path, text, version }, r => …)` | 保存。`version` 是读取或上次保存时得到的，新建文件时不写。成功后 `r.version` 是新的版本。这期间别人改过时不写入，`r.code` 是 `changed`，文件已经不在时是 `gone`：先告诉用户，要覆盖时重新读取，再用得到的版本保存 |
+| `watchedFiles` | 要留意的文件（绝对路径的数组，不限于文本文件）。面板看得见时，其中的文件有变化就发出信号 `fileChanged(path)`，最多晚一秒；看不见时不查看，再看见时补上。刚开始留意时每个文件也通知一次。收到后重新读取，再比较 `version`：可能是自己保存的，也可能已经改回来了 |
 | `restart()` | 重新运行面板中已结束的终端 |
 
 ## Cerdr

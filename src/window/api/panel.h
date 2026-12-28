@@ -8,6 +8,8 @@
 #include <QtQml/qqmlregistration.h>
 #include <optional>
 
+#include "file_watch.h"
+#include "server_link.h"
 #include "workspaces.h"
 
 class Panel : public QQuickItem {
@@ -39,6 +41,8 @@ class Panel : public QQuickItem {
     Q_PROPERTY(QString call READ call NOTIFY callChanged)
     // 里面还有调用以外的内容，例如用户自己打开的文件，因此调用结束或者取消以后面板留着
     Q_PROPERTY(bool keepOpen MEMBER keepOpen_ NOTIFY keepOpenChanged)
+    // 要留意的文件（绝对路径）。面板看得见时，其中的文件有变化就发出 fileChanged，最多晚一秒
+    Q_PROPERTY(QStringList watchedFiles READ watchedFiles WRITE setWatchedFiles NOTIFY watchedFilesChanged)
     // 可以保存为 JSON 的状态。重新打开窗口或 mod 更新后交还。修改时要整个重新赋值
     Q_PROPERTY(QVariant savedState READ savedState WRITE setSavedState NOTIFY savedStateChanged)
 public:
@@ -93,6 +97,10 @@ public:
         call_ = c;
         emit callChanged();
     }
+    QStringList watchedFiles() const { return watch_ ? watch_->paths() : QStringList(); }
+    void setWatchedFiles(const QStringList& paths);
+    // 向工作区所在的机器发出请求
+    void request(const QString& method, QJsonObject params, ServerLink::Callback done);
     QVariant savedState() const { return savedState_; }
     void setSavedState(const QVariant& v) {
         const QVariant plain = v.canConvert<QJSValue>() ? v.value<QJSValue>().toVariant() : v;
@@ -104,6 +112,9 @@ public:
 signals:
     // 用户按了“同意”的快捷键。只发给正在请用户确认（edit.confirm）的面板，与点击其中的“同意”按钮相同
     void agreed();
+    // watchedFiles 中的这个文件可能变了，或者已经不在了。开始留意时每个也通知一次。重新读取，再比较版本
+    void fileChanged(const QString& path);
+    void watchedFilesChanged();
     void inputChanged();
     void requestsChanged();
     void focusItemChanged();
@@ -122,7 +133,7 @@ signals:
 private:
     void componentComplete() override;
     void followTerminal();
-    // 向工作区所在的机器发出请求，结果交给 done。面板关闭后不再调用
+    // 与 request 相同，结果交给 mod。面板关闭后不再调用
     void ask(const QString& method, QJsonObject params, const QJSValue& done);
 
     QVariantMap input_;
@@ -137,5 +148,6 @@ private:
     QPointer<TerminalInfo> terminal_;    // 由它得到默认的状态
     QString call_;
     bool keepOpen_ = false;
+    FileWatch* watch_ = nullptr;
     QVariant savedState_;
 };

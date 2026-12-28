@@ -69,6 +69,7 @@
 | `file.read` | `path`（绝对路径）、`machine` | `text`、`version`、`writable`。错误：`no_file`、`not_text`（不是普通文件，或者不是 UTF-8）、`too_big`（超过 5 MB）、`failed`。文件开头的 BOM 不在 `text` 中，保存时照原来的样子加上 |
 | `file.write` | `path`、`text`、`version`（读取时得到的，新建时为空）、`machine` | `version`。现在的内容不是这个版本时不写入，返回错误 `changed`；文件已经不在时是 `gone` |
 | `file.kinds` | `paths`（绝对路径的数组）、`machine` | `kinds`：依次说明每个路径是 `file`、`folder`，还是空（不存在，或者是管道等别的东西）。符号链接看它指向的 |
+| `file.stamps` | `paths`（绝对路径的数组）、`machine` | `stamps`：每个文件一段文字，文件有变化时随之变化，不存在时为空。只看时间、大小和编号，不读取内容。窗口每秒查看一次正在显示的文件 |
 | `call.start` | `function`、`input`、`with`（指定 mod）、`term`（发起的终端）、`folder`（没有任何工作区时使用） | `call`：调用编号 |
 | `call.wait` | `call` | 结束后才应答，见“功能调用”。可以多次等待 |
 | `call.cancel` | `call` | |

@@ -7,10 +7,12 @@ FocusScope {
     property string text
     property var choices: []  // 每项有 text 和 action。第一个是默认的，最后一个是什么也不做
     property int chosen: 0
+    // 面板较窄时，按钮放在文字下面
+    readonly property bool narrow: width - buttons.width - 32 < Math.min(label.implicitWidth, 260)
 
     onChoicesChanged: chosen = 0
     visible: text !== ""
-    implicitHeight: visible ? Math.max(label.implicitHeight, buttons.height) + 12 : 0
+    implicitHeight: !visible ? 0 : narrow ? label.height + buttons.height + 20 : Math.max(label.height, buttons.height) + 12
 
     Keys.onPressed: e => {
         e.accepted = true
@@ -27,7 +29,9 @@ FocusScope {
     Text {
         id: label
         objectName: "editorNotice"
-        anchors { left: parent.left; leftMargin: 12; right: buttons.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+        x: 12
+        y: root.narrow ? 6 : (root.height - height) / 2
+        width: root.width - 24 - (root.narrow ? 0 : buttons.width + 8)
         text: root.text
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
@@ -36,7 +40,8 @@ FocusScope {
     }
     Row {
         id: buttons
-        anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+        x: root.width - width - 8
+        y: root.narrow ? root.height - height - 6 : (root.height - height) / 2
         spacing: 6
         Repeater {
             model: root.choices

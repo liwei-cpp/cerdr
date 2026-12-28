@@ -19,10 +19,14 @@ Panel {
     property int handled: 0       // 处理过的 requests
     property bool saved: false    // 这次调用中保存过
     property string finished: ""  // 已经报告完成的调用
+    property var compared: null   // 正在与别处改过的内容对比的文件
+    property int releaseAfter: 5 * 60 * 1000  // 看不见这么多毫秒以后，释放网页占用的内存
+    property var asleep: []       // 释放时打开着的文件，再看见时重新载入
 
     // agent 在等用户改完的那个文件
     readonly property var wanted: call !== "" && call !== finished ? find(input.file) : null
     readonly property var changed: files.filter(f => f.dirty)
+    readonly property bool comparing: compared !== null
 
     title: current ? (current.dirty ? "● " : "") + shortName(current.path) + (current.readOnly ? qsTr("（只读）") : "") : ""
     focusItem: asking ? notice : web
@@ -30,6 +34,12 @@ Panel {
     dirtyReason: changed.length === 1 ? qsTr("“%1”有还没有保存的修改").arg(changed[0].name)
                                       : qsTr("%1 个文件有还没有保存的修改").arg(changed.length)
     keepOpen: files.some(f => f.mine || f.dirty)
+    watchedFiles: files.map(f => f.path)
+    onFileChanged: path => {
+        const file = find(path)
+        if (file) refresh(file, 0)
+    }
+    onComparingChanged: if (!comparing) tell("endCompare")
 
     Component.onCompleted: {
         const s = savedState || {}
@@ -45,6 +55,7 @@ Panel {
     Component {
         id: fileType
         QtObject {
+            id: file
             property string path
             readonly property string name: path.split("/").pop()
             property string version      // 修改是从哪个版本开始的，保存时交回
@@ -57,6 +68,8 @@ Panel {
             property var then: null      // 保存成功以后做什么
             property string trouble: ""  // changed（在别处改过）、gone（已经删除）或 failed
             property string message: ""
+            property string theirs: ""   // 别处改过以后的版本，已经不在时为空
+            onTroubleChanged: if (trouble !== "changed" && root.compared === file) root.compared = null
         }
     }
 
@@ -91,7 +104,9 @@ Panel {
     function show(file, line) {
         note = ""
         asking = null
+        compared = null
         current = file
+        if (line > 0 && !ready) file.at = { line }  // 网页载入以后，打开时转到这里
         tell("show", file.path, line || 0)
         Qt.callLater(remember)
     }
@@ -110,8 +125,10 @@ Panel {
             if (r.error !== "") {
                 file.trouble = r.code === "no_file" ? "gone" : "failed"
                 file.message = r.error
+                file.theirs = ""
             } else if (file.unsaved !== null && r.version !== file.version) {
                 file.trouble = "changed"
+                file.theirs = r.version
             } else {
                 file.version = r.version
             }
@@ -120,21 +137,29 @@ Panel {
             if (file === current) tell("show", file.path, 0)
         })
     }
-    // 又打开了一次，这期间可能在别处改过
+    // 可能在别处改过。没有自己的修改时换成新的内容，否则由用户决定
     function refresh(file, line) {
         readFile(file.path, r => {
             if (!files.includes(file) || file.saving) return
-            if (r.code === "no_file") file.trouble = "gone"
-            else if (r.error !== "" || r.version === file.version) return
-            else if (file.dirty) file.trouble = "changed"
-            else take(file, r, line)
+            if (r.code === "no_file") {
+                file.trouble = "gone"
+                file.theirs = ""
+            } else if (r.error !== "") return
+            else if (r.version === file.version) {  // 没有变，或者又改回来了
+                if (file.trouble !== "failed") file.trouble = ""
+            } else take(file, r, file.dirty && r.text !== file.unsaved, line)
         })
     }
-    function take(file, r, line) {
-        file.version = r.version
-        file.trouble = ""
-        tell("replace", file.path, r.text)
+    // keep：不能换掉用户的修改。用户可能正在输入，这里还不知道，因此最后由网页判断（host.taken 或 conflict）
+    function take(file, r, keep, line) {
+        if (keep) return conflict(file, r.version, r.text)
+        tell("replace", file.path, r.text, r.version, r.text === file.unsaved)
         if (line > 0) tell("show", file.path, line)
+    }
+    function conflict(file, version, text) {
+        file.trouble = "changed"
+        file.theirs = version
+        if (file === compared) tell("compare", file.path, text)
     }
 
     // ---- 保存 ----
@@ -151,6 +176,7 @@ Panel {
             if (r.error !== "") {
                 file.trouble = r.code === "changed" || r.code === "gone" ? r.code : "failed"
                 file.message = r.error
+                if (file.trouble !== "failed") refresh(file, 0)
                 return
             }
             file.version = r.version
@@ -160,26 +186,50 @@ Panel {
             Qt.callLater(remember)
         })
     }
-    // 用户看到了说明，仍然要保存自己的
+    // 用户看到了说明，仍然要保存自己的。如果又有了新的改动，不会覆盖，而是再次说明
     function overwrite(file) {
-        readFile(file.path, r => {
-            if (r.error !== "" && r.code !== "no_file") {
-                file.trouble = "failed"
-                file.message = r.error
-                return
-            }
-            file.version = r.version || ""
-            save(file)
-        })
+        file.version = file.theirs
+        save(file)
     }
     function useTheirs(file) {
         readFile(file.path, r => {
-            if (r.code === "no_file") file.trouble = "gone"
-            else if (r.error !== "") {
+            if (r.code === "no_file") {
+                file.trouble = "gone"
+                file.theirs = ""
+            } else if (r.error !== "") {
                 file.trouble = "failed"
                 file.message = r.error
-            } else take(file, r, 0)
+            } else tell("replace", file.path, r.text, r.version, true)
         })
+    }
+    // 在同一处显示两份内容的不同
+    function compare(file) {
+        readFile(file.path, r => {
+            if (file !== current || file.trouble !== "changed" || r.error !== "") return
+            compared = file
+            conflict(file, r.version, r.text)
+            if (activeFocus) web.forceActiveFocus()
+        })
+    }
+
+    // ---- 释放内存 ----
+    // 有没保存的修改时不释放：内容不会丢，但是不能再撤销
+    Timer {
+        interval: root.releaseAfter
+        running: !root.visible && root.ready && root.changed.length === 0 && root.call === ""
+        onTriggered: {
+            root.ready = false
+            root.compared = null
+            root.asleep = root.files
+            web.lifecycleState = WebEngineView.LifecycleState.Discarded
+        }
+    }
+    onVisibleChanged: {
+        if (!visible || asleep.length === 0) return
+        const before = asleep.filter(f => files.includes(f))
+        asleep = []
+        web.lifecycleState = WebEngineView.LifecycleState.Active  // 重新载入网页
+        before.forEach(load)
     }
 
     // ---- 关闭 ----
@@ -220,11 +270,6 @@ Panel {
     function shortName(path) {
         const base = workspace ? workspace.folder + "/" : "/"
         return path.startsWith(base) ? path.slice(base.length) : Cerdr.shortPath(path)
-    }
-    // 标签页上的名称，有同名的时加上所在的目录
-    function label(file) {
-        const parts = file.path.split("/")
-        return files.some(f => f !== file && f.name === file.name) ? parts.slice(-2).join("/") : file.name
     }
     function tell(what, ...values) {
         const code = "page." + what + "(" + values.map(v => JSON.stringify(v)).join(",") + ")"
@@ -282,7 +327,24 @@ Panel {
         function mixed(path) {
             root.note = qsTr("“%1”混用了几种换行符，保存后会统一成一种").arg(path.split("/").pop())
         }
-        function saveCurrent() { if (root.current) root.save(root.current) }
+        // 网页已经换成新的内容
+        function taken(path, version) {
+            const file = root.find(path)
+            if (!file) return
+            file.version = version
+            file.trouble = ""
+            Qt.callLater(root.remember)
+        }
+        // 用户刚刚改过，没有换
+        function conflict(path, version) {
+            const file = root.find(path)
+            if (file) root.conflict(file, version, null)
+        }
+        // 对比时用户已经看过别处的改动，因此保存就是选用自己的
+        function saveCurrent() {
+            if (root.comparing) root.overwrite(root.current)
+            else if (root.current) root.save(root.current)
+        }
         function save(path, text, id) {
             const file = root.find(path)
             if (file) root.write(file, text, id)
@@ -308,68 +370,14 @@ Panel {
     }
 
     // ---- 界面 ----
-    ListView {
+    Tabs {
         id: tabs
         objectName: "editorTabs"
-        visible: root.files.length > 1
         anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 6 }
-        height: visible ? 30 : 0
-        orientation: ListView.Horizontal
-        boundsBehavior: Flickable.StopAtBounds
-        clip: true
-        spacing: 2
-        model: root.files
-        currentIndex: root.files.indexOf(root.current)  // 太多时滚动到它
-        highlightMoveDuration: 0
-        delegate: Item {
-            id: tab
-            required property var modelData
-            readonly property bool shown: modelData === root.current
-            objectName: "editorTab-" + modelData.name
-            width: Math.min(260, name.x + name.implicitWidth + 28)
-            height: tabs.height
-            Rectangle {
-                anchors { fill: parent; topMargin: 3; bottomMargin: 3 }
-                radius: 4
-                color: tab.shown ? Cerdr.theme.accentBackground : over.hovered ? Cerdr.theme.raised : "transparent"
-            }
-            HoverHandler { id: over }
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                onClicked: e => {
-                    if (e.button === Qt.MiddleButton) root.closeFile(tab.modelData)
-                    else root.show(tab.modelData)
-                }
-            }
-            Text {
-                id: name
-                x: 10
-                width: tab.width - x - 28
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.label(tab.modelData)
-                textFormat: Text.PlainText
-                elide: Text.ElideMiddle
-                color: tab.modelData.trouble !== "" ? Cerdr.theme.waiting : tab.shown ? Cerdr.theme.textStrong : Cerdr.theme.text
-                font.pixelSize: Cerdr.theme.fontSize
-            }
-            Text {  // 有没保存的修改时是圆点，鼠标移上来变成 ✕
-                objectName: "editorTabClose-" + tab.modelData.name
-                anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                width: 16
-                horizontalAlignment: Text.AlignHCenter
-                visible: tab.modelData.dirty || over.hovered || tab.shown
-                text: tab.modelData.dirty && !cross.containsMouse ? "●" : "✕"
-                color: cross.containsMouse ? Cerdr.theme.textStrong : Cerdr.theme.textDim
-                font.pixelSize: Cerdr.theme.smallFontSize
-                MouseArea {
-                    id: cross
-                    anchors { fill: parent; margins: -4 }
-                    hoverEnabled: true
-                    onClicked: root.closeFile(tab.modelData)
-                }
-            }
-        }
+        files: root.files
+        current: root.current
+        onChosen: file => root.show(file)
+        onClosed: file => root.closeFile(file)
     }
     Notice {
         id: notice
@@ -383,7 +391,8 @@ Panel {
         } })
         text: root.asking ? qsTr("“%1”有还没有保存的修改。").arg(root.asking.name)
             : root.files.length > 0 && root.note !== "" ? root.note
-            : trouble === "changed" ? qsTr("这个文件在别处改过了。使用新的内容以后，还可以撤销，回到你的修改。")
+            : root.comparing ? qsTr("红色只在别处的内容中，绿色只在你的内容中，可以直接修改。")
+            : trouble === "changed" ? qsTr("这个文件在别处改过了，你的修改还没有保存。")
             : trouble === "gone" ? qsTr("这个文件已经不在了。")
             : trouble === "failed" ? file.message : ""
         choices: root.asking ? [
@@ -391,8 +400,13 @@ Panel {
             { text: qsTr("不保存"), action: () => { const f = root.asking; root.answered(); root.drop(f) } },
             { text: qsTr("取消"), action: () => root.answered() }
         ] : root.note !== "" ? [ok]
-          : trouble === "changed" ? [
-            { text: qsTr("使用新的内容"), action: () => root.useTheirs(file) },
+          : root.comparing ? [
+            { text: qsTr("保存我的"), action: () => root.overwrite(file) },
+            { text: qsTr("使用别处的"), action: () => root.useTheirs(file) },
+            { text: qsTr("退出对比"), action: () => root.compared = null }
+        ] : trouble === "changed" ? [
+            { text: qsTr("查看对比"), action: () => root.compare(file) },
+            { text: qsTr("使用别处的"), action: () => root.useTheirs(file) },
             { text: qsTr("用我的覆盖"), action: () => root.overwrite(file) }
         ] : trouble === "gone" ? [
             { text: qsTr("重新建立"), action: () => root.overwrite(file) },
@@ -422,6 +436,7 @@ Panel {
         onRenderProcessTerminated: {
             root.ready = false
             root.waiting = []
+            root.compared = null
             root.files.forEach(f => { f.saving = false; f.then = null })
             if (++root.crashes > 3) return root.note = qsTr("编辑器的网页多次意外结束，已经不再重新载入。没有保存的修改还在，重新打开窗口后可以继续")
             Qt.callLater(() => {
@@ -442,39 +457,12 @@ Panel {
         color: Cerdr.theme.textDim
         font.pixelSize: Cerdr.theme.fontSize
     }
-    // agent 在等用户改完
-    Rectangle {
+    Request {
         id: request
         objectName: "editorRequest"
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        visible: root.wanted !== null
-        height: visible ? 44 : 0
-        color: Cerdr.theme.sidebar
-        Text {
-            anchors { left: parent.left; leftMargin: 12; right: done.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
-            text: root.wanted ? qsTr("agent 在等你改完“%1”").arg(root.wanted.name) : ""
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            color: Cerdr.theme.text
-            font.pixelSize: Cerdr.theme.fontSize
-        }
-        Row {
-            id: done
-            anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-            spacing: 6
-            TextButton {
-                objectName: "editorSaveAndFinish"
-                visible: root.wanted !== null && root.wanted.dirty
-                primary: true
-                text: qsTr("保存并完成")
-                onClicked: root.save(root.wanted, root.finish)
-            }
-            TextButton {
-                objectName: "editorFinish"
-                primary: root.wanted !== null && !root.wanted.dirty
-                text: root.wanted && root.wanted.dirty ? qsTr("不保存，直接完成") : qsTr("完成")
-                onClicked: root.finish()
-            }
-        }
+        file: root.wanted
+        onSaveAndFinish: root.save(root.wanted, root.finish)
+        onFinish: root.finish()
     }
 }

@@ -5,11 +5,14 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src file: data: blob:; form-action 'none'">
 <style>
-  html, body, #editor { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  html, body, #editor, #comparison { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  #comparison { position: absolute; top: 0; left: 0; }
+  #comparison[hidden] { display: none; }
 </style>
 </head>
 <body>
 <div id="editor"></div>
+<div id="comparison" hidden></div>
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
 <!-- 语言包要在 loader.js 之前作为普通脚本载入。写在 require 的配置里时不会启动，也不报错 -->
 <script src="monaco/vs/nls/lang/zh-cn.js"></script>

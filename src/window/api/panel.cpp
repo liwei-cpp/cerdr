@@ -55,12 +55,29 @@ void Panel::writeFile(const QVariantMap& what, const QJSValue& done) {
     ask("file.write", QJsonObject::fromVariantMap(what), done);
 }
 
-void Panel::ask(const QString& method, QJsonObject p, const QJSValue& done) {
+void Panel::setWatchedFiles(const QStringList& paths) {
+    if (paths == watchedFiles()) return;
+    if (!watch_) {
+        watch_ = new FileWatch(this);
+        connect(watch_, &FileWatch::changed, this, [this](const QString& path) {
+            const Watchdog::Turn turn(this);
+            emit fileChanged(path);
+        });
+    }
+    watch_->setPaths(paths);
+    emit watchedFilesChanged();
+}
+
+void Panel::request(const QString& method, QJsonObject p, ServerLink::Callback done) {
     CerdrApi* api = CerdrApi::of(this);
     if (!api) return;
     const WorkspaceInfo* w = workspace_ ? workspace_.data() : api->workspaces()->current();
     if (w && !p.contains("machine")) p["machine"] = w->machine();
-    api->link()->request(method, p, [self = QPointer(this), done](const QJsonObject& ok, const QString& error) {
+    api->link()->request(method, p, std::move(done));
+}
+
+void Panel::ask(const QString& method, QJsonObject p, const QJSValue& done) {
+    request(method, p, [self = QPointer(this), done](const QJsonObject& ok, const QString& error) {
         // 面板关闭后，回调中用到的内容已经失效
         if (!self) return;
         const Watchdog::Turn turn(self);

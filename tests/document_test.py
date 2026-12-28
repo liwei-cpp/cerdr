@@ -151,4 +151,34 @@ def test_kinds(new):
         assert ask(bad)["code"] == "bad_request", bad
 
 
+def test_stamps(new):
+    """文件有任何变化时随之变化，没有变化时不变；不存在时为空"""
+    p = Place(new())
+    p.put("a", "x")
+    ask = lambda *names: p.c.req("file.stamps", machine=MACHINE, paths=[p.path(n) for n in names])["stamps"]
+    first, none = ask("a", "none")
+    assert first and none == "" and ask("a") == [first]
+    seen = {first}
+
+    def changed(why):
+        [now] = ask("a")
+        assert now and now not in seen, why
+        seen.add(now)
+    p.put("a", "y")
+    changed("大小相同")
+    os.utime(p.path("a"), (1, 1))
+    p.put("b", "z")
+    os.utime(p.path("b"), (1, 1))
+    changed("时间")
+    os.replace(p.path("b"), p.path("a"))
+    changed("换成另一个文件，大小和修改时间都相同")
+    os.chmod(p.path("a"), 0o400)
+    changed("权限")
+    os.remove(p.path("a"))
+    assert ask("a") == [""]
+    assert p.c.req("file.stamps", machine=MACHINE, paths=["a", ""])["stamps"] == ["", ""]
+    for bad in ("x", [1], None):
+        assert p.c.req("file.stamps", machine=MACHINE, paths=bad)["code"] == "bad_request", bad
+
+
 main(globals())
