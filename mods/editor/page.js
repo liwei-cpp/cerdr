@@ -278,6 +278,7 @@ function start() {
     // 对比时也有效，因此不只登记在一个编辑器上
     const { KeyMod: mod, KeyCode: key } = monaco;
     const keys = [[key.KeyS, () => host.saveCurrent()], [key.KeyW, () => host.closeFile()],
+                  [key.KeyP, () => host.find()],
                   [key.PageDown, () => host.step(1)], [key.PageUp, () => host.step(-1)]];
     keys.forEach(([code, run], i) => {
         monaco.editor.registerCommand("cerdr." + i, run);

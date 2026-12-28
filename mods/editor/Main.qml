@@ -357,6 +357,7 @@ Panel {
         }
         function closeFile() { if (root.current) root.closeFile(root.current) }
         function step(by) { root.step(by) }
+        function find() { Cerdr.call("file.open", root.workspace ? { folder: root.workspace.folder } : {}) }
     }
 
     readonly property string font: '"' + Cerdr.theme.terminalFont + '", monospace'
@@ -450,7 +451,9 @@ Panel {
         visible: root.files.length === 0 && root.call === ""
         anchors.centerIn: parent
         width: Math.min(420, parent.width - 48)
-        text: root.note !== "" ? root.note : qsTr("按住 Ctrl 点击终端里的文件名，就在这里打开它。")
+        readonly property string keys: Cerdr.shortcuts["file.open"] || ""
+        text: root.note !== "" ? root.note
+            : (keys ? qsTr("按 %1 按名称查找文件，或者").arg(keys) : "") + qsTr("按住 Ctrl 点击终端里的文件名，就在这里打开它。")
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         horizontalAlignment: Text.AlignHCenter

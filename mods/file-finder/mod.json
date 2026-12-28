@@ -1,0 +1,8 @@
+{
+  "id": "file-finder",
+  "title": "按名称打开文件",
+  "main": "Main.qml",
+  "provides": ["file.open"],
+  "area": "main",
+  "scope": "window"
+}

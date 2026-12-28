@@ -104,7 +104,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 
 - 工具栏右边的 `⋯`，或 Ctrl+Shift+P：列出全部 mod，在当前工作区中打开。最近使用的有自己的按钮，再按一次关闭。它能做的事已经有另一个 mod 在做时，会换成它，不会打开两个。
 - 新建菜单（Ctrl+Shift+N）的“更多…”：列出同样的 mod，以选中的为主体新建工作区。常用的可以直接显示在菜单中：在 `~/.config/cerdr/settings.json` 的 `newMenu` 中加一项 `{ "title": "PDF", "mod": "pdf-reader" }`。
-- 快捷键：在 `~/.config/cerdr/triggers.json` 中加一条规则，例如 `{ "on": "key:ctrl+shift+o", "call": "pdf.view", "input": { "file": "/path/a.pdf" } }`。
+- 快捷键：在 `~/.config/cerdr/triggers.json` 中加一条规则，例如 `{ "on": "key:ctrl+shift+y", "call": "pdf.view", "input": { "file": "/path/a.pdf" } }`。
 
 ## Panel
 

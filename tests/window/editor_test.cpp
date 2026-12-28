@@ -460,6 +460,214 @@ private slots:
         QCOMPARE(problem(), QString());
     }
 
+    // 按名称查找并打开，编辑器里也可以按 Ctrl+P
+    void findsFiles() {
+        const auto git = [&](const QStringList& args) {
+            QProcess p;
+            p.setWorkingDirectory(folder_);
+            p.start("git", QStringList{"-c", "user.name=t", "-c", "user.email=t@example.com"} + args);
+            QVERIFY(p.waitForFinished(5000) && p.exitCode() == 0);
+        };
+        const auto found = [&] {
+            QStringList names;
+            if (QQuickItem* list = item("foundFiles")) {
+                for (QQuickItem* i : allItems(list))
+                    if (i->objectName().startsWith("found-")) names.append(i->property("index").toString() + " " + i->objectName().mid(6));
+                std::ranges::sort(names);
+            }
+            return names;
+        };
+        const auto keys = [&](const char* text) {
+            for (const char* c = text; *c; ++c) QTest::keyClick(win_, *c);
+        };
+        const auto finder = [&] { return item("fileFilter") && item("fileFilter")->hasActiveFocus(); };
+        QByteArray lines;
+        for (int i = 1; i <= 100; ++i) lines += "line " + QByteArray::number(i) + "\n";
+        for (const char* name : {"src/server/main.cpp", "src/window/main.cpp", "src/window/PanelArea.qml", "docs/说明 一.md", "gone.txt"}) put(name, lines);
+        put(".gitignore", "out/\n");
+        git({"init", "-q"});
+        git({"add", "."});
+        git({"commit", "-qm", "1"});
+        put("out/main.cpp", "不列出\n");
+        put("src/new.h", "new\n");
+        put("src/window/main.cpp", lines + "end\n");
+        QVERIFY(QFile::remove(path("gone.txt")));
+
+        // 在子目录中也查找整个项目。先列出有改动的
+        const QString shell = current();
+        type("cd '" + path("docs") + "'");
+        QTRY_COMPARE(info(shell)->cwd(), path("docs"));
+        QTest::keyClick(win_, Qt::Key_O, kCtrlShift);
+        QTRY_VERIFY(finder());
+        QTRY_COMPARE(found(), QStringList({"0 src/window/main.cpp", "1 src/new.h", "2 .gitignore", "3 docs/说明 一.md",
+                                           "4 src/server/main.cpp", "5 src/window/PanelArea.qml"}));
+        QTRY_VERIFY2(textOf("findingIn").endsWith(" · 6 个文件"), qPrintable(textOf("findingIn")));
+        shot("finder");
+        // 有改动的在前，几个词都要符合，也可以只写几个字母
+        keys("main");
+        QTRY_COMPARE(found(), QStringList({"0 src/window/main.cpp", "1 src/server/main.cpp"}));
+        shot("finder-main");
+        keys(" ser");
+        QTRY_COMPARE(found(), QStringList({"0 src/server/main.cpp"}));
+        item("fileFilter")->setProperty("text", "pare");
+        QTRY_COMPARE(found(), QStringList({"0 src/window/PanelArea.qml"}));
+        item("fileFilter")->setProperty("text", "");
+        keys("zzz");
+        QTRY_COMPARE(found(), QStringList());
+        QTest::keyClick(win_, Qt::Key_Return);  // 没有找到时不做什么
+        QTest::qWait(100);
+        QVERIFY(finder());
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("fileFinder") && findView() && view_->hasActiveFocus());
+        QVERIFY(!editor());
+
+        // 上下键选择，回车打开到指定的行
+        QTest::keyClick(win_, Qt::Key_O, kCtrlShift);
+        QTRY_VERIFY(finder());
+        QTRY_COMPARE(found().size(), 6);
+        keys("main.cpp:42");
+        QTRY_COMPARE(found().size(), 2);
+        QTest::keyClick(win_, Qt::Key_Down);
+        QTest::keyClick(win_, Qt::Key_Down);  // 已经是最后一个
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_VERIFY(!item("fileFinder") && editor());
+        QTRY_COMPARE_WITH_TIMEOUT(shown(), QString(lines), 10000);
+        QTRY_COMPARE(line(), 42);
+        QCOMPARE(title(), path("src/server/main.cpp"));
+
+        // 在编辑器中按 Ctrl+P，查找的是工作区所在的项目；用鼠标选择。取消后回到编辑器
+        click("editorPage");
+        QTRY_VERIFY(ask("document.hasFocus()").toBool());
+        QTest::keyClick(win_, Qt::Key_P, Qt::ControlModifier);
+        QTRY_VERIFY(finder());
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("fileFinder"));
+        QTRY_VERIFY(ask("document.hasFocus()").toBool());
+        CerdrApi::of(engine_.get())->call("file.open", {{"folder", path("src")}});
+        QTRY_VERIFY(finder() && item("found-docs/说明 一.md"));
+        click("found-docs/说明 一.md");
+        QTRY_COMPARE(title(), "说明 一.md");  // 工作区在 docs 目录
+        QTRY_COMPARE(tabs().size(), 2);
+
+        // 不在 git 仓库中的目录，不列出隐藏的；目录不存在时说明原因
+        const QString plain = QFileInfo(dir_.path()).canonicalFilePath() + "/plain";
+        QVERIFY(QDir().mkpath(plain + "/a/.hidden") && QDir().mkpath(plain + "/node_modules"));
+        for (const char* name : {"/a/one.txt", "/two.txt", "/a/.hidden/x.txt", "/.y.txt", "/node_modules/z.txt"}) {
+            QFile f(plain + name);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+        }
+        CerdrApi::of(engine_.get())->call("file.open", {{"folder", plain}});
+        QTRY_VERIFY(finder());
+        QTRY_COMPARE(found().size(), 2);
+        QVERIFY(item("found-a/one.txt") && item("found-two.txt"));
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("fileFinder"));
+        CerdrApi::of(engine_.get())->call("file.open", {{"folder", plain + "/none"}});
+        QTRY_VERIFY(finder());
+        QTRY_VERIFY(!item("fileFinder")->property("problem").toString().isEmpty());
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("fileFinder"));
+        findView();
+        view_->forceActiveFocus();
+        type("cd /");
+        QCOMPARE(problem(), QString());
+    }
+
+    // 从审阅里打开文件，改过以后审阅里说明又有改动
+    void opensFromReview() {
+        const auto git = [&](const QStringList& args) {
+            QProcess p;
+            p.setWorkingDirectory(folder_);
+            p.start("git", QStringList{"-c", "user.name=t", "-c", "user.email=t@example.com"} + args);
+            QVERIFY(p.waitForFinished(5000) && p.exitCode() == 0);
+        };
+        QByteArray lines;
+        for (int i = 1; i <= 60; ++i) lines += "line " + QByteArray::number(i) + "\n";
+        put("src/a.txt", lines);
+        put("gone.txt", "gone\n");
+        git({"init", "-q"});
+        git({"add", "."});
+        git({"commit", "-qm", "1"});
+        QByteArray now = lines;
+        now.replace("line 40\n", "changed 40\nnew 41\n").replace("line 45\n", "");
+        put("src/a.txt", now);
+        QVERIFY(QFile::remove(path("gone.txt")));
+        openPanel({{"function", "diff.view"}, {"input", QJsonObject{{"repo", path("src")}}}});
+        QTRY_VERIFY(item("review"));
+        QTRY_VERIFY2(textOf("about").startsWith("2 个文件"), qPrintable(textOf("about")));
+        QTest::qWait(100);
+
+        // 其中一行在画面上的元素
+        const auto part = [&](const QString& name, const QString& text) -> QQuickItem* {
+            for (QQuickItem* i : allItems(item("changes"))) {
+                if (i->objectName() != name || !i->isVisible()) continue;
+                for (QQuickItem* row = i; row; row = row->parentItem()) {
+                    const QVariantMap about = row->property("modelData").toMap();
+                    if (about.isEmpty()) continue;
+                    if (about["text"].toString() == text || (name == "openFile" && about["file"].toString() == text)) return i;
+                    break;
+                }
+            }
+            return nullptr;
+        };
+        const auto seen = [&](QQuickItem* i) {  // 整个在看得见的范围里
+            QQuickItem* list = item("changes");
+            const double y = i ? i->mapToItem(list, {0, 0}).y() : -1;
+            return y >= 0 && y + i->height() <= list->height();
+        };
+        const auto press = [&](QQuickItem* i) {
+            QVERIFY(i);
+            for (QQuickItem* row = i; row; row = row->parentItem())
+                if (row->property("review").isValid() && !seen(i))
+                    QMetaObject::invokeMethod(item("changes"), "positionViewAtIndex", row->property("index").toInt(), 1);
+            QTest::qWait(50);
+            QVERIFY(seen(i));
+            QTest::mouseClick(win_, Qt::LeftButton, {}, i->mapToScene({i->width() / 2, i->height() / 2}).toPoint());
+        };
+        // 点击行号，打开到这一行，不会同时写意见。改动前的行转到改动后的位置
+        QVERIFY(!part("openFile", "gone.txt"));  // 已经删除的不能打开
+        QVERIFY(part("openFile", "src/a.txt"));
+        QTest::mouseMove(win_, part("lineNumbers", "new 41")->mapToScene({20, 5}).toPoint());
+        QTRY_COMPARE(win_->cursor().shape(), Qt::PointingHandCursor);
+        QTest::qWait(100);
+        shot("review-open");
+        press(part("lineNumbers", "new 41"));
+        QTRY_VERIFY(editor());
+        QCOMPARE(item("review")->property("editing").toString(), QString());
+        QTRY_COMPARE_WITH_TIMEOUT(shown(), QString(now), 10000);
+        QTRY_COMPARE(line(), 41);
+        QCOMPARE(title(), path("src/a.txt"));
+        QTest::qWait(200);
+        QTRY_VERIFY(seen(part("lineNumbers", "new 41")));  // 编辑器占去一半，刚才那一行仍然看得见
+        shot("review-and-editor");
+        QTRY_VERIFY(part("lineNumbers", "line 45"));
+        press(part("lineNumbers", "line 45"));
+        QTRY_COMPARE(line(), 46);
+        press(part("openFile", "src/a.txt"));  // 第一处改动
+        QTRY_COMPARE(line(), 40);
+
+        // 保存以后，审阅里说明又有改动，刷新后消失
+        QTest::qWait(1200);
+        QCOMPARE(textOf("refresh"), "刷新");
+        write("mine");
+        save();
+        QTRY_COMPARE(content("src/a.txt"), "mine" + now);
+        QTRY_COMPARE(textOf("refresh"), "又有改动，刷新");
+        click("refresh");
+        QTRY_COMPARE(textOf("refresh"), "刷新");
+        QTRY_VERIFY(part("lineNumbers", "mineline 1"));
+        QTest::qWait(1300);
+        QCOMPARE(textOf("refresh"), "刷新");
+        put("src/a.txt", lines);  // 改回原来的内容，刷新后不再列出
+        QTRY_COMPARE(textOf("refresh"), "又有改动，刷新");
+        click("refresh");
+        QTRY_VERIFY2(textOf("about").startsWith("1 个文件"), qPrintable(textOf("about")));
+        QVERIFY(!part("openFile", "src/a.txt"));
+        QMetaObject::invokeMethod(item("review"), "close");
+        QTRY_VERIFY(!item("review"));
+        QCOMPARE(problem(), QString());
+    }
+
     void severalFiles() {
         put("one/x.txt", "1\n");
         put("two/x.txt", "2\n");

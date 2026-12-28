@@ -70,6 +70,8 @@ build/bin/cerdr                       # 打开窗口
 - 隐藏的 QML 元素仍会保留键盘焦点。焦点归谁由 `Main.qml` 的 `checkFocus` 统一处理。
 - 删除 mod 的界面前先删除它的 QQmlContext，否则删除过程中绑定会读到空的 `parent`，输出大量警告。
 - 刚建立的界面要到下一帧才排好位置，这之前各项都在同一个地方，测试点击前要等。
+- QML 的 JS 引擎里，`Set` 和 `Map` 是逐个比较的，2 万项要 3.5 秒。数量多时用 `Object.create(null)`。Node 中没有这个问题，因此速度要用 `/usr/lib64/qt6/bin/qml` 测量；其中 `console.log` 不显示，用 `console.warn`。
+- mod 的属性不能叫 `top`、`left`、`state` 等 Qt 元素自带的名字，会没有作用，只在输出中有一行警告。
 - 测试不能真的出声：后台程序用 `PATH` 中的 `pw-play` 播放，测试在最前面放了假的。手工启动测试用的后台程序时，也要这样做，或者在设置中写 `"sounds": false`。
 - QTRY_* 每次等待约 50 毫秒，不能用来测量时间。
 - 刚关闭的面板可能还没有删除，`used` 仍指向它；要用 `activeHost()`，不能直接把焦点交给 `used`。

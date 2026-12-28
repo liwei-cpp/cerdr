@@ -25,16 +25,18 @@ function command(repo, base) {
     return { argv: ["sh", "-c", script, "sh", base], cwd: repo, timeout: 60000 }
 }
 
-// 返回 { files, rows, last }，last 是最大的行号。rows 是从上到下的各行，kind 为 file、hunk、line 或 note
+// 返回 { root, files, rows, last }，root 是仓库的根目录，last 是最大的行号。
+// files 的 gone 表示不能打开：已经删除，或者是一个子模块。
+// rows 是从上到下的各行，kind 为 file、hunk、line 或 note。line 的 at 是打开文件时转到哪一行
 function parse(out) {
     const start = out.indexOf("\n") + 1, end = out.indexOf("\0\0", start)
-    const files = [], rows = []
-    if (end < 0) return { files: files, rows: rows, last: 0 }
+    const files = [], rows = [], root = out.slice(0, start - 1)
+    if (end < 0) return { root: root, files: files, rows: rows, last: 0 }
     const names = out.slice(start, end).split("\0")
     for (let i = 0; i < names.length; ++i) {
         const parts = names[i].split("\t")
         if (parts.length < 3) continue
-        const f = { path: parts.slice(2).join("\t"), from: "", added: parseInt(parts[0]) || 0, removed: parseInt(parts[1]) || 0, row: -1 }
+        const f = { path: parts.slice(2).join("\t"), from: "", added: parseInt(parts[0]) || 0, removed: parseInt(parts[1]) || 0, row: -1, gone: false }
         if (f.path === "") {  // 改名的写作：空，原来的名字，新的名字
             f.from = names[++i]
             f.path = names[++i]
@@ -62,6 +64,7 @@ function parse(out) {
             continue
         }
         if (!inside) {
+            if (full.startsWith("deleted file ") || /^(index|new file mode) .*\b160000$/.test(full)) file.gone = true
             if (full.startsWith("Binary files ")) rows.push({ kind: "note", text: "二进制文件，不显示内容" })
             continue
         }
@@ -70,12 +73,18 @@ function parse(out) {
         if (sign !== " " && sign !== "+" && sign !== "-") continue
         const text = full.slice(1, longest + 1).replace(/\r$/, "") + (full.length > longest + 1 ? "…" : "")
         rows.push({ kind: "line", file: file.path, sign: sign, text: text, side: sign === "-" ? "old" : "new",
-                    old: sign === "+" ? 0 : before, now: sign === "-" ? 0 : after, line: sign === "-" ? before : after })
+                    old: sign === "+" ? 0 : before, now: sign === "-" ? 0 : after, line: sign === "-" ? before : after, at: after })
         if (sign !== "+") ++before
         if (sign !== "-") ++after
         last = Math.max(last, before, after)
     }
-    return { files: files, rows: rows, last: last }
+    return { root: root, files: files, rows: rows, last: last }
+}
+
+// 打开一个文件时转到哪一行：第一处改动
+function firstChange(rows, file) {
+    const row = rows.find(r => r.kind === "line" && r.file === file && r.sign !== " ")
+    return row ? row.at : 0
 }
 
 // 一个文件准备怎样修改，hunks 是 Cerdr.compare 的结果。返回的内容与 parse 相同

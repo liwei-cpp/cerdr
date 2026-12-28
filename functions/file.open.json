@@ -1,0 +1,9 @@
+{
+  "id": "file.open",
+  "version": 1,
+  "title": "按名称打开文件",
+  "description": "列出一个项目中的文件，请用户输入名称的一部分，选择一个打开。",
+  "input": {
+    "folder": { "type": "path", "description": "项目中的任何一个目录，默认是工作区的目录" }
+  }
+}

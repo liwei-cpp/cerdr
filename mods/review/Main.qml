@@ -8,6 +8,7 @@ Panel {
     id: root
     objectName: "review"
 
+    property string project: ""       // 仓库的根目录
     property var files: []
     property var rows: []
     property int digits: 3         // 行号的位数
@@ -15,6 +16,8 @@ Panel {
     property string problem: ""
     property int loads: 0          // 只使用最后一次读取的结果
     property string checked: ""    // 已经读取过改动的调用
+    property bool stale: false     // 读取以后，其中的文件又有变化
+    property var watched: ({})     // 已经开始留意的文件
     // 确认写入。用户决定以后面板还会留着，等待下一处修改；outcome 说明上一处的结果
     readonly property bool confirming: input.after !== undefined
     readonly property bool idle: confirming && call === ""
@@ -27,6 +30,7 @@ Panel {
     property int changing: -1      // 正在修改第几条，-1 表示新写一条
     property string draft: ""
     property bool takesFocus: false
+    property int opened: -1        // 从第几行打开了文件。这里可能因此变小，那一行仍要看得见
 
     readonly property var notesAt: {
         const found = {}
@@ -53,6 +57,11 @@ Panel {
         summary = s.summary || ""
         overall.text = summary
         load()
+    }
+    watchedFiles: confirming || project === "" ? [] : files.map(f => project + "/" + f.path)
+    onFileChanged: path => {  // 开始留意时也通知一次，那一次不算
+        if (watched[path]) stale = true
+        watched[path] = true
     }
     onInputChanged: Qt.callLater(load)
     onCallChanged: {
@@ -103,13 +112,23 @@ Panel {
                 return fail(qsTr("与 %1 相比没有改动。如果已经提交，用 --base 指定更早的版本").arg(base))
             if (r.truncated) found.rows.push({ kind: "note", text: qsTr("改动太多，后面的没有显示") })
             const y = view.contentY
+            project = ""  // 从现在起重新留意，之前的变化已经读到了
+            watched = {}
+            stale = false
             files = found.files
+            project = found.root || ""
             rows = found.rows
             digits = Math.max(3, String(found.last || 0).length)
             view.contentY = Math.max(view.originY, Math.min(y, view.originY + view.contentHeight - view.height))
             if (comments.length > 0 && !problem) comments = Changes.relocate(comments, rows)
         })
     }
+    // 用能打开它的 mod 打开，与在终端里点击它相同
+    function openFile(file, line, index) {
+        opened = index
+        Cerdr.trigger("click.path", { path: project + "/" + file, line: line })
+    }
+    function canOpen(file) { return !confirming && files.some(f => f.path === file && !f.gone) }
     function save() { savedState = { comments: comments, summary: summary, call: confirming ? call : "" } }
 
     // ---- 意见 ----
@@ -235,8 +254,8 @@ Panel {
             objectName: "refresh"
             visible: !root.confirming
             anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-            text: qsTr("刷新")
-            color: again.hovered ? Cerdr.theme.textStrong : Cerdr.theme.textDim
+            text: root.stale ? qsTr("又有改动，刷新") : qsTr("刷新")
+            color: again.hovered ? Cerdr.theme.textStrong : root.stale ? Cerdr.theme.accent : Cerdr.theme.textDim
             font.pixelSize: Cerdr.theme.fontSize
             HoverHandler { id: again }
             TapHandler { onTapped: root.load() }
@@ -296,6 +315,10 @@ Panel {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         cacheBuffer: 600
+        onHeightChanged: {
+            if (root.opened >= 0) root.reveal(root.opened)
+            root.opened = -1
+        }
         model: root.rows
         header: Column {  // 原来那一行已经不在的意见
             width: view.width

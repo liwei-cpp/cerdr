@@ -15,6 +15,7 @@ Column {
     readonly property string key: isLine ? Changes.keyOf(row) : ""
     readonly property var notes: isLine ? review.notesAt[key] || [] : []
     readonly property bool writing: isLine && review.editing === key
+    readonly property bool opens: (isLine || row.kind === "file") && review.canOpen(row.file)
 
     onHeightChanged: if (writing) review.reveal(index)  // 输入框不能有一部分在看不见的地方
 
@@ -33,9 +34,25 @@ Column {
             color: Cerdr.theme.textStrong
             font.pixelSize: Cerdr.theme.fontSize
         }
+        Text {
+            id: opener
+            objectName: "openFile"
+            visible: root.opens
+            anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            text: qsTr("打开")
+            color: pointer.containsMouse ? Cerdr.theme.textStrong : Cerdr.theme.textDim
+            font.pixelSize: Cerdr.theme.smallFontSize
+            MouseArea {
+                id: pointer
+                anchors { fill: parent; margins: -6 }
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.review.openFile(root.row.file, Changes.firstChange(root.review.rows, root.row.file), root.index)
+            }
+        }
         Counts {
             id: counts
-            anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            anchors { right: opener.visible ? opener.left : parent.right; rightMargin: opener.visible ? 14 : 10; verticalCenter: parent.verticalCenter }
             added: root.row.added || 0
             removed: root.row.removed || 0
         }
@@ -77,9 +94,19 @@ Column {
                 width: root.numberWidth
                 horizontalAlignment: Text.AlignRight
                 text: modelData || ""
-                color: Cerdr.theme.textDim
-                font: code.font
+                color: numbers.containsMouse ? Cerdr.theme.accent : Cerdr.theme.textDim
+                font { family: code.font.family; pixelSize: code.font.pixelSize; underline: numbers.containsMouse }
             }
+        }
+        MouseArea {  // 点击行号打开文件的这一行，点击其余的地方写意见
+            id: numbers
+            objectName: "lineNumbers"
+            visible: root.isLine && root.opens
+            width: 2 * root.numberWidth + 14
+            height: parent.height
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.review.openFile(root.row.file, root.row.at, root.index)
         }
         Text {
             x: 2 * root.numberWidth + 18
