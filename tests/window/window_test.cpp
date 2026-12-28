@@ -74,11 +74,19 @@ QString WindowTest::textOf(const char* name) const {
     return i && i->isVisible() ? i->property("text").toString() : QString();
 }
 
-// 新出现的元素到绘制时才排好位置，因此先绘制一次
+// 新出现的元素到绘制时才排好位置，因此先绘制一次。列表的各行还会移动一小段时间，等它停下来
 QPoint WindowTest::middle(const QString& name) {
-    win_->grabWindow();
-    QQuickItem* i = item(name);
-    return i ? i->mapToScene({i->width() / 2, i->height() / 2}).toPoint() : QPoint(-1, -1);
+    QPoint last(-1, -1);
+    for (int tries = 0; tries < 50; ++tries) {
+        win_->grabWindow();
+        QQuickItem* i = item(name);
+        if (!i) return {-1, -1};
+        const QPoint at = i->mapToScene({i->width() / 2, i->height() / 2}).toPoint();
+        if (tries > 0 && at == last) break;
+        last = at;
+        QTest::qWait(30);
+    }
+    return last;
 }
 
 QQuickItem* WindowTest::inBar(const QString& mod, const QString& name) const {
