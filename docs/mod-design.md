@@ -65,7 +65,8 @@
 | 名称 | 内容 | 写在哪里 | 路线图第二阶段 |
 |---|---|---|---|
 | `sounds` | 每种状态的声音，用状态的名称，例如 `done`、`blocked`，见第 5 节“声音” | layout、设置 | 第 3 步，已实现 |
-| `theme` | 颜色、字体、背景图片、间距、圆角、透明度 | layout、设置 | 第 5 步 |
+| `theme` | 颜色、字体、间距、圆角，见第 5 节“主题” | layout、设置 | 第 5 步 |
+| `background` | 背景图片 | layout | 第 5 步 |
 | `options` | mod 自己的选项，例如发光的颜色。格式与功能的 `input` 相同，可以检查 | mod 声明，layout 和设置填写 | 第 5 步 |
 | `status` 增加几项 | 正在使用的工具、子任务、剩余的上下文。不另立“agent 信息”，别的 mod 也能报告 | `Panel.status` 和终端 | 第 6 步 |
 
@@ -487,8 +488,50 @@ layout 是一个 JSON 文件，自带的是 `layouts/main.json`。例如：
 - layout 中没有工具栏（`mod.bar`）时，cerdr 自动补上，保证总能打开任何 mod。
 - 功能按钮的输入由触发规则提供（第 7 节），layout 不需要知道功能有哪些参数。
 - layout 附带的 mod 与普通安装的 mod 地位相同，不会覆盖用户已有的选择。
-- 使用哪个 layout 由 `settings.json` 中的 `"layout": "<名称>"` 决定，默认为 `main`。目前只影响之后新建的工作区和整个窗口共用的面板。
+- 使用哪个 layout 由 `settings.json` 中的 `"layout": "<名称>"` 决定，默认为 `main`。目前只影响之后新建的工作区和整个窗口共用的面板，见下文“切换 layout”。
 - 工作区中的面板记住打开时选中的 mod。之后安装的 mod 用于新打开的面板，不替换已经打开的；整个窗口共用的面板则随时替换。
+
+### 主题
+
+用户 2026-12-28 同意。
+
+一个主题是一个 JSON 文件：自带的在 `themes/`，用户的在 `~/.config/cerdr/themes/`，文件名就是主题的名称。例如：
+
+```json
+{
+  "background": "#0e1426",
+  "text": "#e8dcc0",
+  "accent": "#c9a961",
+  "terminalColors": ["#0e1426", "#e0705a", "…共 16 种…"],
+  "terminalFont": "JetBrains Mono"
+}
+```
+
+- 能写的是 `Cerdr.theme` 中的全部颜色，加上终端的 `terminalBackground`、`terminalText`、`terminalCursor`、`terminalSelection`、`terminalColors`（程序使用的 16 种颜色），以及 `terminalFont`、`terminalFontSize`、`fontSize`。
+- 颜色写作 `#rrggbb` 或者带透明度的 `#rrggbbaa`，与网页中相同。
+- 主要的是 `background`、`text`、`accent` 三种，其余没有写的由它们推算。背景是浅色还是深色也由此得出，不用另外说明。
+- layout 和 `settings.json` 都可以写 `theme`：可以是主题的名称，也可以是一个对象，其中 `base` 是以哪个主题为准，其余各项是改动，例如 `{ "base": "light", "terminalFontSize": 12 }`。没有写 `base` 时，在下一层的基础上改动。
+- 与声音相同，用户的优先，其次是 layout，最后是自带的 `dark`。用户写了 `base` 就完全不用 layout 的主题。某一层改了三种主要颜色中的任何一种时，下面各层的其余颜色不再使用，重新推算，否则会与新的背景不协调。
+- 自带 `dark`（原来的样子）和 `light`。安全模式只用 `dark`，字体也用默认的，因此主题写得看不清时总能恢复。
+- 主题由后台得出完整的结果，窗口只使用。终端的颜色也由后台交给终端库，因此已经显示的内容一起变化，程序询问背景颜色时得到的也是现在的。程序自己指定的颜色不变，例如 Claude Code 有自己的主题设置。
+- 图标是 SVG，其中的颜色写作 `currentColor` 时随主题变化。
+- 界面的字体用系统的，只能调整大小。
+
+### 切换 layout
+
+用户 2026-12-28 同意，还没有实现。
+
+- Ctrl+Shift+L 列出全部 layout，选中以后立即生效，并写进 `settings.json`。
+- 已经打开的工作区一起换：只移动面板，不关闭，也不新开。终端和其中的程序不受影响。
+- 用户在每个 layout 中的通用调整分别记住，换回来时还在。
+
+### 间距、圆角和背景图片
+
+用户 2026-12-28 同意，还没有实现。
+
+- 间距和圆角写在主题中，背景图片写在 layout 的切分树中的某一处。
+- 透明度直接写在颜色中，不另设选项。
+- 圆角可能使终端变慢，先测量再决定怎样做。
 
 ### 声音
 
