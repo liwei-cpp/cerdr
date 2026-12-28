@@ -2,7 +2,7 @@
   "id": "diff.view",
   "version": 1,
   "title": "审阅代码改动",
-  "description": "向用户展示 git 仓库中还没有提交的改动，用户可以针对具体的行填写意见，完成后返回这些意见。",
+  "description": "向用户展示 git 仓库中还没有提交的改动，用户可以针对具体的行填写意见，完成后返回这些意见。只查看，不修改文件。",
   "agent": true,
   "input": {
     "repo": { "type": "path", "required": true, "description": "仓库所在的目录" },

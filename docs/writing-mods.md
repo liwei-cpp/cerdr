@@ -55,6 +55,8 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 | `multiple` | `true` 表示同一个工作区中可以打开多个 |
 | `minimum` | 至少要多大才好用，同时打开几个时据此决定左右、上下或标签页，例如 `{ "width": 500, "height": 300 }`，默认 320 × 240；显示终端的可以写 `{ "columns": 80, "rows": 12 }` |
 
+一个 mod 可以提供多个功能，但每次只做被调用的那一个，不要顺便做别的。例如 `diff.view` 只查看改动和写意见，不修改文件；`edit.confirm` 只同意，或者拒绝并写意见。用户想修改时另外打开文件，算一次独立的 `text.edit`：用 `Cerdr.trigger("click.path", { path, line })`，由 cerdr 选择能打开它的 mod。这是约定，cerdr 不检查。
+
 mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `triggers.json` 中附带触发规则，例如点击终端里的 PDF 文件名时打开：
 
 ```json

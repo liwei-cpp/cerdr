@@ -88,7 +88,7 @@ layout 中没有写的部分与自带的 `main` 相同，因此可以只写要�
   "id": "diff.view",
   "version": 1,
   "title": "查看代码差异",
-  "description": "向用户展示 git 仓库中的改动，用户可以针对具体行填写审阅意见。",
+  "description": "向用户展示 git 仓库中的改动，用户可以针对具体行填写审阅意见。只查看，不修改文件。",
   "input": {
     "repo": { "type": "path", "required": true, "description": "仓库所在目录" },
     "base": { "type": "string", "default": "HEAD", "description": "与哪个版本比较" }
@@ -143,6 +143,20 @@ layout 中没有写的部分与自带的 `main` 相同，因此可以只写要�
 | `agent` | 否 | `true` 表示适合 agent 使用。只有这样的功能才出现在 `cerdr functions` 和供 agent 阅读的说明中 |
 
 第一版支持的类型：`string`、`int`、`bool`、`path`、`object`，以及它们的数组（如 `path[]`）。`object` 用 `fields` 说明其中的字段。每个输入和输出都可以带可选的 `description`。`path` 指发起调用的那台机器上的路径。
+
+### 每次只做一个功能
+
+各个功能相对独立。一个 mod 可以提供多个功能，但每次只做被调用的那一个：
+
+| 功能 | 可以做 | 不可以做 |
+|---|---|---|
+| `diff.view` | 查看改动，写意见 | 修改文件 |
+| `edit.confirm` | 同意，或者拒绝并写意见 | 修改准备写入的内容 |
+| `text.edit` | 修改文件。编辑器里的“查看对比”是其中的一部分，对比时可以直接修改 | |
+
+查看或确认时想要修改，就另外打开这个文件，算一次独立的 `text.edit`：由 cerdr 按规则选择 mod，不一定是正在显示的这一个。这样每个功能做什么、返回什么都很明确，换用另一个 mod 时也不会变。
+
+这是约定，cerdr 不检查。用户 2026-12-28 定下。
 
 ### 命名
 
