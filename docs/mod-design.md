@@ -617,7 +617,7 @@ Claude Code 由 `integrations/claude-code-session` 中的 `SessionStart` hook �
 
 **审阅**
 
-`diff.view` 增加“与 main 比较”，显示这个 worktree 的全部改动，包括已经提交的。合并由用户或 agent 进行，cerdr 不做。
+合并由用户或 agent 进行，cerdr 不做。审阅时与 main 比较（显示这个 worktree 的全部改动，包括已经提交的）用得少，暂时不做；`diff.view` 已经可以用 `base` 指定与哪个版本比较。
 
 **没有采用**
 
