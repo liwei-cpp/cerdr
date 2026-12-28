@@ -24,8 +24,15 @@ namespace {
 
 constexpr std::size_t kMaxFiles = 2000;  // 一个目录中最多查看的文件数
 constexpr const char* kToolbar = "mod.bar";
+constexpr const char* kTitleBar = "panel.bar";
 
 const std::set<std::string> kAreas = {"left", "main", "right", "top", "bottom"};
+
+// 能取得 mod 的 git 仓库：不用没有加密的 http，也不接受 git 能执行命令的写法
+bool isSource(const std::string& from) {
+    return std::ranges::any_of(std::vector<std::string>{"https://", "ssh://", "git@", "file:///", "/", "~/"},
+                               [&](const std::string& start) { return from.starts_with(start) && from.size() > start.size(); });
+}
 
 struct FormatError : std::runtime_error {
     using std::runtime_error::runtime_error;
@@ -180,30 +187,112 @@ public:
         out_.mods.push_back(std::move(m));
     }
 
-    Json layout(const std::vector<fs::path>& dirs, const std::string& id) {
-        for (const fs::path& dir : dirs) {
-            const fs::path p = dir / (id + ".json");
+    // 列出一个目录中的 layout。正在使用的以外，写错了只在列表中说明
+    void layouts(const fs::path& dir) {
+        for (const fs::path& p : list(dir)) {
             std::error_code ec;
-            if (!fs::exists(p, ec)) continue;
-            try {
-                const Json j = known(ConfigFile::Layout, p, readJson(p));
-                for (const char* part : {"window", "workspace"})
-                    if (j.contains(part)) tree(j[part], part);
-                for (const std::string part : {"panel", "toolbar"})
-                    for (const Json& e : j.value(part, Json::array()))
-                        if (text(e, "function").empty() && text(e, "mod").empty())
-                            throw FormatError(part + " 中的每一项都要写明 function 或 mod");
-                out_.layoutDir = dir.string();
-                out_.layoutId = id;
-                return j;
-            } catch (const std::exception& e) {
-                problem(p, e.what());
-                out_.layoutDir = old_.layoutDir;
-                out_.layoutId = old_.layoutId;
-                return old_.layout;
+            const bool folder = fs::is_directory(p, ec);
+            const fs::path file = folder ? p / "layout.json" : p;
+            if (folder) watchTree(p);
+            if (folder ? !fs::exists(file, ec) : p.extension() != ".json") continue;
+            const std::string id = (folder ? p.filename() : p.stem()).string();
+            if (contents_.contains(id)) {
+                problem(file, "已有名为 " + id + " 的 layout，忽略这一份");
+                continue;
             }
+            Layout& read = contents_[id];
+            LayoutInfo l{id, id, file.string(), {}, {}, {}};
+            try {
+                read.content = layout(readJson(file), read.problems);
+                l.title = text(read.content, "title", id);
+                findMods(read.content, l);
+            } catch (const std::exception& e) {
+                l.problem = e.what();
+            }
+            out_.layouts.push_back(std::move(l));
         }
-        return nullptr;
+    }
+
+    // 检查一个 layout 文件的内容，有错误而不能使用时抛出异常
+    static Json layout(const Json& given, std::vector<std::string>& problems) {
+        if (!given.is_object()) throw FormatError("应为一个对象");
+        Json j = knownFields(ConfigFile::Layout, given, problems);
+        for (const char* part : {"window", "workspace"})
+            if (j.contains(part)) tree(j[part], part);
+        for (const Json& e : j.value("toolbar", Json::array()))
+            if (text(e, "function").empty() && text(e, "mod").empty())
+                throw FormatError("toolbar 中的每一项都要写明 function 或 mod");
+        for (const Json& e : j.value("panel", Json::array()))
+            if ((text(e, "function").empty() && text(e, "mod").empty()) == text(e, "effect").empty())
+                throw FormatError("panel 中的每一项都要写明 function、mod（标题栏）或者 effect（效果）");
+        if (const auto mods = j.find("mods"); mods != j.end())
+            for (auto it = mods->begin(); it != mods->end();) {
+                const std::string id = it.key(), from = it->get<std::string>();
+                const std::string wrong = id.empty() || fs::path(id).filename() != id || id.starts_with('.') ? "不能用作 mod 的名称"
+                                          : !isSource(from) ? "应写明 git 仓库的地址，例如 https://…，可以加上 #子目录" : "";
+                if (wrong.empty()) {
+                    ++it;
+                    continue;
+                }
+                problems.push_back("mods：" + id + " " + wrong);
+                it = mods->erase(it);
+            }
+        return j;
+    }
+
+    // 使用名为 id 的 layout。没有时返回 false
+    bool useLayout(const std::string& id) {
+        const auto found = std::ranges::find(out_.layouts, id, &LayoutInfo::id);
+        if (found == out_.layouts.end()) return false;
+        const Layout& read = contents_[id];
+        for (const std::string& p : read.problems) problem(found->file, p);
+        // 没有写的部分与自带的 main 相同，因此 layout 可以只改变其中一部分
+        if (const auto main = contents_.find("main"); main != contents_.end() && main->second.content.is_object())
+            out_.layout.update(main->second.content);
+        if (!found->problem.empty()) {
+            problem(found->file, found->problem);
+            if (old_.layoutId.empty()) return id != "main" && useLayout("main");
+            // 改错了时继续用原来的
+            out_.layout = old_.layout;
+            out_.layoutId = old_.layoutId;
+            out_.layoutFile = old_.layoutFile;
+            return true;
+        }
+        for (const char* own : {"title", "mods"}) out_.layout.erase(own);
+        out_.layout.update(read.content);
+        out_.layoutId = id;
+        out_.layoutFile = found->file;
+        return true;
+    }
+
+    // 正在使用的 layout 的效果。roots 是存放 layout 的目录：效果必须在其中某个 layout 的文件夹里，
+    // 这样文件有变化时能发现，也不会去查看一个很大的目录
+    void effects(const std::vector<fs::path>& roots) {
+        for (const Json& e : out_.layout.value("panel", Json::array())) {
+            if (const Mod* m = out_.mod(text(e, "mod")); m && !m->canProvide(kTitleBar))
+                problem(out_.layoutFile, "panel 中的 " + m->id + " 不是标题栏。只影响样子的写作 effect");
+            const std::string path = text(e, "effect");
+            if (path.empty()) continue;
+            const fs::path file = fs::path(out_.besideLayout(path)).lexically_normal();
+            Mod m;
+            for (const fs::path& root : roots) {
+                const fs::path inside = file.lexically_relative(root.lexically_normal());
+                if (inside.empty() || *inside.begin() == ".." || std::distance(inside.begin(), inside.end()) < 2) continue;
+                m.id = inside.string();
+                m.dir = (root / *inside.begin()).string();
+            }
+            std::error_code ec;
+            if (m.id.empty() || !fs::is_regular_file(file, ec)) {
+                problem(out_.layoutFile, m.id.empty() ? "效果 " + path + " 应放在 layout 的文件夹中，见 docs/writing-mods.md" : "找不到效果 " + path);
+                continue;
+            }
+            if (out_.mod(m.id)) continue;  // 写了两次
+            m.title = "效果 " + m.id;
+            m.main = file.lexically_relative(fs::path(m.dir).lexically_normal()).string();
+            m.scope = "effect";
+            m.revision = watchTree(m.dir);
+            out_.mods.push_back(std::move(m));
+        }
     }
 
     // 用切分树表示的摆放方式
@@ -364,6 +453,37 @@ public:
     }
 
 private:
+    struct Layout {
+        Json content;  // 不能使用时为空
+        std::vector<std::string> problems;
+    };
+
+    // 用到哪些 mod，有没有安装。mods 中列出的都算用到。mod.json 有错误的算作已经安装，另有说明
+    void findMods(const Json& layout, LayoutInfo& out) const {
+        const auto need = [&](const std::string& id) -> LayoutInfo::Missing* {
+            if (std::ranges::count(out_.installed, id)) {
+                if (!std::ranges::count(out.installed, id)) out.installed.push_back(id);
+                return nullptr;
+            }
+            if (id.empty() || out_.mod(id)) return nullptr;
+            const auto it = std::ranges::find(out.missing, id, &LayoutInfo::Missing::mod);
+            return it != out.missing.end() ? &*it : &out.missing.emplace_back(LayoutInfo::Missing{id, {}, {}});
+        };
+        const auto usedIn = [&](const std::string& part, const std::string& function, const std::string& id) {
+            const LayoutInfo::Missing::Place place{part, function};
+            if (auto* m = need(id); m && !std::ranges::count(m->places, place)) m->places.push_back(place);
+        };
+        for (const char* part : {"window", "workspace"})
+            if (layout.contains(part)) {
+                Arrangement a = Arrangement::read(layout[part]);
+                for (const Arrangement::Slot* s : a.slots()) usedIn(part, s->function, s->mod);
+            }
+        for (const char* part : {"panel", "toolbar"})
+            for (const Json& e : layout.value(part, Json::array())) usedIn(part, text(e, "function"), text(e, "mod"));
+        for (const auto& [id, from] : layout.value("mods", Json::object()).items())
+            if (auto* m = need(id)) m->from = from.get<std::string>();
+    }
+
     Json rightTheme(const fs::path& file, Json theme) {
         const auto it = theme.find("terminalColors");
         if (it == theme.end() || it->size() == 16) return theme;
@@ -424,6 +544,7 @@ private:
     const CatalogData& old_;
     CatalogData& out_;
     fs::path sounds_;  // 自带的声音所在的目录
+    std::map<std::string, Layout> contents_;  // out_.layouts 中每一个的内容
 };
 
 }  // namespace
@@ -435,6 +556,10 @@ bool Mod::canProvide(const std::string& function) const {
 const Mod* CatalogData::mod(const std::string& id) const {
     const auto it = std::ranges::find(mods, id, &Mod::id);
     return it != mods.end() ? &*it : nullptr;
+}
+
+std::string CatalogData::besideLayout(const std::string& path) const {
+    return (fs::path(layoutFile).parent_path() / expandHome(path)).string();
 }
 
 CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bool safe) {
@@ -470,22 +595,20 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
         for (const auto& id : out.installed) read.mod(config / "mods" / id, false);
         std::ranges::rotate(out.mods, out.mods.begin() + static_cast<std::ptrdiff_t>(count));
         read.functions(config / "functions", config / "functions");
-        read.watch(config / "layouts");
     }
 
     const std::string wanted = safe ? "main" : text(out.settings, "layout", "main");
-    std::vector<fs::path> layouts{bundled / "layouts"};
-    if (!safe) layouts.push_back(config / "layouts");
-    const Json own = read.layout(layouts, wanted);
-    if (own.is_null()) read.problem(config / "settings.json", "找不到名为 " + wanted + " 的 layout");
-    // 没有写的部分与自带的 main 相同，因此 layout 可以只改变其中一部分
-    if (own.is_null() || out.layoutId != "main") {
-        const std::string id = out.layoutId, dir = out.layoutDir;
-        if (const Json main = read.layout({bundled / "layouts"}, "main"); main.is_object()) out.layout.update(main);
-        if (!own.is_null()) out.layoutId = id, out.layoutDir = dir;
+    read.layouts(bundled / "layouts");
+    if (!safe) read.layouts(config / "layouts");
+    if (!read.useLayout(wanted)) {
+        read.problem(config / "settings.json", "找不到名为 " + wanted + " 的 layout");
+        read.useLayout("main");
     }
-    if (!own.is_null()) out.layout.update(own);
-    if (safe) out.layoutId.clear();
+    read.effects({bundled / "layouts", config / "layouts"});
+    if (safe) {
+        out.layoutId.clear();
+        for (LayoutInfo& l : out.layouts) l.missing.clear();
+    }
     // 没有工具栏的 layout 自动补上，保证总能打开任何 mod
     Json& window = out.layout["window"];
     const auto isToolbar = [&](const std::string& function, const std::string& mod) {
@@ -505,12 +628,12 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     read.theme(themes, bundled / "themes", "dark");
     if (!safe) {  // 主题写得看不清时，用安全模式恢复
         read.watch(config / "themes");
-        read.theme(themes, fs::path(out.layoutDir) / (wanted + ".json"), out.layout.value("theme", Json()));
+        read.theme(themes, out.layoutFile, out.layout.value("theme", Json()));
         read.theme(themes, config / "settings.json", out.settings.value("theme", Json()));
     }
     out.theme = completeTheme(out.theme);
     read.standardSounds(bundled / "sounds");
-    read.sounds(fs::path(out.layoutDir) / (wanted + ".json"), out.layout.value("sounds", Json()));
+    read.sounds(out.layoutFile, out.layout.value("sounds", Json()));
     read.sounds(config / "settings.json", out.settings.value("sounds", Json()));
 
     std::ranges::sort(out.folders);
@@ -537,25 +660,44 @@ std::string withLayout(const std::string& text, const std::string& id) {
     return right ? edited : wanted.dump(2) + "\n";
 }
 
+// settings.json 改用另一个 layout 以后的内容
+std::string settingsWith(const fs::path& file, const std::string& id) {
+    std::error_code ec;
+    if (!fs::exists(file, ec)) return withLayout("{}\n", id);
+    if (!readJson(file).is_object()) throw FormatError("settings.json 应为一个对象");
+    return withLayout(readText(file.string()).value_or(""), id);
+}
+
+void write(const fs::path& file, const std::string& content) {
+    if (const std::string error = writeText(file.string(), content); !error.empty()) throw FormatError(error);
+}
+
 }  // namespace
 
-std::string writeLayout(const CatalogDirs& dirs, const std::string& id, const Json& layout) {
-    const fs::path config = dirs.config, name = id + ".json";
-    std::error_code ec;
-    for (const fs::path& d : {fs::path(dirs.bundled), config})
-        if (fs::exists(d / "layouts" / name, ec)) return "已经有名为 " + id + " 的 layout";
-    const std::string file = (config / "settings.json").string(), added = (config / "layouts" / name).string();
+std::string chooseLayout(const CatalogDirs& dirs, const std::string& id) {
+    const fs::path settings = fs::path(dirs.config) / "settings.json";
     try {
-        std::string settings = "{}\n";
-        if (fs::exists(file, ec)) {
-            if (!readJson(file).is_object()) throw FormatError("settings.json 应为一个对象");
-            settings = readText(file).value_or("");
-        }
-        settings = withLayout(settings, id);  // 有错误时什么都不写
-        if (const std::string error = writeText(added, layout.dump(2) + "\n"); !error.empty()) throw FormatError(error);
-        if (const std::string error = writeText(file, settings); !error.empty()) {
+        write(settings, settingsWith(settings, id));
+        return {};
+    } catch (const std::exception& e) {
+        return "没有写进 " + settings.string() + "：" + e.what();
+    }
+}
+
+std::string writeLayout(const CatalogDirs& dirs, const std::string& id, const Json& layout) {
+    const fs::path settings = fs::path(dirs.config) / "settings.json", added = fs::path(dirs.config) / "layouts" / (id + ".json");
+    std::error_code ec;
+    for (const fs::path& d : {fs::path(dirs.bundled), fs::path(dirs.config)})
+        for (const fs::path& p : {d / "layouts" / (id + ".json"), d / "layouts" / id})
+            if (fs::exists(p, ec)) return "已经有名为 " + id + " 的 layout";
+    try {
+        const std::string next = settingsWith(settings, id);  // 有错误时什么都不写
+        write(added, layout.dump(2) + "\n");
+        try {
+            write(settings, next);
+        } catch (const std::exception&) {
             fs::remove(added, ec);  // 不留下没有用上的
-            throw FormatError(error);
+            throw;
         }
         return {};
     } catch (const std::exception& e) {

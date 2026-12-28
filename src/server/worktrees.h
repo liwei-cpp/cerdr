@@ -1,5 +1,5 @@
 // git worktree：让每个 agent 有自己的工作目录。规则见 docs/mod-design.md 第 5 节“独立的 worktree”。
-// 实际的工作在单独的进程中进行（worktree_job）。每个工作区用过哪些，记在 workspaces 中。
+// 实际的工作在单独的进程中进行（job、worktree_job）。每个工作区用过哪些，记在 workspaces 中。
 #pragma once
 #include <uv.h>
 
@@ -16,8 +16,6 @@ public:
 
 private:
     Json clean(const char* what, const Json& given) const;
-    // 完成后应答 r，然后调用 done
-    void run(const Request& r, Json job, int limitMs, Turns::Done done);
 
     uv_loop_t* loop_;
     Hub& hub_;

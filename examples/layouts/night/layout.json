@@ -1,0 +1,19 @@
+// 示例 layout：列表在右边，审阅等在终端下面，深蓝加金色，运行时边框发光。
+// 把整个文件夹复制到 ~/.config/cerdr/layouts/ 后，按 Ctrl+Shift+L 选用。
+{
+  "title": "夜",
+
+  "window": {
+    "row": [
+      { "column": [{ "function": "mod.bar", "size": 34 }, { "content": true }] },
+      { "function": "workspace.list", "size": 230 }
+    ]
+  },
+  "workspace": {
+    "column": [{ "function": "terminal.open", "open": true }, { "other": true, "size": 0.45 }]
+  },
+  "theme": { "background": "#0e1426", "text": "#e8dcc0", "accent": "#c9a961", "border": "#c9a96180" },
+
+  // 标题栏，以及画在面板上层的效果，文件就在这个文件夹里
+  "panel": [{ "function": "panel.bar" }, { "effect": "Glow.qml" }]
+}

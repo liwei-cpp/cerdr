@@ -12,11 +12,12 @@ class Shell : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool safe READ safe NOTIFY catalogChanged)
     Q_PROPERTY(QStringList problems READ problems NOTIFY catalogChanged)
+    Q_PROPERTY(bool asks READ asks NOTIFY catalogChanged)  // 要问用户是否安装 layout 缺少的 mod
     Q_PROPERTY(ObjectList* panels READ panels CONSTANT)      // layout 指定的，例如列表
     Q_PROPERTY(QJsonObject tree READ tree NOTIFY catalogChanged)  // panels 怎样摆放
     Q_PROPERTY(QVariantList shortcuts READ shortcuts NOTIFY catalogChanged)  // 触发规则中的快捷键
     Q_PROPERTY(PanelInfo* activePanel READ activePanel WRITE setActivePanel NOTIFY activePanelChanged)
-    Q_PROPERTY(QStringList covers READ covers NOTIFY coversChanged)  // 依次画在每个面板上层的 mod
+    Q_PROPERTY(QStringList effects READ effects NOTIFY effectsChanged)  // layout 的效果，依次画在每个面板上层
     Q_PROPERTY(ObjectList* overlays READ overlays CONSTANT)  // 临时打开的，盖住工作区，例如新建界面
 public:
     static Shell* create(QQmlEngine* engine, QJSEngine*);
@@ -26,6 +27,7 @@ public:
     QString error() const { return api_->link()->error(); }
     bool safe() const { return api_->catalog()->safe(); }
     QStringList problems() const { return api_->catalog()->problems(); }
+    bool asks() const { return api_->catalog()->asks(); }
     ObjectList* panels() { return &panels_; }
     QJsonObject tree() const { return api_->catalog()->window()["tree"].toObject(); }
     ObjectList* overlays() { return &overlays_; }
@@ -49,9 +51,9 @@ public:
     Q_INVOKABLE void closePanel(PanelInfo* p);
     // 面板的标题栏，由提供 panel.bar 的 mod 显示
     Q_INVOKABLE PanelInfo* bar(PanelInfo* p) { return attached(p, QStringLiteral("panel.bar"), api_->catalog()->bar()); }
-    // 画在面板上层的一个 mod，见 covers
-    QStringList covers() const { return covers_; }
-    Q_INVOKABLE PanelInfo* cover(PanelInfo* p, const QString& mod) { return attached(p, {}, mod); }
+    // 面板上层的一个效果，见 effects
+    QStringList effects() const { return effects_; }
+    Q_INVOKABLE PanelInfo* effect(PanelInfo* p, const QString& id) { return attached(p, {}, id); }
     Q_INVOKABLE void usePanel(PanelInfo* p, const QString& mod) { api_->workspaces()->usePanel(p, mod); }
     Q_INVOKABLE void closeWorkspace(WorkspaceInfo* w, const QVariantList& worktrees) { api_->workspaces()->closeNow(w, worktrees); }
     Q_INVOKABLE void worktreesOf(WorkspaceInfo* w, const QJSValue& done);
@@ -64,6 +66,10 @@ public:
     Q_INVOKABLE void saveLayout(const QString& name, const QJSValue& done) {
         api_->workspaces()->saveLayout(name, [done](const QString& error) { done.call({error}); });
     }
+    Q_INVOKABLE void useLayout(const QString& name, const QJSValue& done);  // done 得到错误的说明，成功时为空
+    Q_INVOKABLE void markAsked() { api_->link()->request("layout.asked", {}, {}); }
+    // done 得到装好的 mod、没有装上的（mod 和 message），以及都没有进行时的错误
+    Q_INVOKABLE void installMods(const QString& layout, const QStringList& mods, const QJSValue& done);
     Q_INVOKABLE void movePanel(PanelInfo* p, const QString& to, const QString& edge) { api_->workspaces()->move(p, to, edge); }
     Q_INVOKABLE void tryMove(PanelInfo* p, const QString& to, const QString& edge, const QJSValue& done) {
         api_->workspaces()->tryMove(p, to, edge, [this, done](const QJsonObject& tree) {
@@ -76,12 +82,12 @@ signals:
     void errorChanged();
     void catalogChanged();
     void activePanelChanged();
-    void coversChanged();
+    void effectsChanged();
 
 private:
     // 附在面板 p 上的，没有时建立。标题栏按功能区分，其余的按 mod 区分
     static PanelInfo* attached(PanelInfo* p, const QString& function, const QString& mod);
-    QStringList covers_;
+    QStringList effects_;
     void placePanels();
     void updateBars();
     static void clear(ObjectList& list);

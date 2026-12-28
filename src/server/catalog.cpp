@@ -5,6 +5,7 @@
 #include "server/status.h"
 #include "server/text_file.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -74,7 +75,15 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
         announce(before);
         r.ok();
     });
+    hub.onLocalRequest("layout.use", [this](const Request& r) { useLayout(r); });
     hub.onLocalRequest("layout.save", [this](const Request& r) { saveLayout(r); });
+    hub.onLocalRequest("layout.asked", [this](const Request& r) {
+        const Json before = describe();
+        choices_.markAsked();
+        saveState();
+        announce(before);
+        r.ok();
+    });
 }
 
 const Mod& Catalog::choose(const std::string& function, const std::string& mod) const {
@@ -109,6 +118,23 @@ void Catalog::restoreLayout() {
     announce(before);
 }
 
+// 改用另一个 layout。安全模式下也可以，正常打开时才生效：可能就是因为现在的不能用
+void Catalog::useLayout(const Request& r) {
+    const std::string id = text(r.params, "name");
+    const auto l = std::ranges::find(data_.layouts, id, &LayoutInfo::id);
+    if (l == data_.layouts.end()) throw RequestError("bad_request", "没有名为 " + id + " 的 layout");
+    if (!l->problem.empty()) throw RequestError("bad_request", "不能使用“" + l->title + "”：" + l->problem);
+    if (id == data_.layoutId && text(data_.settings, "layout", "main") == id) return r.ok();
+    auto error = std::make_shared<std::string>();
+    inBackground(
+        loop_, [error, dirs = dirs_, id] { *error = chooseLayout(dirs, id); },
+        [this, r, error] {
+            if (!error->empty()) return r.fail("bad_request", *error);
+            reload();  // 不等发现文件的变化
+            r.ok();
+        });
+}
+
 // 把现在的摆放保存为新的 layout，并改用它。原来的恢复成文件中写的样子
 void Catalog::saveLayout(const Request& r) {
     if (safe_) throw RequestError("bad_request", "安全模式下不能保存 layout");
@@ -124,6 +150,7 @@ void Catalog::saveLayout(const Request& r) {
             if (!error->empty()) return r.fail("bad_request", *error);
             choices_.restore(old);
             saveState();
+            reload();
             r.ok({{"layout", id}});
         });
 }
@@ -146,12 +173,26 @@ Json Catalog::describe() const {
     layout["window"] = choices_.window();
     const Mod* bar = choices_.bar();
     layout["bar"] = bar ? bar->id : "";
-    layout["covers"] = choices_.covers();
+    layout["effects"] = choices_.effects();
     layout["id"] = data_.layoutId;
     layout["adjusted"] = choices_.adjusted();
+    layout["asks"] = choices_.asks();
+    Json layouts = Json::array();
+    for (const LayoutInfo& l : data_.layouts) {
+        Json missing = Json::array();
+        for (const auto& m : l.missing) {
+            Json places = Json::array();
+            for (const auto& p : m.places) {
+                const Mod* other = choices_.instead(p);
+                places.push_back({{"part", p.part}, {"instead", other ? other->title : ""}});
+            }
+            missing.push_back({{"mod", m.mod}, {"from", m.from}, {"places", places}});
+        }
+        layouts.push_back({{"id", l.id}, {"title", l.title}, {"problem", l.problem}, {"missing", missing}});
+    }
     for (const auto& p : data_.problems) problems.push_back(p);
     for (const auto& [about, what] : warnings_) problems.push_back(what);
-    return {{"mods", mods}, {"functions", functions}, {"layout", layout}, {"toolbar", choices_.toolbar()},
+    return {{"mods", mods}, {"functions", functions}, {"layout", layout}, {"layouts", layouts}, {"toolbar", choices_.toolbar()},
             {"triggers", data_.triggers}, {"settings", data_.settings}, {"theme", data_.theme}, {"problems", problems}, {"safe", safe_}};
 }
 
@@ -204,7 +245,7 @@ void Catalog::apply(CatalogData data) {
     const Json before = describe();
     const bool order = data.installed != data_.installed;
     data_ = std::move(data);
-    if (order) saveState();
+    if (choices_.noteInstalled() || order) saveState();
     watch();
     announce(before);
 }

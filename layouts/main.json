@@ -1,4 +1,6 @@
 {
+  "title": "默认",
+
   "window": {
     "row": [
       { "function": "workspace.list", "size": 250, "line": false },

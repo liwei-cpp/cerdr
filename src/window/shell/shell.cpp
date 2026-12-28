@@ -19,9 +19,9 @@ Shell::Shell(QQmlEngine* engine, CerdrApi* api) : engine_(engine), api_(api) {
         placePanels();
         updateBars();
         emit catalogChanged();
-        if (const QStringList now = api_->catalog()->covers(); now != covers_) {
-            covers_ = now;
-            emit coversChanged();
+        if (const QStringList now = api_->catalog()->effects(); now != effects_) {
+            effects_ = now;
+            emit effectsChanged();
         }
     });
     connect(api->watchdog(), &Watchdog::stopped, this, [api](const QString& mod) {
@@ -76,6 +76,17 @@ QVariantList Shell::shortcuts() const {
 void Shell::worktreesOf(WorkspaceInfo* w, const QJSValue& done) {
     api_->workspaces()->worktreesOf(w, [this, done](const QJsonArray& list) {
         if (QJSEngine* js = qjsEngine(this)) done.call({js->toScriptValue(list)});
+    });
+}
+
+void Shell::useLayout(const QString& name, const QJSValue& done) {
+    api_->link()->request("layout.use", {{"name", name}}, [done](const QJsonObject&, const QString& error) { done.call({error}); });
+}
+
+void Shell::installMods(const QString& layout, const QStringList& mods, const QJSValue& done) {
+    api_->link()->request("layout.install", {{"name", layout}, {"mods", QJsonArray::fromStringList(mods)}}, [this, done](const QJsonObject& ok, const QString& error) {
+        if (QJSEngine* js = qjsEngine(this))
+            done.call({js->toScriptValue(ok["installed"].toArray()), js->toScriptValue(ok["failed"].toArray()), error});
     });
 }
 

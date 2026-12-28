@@ -122,6 +122,20 @@ def mod_panels(c, workspace):
     return {p["panel"]: p for p in w["panels"] if p["mod"] != "terminal"}
 
 
+def shape(client, workspace):
+    """工作区怎样摆放面板，面板用 mod 的名称表示"""
+    w = next(w for w in client.req("workspace.list")["workspaces"] if w["workspace"] == workspace)
+    names = {p["panel"]: p["mod"] for p in w["panels"]}
+
+    def named(node):
+        if "panel" in node:
+            return {**node, "panel": names[node["panel"]]}
+        if "tabs" in node:
+            return {**node, "tabs": [names[p] for p in node["tabs"]]}
+        return {k: [named(n) for n in v] if k in ("row", "column") else v for k, v in node.items()}
+    return named(w["tree"])
+
+
 def in_terminal(c, **more):
     """新建一个有终端的工作区，返回终端和工作区"""
     w = c.req("workspace.create", folder="/", argv=["sleep", "60"], cols=60, rows=10, **more)

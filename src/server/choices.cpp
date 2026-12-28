@@ -1,12 +1,8 @@
 #include "server/choices.h"
 
-#include "common/paths.h"
-
 #include <algorithm>
 #include <filesystem>
 #include <set>
-
-namespace fs = std::filesystem;
 
 namespace cerdr {
 namespace {
@@ -128,7 +124,7 @@ const Json* Choices::adjustment(const std::string& part) const {
 
 Json Choices::basis() const {
     const Json* tree = adjustment("workspace");
-    return {data_.layoutId, tree ? *tree : source("workspace")};
+    return {origin(), tree ? *tree : Json()};
 }
 
 Arrangement Choices::arrangement(const std::string& part) const {
@@ -150,7 +146,9 @@ Arrangement Choices::window(Json& panels) const {
         if (s->content || !s->other.empty()) continue;
         s->panels = {std::to_string(panels.size())};
         const Mod* m = chosen({{"function", s->function}, {"mod", s->mod}});
-        panels.push_back({{"function", s->function}, {"mod", m ? m->id : ""}, {"input", s->input}});
+        // 没有安装的也写出名称，窗口据此说明缺少哪个
+        const std::string missing = data_.mod(s->mod) ? "" : s->mod;
+        panels.push_back({{"function", s->function}, {"mod", m ? m->id : missing}, {"input", s->input}});
     }
     return a;
 }
@@ -172,20 +170,54 @@ bool Choices::resizeWindow(const std::vector<std::size_t>& path, const std::vect
 Json Choices::layout() const {
     Json toolbar = data_.layout.value("toolbar", Json::array());
     for (Json& e : toolbar)  // 图标相对于原来的 layout 文件
-        if (const std::string icon = text(e, "icon"); !icon.empty()) e["icon"] = (fs::path(data_.layoutDir) / icon).string();
+        if (const std::string icon = text(e, "icon"); !icon.empty()) e["icon"] = data_.besideLayout(icon);
     Json all = {{"window", arrangement("window").save()}, {"workspace", arrangement("workspace").save()}, {"toolbar", toolbar}};
-    if (const auto it = data_.layout.find("panel"); it != data_.layout.end()) all["panel"] = *it;
-    if (const auto it = data_.layout.find("theme"); it != data_.layout.end()) all["theme"] = *it;
+    if (const auto it = data_.layout.find("panel"); it != data_.layout.end()) {
+        all["panel"] = *it;
+        for (Json& e : all["panel"])  // 与图标相同
+            if (const std::string effect = text(e, "effect"); !effect.empty()) e["effect"] = data_.besideLayout(effect);
+    }
+    for (const char* same : {"theme", "mods"})
+        if (const auto it = data_.layout.find(same); it != data_.layout.end()) all[same] = *it;
     if (const auto it = data_.layout.find("sounds"); it != data_.layout.end()) {
         all["sounds"] = *it;
         if (it->is_object())
             for (Json& sound : all["sounds"])  // 与图标相同
-                if (sound.is_string()) sound = (fs::path(data_.layoutDir) / expandHome(sound.get<std::string>())).string();
+                if (sound.is_string()) sound = data_.besideLayout(sound.get<std::string>());
     }
     return all;
 }
 
-// ---- 每个面板上的 mod ----
+// ---- 缺少的 mod ----
+
+const LayoutInfo* Choices::current() const {
+    const auto it = std::ranges::find(data_.layouts, data_.layoutId, &LayoutInfo::id);
+    return it != data_.layouts.end() ? &*it : nullptr;
+}
+
+bool Choices::asks() const {
+    const LayoutInfo* now = current();
+    const auto known = asked_.find(data_.layoutId);
+    return now && std::ranges::any_of(now->missing, [&](const auto& m) {
+        return known == asked_.end() || !std::ranges::count(known->second, m.mod);
+    });
+}
+
+void Choices::markAsked() {
+    if (const LayoutInfo* now = current())
+        for (const auto& m : now->missing)
+            if (auto& known = asked_[now->id]; !std::ranges::count(known, m.mod)) known.push_back(m.mod);
+}
+
+bool Choices::noteInstalled() {
+    bool changed = false;
+    if (const LayoutInfo* now = current())
+        for (const std::string& mod : now->installed)
+            if (auto& known = asked_[now->id]; !std::ranges::count(known, mod)) known.push_back(mod), changed = true;
+    return changed;
+}
+
+// ---- 每个面板上的内容 ----
 
 // layout 没有指定，或者指定的不能用时，按功能选择，保证总有标题栏
 const Mod* Choices::bar() const {
@@ -195,13 +227,17 @@ const Mod* Choices::bar() const {
     return choose(kBar);
 }
 
-std::vector<std::string> Choices::covers() const {
+std::vector<std::string> Choices::effects() const {
     std::vector<std::string> out;
-    if (const auto it = data_.layout.find("panel"); it != data_.layout.end())
-        for (const Json& e : *it)
-            if (const Mod* m = chosen(e); m && m->onPanel() && !m->canProvide(kBar) && usable(m->id) && !std::ranges::count(out, m->id))
-                out.push_back(m->id);
+    for (const Mod& m : data_.mods)
+        if (m.isEffect() && usable(m.id)) out.push_back(m.id);
     return out;
+}
+
+const Mod* Choices::instead(const LayoutInfo::Missing::Place& place) const {
+    if (place.part == "panel") return choose(kBar);
+    if (place.part == "workspace" || place.function.empty()) return nullptr;  // 工作区里只是跳过这个位置
+    return choose(place.function);
 }
 
 // ---- 工具栏 ----
@@ -212,7 +248,7 @@ bool Choices::confirms(const std::string& function) const {
 }
 
 bool Choices::openable(const Mod& mod) const {
-    if (mod.onPanel()) return false;
+    if (mod.onPanel() || mod.isEffect()) return false;
     if (!mod.provides.empty() && std::ranges::all_of(mod.provides, [&](const auto& f) { return confirms(f); })) return false;
     return std::ranges::none_of(data_.mods, [&](const Mod& frame) {
         return frame.bundled && !frame.inWorkspace() &&
@@ -239,7 +275,7 @@ Json Choices::toolbar() const {
             if (!m || !shown.insert(m->id).second) continue;
             const std::string icon = text(e, "icon");
             buttons.push_back({{"mod", m->id}, {"function", text(e, "function")},
-                               {"icon", icon.empty() ? "" : (fs::path(data_.layoutDir) / icon).string()}});
+                               {"icon", icon.empty() ? "" : data_.besideLayout(icon)}});
         }
     for (const Recent& r : recent_)
         if (const Mod* m = data_.mod(r.mod); m && openable(*m) && !hasButton(*m) && shown.insert(m->id).second)
@@ -273,6 +309,9 @@ void Choices::load(const Json& state) {
             if (m.is_string()) chosen_[function].push_back(m);
     for (const auto& [function, mod] : state.value("pinned", Json::object()).items())
         if (mod.is_string()) pinned_[function] = mod;
+    for (const auto& [layout, mods] : state.value("asked", Json::object()).items())
+        for (const Json& m : mods)
+            if (m.is_string()) asked_[layout].push_back(m);
     for (const auto& [layout, parts] : state.value("layouts", Json::object()).items())
         for (const auto& [part, a] : parts.items()) {
             try {
@@ -288,6 +327,7 @@ void Choices::save(Json& state) const {
     for (const Recent& r : recent_) state["recent"].push_back({{"mod", r.mod}, {"used", r.used}});
     state["chosen"] = chosen_;
     state["pinned"] = pinned_;
+    state["asked"] = asked_;
     for (const auto& [layout, parts] : adjusted_)
         for (const auto& [part, a] : parts) state["layouts"][layout][part] = {{"from", a.from}, {"tree", a.tree}};
 }

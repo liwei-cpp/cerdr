@@ -33,7 +33,7 @@ Panel {
 }
 ```
 
-可以运行的例子：[compact-list](../examples/mods/compact-list)（代替自带的列表）、[pdf-reader](../examples/mods/pdf-reader)（独立的阅读器，带有自己的功能和触发规则）、[side-by-side](../examples/mods/side-by-side)（左右对照地显示代码改动，与自带的审阅提供同一个功能，可以在标题栏上切换）、[code-view](../examples/mods/code-view)（查看代码，用 C++ 着色，要先编译）、[running-glow](../examples/mods/running-glow)（面板运行时边框发光，要在 layout 中指定），以及自带的 [mods](../mods)。复制到上面的目录就能使用，换一个 `id` 就能修改：
+可以运行的例子：[compact-list](../examples/mods/compact-list)（代替自带的列表）、[pdf-reader](../examples/mods/pdf-reader)（独立的阅读器，带有自己的功能和触发规则）、[side-by-side](../examples/mods/side-by-side)（左右对照地显示代码改动，与自带的审阅提供同一个功能，可以在标题栏上切换）、[code-view](../examples/mods/code-view)（查看代码，用 C++ 着色，要先编译），以及自带的 [mods](../mods)。复制到上面的目录就能使用，换一个 `id` 就能修改：
 
 ```sh
 mkdir -p ~/.config/cerdr/mods     # 后台程序第一次启动时也会建立
@@ -51,7 +51,7 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 | `plugin` | C++ 部分的模块名，见下文“C++ 部分” |
 | `provides` | 提供的功能，见 [functions](../functions)。可以没有，用户仍能从工具栏和菜单打开 |
 | `area` | 建议的位置，由 layout 和用户最终决定：`left`、`main`、`right`（默认）、`top`、`bottom` |
-| `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份；`panel`：每个面板各有一份，是标题栏或者画在面板上层，见下文 |
+| `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份；`panel`：每个面板各有一份，只用于标题栏，见下文 |
 | `multiple` | `true` 表示同一个工作区中可以打开多个 |
 | `minimum` | 至少要多大才好用，同时打开几个时据此决定左右、上下或标签页，例如 `{ "width": 500, "height": 300 }`，默认 320 × 240；显示终端的可以写 `{ "columns": 80, "rows": 12 }` |
 
@@ -145,6 +145,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.functions` | 全部功能，例如 `Cerdr.functions["diff.view"]`，其中有 `title`、`providers`（能提供它的 mod，下次会使用的在前）和 `pinned`（固定使用的，没有时为空） |
 | `Cerdr.shortcuts` | 功能对应的快捷键，用来显示，例如 `Cerdr.shortcuts["workspace.new"]` 为 `Ctrl+Shift+N`；没有时为空 |
 | `Cerdr.layout` | 正在使用的 layout：`id` 是名称，安全模式下为空；`adjusted` 表示用户调整过面板的摆放，可以用 `Cerdr.call("layout.restore")` 恢复，用 `Cerdr.call("layout.save", { name })` 另存 |
+| `Cerdr.layouts` | 可以选用的全部 layout，每项有 `id`、`title`、`current`（正在使用）、`problem`（不能使用的原因，能用时为空）和 `missing`（用到但没有安装的 mod，每项有 `mod` 和 `from`）。用 `Cerdr.call("layout.use", { name: id })` 切换，用 `Cerdr.call("layout.install", { name: id })` 请用户决定要不要安装缺少的 |
 | `Cerdr.open(mod)` | 在当前工作区中打开。只能打开一个的，已经打开时转到它；它能做的事已经有另一个 mod 在做时，换成它 |
 | `Cerdr.toggle(mod, 功能)` | 与按下工具栏按钮相同：没有显示时打开，已经显示时关闭 |
 | `Cerdr.panelFor(mod)` | `open` 会转到或者换掉的面板，为空时会新打开一个 |
@@ -171,7 +172,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 
 | 字段 | 说明 |
 |---|---|
-| `layout` | 使用哪个 layout，默认 `main` |
+| `layout` | 使用哪个 layout，默认 `main`。按 Ctrl+Shift+L 选择时写在这里 |
 | `newMenu` | 新建菜单中的各项，每项有 `title`，以及 `command`（在终端里运行）或 `mod`（以它为主体），还可以写 `input` |
 | `worktreeFolder` | 在哪里新建 git worktree，默认 `~/.local/share/cerdr/worktrees` |
 | `theme` | 使用哪个主题，见下文。layout 中也能写，用户的设置优先 |
@@ -196,6 +197,35 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 - 改得看不清时，用 `cerdr --safe` 打开，这时只用自带的 `dark`。
 - 终端里的程序自己指定的颜色不变。Claude Code 用 `/theme` 选“Auto (match terminal)”时，按终端的背景选择深色或浅色。
 
+## layout
+
+layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-design.md) 第 5 节，例子见 [night](../examples/layouts/night)。放进 `~/.config/cerdr/layouts/`，可以是 `<名称>.json`，或者文件夹 `<名称>/layout.json`，图片、声音、图标和效果放在其中，路径从 `layout.json` 所在的地方算起。正在使用的 layout 保存后立即生效，已经打开的面板跟着移动。
+
+- `title` 是列表中显示的名称，不写时用文件名。没有写的部分与自带的 `main` 相同。
+- layout 不带 mod。用到不是自带的 mod 时，在 `mods` 中写明从哪里取得，没有安装的用户第一次使用时会看到，可以选择安装哪几个：
+
+```json
+"mods": {
+  "usage-chart": "https://github.com/someone/usage-chart",
+  "notes": "https://github.com/someone/my-mods#mods/notes"
+}
+```
+
+地址是 git 仓库，可以是 `https://`、`ssh://`、`git@` 或本机的目录；`#` 后面是仓库中的子目录，一个仓库可以放几个 mod。其中应当有 `mod.json`，`id` 与这里的名称相同。
+
+### 效果
+
+只影响样子、画在每个面板上层的，例如运行时的动画，是 layout 的一部分，不是 mod：不需要安装，换了 layout 就没有了。写成一个 QML 文件，放在 layout 的文件夹里，例子见 [Glow.qml](../examples/layouts/night/Glow.qml)：
+
+```json
+"panel": [{ "function": "panel.bar" }, { "effect": "Glow.qml" }]
+```
+
+- 与 mod 一样，根元素是 `Panel`，可以使用 `Cerdr` 中的内容。`target` 是所在的面板，`target.status` 是它的状态，成员与上面的 `status` 相同。
+- 大小与面板相同，包括标题栏。背景是透明的，不要画满，否则会挡住内容。
+- 只用来看：鼠标和键盘都由下面的面板处理，这里的 `MouseArea`、`HoverHandler`、`focusItem` 不起作用。
+- 每次重画都要重画整个窗口，动画只在需要时运行，`visible` 为 `false` 时停止。用 `Timer` 控制每秒重画的次数，20 次通常足够。
+
 ## 控件
 
 `Cerdr` 中有几个常用的控件，样子与自带的 mod 一致。它们都是普通的 QML 元素，大小和位置照常设置。
@@ -203,6 +233,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | 控件 | 说明 |
 |---|---|
 | `TextButton` | 按钮：`text`、`primary`（最主要的那个，用强调色）、`chosen`（按回车就是按它，由 mod 处理按键）、`padding`，按下时发出 `clicked()`。`enabled: false` 时变淡 |
+| `CheckMark` | 勾选框的样子：`checked`，`enabled: false` 时变淡。点击和按键由 mod 处理 |
 | `Icon` | 图标，填满自己的大小，默认 16×16：`source`、`color`（代替 SVG 中的 `currentColor`，默认是 `Cerdr.theme.icon`）、`ready`（读到了图片）。其它图片照原样显示 |
 | `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`border`、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
 | `PopupBox` | 弹出的框：后面变暗，框在中间，写在里面的元素从上到下排列，高度随内容变化。`boxWidth`、`padding`、`verticalPadding`、`spacing`，`shade`（后面的颜色）；点击时发出 `pressedInside()`（框里的空白处）或 `pressedOutside()`。后面的界面收不到鼠标，不用时设 `visible: false` |
@@ -241,19 +272,6 @@ PopupMenu { id: menu; anchors.fill: parent }  // 写在最后，盖住其它内�
 - 用户抓住标题栏可以把面板拖到别处，由 cerdr 处理。标题栏上有几个标签页时，定义函数 `panelAt(x, y)`，返回这个位置的面板；没有定义时是 `target`。
 - `target.use(mod)`：换用另一个 mod；`target.close()`：关闭。需要时先请用户确认。
 - `Cerdr.pin(功能, mod)`：以后总用这个 mod，`mod` 为空时取消。
-
-## 画在面板上层
-
-`scope` 为 `panel`、不提供 `panel.bar` 的 mod 画在每个面板的上层，例如运行时的动画，例子见 [running-glow](../examples/mods/running-glow)。安装以后不会自己出现，要由 layout 指定：
-
-```json
-"panel": [{ "function": "panel.bar" }, { "mod": "running-glow" }]
-```
-
-- `target` 是所在的面板，`target.status` 是它的状态，成员与上面的 `status` 相同。
-- 大小与面板相同，包括标题栏。背景是透明的，不要画满，否则会挡住内容。
-- 只用来看：鼠标和键盘都由下面的面板处理，这里的 `MouseArea`、`HoverHandler`、`focusItem` 不起作用。
-- 每次重画都要重画整个窗口，动画只在需要时运行，`visible` 为 `false` 时停止。用 `Timer` 控制每秒重画的次数，20 次通常足够。
 
 ## 出错时
 

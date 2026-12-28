@@ -1,0 +1,8 @@
+{
+  "id": "layouts",
+  "title": "layout 列表",
+  "main": "Main.qml",
+  "provides": ["layout.choose"],
+  "area": "main",
+  "scope": "window"
+}

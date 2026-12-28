@@ -1,7 +1,7 @@
 import QtQuick
 import Cerdr
 
-// 列出能打开的全部 mod，用户调整过面板的摆放时，还可以恢复或另存。
+// 列出能打开的全部 mod，后面是切换 layout；用户调整过面板的摆放时，还可以恢复或另存。
 // 输入文字可以筛选，上下键选择，回车执行。
 Panel {
     id: root
@@ -13,6 +13,7 @@ Panel {
     readonly property var found: naming ? [] : Cerdr.mods.filter(m => (m.title + " " + m.id).toLowerCase().includes(wanted))
     // 排在 mod 的后面
     readonly property var actions: naming ? [] : [
+        { id: "choose", title: qsTr("切换 layout…"), on: true },
         { id: "restore", title: qsTr("恢复原来的摆放"), on: Cerdr.layout.adjusted || (workspace !== null && workspace.adjusted) },
         { id: "save", title: qsTr("另存为新的 layout…"), on: Cerdr.layout.adjusted }
     ].filter(a => a.on && a.title.toLowerCase().includes(wanted))
@@ -38,7 +39,7 @@ Panel {
         if (!mod && !action) return
         close()
         if (mod) Cerdr.open(mod.id)
-        else Cerdr.call("layout.restore")
+        else Cerdr.call("layout." + action.id)
     }
     // 右边的说明，即选择它以后会怎样。没有打开时不写
     function note(mod) {

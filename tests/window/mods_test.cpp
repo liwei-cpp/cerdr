@@ -389,7 +389,7 @@ private slots:
         uninstall("under");
     }
 
-    // layout 可以指定标题栏，以及画在每个面板上层的 mod。后者只用来看，不影响使用面板
+    // layout 可以指定标题栏，以及画在每个面板上层的效果。后者只用来看，不影响使用面板
     void modsOnPanels() {
         const QString before = current();
         workspaces_->create({{"folder", "/usr"}});  // 会留下 agent 的状态，不能用公共的
@@ -401,10 +401,10 @@ private slots:
             all.removeIf([](const QQuickItem* i) { return !i->isVisible(); });
             return all;
         };
-        copyTree(QStringLiteral(CERDR_EXAMPLES "/mods/running-glow"), "mods/running-glow");
+        copyTree(QStringLiteral(CERDR_EXAMPLES "/layouts/night"), "layouts/glow");
         // 有意做错的：接收鼠标和键盘，改变鼠标的样式
-        installMod("greedy", "\"scope\": \"panel\"",
-                   "Panel {\n  objectName: \"greedy\"\n  property int hits: 0\n  focusItem: keys\n"
+        write("layouts/glow/Greedy.qml",
+                   "import QtQuick\nimport Cerdr\nPanel {\n  objectName: \"greedy\"\n  property int hits: 0\n  focusItem: keys\n"
                    "  MouseArea { id: keys; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.WaitCursor\n"
                    "    onPressed: hits++; onPositionChanged: hits++; Keys.onPressed: hits++; Component.onCompleted: forceActiveFocus() }\n"
                    "  Timer { running: true; interval: 1; onTriggered: late.model = 1 }\n"  // 加载以后才出现的
@@ -416,13 +416,13 @@ private slots:
                    "  property alias over: area.containsMouse\n  MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: taps++ }\n}\n");
         installMod("plain-bar", "\"scope\": \"panel\", \"provides\": [\"panel.bar\"]",
                    "Panel { objectName: \"plainBar\"; implicitHeight: 20 }\n");
-        QTRY_VERIFY(api->catalog()->mod("plain-bar") && api->catalog()->mod("below") && api->catalog()->mod("greedy"));
+        QTRY_VERIFY(api->catalog()->mod("plain-bar") && api->catalog()->mod("below"));
         api->open("below");
         QTRY_VERIFY(item("below"));
         QVERIFY(!item("glow") && !item("greedy"));  // 只由 layout 决定，安装以后不会自己出现
 
         const QString main = QStringLiteral(R"({ "panel": [%1] })");
-        write("layouts/glow.json", main.arg(R"({ "function": "panel.bar", "mod": "plain-bar" }, { "mod": "running-glow" }, { "mod": "greedy" })"));
+        write("layouts/glow/layout.json", main.arg(R"({ "function": "panel.bar", "mod": "plain-bar" }, { "effect": "Glow.qml" }, { "effect": "Greedy.qml" })"));
         write("settings.json", R"({ "layout": "glow" })");
         QTRY_COMPARE(shown("glow").size(), 2);
         QTRY_COMPARE(shown("greedy").size(), 2);  // 列表和工具栏上没有
@@ -484,16 +484,15 @@ private slots:
         QTRY_COMPARE(info(shell)->status().state, "idle");
 
         // 打不开时只是不显示，说明原因，面板照常使用；标题栏总是有
-        installMod("greedy", "\"scope\": \"panel\"", "Panel { oops: 1 }\n");
-        QTRY_VERIFY2(problem().contains("“greedy”有错误"), qPrintable(problem()));
+        write("layouts/glow/Greedy.qml", "import Cerdr\nPanel { oops: 1 }\n");
+        QTRY_VERIFY2(problem().contains("“效果 glow/Greedy.qml”有错误"), qPrintable(problem()));
         QVERIFY(QDir(config() + "/mods/plain-bar").removeRecursively());
         QTRY_COMPARE(shown("panelBar").size(), 2);
         QTRY_VERIFY(!item("plainBar"));
         type("echo fine");
         QTRY_VERIFY(shows("\nfine"));
-        write("layouts/glow.json", main.arg(""));
+        write("layouts/glow/layout.json", main.arg(""));
         QTRY_VERIFY(!item("glow") && !item("greedy"));
-        for (const char* mod : {"greedy", "running-glow"}) QVERIFY(QDir(config() + "/mods/" + mod).removeRecursively());
         QVERIFY(QFile::remove(config() + "/settings.json"));
         QTRY_COMPARE(api->layout()["id"].toString(), "main");
         uninstall("below");

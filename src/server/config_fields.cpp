@@ -10,7 +10,8 @@
 namespace cerdr {
 namespace {
 
-// type 是 string、bool、number、color、object、null 或者 kTables 中的一张表，加 [] 表示数组，用 | 分开几种都可以的
+// type 是 string、bool、number、color、object、null 或者 kTables 中的一张表，加 [] 表示数组，加 {} 表示
+// 名称由用户取、内容都是这一种的对象，用 | 分开几种都可以的
 struct Field {
     std::string name, type;
     Json standard = nullptr;  // 没有写时使用的，为空时没有默认值
@@ -33,8 +34,8 @@ const std::map<std::string, Fields>& tables() {
         {"minimum", {{"width", "number", 320}, {"height", "number", 240}, {"columns", "number"}, {"rows", "number"}}},
 
         // 没有写的部分与自带的 main 相同
-        {"layout", {{"window", "place"}, {"workspace", "place"}, {"panel", "cover[]"}, {"toolbar", "button[]"},
-                    {"theme", "string|theme"}, {"sounds", "bool|sounds"}}},
+        {"layout", {{"title", "string"}, {"window", "place"}, {"workspace", "place"}, {"panel", "cover[]"}, {"toolbar", "button[]"},
+                    {"theme", "string|theme"}, {"sounds", "bool|sounds"}, {"mods", "string{}"}}},
         {"place",
          {{"row", "place[]"},
           {"column", "place[]"},
@@ -49,7 +50,7 @@ const std::map<std::string, Fields>& tables() {
           {"width", "number"},
           {"height", "number"},
           {"line", "bool"}}},
-        {"cover", {{"function", "string"}, {"mod", "string"}}},
+        {"cover", {{"function", "string"}, {"mod", "string"}, {"effect", "string"}}},
         {"button", {{"function", "string"}, {"mod", "string"}, {"icon", "string"}}},
 
         {"settings",
@@ -210,6 +211,12 @@ private:
                     if (auto item = check(one.substr(0, one.size() - 2), v[i], where + " 第 " + std::to_string(i + 1) + " 项"))
                         list.push_back(std::move(*item));
                 return list;
+            }
+            if (one.ends_with("{}")) {
+                Json all = Json::object();
+                for (const auto& [name, item] : v.items())
+                    if (auto value = check(one.substr(0, one.size() - 2), item, where + "：" + name)) all[name] = std::move(*value);
+                return all;
             }
             return tables().contains(one) ? object(one, v, where + "：") : v;
         }

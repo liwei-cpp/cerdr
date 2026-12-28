@@ -3,7 +3,7 @@ import base64, json, os, shutil, signal, subprocess, sys, tempfile, time
 
 sys.dont_write_bytecode = True
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from protocol_lab import CLEANUP, EDITOR, ENV, MACHINE, SERVER, WHERE, Lab, OwnServer, in_terminal, main, mod_panels, panels, soon
+from protocol_lab import CLEANUP, EDITOR, ENV, MACHINE, SERVER, WHERE, Lab, OwnServer, in_terminal, main, mod_panels, panels, shape, soon
 
 SHIFT, CTRL, ALT = 1, 2, 4
 
@@ -293,20 +293,6 @@ def test_flood_with_stalled_window(new):
     received = sum(len(json.dumps(e)) for e in c.events) + before
     assert received < 12e6, f"积压了 {received / 1e6:.1f} MB"
     print(f"    恢复读取后 {time.monotonic() - t:.2f} 秒追上，共收到 {received / 1e6:.2f} MB")
-
-
-def shape(client, workspace):
-    """工作区怎样摆放面板，面板用 mod 的名称表示"""
-    w = next(w for w in client.req("workspace.list")["workspaces"] if w["workspace"] == workspace)
-    names = {p["panel"]: p["mod"] for p in w["panels"]}
-
-    def named(node):
-        if "panel" in node:
-            return {**node, "panel": names[node["panel"]]}
-        if "tabs" in node:
-            return {**node, "tabs": [names[p] for p in node["tabs"]]}
-        return {k: [named(n) for n in v] if k in ("row", "column") else v for k, v in node.items()}
-    return named(w["tree"])
 
 
 def test_workspace_and_its_terminal(new):
@@ -980,25 +966,20 @@ def test_toolbar(_):
         assert {m["id"] for m in r["mods"] if m["openable"]} == set("abcde") | {"terminal", "review"} | EDITOR, r["mods"]
         assert [e["function"] for e in r["layout"]["window"]["panels"]] == ["mod.bar"], "自动补上工具栏"
         assert r["layout"]["window"]["tree"] == {"column": [{"panel": "0", "height": 34}, {"content": True}]}
-        assert (r["layout"]["bar"], r["layout"]["covers"]) == ("panel-bar", []), r["layout"]
+        assert (r["layout"]["bar"], r["layout"]["effects"]) == ("panel-bar", []), r["layout"]
 
-        # 每个面板上的 mod 由 layout 指定，用户不能自己打开
-        for name in ("glow", "pet"):
-            s.mod(name, scope="panel")
+        # 标题栏由 layout 指定，用户不能自己打开。效果见 layout_test.py
         for name in ("bar1", "bar2"):
             s.mod(name, scope="panel", provides=["panel.bar"])
-        s.write("layouts/mine.json", mine | {"panel": [{"mod": "pet"}, {"mod": "bar2"}, {"mod": "gone"}, {"mod": "a"}, {"mod": "glow"}, {"mod": "pet"}]})
-        r = settled(c, lambda e: e["layout"]["covers"] == ["pet", "glow"])
-        assert r["layout"]["bar"] == "bar2", r["layout"]
-        assert not {m["id"] for m in r["mods"] if m["openable"]} & {"glow", "pet", "bar1", "bar2"}
+        s.write("layouts/mine.json", mine | {"panel": [{"mod": "gone"}, {"mod": "a"}, {"mod": "bar2"}]})
+        r = settled(c, lambda e: e["layout"]["bar"] == "bar2" and "bar1" in {m["id"] for m in e["mods"]})
+        assert not {m["id"] for m in r["mods"] if m["openable"]} & {"bar1", "bar2"}
         version = {m["id"]: m["revision"] for m in r["mods"]}
-        assert c.req("mod.failed", mod="pet", revision=version["pet"], message="坏了") == {"mod": ""}
         assert c.req("mod.failed", mod="bar2", revision=version["bar2"], function="panel.bar", message="坏了") == {"mod": "bar1"}
-        r = c.req("catalog.get")["layout"]
-        assert (r["bar"], r["covers"]) == ("bar1", ["glow"]), "不能用的不显示，标题栏总是有"
+        assert c.req("catalog.get")["layout"]["bar"] == "bar1", "标题栏总是有"
         assert c.req("layout.save", name="copy") == {"layout": "copy"}
-        assert json.load(open(s.config + "/layouts/copy.json"))["panel"][0] == {"mod": "pet"}, "另存时不丢"
-        for name in ("glow", "pet", "bar1", "bar2"):
+        assert json.load(open(s.config + "/layouts/copy.json"))["panel"][2] == {"mod": "bar2"}, "另存时不丢"
+        for name in ("bar1", "bar2"):
             shutil.rmtree(s.config + "/mods/" + name)
         s.write("layouts/mine.json", mine)
         s.write("settings.json", {"layout": "mine"})

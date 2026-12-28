@@ -25,7 +25,27 @@ struct Mod {
     bool perWindow() const { return scope == "window"; }
     // 能作为工作区中的面板。其余的组成窗口框架：整个窗口共用的，以及每个面板的标题栏
     bool inWorkspace() const { return scope == "workspace"; }
-    bool onPanel() const { return scope == "panel"; }  // 每个面板上各有一份，由 layout 决定用哪些
+    bool onPanel() const { return scope == "panel"; }  // 标题栏，每个面板上各有一份
+    // layout 的效果：只影响样子，画在每个面板上层。像 mod 一样加载，但不是用户安装的，只属于正在使用的 layout
+    bool isEffect() const { return scope == "effect"; }
+};
+
+// 可以选用的一个 layout：<名称>.json，或者文件夹 <名称>/layout.json，图片和声音放在其中
+struct LayoutInfo {
+    // 用到、但是没有安装的 mod。from 是从哪里取得，layout 没有写时为空
+    struct Missing {
+        // 用在 layout 的哪一部分，以及那里写明的功能，没有写时为空
+        struct Place {
+            std::string part, function;
+            bool operator==(const Place&) const = default;
+        };
+        std::string mod, from;
+        std::vector<Place> places;
+    };
+    std::string id, title, file;
+    std::string problem;  // 不能使用的原因
+    std::vector<Missing> missing;
+    std::vector<std::string> installed;  // 用到、由用户安装的 mod
 };
 
 struct CatalogDirs {
@@ -33,12 +53,13 @@ struct CatalogDirs {
 };
 
 struct CatalogData {
-    std::vector<Mod> mods;                  // 按安装顺序，自带的在最后
+    std::vector<Mod> mods;                  // 按安装顺序，自带的在最后，然后是 layout 的效果
     std::map<std::string, Json> functions;  // id → 定义
     // layout 总有 window 和 workspace 两部分，都是切分树
     Json layout = {{"window", {{"content", true}}}, {"workspace", {{"other", true}}}}, settings = Json::object();
     std::string layoutId;                  // 正在使用的 layout。安全模式下为空，不使用也不保存用户的调整
-    std::string layoutDir;                 // layout 文件所在的目录，其中的图标相对于它
+    std::string layoutFile;                // 它的文件，其中的图标和声音相对于文件所在的目录
+    std::vector<LayoutInfo> layouts;       // 可以选用的全部，自带的在前。安全模式下只有自带的
     std::map<std::string, Json> triggerFiles;  // 文件 → 其中有效的规则
     Json triggers = Json::array();         // 合并后的规则，优先的在前
     std::map<std::string, std::string> sounds;  // 状态 → 声音文件，不播放的状态不在其中
@@ -56,12 +77,15 @@ struct CatalogData {
     std::vector<Folder> folders;
 
     const Mod* mod(const std::string& id) const;
+    std::string besideLayout(const std::string& path) const;  // layout 中写的路径，换成绝对路径
 };
 
 // 内容有错误时使用 previous 中的版本。safe 为真时只读取自带的内容
 CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bool safe);
 
-// 把 layout 保存为用户的文件，并在 settings.json 中改用它。返回错误说明，成功时为空
+// 在 settings.json 中改用另一个 layout，不改动别的内容和注释。返回错误说明，成功时为空
+std::string chooseLayout(const CatalogDirs& dirs, const std::string& id);
+// 把 layout 保存为用户的文件，并改用它。返回同上
 std::string writeLayout(const CatalogDirs& dirs, const std::string& id, const Json& layout);
 
 }  // namespace cerdr

@@ -41,6 +41,9 @@ class CerdrApi : public QObject {
     Q_PROPERTY(QVariantMap functions READ functions NOTIFY modsChanged)
     // 正在使用的 layout：id 是名称，安全模式下为空；adjusted 表示用户调整过面板的摆放
     Q_PROPERTY(QVariantMap layout READ layout NOTIFY modsChanged)
+    // 可以选用的全部 layout，每项有 id、title、current、problem（不能使用的原因，能用时为空）和
+    // missing（用到但没有安装的 mod，每项有 mod 和 from）。切换用 call("layout.use", { name: id })
+    Q_PROPERTY(QVariantList layouts READ layouts NOTIFY modsChanged)
     // 功能 → 使用它的快捷键，例如 "Ctrl+Shift+N"。没有快捷键的功能不在其中
     Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY modsChanged)
 public:
@@ -82,6 +85,7 @@ public:
     QVariantMap functions() const { return catalog_.functions(); }
     QVariantMap shortcuts() const;
     QVariantMap layout() const { return catalog_.layout(); }
+    QVariantList layouts() const { return catalog_.layouts(); }
 
     // 以下只供 C++ 使用，不提供给 mod
     ServerLink* link() { return &link_; }

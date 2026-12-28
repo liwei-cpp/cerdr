@@ -1,0 +1,324 @@
+"""layout：列出和切换，已经打开的工作区跟着换，缺少的 mod 和它们的安装。用法见 protocol_lab.py。"""
+import json, os, shutil, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I 不会加入这个目录
+from protocol_lab import OwnServer, Repo, main, panels, shape, soon
+
+TERM = {"panel": "terminal"}
+# 审阅、笔记等放在右边的显示在下面
+BELOW = {"title": "下方", "workspace": {"column": [{"function": "terminal.open", "open": True}, {"other": True, "size": 300}]}}
+
+
+def layouts(c):
+    return {l["id"]: l for l in c.req("catalog.get")["layouts"]}
+
+
+def missing(c, layout):
+    return {m["mod"]: (m["from"], [(p["part"], p["instead"]) for p in m["places"]]) for m in layouts(c)[layout]["missing"]}
+
+
+def start(c, *mods, **more):
+    w = c.req("workspace.create", folder="/tmp", cols=60, rows=10, **more)["workspace"]
+    for m in mods:
+        c.req("panel.open", workspace=w, mod=m)
+    return w
+
+
+def use(c, name):
+    soon("读到 " + name, lambda: name in layouts(c))
+    assert c.req("layout.use", name=name) == {}, name
+    soon("换用 " + name, lambda: c.req("catalog.get")["layout"]["id"] == name)
+
+
+def settings(s):
+    with open(s.config + "/settings.json") as f:
+        return f.read()
+
+
+def problems(s, c):
+    return [p.replace(s.config + "/", "") for p in c.req("catalog.get")["problems"]]
+
+
+def test_list(_):
+    """列出全部，包括文件夹；写错的只在列表中说明"""
+    with OwnServer() as s:
+        c = s.client()
+        assert layouts(c) == {"main": {"id": "main", "title": "默认", "problem": "", "missing": []}}
+        s.write("layouts/below.json", BELOW)
+        s.write("layouts/夜/layout.json", {"toolbar": [{"function": "terminal.open", "icon": "a.svg"}], "sounds": {"done": "ding.wav"},
+                                          "tolbar": []})
+        s.write("layouts/夜/ding.wav", "")
+        s.write("layouts/bad.json", "{ 1 }")
+        s.write("layouts/empty/readme.txt", "")
+        soon("都读到了", lambda: len(layouts(c)) == 4)
+        all_ = layouts(c)
+        assert [all_[i]["title"] for i in ("below", "夜", "bad")] == ["下方", "夜", "bad"]
+        assert "语法错误" in all_["bad"]["problem"] and not all_["below"]["problem"]
+        assert problems(s, c) == [], "没有使用的，不打扰用户"
+
+        use(c, "夜")
+        r = c.req("catalog.get")
+        assert r["toolbar"][0]["icon"] == s.config + "/layouts/夜/a.svg", r["toolbar"]
+        assert problems(s, c) == ["layouts/夜/layout.json：不认识 tolbar，是不是 toolbar"], problems(s, c)
+        # 文件夹中的改动也能发现
+        s.write("layouts/夜/layout.json", {"title": "夜景", "sounds": {"done": "none.wav"}})
+        soon("读到新的内容", lambda: layouts(c)["夜"]["title"] == "夜景")
+        assert problems(s, c) == ["layouts/夜/layout.json：sounds 中的 done：没有文件 layouts/夜/none.wav"], problems(s, c)
+
+        # 与自带的或者别的同名
+        s.write("layouts/main.json", {"title": "假的"})
+        s.write("layouts/below/layout.json", {"title": "另一个"})
+        soon("说明重名", lambda: len(problems(s, c)) == 3)
+        assert layouts(c)["main"]["title"] == "默认" and layouts(c)["below"]["title"] == "另一个", layouts(c)
+
+        # 正在使用的写错时继续用原来的
+        s.write("layouts/夜/layout.json", "{ 1 }")
+        soon("说明错误", lambda: layouts(c)["夜"]["problem"])
+        assert c.req("catalog.get")["layout"]["id"] == "夜"
+        s.restart()  # 没有原来的可以用
+        c = s.client()
+        assert c.req("catalog.get")["layout"]["id"] == "main" and any("夜" in p for p in problems(s, c)), problems(s, c)
+
+
+def test_use(_):
+    """切换写进设置，注释不变；不能使用的不切换"""
+    with OwnServer() as s:
+        s.write("settings.json", '{\n  // 我的说明\n  "newMenu": [{"title": "终端"}]\n}\n')
+        s.write("layouts/below.json", BELOW)
+        s.write("layouts/bad.json", {"window": {"row": []}})
+        c = s.client()
+        soon("读到了", lambda: len(layouts(c)) == 3 and "newMenu" in settings(s))
+        assert c.req("layout.use", name="none")["code"] == "bad_request"
+        r = c.req("layout.use", name="bad")
+        assert r["code"] == "bad_request" and layouts(c)["bad"]["problem"] in r["message"], r
+        before = settings(s)
+        assert c.req("layout.use", name="main") == {} and settings(s) == before, "已经在用，不必写"
+        use(c, "below")
+        assert settings(s) == '{\n  "layout": "below",\n  // 我的说明\n  "newMenu": [{"title": "终端"}]\n}\n', settings(s)
+        use(c, "main")
+        assert '"layout": "main"' in settings(s) and "我的说明" in settings(s)
+
+        # 设置有错误时不改动它，说明原因
+        s.write("settings.json", "{ 1 }")
+        r = c.req("layout.use", name="below")
+        assert "settings.json" in r["message"] and settings(s) == "{ 1 }", r
+
+        # 安全模式：只有自带的，选择后正常打开时生效
+        s.write("settings.json", {"layout": "below"})
+        soon("换成 below", lambda: c.req("catalog.get")["layout"]["id"] == "below")
+        c.req("catalog.get", safe=True)
+        assert list(layouts(c)) == ["main"]
+        assert c.req("layout.use", name="main") == {}
+        assert json.loads(settings(s))["layout"] == "main"
+        assert c.req("catalog.get", safe=False)["layout"]["id"] == "main"
+
+
+def test_workspaces_follow(_):
+    """已经打开的工作区跟着换：只移动面板，不关闭，也不新开"""
+    with OwnServer() as s:
+        for id_, more in {"a": {}, "b": {}, "main-mod": {"area": "main"}}.items():
+            s.mod(id_, **more)
+        s.write("layouts/below.json", BELOW)
+        s.write("layouts/two.json", {"workspace": {"row": [{"mod": "a", "size": 0.25}, {"function": "terminal.open", "open": 2}, {"other": True}]}})
+        c = s.client()
+        soon("已经安装", lambda: len(layouts(c)) == 3 and len([m for m in c.req("catalog.get")["mods"] if not m["bundled"]]) == 3)
+        plain, w, own = start(c), start(c, "a"), start(c, "a", mod="main-mod")
+        right = {"row": [TERM, {"panel": "a", "width": 0.4}]}
+        assert shape(c, w) == right
+        ids = [[p["panel"] for p in panels(c, x)] for x in (plain, w, own)]
+        terms = [p["input"] for p in panels(c, w)]
+        mine = shape(c, own)
+
+        use(c, "below")
+        below = {"column": [TERM, {"panel": "a", "height": 300}]}
+        assert shape(c, w) == below, shape(c, w)
+        assert shape(c, plain) == TERM and shape(c, start(c, "a")) == below
+        assert list(shape(c, own)) == ["column"] and shape(c, own)["column"][0]["panel"] == "main-mod", shape(c, own)
+        use(c, "two")
+        assert shape(c, w) == {"row": [{"panel": "a", "width": 0.25}, TERM]}, "不为它再开一个终端"
+        assert [[p["panel"] for p in panels(c, x)] for x in (plain, w, own)] == ids and [p["input"] for p in panels(c, w)] == terms
+        use(c, "main")
+        assert shape(c, w) == right and shape(c, own) == mine
+
+        # 每个 layout 的调整分别记住
+        def move(edge):
+            of = {p["mod"]: p["panel"] for p in panels(c, w)}
+            c.req("panel.move", panel=of["a"], to=of["terminal"], edge=edge)
+            return shape(c, w)
+        other = start(c, "a")
+        top = move("top")
+        assert shape(c, other) == right, "只是调整时，别的工作区不动"
+        use(c, "below")
+        assert shape(c, w) == below
+        left = move("left")
+        assert left != below
+        use(c, "main")
+        assert shape(c, w) == shape(c, other) == top != right, shape(c, other)
+        assert c.req("catalog.get")["layout"]["adjusted"] is True
+        use(c, "below")
+        assert shape(c, w) == shape(c, other) == left
+
+        # 只影响自己的调整，换走以后不保留
+        of = {p["mod"]: p["panel"] for p in panels(c, own)}
+        c.req("panel.move", panel=of["main-mod"], to="", edge="right")
+        use(c, "main")
+        c.req("layout.restore", workspace=w)
+        assert shape(c, own)["row"][0]["panel"] == "main-mod" if "row" in shape(c, own) else True
+        assert not next(x for x in c.req("workspace.list")["workspaces"] if x["workspace"] == own)["adjusted"]
+
+        # 改动正在使用的文件，已经打开的也跟着变
+        use(c, "two")
+        s.write("layouts/two.json", {"workspace": {"column": [{"mod": "a", "size": 200}, {"other": True}]}})
+        soon("照新的摆放", lambda: shape(c, w) == {"column": [{"panel": "a", "height": 200}, TERM]})
+
+        # 安全模式不移动它们；停止期间换了 layout，恢复时照新的摆放
+        c.req("catalog.get", safe=True)
+        assert shape(c, w) == {"column": [{"panel": "a", "height": 200}, TERM]}
+        c.req("catalog.get", safe=False)
+        def saved():
+            with open(s.base + "/state/workspaces.json") as f:
+                return f.read()
+        soon("保存现在的样子", lambda: os.path.exists(s.base + "/state/workspaces.json") and '"two"' in saved(), 20)
+        s.stop()
+        s.write("settings.json", {"layout": "below"})
+        s.start()
+        c = s.client()
+        soon("恢复", lambda: panels(c, w))
+        assert shape(c, w) == left, "包括在这个 layout 中的调整"
+
+
+def test_missing(_):
+    """缺少的 mod：说明用在哪里、从哪里取得，只问一次"""
+    with OwnServer() as s:
+        s.mod("here")
+        s.mod("broken", main="none.qml")
+        asks = lambda: c.req("catalog.get")["layout"]["asks"]
+        full = {
+            "window": {"row": [{"mod": "list"}, {"function": "workspace.list", "mod": "tree"}, {"content": True}]},
+            "workspace": {"row": [{"function": "terminal.open", "open": True}, {"mod": "notes"}, {"mod": "here"}, {"mod": "broken"}]},
+            "panel": [{"mod": "glow"}], "toolbar": [{"mod": "notes"}, {"function": "diff.view", "mod": "differ"}],
+            "mods": {"notes": "https://example.com/notes", "extra": "/x/y#mods/extra", "here": "/z", "list": "ext::sh -c id",
+                     "../up": "/z", "glow": "http://example.com/glow", "old": 1}}
+        s.write("layouts/full.json", full)
+        c = s.client()
+        soon("读到了", lambda: "full" in layouts(c) and any(m["id"] == "here" for m in c.req("catalog.get")["mods"]))
+        assert missing(c, "full") == {"list": ("", [("window", "")]), "tree": ("", [("window", "工作区列表")]),
+                                      "notes": ("https://example.com/notes", [("workspace", ""), ("toolbar", "")]),
+                                      "differ": ("", [("toolbar", "审阅")]), "glow": ("", [("panel", "面板的标题栏")]), "extra": ("/x/y#mods/extra", [])}, missing(c, "full")
+        assert not asks(), "没有使用"
+        use(c, "full")
+        assert asks()
+        told = " ".join(problems(s, c))
+        assert all(x in told for x in ("mods：list", "mods：../up", "mods：glow", "mods：old")) and "notes" not in told, told
+        window = c.req("catalog.get")["layout"]["window"]
+        assert [p["mod"] for p in window["panels"]] == ["list", "toolbar", "workspaces"], window  # 留下位置，由窗口说明
+        c.req("layout.asked")
+        assert not asks()
+        use(c, "main")
+        s.restart()
+        c = s.client()
+        use(c, "full")
+        assert not asks(), "只问一次，重启后也是"
+        assert missing(c, "full")
+        s.write("layouts/full.json", {**full, "panel": [{"mod": "glow"}, {"mod": "more"}]})
+        soon("又多了一个", asks)
+        for id_ in ("list", "tree", "differ", "notes", "glow", "extra", "more"):
+            s.mod(id_)
+        soon("都装上了", lambda: missing(c, "full") == {})
+        assert not asks()
+        # 用户自己卸载的，不再问
+        s.write("layouts/full.json", {**full, "panel": [{"mod": "last"}]})
+        s.mod("last")
+        soon("装上了", lambda: "last" not in missing(c, "full") and any(m["id"] == "last" for m in c.req("catalog.get")["mods"]))
+        shutil.rmtree(s.config + "/mods/last")
+        soon("卸载了", lambda: "last" in missing(c, "full"))
+        assert not asks()
+        # 另存的 layout 也知道从哪里取得
+        assert c.req("layout.save", name="copy") == {"layout": "copy"}
+        with open(s.config + "/layouts/copy.json") as f:
+            assert json.load(f)["mods"]["notes"] == "https://example.com/notes"
+
+
+def test_effects(_):
+    """效果是 layout 的一部分：不需要安装，换走以后没有，也不能当作 mod 打开"""
+    qml = "import Cerdr\nPanel {}\n"
+    with OwnServer() as s:
+        s.write("layouts/夜/layout.json", {"panel": [{"effect": "b.qml"}, {"function": "panel.bar"}, {"effect": "more/a.qml"}, {"effect": "./b.qml"},
+                                                     {"effect": "none.qml"}, {"effect": "../loose.qml"}, {"effect": "/etc/hosts"}, {"mod": "plain"}]})
+        s.write("layouts/夜/b.qml", qml)
+        s.write("layouts/夜/more/a.qml", qml)
+        s.write("layouts/loose.qml", qml)
+        s.mod("plain")
+        c = s.client()
+        catalog = lambda: c.req("catalog.get")
+        of = lambda: {m["id"]: m for m in catalog()["mods"] if m["scope"] == "effect"}
+        soon("读到了", lambda: "夜" in layouts(c) and any(m["id"] == "plain" for m in catalog()["mods"]))
+        assert of() == {} and missing(c, "夜") == {}
+        use(c, "夜")
+        assert not catalog()["layout"]["asks"]
+        assert catalog()["layout"]["effects"] == ["夜/b.qml", "夜/more/a.qml"] == list(of()), catalog()["layout"]
+        a = of()["夜/more/a.qml"]
+        assert (a["dir"], a["main"], a["openable"], a["bundled"]) == (s.config + "/layouts/夜", "more/a.qml", False, False), a
+        told = problems(s, c)
+        for part in ("找不到效果 none.qml", "效果 ../loose.qml 应放在", "效果 /etc/hosts 应放在", "plain 不是标题栏"):
+            assert len([p for p in told if part in p]) == 1, (part, told)
+        assert "code" in c.req("panel.open", workspace=start(c), mod="夜/b.qml"), "不能打开"
+        # 修改以后有新的版本；打不开的不再显示，改好以后再试
+        assert c.req("mod.failed", mod="夜/b.qml", revision=of()["夜/b.qml"]["revision"], message="坏了") == {"mod": ""}
+        assert catalog()["layout"]["effects"] == ["夜/more/a.qml"]
+        s.write("layouts/夜/b.qml", qml + "// 改好了\n")
+        soon("再试", lambda: catalog()["layout"]["effects"] == ["夜/b.qml", "夜/more/a.qml"])
+        # 另存的 layout 仍然使用原来的文件
+        c.req("layout.save", name="copy")
+        soon("换用 copy", lambda: catalog()["layout"]["id"] == "copy")
+        assert catalog()["layout"]["effects"] == ["夜/b.qml", "夜/more/a.qml"], problems(s, c)
+        use(c, "main")
+        assert of() == {} and catalog()["layout"]["effects"] == []
+        s.write("layouts/bad.json", {"panel": [{"effect": "a.qml", "mod": "plain"}]})
+        soon("不能写在一起", lambda: "effect" in layouts(c).get("bad", {"problem": ""})["problem"])
+
+
+def test_install(_):
+    """从 git 仓库安装，成功的立即可以使用"""
+    with OwnServer() as s:
+        def repo(name, **files):
+            r = Repo(f"{s.base}/{name}")
+            for path, content in files.items():
+                r.write(path.replace("__", "/"), content if isinstance(content, str) else json.dumps(content))
+            r.commit()
+            return r.folder
+        info = lambda id_: {"id": id_, "title": id_, "main": "Main.qml"}
+        qml = "import Cerdr\nPanel {}\n"
+        one = repo("one", **{"mod.json": "// 说明\n" + json.dumps(info("one")), "Main.qml": qml})
+        many = repo("many", **{"mods__two__mod.json": info("two"), "mods__two__Main.qml": qml, "mods__wrong__mod.json": info("other")})
+        s.write("layouts/full.json", {"workspace": {"row": [{"function": "terminal.open", "open": True}, {"mod": "one", "size": 0.25}]},
+                                      "mods": {"one": "file://" + one, "two": many + "#mods/two", "wrong": many + "#mods/wrong",
+                                               "none": many + "#mods/none", "up": many + "#../one", "gone": s.base + "/gone"},
+                                      "toolbar": [{"mod": "nowhere"}]})
+        c = s.client()
+        use(c, "full")
+        w = start(c)
+        every = ["one", "two", "wrong", "none", "up", "gone", "nowhere", "别的"]
+        assert c.req("layout.install", name="full", mods=[]) == {"installed": [], "failed": []}
+        assert c.req("layout.install", name="full", mods="one")["code"] == "failed"
+        assert c.req("layout.install", name="full", mods=["two"]) == {"installed": ["two"], "failed": []}, "只装选中的"
+        assert os.listdir(s.config + "/mods") == ["two"]
+        shutil.rmtree(s.config + "/mods/two")
+        soon("又缺少了", lambda: "two" in missing(c, "full"))
+        r = c.req("layout.install", name="full", mods=every)
+        assert sorted(r["installed"]) == ["one", "two"], r
+        failed = {f["mod"]: f["message"] for f in r["failed"]}
+        assert set(failed) == {"wrong", "none", "up", "gone"}, failed
+        assert "不是 wrong" in failed["wrong"] and "没有 mod.json" in failed["none"] and "不在仓库里" in failed["up"], failed
+        assert "不能取得" in failed["gone"] and s.base + "/gone" in failed["gone"], failed
+        soon("可以使用", lambda: set(missing(c, "full")) == {"wrong", "none", "up", "gone", "nowhere"})
+        assert sorted(os.listdir(s.config + "/mods")) == ["one", "two"], "不留下没有做完的"
+        assert os.path.exists(s.config + "/mods/one/.git") and not os.path.exists(s.config + "/mods/two/.git")
+        c.req("panel.open", workspace=w, mod="one")
+        assert shape(c, w) == {"row": [TERM, {"panel": "one", "width": 0.25}]}, shape(c, w)
+        assert c.req("layout.install", name="main", mods=every) == {"installed": [], "failed": []}
+        assert c.req("layout.install", name="不存在", mods=every) == {"installed": [], "failed": []}
+
+
+if __name__ == "__main__":
+    main(globals())

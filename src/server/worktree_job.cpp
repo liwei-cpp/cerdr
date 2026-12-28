@@ -1,8 +1,6 @@
 #include "server/worktree_job.h"
 
 #include <algorithm>
-#include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <set>
 
@@ -190,25 +188,13 @@ Json create(const std::string& folder, std::string branch, const std::string& un
 
 }  // namespace
 
-int worktreeJob(const std::string& given) {
-    // 后台程序可能是从 git 的 hook 等地方启动的
-    for (const char* k : {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"}) ::unsetenv(k);
-    Json answer;
-    try {
-        const Json p = Json::parse(given);
-        const std::string what = text(p, "do");
-        const std::string folder = (fs::path(expandHome(text(p, "folder"))) / "").lexically_normal().parent_path().string();
-        answer["ok"] = what == "create" ? create(folder, text(p, "branch"), text(p, "under"))
-                       : what == "list"   ? listWorktrees(folder, p)
-                       : what == "remove" ? removeWorktrees(p)
-                                          : look(folder);
-    } catch (const Failure& e) {
-        answer["err"] = {{"code", e.code}, {"message", e.what()}};
-    } catch (const std::exception& e) {
-        answer["err"] = {{"code", "failed"}, {"message", e.what()}};
-    }
-    std::printf("%s\n", answer.dump(-1, ' ', false, Json::error_handler_t::replace).c_str());
-    return 0;
+Json worktreeJob(const Json& p) {
+    const std::string what = text(p, "do");
+    const std::string folder = (fs::path(expandHome(text(p, "folder"))) / "").lexically_normal().parent_path().string();
+    return what == "create" ? create(folder, text(p, "branch"), text(p, "under"))
+           : what == "list"   ? listWorktrees(folder, p)
+           : what == "remove" ? removeWorktrees(p)
+                              : look(folder);
 }
 
 }  // namespace cerdr

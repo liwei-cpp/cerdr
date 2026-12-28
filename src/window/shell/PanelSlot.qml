@@ -54,13 +54,13 @@ Rectangle {
             onCentroidChanged: if (active && grabbed) slot.dragged(grabbed, centroid.scenePosition)
         }
     }
-    // layout 指定的、画在上层的 mod，例如运行时的动画。整个窗口共用的面板没有
+    // layout 的效果画在上层，例如运行时的动画。整个窗口共用的面板没有
     Repeater {
-        model: slot.panel.workspace ? Shell.covers : []
+        model: slot.panel.workspace ? Shell.effects : []
         PanelHost {
             required property string modelData
             covering: Qt.size(slot.width, slot.height)
-            info: Shell.cover(slot.panel, modelData)
+            info: Shell.effect(slot.panel, modelData)
         }
     }
 }

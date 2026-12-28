@@ -1,0 +1,7 @@
+{
+  "id": "layout.choose",
+  "version": 1,
+  "title": "切换 layout",
+  "description": "列出全部 layout，供用户选择。",
+  "input": {}
+}

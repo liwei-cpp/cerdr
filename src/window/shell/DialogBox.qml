@@ -9,7 +9,8 @@ PopupBox {
     property string title: ""
     property var reasons: []       // 每行一条，太长时省略
     property string note: ""
-    property var buttons: []       // 每一个是 { name, text }
+    default property alias extra: more.data  // 显示在 reasons 和 note 之间
+    property var buttons: []       // 每一个是 { name, text }，不能按时加上 disabled
     property int chosen: 0         // 按回车就是按它，没有时为 -1
     property alias worktrees: trees  // 由用户选择一起删除哪些
     signal pressed(int index)
@@ -53,6 +54,11 @@ PopupBox {
         width: parent.width
         maximumHeight: Math.max(92, root.height - 320)
     }
+    Column {
+        id: more
+        visible: children.length > 0
+        width: parent.width
+    }
     Text {
         objectName: root.name + "Note"
         visible: text !== ""
@@ -76,6 +82,7 @@ PopupBox {
                 height: 32
                 padding: 16
                 text: modelData.text
+                enabled: !modelData.disabled
                 chosen: root.chosen === index
                 onClicked: root.pressed(index)
             }

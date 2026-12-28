@@ -79,23 +79,12 @@ ListView {
             hoverEnabled: true
             onClicked: root.toggle(row.index)
         }
-        Rectangle {  // 勾选框
+        CheckMark {
             id: box
             x: 8
             anchors.verticalCenter: parent.verticalCenter
-            width: 16
-            height: 16
-            radius: 3
-            opacity: row.modelData.removable ? 1 : 0.35
-            color: row.on ? Cerdr.theme.accent : "transparent"
-            border { width: row.on ? 0 : 1; color: Cerdr.theme.textDim }
-            Text {
-                visible: row.on
-                anchors.centerIn: parent
-                text: "✓"
-                color: Cerdr.theme.background
-                font { pixelSize: 12; weight: Font.DemiBold }
-            }
+            enabled: row.modelData.removable
+            checked: row.on
         }
         Text {
             id: name

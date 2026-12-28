@@ -1,0 +1,14 @@
+{
+  "id": "layout.install",
+  "version": 1,
+  "title": "安装 layout 缺少的 mod",
+  "description": "列出一个 layout 用到、但是没有安装的 mod，由用户决定要不要安装。",
+  "builtin": true,
+  "input": {
+    "name": {
+      "type": "string",
+      "required": true,
+      "description": "layout 的名称"
+    }
+  }
+}

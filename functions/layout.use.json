@@ -1,0 +1,14 @@
+{
+  "id": "layout.use",
+  "version": 1,
+  "title": "使用一个 layout",
+  "description": "改用另一个 layout，并写进 settings.json。已经打开的面板移到新的位置，不关闭。",
+  "builtin": true,
+  "input": {
+    "name": {
+      "type": "string",
+      "required": true,
+      "description": "layout 的名称，即文件名或文件夹的名称"
+    }
+  }
+}

@@ -35,7 +35,7 @@ add_executable(cerdr-server
   src/server/terminal.cpp src/server/pty.cpp src/server/status.cpp
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
   src/server/files.cpp src/server/documents.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/config_fields.cpp src/server/themes.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspace.cpp src/server/workspaces.cpp
-  src/server/calls.cpp src/server/commands.cpp src/server/worktrees.cpp src/server/worktree_job.cpp src/server/worktree_clean.cpp src/server/git_run.cpp src/server/fields.cpp
+  src/server/calls.cpp src/server/commands.cpp src/server/worktrees.cpp src/server/worktree_job.cpp src/server/worktree_clean.cpp src/server/job.cpp src/server/installs.cpp src/server/mod_install.cpp src/server/git_run.cpp src/server/fields.cpp
   src/server/agent_guide.cpp src/server/claude_hook.cpp src/server/crashes.cpp src/server/sounds.cpp src/server/resume.cpp src/server/restore.cpp src/server/background.cpp src/server/text_file.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)
 
@@ -102,12 +102,12 @@ if(CERDR_WINDOW)
     agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp worktrees.h worktrees.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
     terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
     callback.h callback.cpp links.h links.cpp path_kinds.h path_kinds.cpp file_watch.h file_watch.cpp watchdog.h watchdog.cpp
-    QML TextButton InputField PopupBox PopupMenu WorktreeList)
+    QML TextButton CheckMark InputField PopupBox PopupMenu WorktreeList)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   # 窗口框架，mod 不能使用
   cerdr_qml_module(cerdr_shell Cerdr.Shell src/window/shell SOURCES
     shell.h shell.cpp panel_host.h panel_host.cpp plugins.h plugins.cpp
-    QML Main PanelArea PanelSlot DialogBox Question Disconnected Unusable WorkspaceView)
+    QML Main PanelArea PanelSlot DialogBox Question MissingMods Disconnected Unusable WorkspaceView)
   target_link_libraries(cerdr_shell PUBLIC cerdr_api)
   set(window_libraries cerdr_shell cerdr_shellplugin cerdr_api cerdr_apiplugin)
 
@@ -117,7 +117,7 @@ if(CERDR_WINDOW)
   set_target_properties(cerdr-window PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 
   # 窗口测试。每个程序启动自己的 server，可以同时运行；speed 测量速度，要单独运行
-  set(window_tests terminal workspaces worktrees mods review editor appearance speed)
+  set(window_tests terminal workspaces layouts worktrees mods review editor appearance speed)
   qt_add_library(window_test STATIC tests/window/window_test.h tests/window/window_test.cpp)
   target_link_libraries(window_test PUBLIC ${window_libraries} Qt6::Test)
   target_compile_definitions(window_test PUBLIC CERDR_EXAMPLES="${CMAKE_SOURCE_DIR}/examples"
@@ -141,7 +141,7 @@ add_test(NAME no-qt-in-server COMMAND ${CMAKE_SOURCE_DIR}/tests/no_qt.sh
   $<TARGET_FILE:cerdr-server> $<TARGET_FILE:cerdr>)
 # 终端在本机，以及在有延迟的“模拟远程”上，各运行一遍（docs/architecture.md 第 5 节）
 foreach(where local remote)
-  foreach(topic protocol worktree document sound theme)
+  foreach(topic protocol worktree document sound theme layout)
     add_test(NAME ${topic}-${where} COMMAND python3 -I ${CMAKE_SOURCE_DIR}/tests/${topic}_test.py
       $<TARGET_FILE:cerdr-server> ${where})
   endforeach()

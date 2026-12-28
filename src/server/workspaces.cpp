@@ -86,16 +86,16 @@ Workspaces::Workspaces(Hub& hub, Catalog& catalog, Files& files)
         const std::string id = text(r.params, "workspace");
         catalog_.restoreLayout();
         if (const auto w = std::ranges::find(workspaces_, id, &Workspace::id); w != workspaces_.end()) {
-            w->arrangement = arranged(*w, false);
-            setBasis(*w);
-            w->adjusted = w->local = false;
-            publish(*w);
+            arrangeAgain(*w);
         }
         r.ok();
     });
     hub.onLocalRequest("panel.use", [this](const Request& r) { usePanel(r); });
     hub.onLocalRequest("panel.failed", [this](const Request& r) { panelFailed(r); });
-    catalog.onChanged([this] { settle("显示它的 mod 已经卸载"); });
+    catalog.onChanged([this] {
+        rearrange();
+        settle("显示它的 mod 已经卸载");
+    });
     hub.onEvent([this](const Json& e) { onEvent(e); });
 }
 
@@ -390,7 +390,23 @@ Arrangement Workspaces::arranged(const Workspace& w, bool sizes) const {
     return next;
 }
 
-// 在别的工作区调整过，或者换了 layout 以后，这里以后打开的面板也照新的摆放。
+void Workspaces::arrangeAgain(Workspace& w) {
+    w.arrangement = arranged(w, false);
+    setBasis(w);
+    w.adjusted = w.local = false;
+    publish(w);
+}
+
+// 换了 layout，或者改了它的文件：已经打开的面板移到新的位置，不关闭，也不新开。
+// 用户对每个 layout 的调整由 choices 记住，只影响一个工作区的不保留
+void Workspaces::rearrange() {
+    if (catalog_.data().layoutId.empty()) return;  // 安全模式是暂时的
+    const Json now = catalog_.choices().origin();
+    for (Workspace& w : workspaces_)
+        if (w.basis.is_array() && w.basis[0] != now) arrangeAgain(w);
+}
+
+// 在别的工作区调整过以后，这里以后打开的面板也照新的摆放。
 // 已经打开的不能因此移动，做不到时仍用原来的
 void Workspaces::follow(Workspace& w) {
     if (w.local || w.basis == catalog_.choices().basis()) return;
@@ -697,6 +713,7 @@ void Workspaces::finishRestoring(const std::shared_ptr<Restoring>& all) {
         add(std::move(w));
     }
     current_ = all->current;
+    rearrange();  // 可能在停止期间换了 layout
     settle("显示它的 mod 已经卸载");  // 可能在停止期间卸载
     --starting_;
     adopt();

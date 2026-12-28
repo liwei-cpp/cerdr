@@ -15,6 +15,7 @@
 #include "server/documents.h"
 #include "server/files.h"
 #include "server/hub.h"
+#include "server/installs.h"
 #include "server/machines.h"
 #include "server/restore.h"
 #include "server/sounds.h"
@@ -47,6 +48,7 @@ private:
     Commands commands_;
     Documents documents_;
     Worktrees worktrees_;
+    Installs installs_;
     AgentGuide guide_;
     ClaudeHook hook_;
     Crashes crashes_;

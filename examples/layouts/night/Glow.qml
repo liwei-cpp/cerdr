@@ -1,8 +1,8 @@
 import QtQuick
 import Cerdr
 
-// 画在每个面板上层：运行中时一道光沿着边框转圈，等用户处理时边框一直亮着。
-// 在 layout 中使用："panel": [{ "function": "panel.bar" }, { "mod": "running-glow" }]
+// layout 的效果，画在每个面板上层：运行中时一道光沿着边框转圈，等用户处理时边框一直亮着。
+// 在 layout.json 中使用："panel": [{ "function": "panel.bar" }, { "effect": "Glow.qml" }]
 Panel {
     id: root
     objectName: "glow"

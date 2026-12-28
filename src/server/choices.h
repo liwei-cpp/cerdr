@@ -29,9 +29,17 @@ public:
     void adjust(const Arrangement& workspace) { adjust("workspace", workspace); }
     bool resizeWindow(const std::vector<std::size_t>& path, const std::vector<double>& pixels);
     bool adjusted() const { return adjustment("workspace") || adjustment("window"); }
-    Json basis() const;  // 工作区现在按什么摆放，有变化时说明换了 layout 或者调整过
+    // 工作区现在按什么摆放。origin 是 layout 写的，变化时说明换了 layout 或者它的文件改过；
+    // basis 还包括用户的调整
+    Json origin() const { return {data_.layoutId, source("workspace")}; }
+    Json basis() const;
     void restore(const std::string& layout) { adjusted_.erase(layout); }  // 恢复成 layout 写的样子
     Json layout() const;  // 可以保存为新的 layout 文件的内容，包括用户的调整
+    // 正在使用的 layout 缺少 mod，还没有问过用户要不要安装
+    bool asks() const;
+    void markAsked();
+    // 记下正在使用的 layout 用到的、已经安装的 mod：用户以后卸载它们时不必再问。有变化时返回 true
+    bool noteInstalled();
     // 打开另一个能做同一件事的 mod 时，由它代替这个面板，而不是再打开一个。
     // 能打开多个的除外：两个终端是两件事
     bool switchable(const std::string& function, const Mod& mod) const {
@@ -50,7 +58,9 @@ public:
 
     // 每个面板上都有的：标题栏，以及依次画在面板上层的
     const Mod* bar() const;
-    std::vector<std::string> covers() const;
+    std::vector<std::string> effects() const;
+    // 没有安装 layout 在这里指定的 mod 时由谁代替，没有时为空
+    const Mod* instead(const LayoutInfo::Missing::Place& place) const;
 
     // 用户主动打开了一个 mod
     void markUsed(const std::string& mod);
@@ -78,6 +88,7 @@ private:
         std::string revision, message;
         bool kept = false;
     };
+    const LayoutInfo* current() const;  // 正在使用的 layout，安全模式下为空
     const Failure* failure(const std::string& mod) const;  // 文件改过以后不再算
     const Mod* chosen(const Json& entry) const;            // layout 中的一项由哪个 mod 显示
     // part 是 layout 中的 workspace 或 window
@@ -97,6 +108,7 @@ private:
         Json from, tree;  // 调整时 layout 中是怎样写的；调整后的切分树
     };
     std::map<std::string, std::map<std::string, Adjustment>> adjusted_;  // layout → 其中的部分
+    std::map<std::string, std::vector<std::string>> asked_;  // layout → 问过要不要安装的，以及装过的 mod
 };
 
 }  // namespace cerdr

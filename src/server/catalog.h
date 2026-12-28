@@ -18,6 +18,7 @@ public:
     // stateFile 记录 mod 的安装顺序和用户的选择
     Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateFile);
     const CatalogData& data() const { return data_; }
+    const CatalogDirs& dirs() const { return dirs_; }
     const Choices& choices() const { return choices_; }
     // 与 choices().choose 相同，不能使用时抛出 RequestError
     const Mod& choose(const std::string& function, const std::string& mod) const;
@@ -37,6 +38,7 @@ private:
     void watch();
     void reloadAfter(std::uint64_t ms);
     void failed(const Request& r);
+    void useLayout(const Request& r);
     void saveLayout(const Request& r);
     void saveState() const;
     void announce(const Json& before);

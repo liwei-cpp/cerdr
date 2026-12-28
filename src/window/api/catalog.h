@@ -38,7 +38,7 @@ public:
     const FunctionInfo* function(const QString& id) const;
     QVariantMap functions() const;               // 供 mod 使用
     QString bar() const { return bar_; }  // 显示面板标题栏的 mod
-    QStringList covers() const { return covers_; }  // 依次画在每个面板上层的 mod
+    QStringList effects() const { return effects_; }  // layout 的效果，依次画在每个面板上层，用 mod() 取得
     // 用户能打开的全部 mod，以及工具栏上的按钮，供 mod 使用
     QVariantList openable() const { return openable_; }
     QVariantList toolbar() const { return toolbar_; }
@@ -49,6 +49,8 @@ public:
     static QKeySequence keysOf(const QJsonObject& trigger);
     QJsonObject window() const { return window_; }
     QVariantMap layout() const { return layout_; }
+    QVariantList layouts() const { return layouts_; }  // 可以选用的全部 layout，供 mod 使用
+    bool asks() const { return asks_; }  // 正在使用的 layout 缺少 mod，还没有问过用户
     QVariantMap settings() const { return settings_; }
     QVariantMap theme() const { return theme_; }  // 见 theme.h
     QStringList problems() const { return problems_; }
@@ -63,12 +65,12 @@ private:
     ServerLink* link_;
     QHash<QString, ModInfo> mods_;
     QHash<QString, FunctionInfo> functions_;
-    QVariantList openable_, toolbar_;
-    QStringList covers_;
+    QVariantList openable_, toolbar_, layouts_;
+    QStringList effects_;
     QList<QJsonObject> triggers_;
     QJsonObject window_;
     QVariantMap settings_, theme_, layout_;
     QStringList problems_;
     QString bar_;
-    bool safe_ = false;
+    bool safe_ = false, asks_ = false;
 };

@@ -1,4 +1,4 @@
-// 运行 git 并等它结束。只用在单独的进程中（worktree_job），不能在主循环里使用。
+// 运行 git 并等它结束。只用在单独的进程中（job），不能在主循环里使用。
 #pragma once
 #include <stdexcept>
 #include <string>

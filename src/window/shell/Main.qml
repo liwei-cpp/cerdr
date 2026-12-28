@@ -32,6 +32,11 @@ Window {
         case "workspace.waiting": return Cerdr.workspaces.selectWaiting()
         case "panel.maximize": return maximize()
         case "layout.restore": return Shell.restoreLayout()
+        case "layout.use": return Shell.useLayout(input.name || "", error => {
+            if (error) win.problem = error
+            else if (Shell.safe) win.problem = qsTr("已经写进设置，正常打开时生效")
+        })
+        case "layout.install": return missing.open(input.name || "")
         case "layout.save": return Shell.saveLayout(input.name || "", error => {
             win.problem = error || qsTr("已保存为“%1”，并改用它").arg(input.name)
         })
@@ -147,7 +152,7 @@ Window {
     function short(title) { return title.slice(0, 30) }
 
     // ---- 键盘焦点 ----
-    // 依次给：重新连接的对话框、请用户确认的提示、盖在上面的面板、当前工作区里最近使用的面板。
+    // 依次给：重新连接的对话框、安装 mod 的对话框、请用户确认的提示、盖在上面的面板、当前工作区里最近使用的面板。
     // 不需要键盘的面板（例如列表）被点击后，焦点仍回到原处；其中的输入框可以自己取得焦点。
 
     function hostOf(item) {
@@ -158,12 +163,13 @@ Window {
         const view = viewOf(Cerdr.workspaces.current), overlay = overlays.itemAt(0)
         const host = overlay ? overlay.host : view ? view.activeHost() : null
         if (disconnected.shown) disconnected.forceActiveFocus()
+        else if (missing.shown) missing.forceActiveFocus()
         else if (asking) question.forceActiveFocus()
         else if (host) host.takeFocus()
     }
     function checkFocus() {
         if (!active) return
-        if (disconnected.shown) return giveFocus()
+        if (disconnected.shown || missing.shown) return giveFocus()
         if (activeFocusItem === question) return
         const host = hostOf(activeFocusItem)
         const inside = host && activeFocusItem.visible && activeFocusItem !== host && activeFocusItem !== host.panel
@@ -223,6 +229,7 @@ Window {
             const now = n === 0 ? "" : Shell.problems[0] + (n > 1 ? qsTr("（另有 %1 个问题）").arg(n - 1) : "")
             if (now || win.problem === shown) win.problem = now  // 文件改好后不再提示
             shown = now
+            if (Shell.asks && !missing.shown) missing.open(Cerdr.layout.id)
         }
     }
     Connections {
@@ -325,6 +332,12 @@ Window {
         id: question
         anchors.fill: parent
     }
+    MissingMods {
+        id: missing
+        anchors.fill: parent
+        onShownChanged: Qt.callLater(win.giveFocus)
+        onFinished: message => win.problem = message
+    }
     Disconnected {
         id: disconnected
         anchors.fill: parent
@@ -336,7 +349,7 @@ Window {
         model: Shell.shortcuts
         Shortcut {
             required property var modelData
-            enabled: !disconnected.shown
+            enabled: !disconnected.shown && !missing.shown
             sequence: modelData.keys
             autoRepeat: false  // 按住关闭的快捷键时，不能连询问也一起同意了
             onActivated: Shell.press(modelData.index)

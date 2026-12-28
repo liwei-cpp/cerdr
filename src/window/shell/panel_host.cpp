@@ -85,7 +85,7 @@ void PanelHost::choose() {
     if (!mod) {  // 已经卸载，也没有别的可以代替
         discard();
         mod_.clear();
-        setProblem(tr("没有可以显示这里的 mod"));
+        setProblem(info_->mod().isEmpty() ? tr("没有可以显示这里的 mod") : tr("没有安装 %1").arg(info_->mod()));
         return emit panelChanged();
     }
     if (panel_ && mod->id == mod_ && mod->revision == revision_) return;

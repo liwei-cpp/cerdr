@@ -49,6 +49,8 @@ private:
     void movePanel(const Request& r);
     void setBasis(Workspace& w) const;
     void follow(Workspace& w);
+    void arrangeAgain(Workspace& w);
+    void rearrange();
     void adjusted(Workspace& w);
     Arrangement arranged(const Workspace& w, bool sizes) const;
     void closePanel(const Request& r);
