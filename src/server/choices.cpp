@@ -162,9 +162,19 @@ Json Choices::window() const {
 bool Choices::resizeWindow(const std::vector<std::size_t>& path, const std::vector<double>& pixels) {
     Json panels;
     Arrangement a = window(panels);
-    if (!a.resize(path, pixels)) return false;
+    if (!a.resize(path, pixels, gap())) return false;
     adjust("window", a);
     return true;
+}
+
+double Choices::gap() const {
+    return num(data_.theme, "gap", 0);
+}
+
+Json Choices::backdrop(const std::string& part) const {
+    const Json& tree = data_.layout.at(part);
+    const std::string image = text(tree, "image");
+    return image.empty() ? Json::object() : pictureOf(image, text(tree, "fit"));
 }
 
 Json Choices::layout() const {
@@ -172,6 +182,9 @@ Json Choices::layout() const {
     for (Json& e : toolbar)  // 图标相对于原来的 layout 文件
         if (const std::string icon = text(e, "icon"); !icon.empty()) e["icon"] = data_.besideLayout(icon);
     Json all = {{"window", arrangement("window").save()}, {"workspace", arrangement("workspace").save()}, {"toolbar", toolbar}};
+    for (const char* part : {"window", "workspace"})
+        for (const char* name : {"image", "fit"})  // 最外层的不在切分树的规则中
+            if (const auto it = data_.layout[part].find(name); it != data_.layout[part].end()) all[part][name] = *it;
     if (const auto it = data_.layout.find("panel"); it != data_.layout.end()) {
         all["panel"] = *it;
         for (Json& e : all["panel"])  // 与图标相同

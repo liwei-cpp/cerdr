@@ -59,6 +59,10 @@ public:
     // 每个面板上都有的：标题栏，以及依次画在面板上层的
     const Mod* bar() const;
     std::vector<std::string> effects() const;
+    // 整个窗口或者整个工作区后面的图片，没有时为空对象
+    Json backdrop(const std::string& part) const;
+    // 相邻两个面板之间的距离，为 0 时是一条线
+    double gap() const;
     // 没有安装 layout 在这里指定的 mod 时由谁代替，没有时为空
     const Mod* instead(const LayoutInfo::Missing::Place& place) const;
 

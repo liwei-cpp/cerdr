@@ -11,6 +11,11 @@
 
 namespace cerdr {
 
+// 交给窗口的一张图片
+inline Json pictureOf(const std::string& path, const std::string& fit) {
+    return {{"path", path}, {"fit", fit.empty() ? "cover" : fit}};
+}
+
 class Arrangement {
 public:
     // 希望的大小：大于 1 是像素，否则是所在那一层的比例。0 表示不指定，分享其余的空间
@@ -20,6 +25,7 @@ public:
     // 一个位置
     struct Slot {
         std::string function, mod;
+        std::string image, fit;          // 显示在这里的面板后面的图片，以及怎样铺
         std::string other;               // 不为空时，是没有单独位置的 mod 所在的地方，值是区域，any 表示全部
         bool content = false;            // 窗口中显示工作区的地方
         int open = 0;                    // 新建工作区时打开几个面板
@@ -57,8 +63,9 @@ public:
     Json describe() const;
 
     // 以下是用户的调整。做不到时返回 false，什么都不改变。
-    // 拖动分界线：path 是 describe() 中的一层，依次是各层中的次序；pixels 是其中每一份现在的大小
-    bool resize(const std::vector<std::size_t>& path, const std::vector<double>& pixels);
+    // 拖动分界线：path 是 describe() 中的一层，依次是各层中的次序；pixels 是其中每一份现在的大小，gap 是它们之间的距离，
+    // 为 0 时是一条线
+    bool resize(const std::vector<std::size_t>& path, const std::vector<double>& pixels, double gap);
     // 把面板拖到 to 的 edge（left、right、top、bottom），to 为空时是整个工作区的边缘。
     // edge 为 center 时与 to 排成标签页，只用于做同一件事的面板
     bool move(const std::string& panel, const std::string& to, const std::string& edge);

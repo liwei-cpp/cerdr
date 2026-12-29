@@ -19,7 +19,10 @@ class TerminalView : public QQuickItem {
     Q_PROPERTY(QString term READ term WRITE setTerm NOTIFY termChanged)
     // 能容纳的尺寸，用于 Cerdr.terminals.newSize
     Q_PROPERTY(QVariantMap size READ sizeParams NOTIFY gridChanged)
+    // 终端的底色，随主题透明；程序换成别的颜色时不透明
     Q_PROPERTY(QColor background READ background NOTIFY backgroundChanged)
+    // 自己画底色。面板已经用 background 画了时设为 false，否则透明的底色会叠两层
+    Q_PROPERTY(bool filled MEMBER filled_ WRITE setFilled NOTIFY filledChanged)
     // 历史输出的位置，0 到 1；position + size == 1 表示在底部
     Q_PROPERTY(qreal scrollPosition READ scrollPosition NOTIFY scrollChanged)
     Q_PROPERTY(qreal scrollSize READ scrollSize NOTIFY scrollChanged)
@@ -31,7 +34,8 @@ public:
     void setTerm(const QString& t);
     int columns() const { return cols_; }
     int rows() const { return rows_; }
-    QColor background() const { return QColor::fromRgb(QRgb(screen_.bg)); }
+    QColor background() const;
+    void setFilled(bool on);
     qreal scrollPosition() const { return total_ > 0 ? qreal(offset_) / total_ : 0; }
     qreal scrollSize() const { return total_ > 0 ? qreal(shown_) / total_ : 1; }
 
@@ -52,6 +56,7 @@ signals:
     void termChanged();
     void gridChanged();
     void backgroundChanged();
+    void filledChanged();
     void scrollChanged();
 
 protected:
@@ -137,4 +142,5 @@ private:
     qreal wheelRest_ = 0;
     double lastPaintMs_ = 0;
     int lastPaintRows_ = 0, paintCount_ = 0;
+    bool filled_ = true;
 };

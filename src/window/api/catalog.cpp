@@ -57,6 +57,8 @@ void Catalog::apply(const QJsonObject& m) {
     const QJsonObject layout = m["layout"].toObject();
     layout_ = {{"id", layout["id"].toString()}, {"adjusted", layout["adjusted"].toBool()}};
     asks_ = layout["asks"].toBool();
+    images_ = layout["images"].toObject().toVariantMap();
+    layoutRevision_ = layout["revision"].toString();
     layouts_.clear();
     for (const auto& v : m["layouts"].toArray()) {
         QVariantMap one = v.toObject().toVariantMap();

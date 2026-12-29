@@ -112,6 +112,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 |---|---|
 | `input` | 打开时传入的内容，总是一个对象。创建时已经就绪；再次打开时变化，用 `onInputChanged` 处理 |
 | `title` | 显示在列表等处的名称，例如文件名。不设置时使用 mod 的名称 |
+| `background` | 整个面板的底色，由 cerdr 画，不设置时是 `Cerdr.theme.background`。不要自己画一个铺满的矩形：底色可能是透明的，叠两层会不一样，也会盖住 layout 的背景图片 |
 | `workspace` | 所属的工作区。`scope` 为 `window` 时为空，应使用 `Cerdr.workspaces.current` |
 | `focusItem` | 得到键盘焦点时由哪个元素接收输入。不设置表示不需要键盘，点击后焦点回到原处 |
 | `dirty` | 现在关闭会丢失内容时设为 `true`，用户关闭或换用别的 mod 之前会先确认。没有内容会丢失时应为 `false`，否则每次关闭都要多回答一次 |
@@ -153,7 +154,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.notify(文字)` | 在窗口底部显示提示 |
 | `Cerdr.compare(原来的文字, 现在的文字)` | 按行比较，结果与 `git diff` 中 `@@` 开头的各段格式相同，相同时为空 |
 | `Cerdr.shortPath(路径)` | 用来显示的路径，用户目录写成 `~` |
-| `Cerdr.theme` | 现在的主题。颜色 `background`、`sidebar`、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`icon`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`addedBackground`、`removedBackground`、`scrollbar`，终端的 `terminalBackground`、`terminalText`、`terminalSelection`；`dark`（背景是深色的，需要自己选择颜色时使用）；`terminalFont`、`terminalFontSize`（点）；`fontSize`、`smallFontSize`（像素）。用户随时可能换主题，写成绑定就会跟着变化 |
+| `Cerdr.theme` | 现在的主题。颜色 `background`、`canvas`（面板后面的）、`sidebar`、`popup`（菜单等盖在别的内容上面的，不透明）、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`icon`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`addedBackground`、`removedBackground`、`scrollbar`，终端的 `terminalBackground`、`terminalText`、`terminalSelection`；`dark`（背景是深色的，需要自己选择颜色时使用）；`terminalFont`、`terminalFontSize`（点）；`fontSize`、`smallFontSize`（像素）；`gap`、`radius`（面板之间的距离和圆角，像素，由 cerdr 处理，mod 通常不需要）。用户随时可能换主题，写成绑定就会跟着变化 |
 | `Cerdr.settings` | 用户的 `settings.json`，见下文 |
 | `Cerdr.worktrees` | git worktree。`look(目录, r => …)` 查看一个目录，`r` 中有 `repo`（不在 git 仓库中时为空）、`branch`、`project`、`changes`（还没有提交的改动有几处）。`list(目录, r => …)`：所在项目的全部 worktree，`r` 中有 `project` 和 `worktrees`，每一项的内容见 [protocol.md](protocol.md) 的“worktree”。`remove(其中的几个, r => …)` 删除它们，有些没有删除时 `r.note` 说明原因；还没有提交的改动会丢失，要先让用户看到并同意。新建用 `Cerdr.workspaces.create({ folder: 目录, worktree: { branch: "" } }, …)`，分支名为空时自动取名 |
 | `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, r => …)` |
@@ -164,7 +165,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 - 其中的面板有三个方法：`show()` 显示它并转到它，例如它在标签页的后面时；`close()` 关闭，需要时先请用户确认；`use(mod)` 换用另一个 mod。
 - 面板、工作区和终端的 `status` 格式相同：`state`（`interrupted` 重启前没有做完，`notice` 有还没看到的通知，`ended` 其中的程序已经结束，`unusable` 没有能用的 mod，只由 cerdr 设置；没有状态时为空）、`kind`（`blocked` 时在等什么：`permission`、`question`、`auth` 或空）、`text`、`progress`（没有时为 -1）、`since`（与 `Date.now()` 相同）、`urgency`。显示状态时用它，不必区分其中是终端还是别的 mod。
 - `Terminal`：`address`、`label`（用来显示的名字）、`name`（用户起的）、`title`（其中的程序设置的）、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`status`、`agent`（其中的程序会报告自己的状态，也就是 agent）、`running`（前台有程序在运行，停在命令提示符时为 `false`）、`program`（它的名称）、`ended`、`exitCode`。方法：`close()`、`rename(名字)`、`paste(文字)`（与用户粘贴相同，不会按回车）。
-- `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。鼠标移到网址或文件路径上时显示下划线，单独按住 Ctrl 0.3 秒后全部显示，只包括按触发规则现在有 mod 能打开的，不包括目录；按住 Ctrl 时变成小手，点击后发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
+- `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。`background` 是现在的底色，可能是透明的，通常交给面板的 `background`，这时把 `filled` 设为 `false`，自己不再画。鼠标移到网址或文件路径上时显示下划线，单独按住 Ctrl 0.3 秒后全部显示，只包括按触发规则现在有 mod 能打开的，不包括目录；按住 Ctrl 时变成小手，点击后发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
 
 ## 用户的设置
 
@@ -194,6 +195,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 - 自己的主题放在 `~/.config/cerdr/themes/<名称>.json`，保存后立即生效。只写 `background`、`text` 和 `accent` 三种颜色就可以，其余的由它们推算；全部字段见 `build/share/cerdr/themes/dark.json`。与自带的同名时使用自己的，因此也可以复制 `dark.json` 来修改。
 - 颜色写作 `#rrggbb` 或者带透明度的 `#rrggbbaa`。`terminalColors` 是终端中的程序使用的 16 种颜色。
 - 字体：`terminalFont`（终端和编辑器，默认 `monospace`）、`terminalFontSize`（点，默认 11）、`fontSize`（界面，像素，默认 14，从 10 到 18）。
+- `gap` 是面板之间以及与窗口边缘的距离，`radius` 是面板的圆角，单位是像素，默认都是 0，最大 40。间距中露出 `canvas`。颜色 `background` 透明时面板和终端是透明的，露出 layout 的背景图片；编辑器和菜单总是不透明。
 - 改得看不清时，用 `cerdr --safe` 打开，这时只用自带的 `dark`。
 - 终端里的程序自己指定的颜色不变。Claude Code 用 `/theme` 选“Auto (match terminal)”时，按终端的背景选择深色或浅色。
 
@@ -212,6 +214,22 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 ```
 
 地址是 git 仓库，可以是 `https://`、`ssh://`、`git@` 或本机的目录；`#` 后面是仓库中的子目录，一个仓库可以放几个 mod。其中应当有 `mod.json`，`id` 与这里的名称相同。
+
+### 背景图片
+
+写在切分树中，图片放在 layout 的文件夹里，这样换成别的内容后立即更新：
+
+```json
+"theme": { "gap": 8, "radius": 6, "background": "#0e1426c0" },
+"workspace": {
+  "row": [{ "function": "terminal.open", "open": true }, { "other": true, "size": 0.4, "image": "side.jpg" }],
+  "image": "work.jpg", "fit": "cover"
+}
+```
+
+- 写在 `window` 或 `workspace` 的最外层时，在整个窗口或者整个工作区的后面；写在某一个位置上时，只在那里的面板后面。
+- `fit`：`cover`（默认，占满，多出的裁掉）、`contain`（完整显示）、`stretch`（拉伸）、`tile`（重复）。
+- 面板的底色要透明才能看到图片，见上面的“主题”。
 
 ### 效果
 

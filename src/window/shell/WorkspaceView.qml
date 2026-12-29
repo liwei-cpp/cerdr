@@ -95,6 +95,7 @@ PanelArea {
         return { to: over.id, edge: nearest({ left: x, top: y, right: 1 - x, bottom: 1 - y }) }
     }
 
+    image: Shell.images.workspace || null
     model: workspace.panels
     tree: workspace.tree
     visible: Cerdr.workspaces.current === workspace

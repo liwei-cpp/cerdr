@@ -174,6 +174,8 @@ Json Catalog::describe() const {
     const Mod* bar = choices_.bar();
     layout["bar"] = bar ? bar->id : "";
     layout["effects"] = choices_.effects();
+    layout["images"] = {{"window", choices_.backdrop("window")}, {"workspace", choices_.backdrop("workspace")}};
+    layout["revision"] = data_.layoutRevision;
     layout["id"] = data_.layoutId;
     layout["adjusted"] = choices_.adjusted();
     layout["asks"] = choices_.asks();

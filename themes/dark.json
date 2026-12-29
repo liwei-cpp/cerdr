@@ -6,7 +6,9 @@
   "accent": "#4a90c2",
 
   // 各种底色
+  "canvas": "#141414",
   "sidebar": "#252526",
+  "popup": "#252526",
   "input": "#2b2b2c",
   "raised": "#333334",
   "hover": "#2d2e30",
@@ -34,5 +36,9 @@
   // 终端。terminalColors 没有写时用终端库自带的 16 种
   "terminalBackground": "#1e1e1e",
   "terminalText": "#d4d4d4",
-  "terminalSelection": "#3a5a8c"
+  "terminalSelection": "#3a5a8c",
+
+  // 面板之间的距离和圆角，像素。间距中露出 canvas
+  "gap": 0,
+  "radius": 0
 }

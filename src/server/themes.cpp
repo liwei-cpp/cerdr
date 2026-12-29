@@ -50,7 +50,7 @@ bool isColor(const std::string& s) {
 }
 
 Json changedTheme(Json below, const Json& over) {
-    const auto main = {"background", "text", "accent"}, others = {"terminalColors", "terminalFont", "terminalFontSize", "fontSize"};
+    const auto main = {"background", "text", "accent"}, others = {"terminalColors", "terminalFont", "terminalFontSize", "fontSize", "gap", "radius"};
     if (std::ranges::any_of(main, [&](const char* name) { return over.contains(name); })) {
         Json kept = Json::object();
         for (const auto& names : {main, others})
@@ -83,7 +83,13 @@ Json completeTheme(const Json& given) {
     color("background", back);
     const Color front = color("text", either("#d4d4d4", "#24292f")), accent = color("accent", either("#4a90c2", "#1f6fb5"));
 
-    color("sidebar", mix(back, front, 0.04));
+    // 背景透明时，面板的底色同样透明，其余的都不透明
+    Color side = mix(back, front, 0.04);
+    side.a = back.a;
+    side = color("sidebar", side);
+    side.a = 255;
+    color("popup", side);
+    color("canvas", mix(back, {}, dark ? 0.35 : 0.08));
     color("input", mix(back, front, 0.07));
     color("hover", mix(back, front, 0.08));
     color("raised", mix(back, front, 0.115));
@@ -117,6 +123,8 @@ Json completeTheme(const Json& given) {
     all["terminalFont"] = text(given, "terminalFont", "monospace");
     all["terminalFontSize"] = std::clamp(real(given, "terminalFontSize", 11), 5.0, 72.0);
     all["fontSize"] = std::clamp(num(given, "fontSize", 14), 10, 18);
+    all["gap"] = std::clamp(num(given, "gap", 0), 0, 40);
+    all["radius"] = std::clamp(num(given, "radius", 0), 0, 40);
     all["dark"] = dark;
     return all;
 }

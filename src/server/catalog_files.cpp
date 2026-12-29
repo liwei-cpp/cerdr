@@ -193,7 +193,7 @@ public:
             std::error_code ec;
             const bool folder = fs::is_directory(p, ec);
             const fs::path file = folder ? p / "layout.json" : p;
-            if (folder) watchTree(p);
+            const std::string revision = folder ? watchTree(p) : "";
             if (folder ? !fs::exists(file, ec) : p.extension() != ".json") continue;
             const std::string id = (folder ? p.filename() : p.stem()).string();
             if (contents_.contains(id)) {
@@ -201,9 +201,12 @@ public:
                 continue;
             }
             Layout& read = contents_[id];
+            read.revision = revision;
             LayoutInfo l{id, id, file.string(), {}, {}, {}};
             try {
                 read.content = layout(readJson(file), read.problems);
+                for (const char* part : {"window", "workspace"})
+                    if (read.content.contains(part)) placeImages(read.content[part], file.parent_path());
                 l.title = text(read.content, "title", id);
                 findMods(read.content, l);
             } catch (const std::exception& e) {
@@ -256,13 +259,33 @@ public:
             out_.layout = old_.layout;
             out_.layoutId = old_.layoutId;
             out_.layoutFile = old_.layoutFile;
+            out_.layoutRevision = old_.layoutRevision;
             return true;
         }
         for (const char* own : {"title", "mods"}) out_.layout.erase(own);
         out_.layout.update(read.content);
         out_.layoutId = id;
         out_.layoutFile = found->file;
+        out_.layoutRevision = read.revision;
         return true;
+    }
+
+    // 切分树中图片的路径换成绝对的，这样用户调整和另存以后仍然有效
+    static void placeImages(Json& node, const fs::path& folder) {
+        if (const std::string image = text(node, "image"); !image.empty())
+            node["image"] = (folder / expandHome(image)).lexically_normal().string();
+        for (const char* layer : {"row", "column"})
+            if (const auto it = node.find(layer); it != node.end())
+                for (Json& child : *it) placeImages(child, folder);
+    }
+    // 找不到的图片只是不显示
+    void images(const Json& node) {
+        std::error_code ec;
+        if (const std::string image = text(node, "image"); !image.empty() && !fs::is_regular_file(image, ec))
+            problem(out_.layoutFile, "找不到图片 " + image);
+        for (const char* layer : {"row", "column"})
+            if (const auto it = node.find(layer); it != node.end())
+                for (const Json& child : *it) images(child);
     }
 
     // 正在使用的 layout 的效果。roots 是存放 layout 的目录：效果必须在其中某个 layout 的文件夹里，
@@ -456,6 +479,7 @@ private:
     struct Layout {
         Json content;  // 不能使用时为空
         std::vector<std::string> problems;
+        std::string revision;  // 见 CatalogData::layoutRevision
     };
 
     // 用到哪些 mod，有没有安装。mods 中列出的都算用到。mod.json 有错误的算作已经安装，另有说明
@@ -605,6 +629,7 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
         read.useLayout("main");
     }
     read.effects({bundled / "layouts", config / "layouts"});
+    for (const char* part : {"window", "workspace"}) read.images(out.layout[part]);
     if (safe) {
         out.layoutId.clear();
         for (LayoutInfo& l : out.layouts) l.missing.clear();
@@ -617,7 +642,15 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     };
     Arrangement a = Arrangement::read(window);
     if (std::ranges::none_of(a.slots(), [&](const auto* s) { return isToolbar(s->function, s->mod); }))
-        window = {{"column", Json::array({{{"function", kToolbar}, {"size", 34}}, Json(window)})}};
+    {
+        Json whole = {{"column", Json::array({{{"function", kToolbar}, {"size", 34}}, Json(window)})}};
+        for (const char* name : {"image", "fit"})  // 仍在整个窗口的后面
+            if (const auto it = window.find(name); it != window.end()) {
+                whole[name] = *it;
+                whole["column"][1].erase(name);
+            }
+        window = std::move(whole);
+    }
 
     read.mergeTriggers(safe ? fs::path() : config / "triggers.json", bundled / "triggers.json");
     read.newMenu(config / "settings.json", safe);

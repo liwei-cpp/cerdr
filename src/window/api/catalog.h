@@ -50,6 +50,9 @@ public:
     QJsonObject window() const { return window_; }
     QVariantMap layout() const { return layout_; }
     QVariantList layouts() const { return layouts_; }  // 可以选用的全部 layout，供 mod 使用
+    // 整个窗口和整个工作区后面的图片：window 和 workspace，各有 path 和 fit，没有时为空
+    QVariantMap images() const { return images_; }
+    QString layoutRevision() const { return layoutRevision_; }  // layout 文件夹中的文件有变化时随之变化
     bool asks() const { return asks_; }  // 正在使用的 layout 缺少 mod，还没有问过用户
     QVariantMap settings() const { return settings_; }
     QVariantMap theme() const { return theme_; }  // 见 theme.h
@@ -69,8 +72,8 @@ private:
     QStringList effects_;
     QList<QJsonObject> triggers_;
     QJsonObject window_;
-    QVariantMap settings_, theme_, layout_;
+    QVariantMap settings_, theme_, layout_, images_;
     QStringList problems_;
-    QString bar_;
+    QString bar_, layoutRevision_;
     bool safe_ = false, asks_ = false;
 };

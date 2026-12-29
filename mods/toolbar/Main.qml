@@ -4,6 +4,7 @@ import Cerdr
 // 工具栏：左边是当前的工作区，右边是打开各个 mod 的按钮。按钮的内容和顺序由 cerdr 决定。
 Panel {
     id: root
+    background: Cerdr.theme.sidebar
 
     readonly property Workspace workspace: Cerdr.workspaces.current
     // 一个功能只有一个按钮：已经打开时是正在显示它的 mod，否则是下次会使用的
@@ -55,10 +56,6 @@ Panel {
 
     property var pointed: null  // 鼠标所在的按钮
 
-    Rectangle {
-        anchors.fill: parent
-        color: Cerdr.theme.sidebar
-    }
     Text {
         anchors { left: parent.left; leftMargin: 12; right: note.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
         text: !root.workspace ? ""

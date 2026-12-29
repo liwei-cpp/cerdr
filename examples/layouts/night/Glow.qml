@@ -39,6 +39,7 @@ Panel {
         objectName: "glowWaiting"
         anchors.fill: parent
         visible: root.doing === "blocked"
+        radius: Cerdr.theme.radius
         color: "transparent"
         border { width: 2; color: Cerdr.theme.waiting }
     }

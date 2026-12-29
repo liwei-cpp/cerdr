@@ -25,7 +25,7 @@ build/bin/cerdr                       # 打开窗口
 | `src/server` | 后台主控程序。`server` 只负责组装；`hub` 分派请求和事件，`connection` 消息收发；`terminals` 全部终端，`session` 一个终端，`pty` 进程，`terminal` 终端内容，`status` agent 状态；`files` 用工作线程读取所属的项目和 git 分支；`machines` 转发到其它机器；`catalog` 登记 mod、功能、layout、触发规则和设置（`catalog_files` 读取和检查文件，`config_fields` 用户和 mod 能写的全部字段，`themes` 推算主题中没有写的颜色，`choices` 用户的选择，以及由哪个 mod 提供功能的规则，`arrangement` 面板怎样摆放的规则）；`workspaces` 全部工作区和其中面板的操作（`workspace` 一个工作区的内容，怎样保存和读回）；`calls` 功能调用，`fields` 按定义检查输入和输出；`commands` 替 mod 运行命令；`documents` 替 mod 读写文本文件，查看文件有没有变化，路径是文件还是目录；`worktrees` 新建、列出和删除 git worktree（`worktree_job` 新建，`worktree_clean` 列出和删除）；`installs` 安装 layout 缺少的 mod（`mod_install`）；`job` 在单独的进程中做这两种很慢的工作，其中 `git_run` 运行 git；`agent_guide` 供 Claude Code 阅读的说明；`claude_hook` 终端里加载哪些 Claude Code 的插件和“写入之前确认”的开关；`restore` 重启后恢复工作区，`resume` 程序说明的恢复命令；`crashes` 停用使窗口反复崩溃的 mod；`sounds` agent 做完或者需要用户时播放声音；`background` 工作线程，`text_file` 读写整个文件 |
 | `src/cli` | `cerdr` 命令，`functions` 是供 agent 使用的部分，`hook` 由 Claude Code 在会话开始、子 agent 开始和修改文件之前运行 |
 | `src/window/api` | QML 模块 `Cerdr`，mod 能使用的全部内容：`cerdr_api` 入口，`panel` mod 的根元素，`status` 面板的状态，`workspaces`、`terminals`、`worktrees`，`theme` 颜色和字体，`icon` 随主题变色的图标，`TextButton`、`CheckMark`、`InputField`、`PopupBox`、`PopupMenu`、`WorktreeList` 常用的控件，`terminal_view` 显示一个终端并处理输入，`terminal_painter` 绘制，`links` 找出文字中的网址和路径，`path_kinds` 向后台查看这些路径是文件、目录还是不存在，`file_watch` 面板打开的文件有没有变化，`callback` 把结果交给 mod 的回调，`compare` 比较两段文字，`agent_guide` 供 agent 阅读的说明，`edit_confirm` “写入之前确认”的开关；`watchdog` 中断没有响应的 JS，`server_link` 连接和 `catalog` 不提供给 mod |
-| `src/window/shell` | QML 模块 `Cerdr.Shell`，窗口框架：`Main` 焦点、cerdr 自己的操作和提示，`PanelArea` 摆放面板，`PanelSlot` 一个面板、它的标题栏和画在上层的效果，`DialogBox` 窗口自己的对话框，`Question` 关闭前请用户确认，`MissingMods` 询问要不要安装 layout 缺少的 mod，`Disconnected` 断开后重新连接，`Unusable` 面板里没有能用的 mod，`panel_host` 加载 mod，`plugins` mod 的 C++ 部分 |
+| `src/window/shell` | QML 模块 `Cerdr.Shell`，窗口框架：`Main` 焦点、cerdr 自己的操作和提示，`PanelArea` 摆放面板，`PanelSlot` 一个面板、它的底色、边框、圆角、标题栏和画在上层的效果，`Backdrop` 面板后面的图片，`DialogBox` 窗口自己的对话框，`Question` 关闭前请用户确认，`MissingMods` 询问要不要安装 layout 缺少的 mod，`Disconnected` 断开后重新连接，`Unusable` 面板里没有能用的 mod，`panel_host` 加载 mod，`plugins` mod 的 C++ 部分 |
 | `mods`、`functions`、`layouts`、`themes`、`sounds`、`triggers.json` | 自带的 mod、功能、layout、主题、声音（由 `scripts/make_sounds.py` 生成）和触发规则（包括全部快捷键），构建时复制到 `build/share/cerdr` |
 | `integrations` | 只在 cerdr 的终端里加载的 Claude Code 插件，其中的 hook 运行 `cerdr hook`：`claude-code` 写入之前确认，`claude-code-session` 报告会话编号，重启后用来恢复，以及子 agent 使用的 git worktree |
 | `examples/mods`、`examples/layouts` | 示例 mod 和 layout，由窗口测试检查能否使用 |
@@ -35,6 +35,7 @@ build/bin/cerdr                       # 打开窗口
 - 模块的划分和依赖方向见 `docs/architecture.md` 第 1 节。增加请求或事件时，在所属模块中向 `hub` 登记，不修改 `hub`。
 - server 的主循环不读取用户的目录和文件，它们可能没有响应；使用工作线程，见 `files.cpp`。
 - 窗口里看得见的都是 mod（底部提示、关闭前确认、安装 mod、断开时和“无法使用”的对话框除外）。mod 只引用 `Cerdr` 和 Qt 自己的模块，使用 `Cerdr.theme` 的颜色和字体，图标用 `Icon` 显示，SVG 中的颜色写作 `currentColor`。增加一种颜色时，同时写进 `config_fields.cpp`、`themes.cpp`、`themes/dark.json` 和 `theme.h`，测试会检查是否一致。公开接口有变化时，同时更新 `docs/writing-mods.md`。
+- 面板的底色由 `PanelSlot` 画，mod 用 `Panel` 的 `background` 说明，不自己铺满一层，否则透明时会叠两层。
 - 能打开或者提供功能的是 mod；只影响样子的是 layout 的效果（`effect`），不做成 mod。
 - 由哪个 mod 提供功能只由 server 的 `choices` 决定，面板怎样摆放只由 `arrangement` 决定，窗口和其它模块不重复这些规则。窗口按切分树计算像素。mod 打不开时，窗口只报告，由后台换成别的。
 - `cerdr-server` 和 `cerdr` 不依赖 Qt。

@@ -1,20 +1,59 @@
 import QtQuick
+import QtQuick.Effects
 import Cerdr
 import Cerdr.Shell
 
-// 一个面板的位置，内容和标题栏由 PanelHost 加载。
-Rectangle {
+// 一个面板的位置，内容和标题栏由 PanelHost 加载。底色、边框、圆角和后面的图片都在这里画。
+Item {
     id: slot
 
     required property PanelInfo panel
     readonly property alias host: loader
     property bool movable: false  // 可以抓住标题栏拖到别处
+    property bool bare: false     // 没有底色、边框和圆角，例如盖在工作区上面的
+    property var image: null      // 后面的图片，见 Backdrop
 
     signal dragged(PanelInfo info, point scene)
     signal dragEnded(bool dropped)
 
-    color: Cerdr.theme.background
+    function baseOf(host) {
+        return host && host.panel && host.panel.background.valid ? host.panel.background : Cerdr.theme.background
+    }
 
+    // 连同其中的全部内容裁成圆角，不需要 mod 配合。软件绘制时做不到
+    readonly property bool rounded: !bare && Cerdr.theme.radius > 0 && GraphicsInfo.api !== GraphicsInfo.Software
+    layer.enabled: rounded
+    layer.effect: MultiEffect {
+        maskEnabled: true
+        maskSource: mask
+        maskThresholdMin: 0.5
+        maskSpreadAtMin: 1
+    }
+    Item {
+        id: mask
+        visible: false
+        layer.enabled: slot.rounded
+        width: slot.width
+        height: slot.height
+        Rectangle { anchors.fill: parent; radius: Cerdr.theme.radius }
+    }
+
+    Backdrop {
+        anchors.fill: parent
+        what: slot.image
+    }
+    Rectangle {
+        objectName: "panelBase"
+        visible: !slot.bare
+        anchors { fill: parent; topMargin: bar.height }
+        color: slot.baseOf(loader)
+    }
+    Rectangle {
+        visible: !slot.bare && bar.height > 0
+        width: parent.width
+        height: bar.height
+        color: slot.baseOf(bar.item)
+    }
     PanelHost {
         id: loader
         anchors { fill: parent; topMargin: bar.height }
@@ -53,6 +92,14 @@ Rectangle {
             onCanceled: dropped = false
             onCentroidChanged: if (active && grabbed) slot.dragged(grabbed, centroid.scenePosition)
         }
+    }
+    Rectangle {  // 没有间距时，面板之间是 PanelArea 画的线
+        objectName: "panelBorder"
+        visible: !slot.bare && Cerdr.theme.gap > 0
+        anchors.fill: parent
+        radius: slot.rounded ? Cerdr.theme.radius : 0
+        color: "transparent"
+        border { width: 1; color: Cerdr.theme.border }
     }
     // layout 的效果画在上层，例如运行时的动画。整个窗口共用的面板没有
     Repeater {

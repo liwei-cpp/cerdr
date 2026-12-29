@@ -61,7 +61,7 @@ Panel {
         width: Math.min(320, parent.width - 12)
         height: Math.min(content.height + 12, parent.height - 12)
         radius: 8
-        color: Cerdr.theme.sidebar
+        color: Cerdr.theme.popup
         border { color: Cerdr.theme.border; width: 1 }
         clip: true
         MouseArea { anchors.fill: parent }

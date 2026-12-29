@@ -148,11 +148,25 @@ void TerminalView::applyFont() {
 // 其余的颜色由后台随画面给出
 void TerminalView::applyColors() {
     screen_.selection = theme_->terminalSelection();
+    emit backgroundChanged();  // 可能只有透明度变了
     painter_.rebuild();
     update();
 }
 
 // 在任何一个终端里缩放，对全部终端生效
+QColor TerminalView::background() const {
+    QColor c = QColor::fromRgb(QRgb(screen_.bg));
+    if (const QColor own = theme_ ? theme_->terminalBackground() : QColor(); own.isValid() && own.rgb() == c.rgb()) c.setAlpha(own.alpha());
+    return c;
+}
+
+void TerminalView::setFilled(bool on) {
+    if (on == filled_) return;
+    filled_ = on;
+    update();
+    emit filledChanged();
+}
+
 void TerminalView::zoom(int step) { theme_->setTerminalFontSize(theme_->terminalFontSize() + step); }
 
 void TerminalView::updateMetrics() {
@@ -653,7 +667,7 @@ Link TerminalView::linkAt(QPoint cell, Line* line) const {
 QSGNode* TerminalView::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
     QElapsedTimer timer;
     timer.start();
-    QSGNode* node = painter_.paint(old, window(), screen_, {size(), preedit_, hasActiveFocus(), blinkOn_});
+    QSGNode* node = painter_.paint(old, window(), screen_, {size(), preedit_, filled_ ? background() : QColor(Qt::transparent), hasActiveFocus(), blinkOn_});
     if (painter_.built()) {
         ++paintCount_;
         lastPaintRows_ = painter_.built();

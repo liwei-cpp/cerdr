@@ -110,7 +110,7 @@ void WindowTest::shot(const char* name) {
 
 void WindowTest::openWindow(bool safe) {
     engine_ = std::make_unique<QQmlApplicationEngine>();
-    engine_->setInitialProperties({{"safe", safe}, {"folder", QDir::currentPath()}});
+    engine_->setInitialProperties({{"safe", safe}, {"folder", QDir::currentPath()}, {"width", size_.width()}, {"height", size_.height()}});
     engine_->loadFromModule("Cerdr.Shell", "Main");
     QVERIFY(!engine_->rootObjects().isEmpty());
     win_ = qobject_cast<QQuickWindow*>(engine_->rootObjects().first());
@@ -235,6 +235,7 @@ void WindowTest::initTestCase() {
     qputenv("CERDR_CONFIG_DIR", config().toUtf8());
     qputenv("CERDR_STATE_DIR", dir_.path().toUtf8() + "/state");
     qputenv("CLAUDE_CONFIG_DIR", dir_.path().toUtf8() + "/claude");  // 不能碰用户真正的设置
+    if (const QStringList size = qEnvironmentVariable("CERDR_TEST_SIZE").split('x'); size.size() == 2) size_ = {size[0].toInt(), size[1].toInt()};
     if (const QString font = qEnvironmentVariable("CERDR_TEST_FONT"); !font.isEmpty())
         write("settings.json", "{\"theme\": {\"terminalFont\": \"" + font + "\"}}");
     // 测试不能真的出声，用什么也不做的程序代替

@@ -77,7 +77,7 @@ Workspaces::Workspaces(Hub& hub, Catalog& catalog, Files& files)
         Workspace& w = find(r.params);
         follow(w);
         if (!w.arrangement.resize(r.params.at("path").get<std::vector<std::size_t>>(),
-                                  r.params.at("sizes").get<std::vector<double>>()))
+                                  r.params.at("sizes").get<std::vector<double>>(), catalog_.choices().gap()))
             throw RequestError("bad_request", "布局刚刚变化，没有调整大小");
         adjusted(w);
         r.ok();

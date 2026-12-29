@@ -6,6 +6,7 @@ import Cerdr
 // 修改并保存后立即生效，删除目录即恢复自带的列表。
 Panel {
     id: root
+    background: Cerdr.theme.sidebar
 
     function colorOf(status) {
         const theme = Cerdr.theme
@@ -13,10 +14,6 @@ Panel {
                || theme.textDim
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: Cerdr.theme.sidebar
-    }
     ListView {
         id: list
         anchors { fill: parent; topMargin: 6; bottomMargin: 40 }

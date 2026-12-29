@@ -37,7 +37,7 @@ Item {
         width: root.boxWidth
         height: content.height + 2 * root.verticalPadding
         radius: 8
-        color: Cerdr.theme.sidebar
+        color: Cerdr.theme.popup
         border { color: Cerdr.theme.border; width: 1 }
 
         MouseArea {

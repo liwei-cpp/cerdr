@@ -239,6 +239,53 @@ def test_missing(_):
             assert json.load(f)["mods"]["notes"] == "https://example.com/notes"
 
 
+def test_images(_):
+    """背景图片：路径，写在哪里，找不到时，用户调整和另存以后仍在，间距中的拖动"""
+    with OwnServer() as s:
+        c = s.client()
+        slot = {"function": "terminal.open", "open": True, "image": "term.png"}
+        layout = {"theme": {"gap": 10}, "window": {"content": True, "image": "../all.png"},
+                  "workspace": {"row": [slot, {"other": True, "size": 0.5, "image": "/no/such.png"}], "image": "work.png", "fit": "tile"}}
+        for name in ("p/term.png", "p/work.png", "all.png"):
+            s.write("layouts/" + name, "1")
+        s.write("layouts/p/layout.json", layout)
+        use(c, "p")
+        at = s.config + "/layouts/"
+        info = c.req("catalog.get")["layout"]
+        assert info["images"] == {"window": {"path": at + "all.png", "fit": "cover"}, "workspace": {"path": at + "p/work.png", "fit": "tile"}}, info
+        assert problems(s, c) == ["layouts/p/layout.json：找不到图片 /no/such.png"], problems(s, c)
+        assert info["window"]["tree"]["column"][1] == {"content": True}, info["window"]  # 补上的工具栏不影响整个窗口的图片
+
+        w = start(c, "review")
+        ids = [p["panel"] for p in panels(c, w)]
+        tree = lambda: next(x for x in c.req("workspace.list")["workspaces"] if x["workspace"] == w)["tree"]
+        pictures = lambda: [(n["panel"], n.get("image", {}).get("path")) for n in tree()["row"]]
+        assert pictures() == [(ids[0], at + "p/term.png"), (ids[1], "/no/such.png")], tree()
+
+        # 分界线：两份加上中间的 10 个像素是全部
+        c.req("workspace.resize", workspace=w, path=[], sizes=[495, 495])
+        assert tree()["row"][1]["width"] == 0.495, tree()
+        c.req("panel.move", panel=ids[1], to=ids[0], edge="left")
+        assert pictures() == [(ids[1], "/no/such.png"), (ids[0], at + "p/term.png")], tree()
+        assert c.req("layout.save", name="copy")["layout"] == "copy"
+        soon("换用另存的", lambda: c.req("catalog.get")["layout"]["id"] == "copy")
+        assert c.req("catalog.get")["layout"]["images"] == info["images"]
+        w = start(c, "review")
+        assert [path for _, path in pictures()] == ["/no/such.png", at + "p/term.png"], tree()
+
+        # 图片换了内容，窗口据此重新读取
+        use(c, "p")
+        before = c.req("catalog.get")["layout"]["revision"]
+        s.write("layouts/p/term.png", "22")
+        soon("发现图片变了", lambda: c.req("catalog.get")["layout"]["revision"] != before)
+
+        # 写错的
+        for wrong, why in (({"row": [{"column": [slot, {"other": True}], "image": "a.png"}]}, "image 只能写在最外层，或者某一个位置上"),
+                           ({"row": [{**slot, "fit": "fill"}, {"other": True}]}, "fit 不能是 fill")):
+            s.write("layouts/wrong.json", {"workspace": wrong})
+            soon("说明 " + why, lambda: "wrong" in layouts(c) and why in layouts(c)["wrong"]["problem"])
+
+
 def test_effects(_):
     """效果是 layout 的一部分：不需要安装，换走以后没有，也不能当作 mod 打开"""
     qml = "import Cerdr\nPanel {}\n"

@@ -5,6 +5,7 @@ import Cerdr
 Panel {
     id: root
     objectName: "panelBar"
+    background: Cerdr.theme.sidebar
     implicitHeight: 28
 
     readonly property var job: target ? Cerdr.functions[target.function] || null : null
@@ -55,14 +56,10 @@ Panel {
     }
 
     Rectangle {
-        anchors.fill: parent
-        color: Cerdr.theme.sidebar
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 1
-            color: Cerdr.theme.border
-        }
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: 1
+        color: Cerdr.theme.border
     }
 
     // 左边依次是：标题或标签页，能做同一件事的 mod

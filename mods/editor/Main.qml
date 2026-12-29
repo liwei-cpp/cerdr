@@ -354,13 +354,13 @@ Panel {
     readonly property real fontSize: measure.fontInfo.pixelSize
     // 网页中使用的样式，见 page.js
     readonly property string look: {
-        const t = Cerdr.theme, color = c => String(c)
+        const t = Cerdr.theme, color = c => String(Qt.rgba(c.r, c.g, c.b, 1))  // 总是不透明，否则代码看不清
         return JSON.stringify({
             font: font, size: fontSize, dark: t.dark,
             colors: {
                 "editor.background": color(t.background), "editor.foreground": color(t.text),
-                "editorGutter.background": color(t.background), "editorWidget.background": color(t.sidebar),
-                "editorWidget.border": color(t.border), "menu.background": color(t.sidebar), "focusBorder": color(t.accent)
+                "editorGutter.background": color(t.background), "editorWidget.background": color(t.popup),
+                "editorWidget.border": color(t.border), "menu.background": color(t.popup), "focusBorder": color(t.accent)
             }
         })
     }
@@ -422,7 +422,7 @@ Panel {
         property bool started: false
         anchors { left: parent.left; right: parent.right; top: notice.bottom; bottom: request.top }
         visible: root.files.length > 0
-        backgroundColor: Cerdr.theme.background
+        backgroundColor: Qt.alpha(Cerdr.theme.background, 1)
         // 有文件时才启动，它要占用不少内存
         url: started ? page : ""
         webChannel: WebChannel { registeredObjects: [host] }

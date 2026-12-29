@@ -19,6 +19,9 @@ constexpr double kRestWidth = 0.4;  // layout 没有写 other 时，没有提到
 Arrangement Arrangement::read(const Json& tree) {
     Arrangement a;
     a.root_ = readNode(tree, Kind::Slot);
+    // 写在最外层的图片在整个区域的后面，不随面板移动，由 choices 直接从 layout 中读取
+    a.root_.slot.image.clear();
+    a.root_.slot.fit.clear();
     normalize(a.root_);
     return a;
 }
@@ -31,12 +34,18 @@ Arrangement::Node Arrangement::readNode(const Json& j, Kind parent) {
     if (const double size = real(j, "size", 0); size > 0) (parent == Kind::Column ? n.size.height : n.size.width) = size;
     if (n.size.width < 0 || n.size.height < 0) throw std::runtime_error("大小不能是负数");
     n.line = !j.contains("line") || flag(j, "line");
+    if (const std::string fit = text(j, "fit"); !fit.empty() && fit != "cover" && fit != "contain" && fit != "stretch" && fit != "tile")
+        throw std::runtime_error("fit 不能是 " + fit + "，可以用 cover、contain、stretch 或 tile");
     for (const auto& [key, kind] : {std::pair("row", Kind::Row), std::pair("column", Kind::Column)}) {
         const auto it = j.find(key);
         if (it == j.end()) continue;
         if (!it->is_array() || it->empty()) throw std::runtime_error(std::string(key) + " 应为数组，其中至少有一项");
         n.kind = kind;
-        for (const Json& child : *it) n.children.push_back(readNode(child, kind));
+        for (const Json& child : *it) {
+            if (child.is_object() && child.contains("image") && (child.contains("row") || child.contains("column")))
+                throw std::runtime_error("image 只能写在最外层，或者某一个位置上");
+            n.children.push_back(readNode(child, kind));
+        }
         return n;
     }
     Slot& s = n.slot;
@@ -49,6 +58,8 @@ Arrangement::Node Arrangement::readNode(const Json& j, Kind parent) {
         throw std::runtime_error("布局中的每一项都要有 row、column、function、mod、other 或 content");
     s.open = flag(j, "open") ? 1 : num(j, "open", 0);
     if (const auto it = j.find("input"); it != j.end() && it->is_object()) s.input = *it;
+    s.image = text(j, "image");
+    s.fit = text(j, "fit");
     s.together = text(j, "together");
     if (!s.together.empty() && s.together != "row" && s.together != "column" && s.together != "tabs")
         throw std::runtime_error("together 不能是 " + s.together);
@@ -248,7 +259,7 @@ void Arrangement::remove(const std::string& panel) {
 
 // ---- 用户的调整 ----
 
-bool Arrangement::resize(const std::vector<std::size_t>& path, const std::vector<double>& pixels) {
+bool Arrangement::resize(const std::vector<std::size_t>& path, const std::vector<double>& pixels, double gap) {
     Node tree = shown(root_);
     Node* layer = &tree;
     for (const std::size_t i : path) {
@@ -259,7 +270,7 @@ bool Arrangement::resize(const std::vector<std::size_t>& path, const std::vector
     if (parts.empty() || parts.size() != pixels.size() || std::ranges::any_of(pixels, [](double p) { return !(p > 0); }))
         return false;
     double whole = 0;
-    for (std::size_t i = 0; i < parts.size(); ++i) whole += pixels[i] + (parts[i].line && i + 1 < parts.size());
+    for (std::size_t i = 0; i < parts.size(); ++i) whole += pixels[i] + (i + 1 == parts.size() ? 0 : gap > 0 ? gap : parts[i].line);
     // 第一个没有指定大小的，仍然占用其余的空间
     const auto rest = static_cast<std::size_t>(std::ranges::find_if(parts, [&](const Node& c) {
                           return extent(c, layer->kind) == 0;
@@ -294,6 +305,8 @@ void Arrangement::split(const Slot* slot) {
         else one.slot.own = true;
         one.slot.function = at.slot.function;
         one.slot.mod = at.slot.mod;
+        one.slot.image = at.slot.image;
+        one.slot.fit = at.slot.fit;
         one.slot.panels = {panel};
         one.slot.now.clear();
         one.slot.sizes.clear();
@@ -408,6 +421,8 @@ Arrangement::Node Arrangement::expand(Node& n) {
         for (const std::string& panel : n.slot.panels) {
             Node one;
             one.slot.panels = {panel};
+            one.slot.image = n.slot.image;
+            one.slot.fit = n.slot.fit;
             one.origin = &n.slot.sizes[panel];
             one.size = *one.origin;
             out.children.push_back(std::move(one));
@@ -454,9 +469,9 @@ Json Arrangement::write(const Node& n, const std::function<Json(const Node&)>& s
 Json Arrangement::describe(const Node& n) {
     return write(n, [](const Node& one) -> Json {
         const auto& panels = one.slot.panels;
-        if (one.slot.content) return {{"content", true}};
-        if (panels.size() > 1) return {{"tabs", panels}};
-        return {{"panel", panels.front()}};
+        Json j = one.slot.content ? Json{{"content", true}} : panels.size() > 1 ? Json{{"tabs", panels}} : Json{{"panel", panels.front()}};
+        if (!one.slot.image.empty()) j["image"] = pictureOf(one.slot.image, one.slot.fit);
+        return j;
     });
 }
 
@@ -477,6 +492,8 @@ Json Arrangement::describeSlot(const Slot& s) {
     if (s.open > 0) j["open"] = s.open;
     if (!s.input.empty()) j["input"] = s.input;
     if (!s.together.empty()) j["together"] = s.together;
+    if (!s.image.empty()) j["image"] = s.image;
+    if (!s.fit.empty()) j["fit"] = s.fit;
     return j;
 }
 

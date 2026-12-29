@@ -18,6 +18,7 @@ protected:
     static constexpr auto kCtrlShift = Qt::ControlModifier | Qt::ShiftModifier;
 
     QTemporaryDir dir_;
+    QSize size_{1200, 720};  // 打开时窗口的大小。不显示的窗口以后再改变大小，画面仍然是原来的
     std::unique_ptr<QQmlApplicationEngine> engine_;
     QQuickWindow* win_ = nullptr;
     QPointer<TerminalView> view_;  // 当前显示的终端，关闭后自动变为空

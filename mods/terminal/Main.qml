@@ -9,6 +9,7 @@ Panel {
     readonly property bool ended: terminal !== null && terminal.ended
 
     focusItem: view
+    background: view.background
     // 几个终端用标题区分。程序没有设置标题时，用正在运行的程序或所在的目录
     title: !terminal ? "" : terminal.name || terminal.title || terminal.command ? terminal.label
            : terminal.program || Cerdr.shortPath(terminal.cwd)
@@ -17,16 +18,12 @@ Panel {
     dirty: terminal !== null && terminal.running
     dirtyReason: dirty ? qsTr("%1 正在运行，关闭后会结束").arg(terminal.program || qsTr("程序")) : ""
 
-    Rectangle {
-        anchors.fill: parent
-        color: view.background
-    }
-
     TerminalView {
         id: view
         objectName: "terminal"
         anchors { fill: parent; margins: 6; bottomMargin: bar.visible ? bar.height + 6 : 6 }
         term: root.input.term
+        filled: false
         onLinkActivated: (on, values) => Cerdr.trigger(on, values)
         Keys.onReturnPressed: e => {
             if (root.ended) root.restart()

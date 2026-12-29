@@ -416,7 +416,7 @@ QSGNode* TerminalPainter::paint(QSGNode* old, QQuickWindow* window, Screen& scre
         rebuild_ = true;
     }
     root->back->setRect(QRectF({}, view.size));
-    root->back->setColor(QColor::fromRgb(QRgb(bg_)));
+    root->back->setColor(view.background);
     if (rebuild_) {
         clearNode(root->rows);
         for (int y = 0; y < screen.rows.size(); ++y) {

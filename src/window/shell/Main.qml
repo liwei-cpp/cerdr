@@ -8,7 +8,9 @@ Window {
     width: 1200
     height: 720
     visible: true
-    color: Cerdr.theme.background
+    // 面板没有盖满时才用另外的底色，否则打开窗口时会先闪过它
+    readonly property bool covered: Cerdr.theme.gap === 0 && Cerdr.theme.radius === 0 && Cerdr.theme.background.a === 1
+    color: covered ? Cerdr.theme.background : Cerdr.theme.canvas
     title: (Cerdr.workspaces.current ? Cerdr.workspaces.current.label : "cerdr") + (Shell.safe ? qsTr("（安全模式）") : "")
 
     property bool safe: false
@@ -278,6 +280,8 @@ Window {
         model: Shell.panels
         tree: Shell.tree
         adjustable: true
+        margin: Cerdr.theme.gap
+        image: Shell.images.window || null
         onResized: (path, sizes) => Shell.resize(null, path, sizes, () => frame.resizing = null)
 
         // 只用来计算新终端的尺寸
@@ -299,7 +303,7 @@ Window {
             model: Shell.overlays
             PanelSlot {
                 anchors.fill: parent
-                color: "transparent"  // 是否遮住后面的内容由 mod 决定
+                bare: true  // 是否遮住后面的内容由 mod 决定
             }
         }
 

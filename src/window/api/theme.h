@@ -19,7 +19,9 @@ public:                                                \
     QColor name() const { return colors_.value(QStringLiteral(#name), QColor(standard)); }
 
     CERDR_COLOR(background, "#1e1e1e")
+    CERDR_COLOR(canvas, "#141414")  // 面板后面的底色，在面板之间的间距中能看见
     CERDR_COLOR(sidebar, "#252526")
+    CERDR_COLOR(popup, "#252526")   // 菜单、对话框等盖在别的内容上面的
     CERDR_COLOR(input, "#2b2b2c")
     CERDR_COLOR(raised, "#333334")
     CERDR_COLOR(hover, "#2d2e30")
@@ -49,6 +51,8 @@ public:                                                \
     Q_PROPERTY(bool dark READ dark NOTIFY changed)         // 背景是深色的
     Q_PROPERTY(int fontSize READ fontSize NOTIFY changed)  // 像素
     Q_PROPERTY(int smallFontSize READ smallFontSize NOTIFY changed)
+    Q_PROPERTY(int gap READ gap NOTIFY changed)        // 面板之间的距离，为 0 时是一条线
+    Q_PROPERTY(int radius READ radius NOTIFY changed)  // 面板的圆角
     Q_PROPERTY(QString terminalFont READ terminalFont NOTIFY terminalFontChanged)
     Q_PROPERTY(qreal terminalFontSize READ terminalFontSize WRITE setTerminalFontSize NOTIFY
                    terminalFontChanged)  // 点
@@ -57,6 +61,8 @@ public:
     bool dark() const { return given_.value("dark", true).toBool(); }
     int fontSize() const { return given_.value("fontSize", 14).toInt(); }
     int smallFontSize() const { return fontSize() - 2; }
+    int gap() const { return given_.value("gap", 0).toInt(); }
+    int radius() const { return given_.value("radius", 0).toInt(); }
     // 不用 QFontDatabase::systemFont(FixedFont)：有的系统会返回并非等宽的字体
     QString terminalFont() const { return given_.value("terminalFont", "monospace").toString(); }
     qreal terminalFontSize() const { return terminalFontSize_; }

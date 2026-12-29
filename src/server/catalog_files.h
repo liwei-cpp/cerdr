@@ -59,6 +59,7 @@ struct CatalogData {
     Json layout = {{"window", {{"content", true}}}, {"workspace", {{"other", true}}}}, settings = Json::object();
     std::string layoutId;                  // 正在使用的 layout。安全模式下为空，不使用也不保存用户的调整
     std::string layoutFile;                // 它的文件，其中的图标和声音相对于文件所在的目录
+    std::string layoutRevision;            // 它是文件夹时，其中的文件有变化时随之变化
     std::vector<LayoutInfo> layouts;       // 可以选用的全部，自带的在前。安全模式下只有自带的
     std::map<std::string, Json> triggerFiles;  // 文件 → 其中有效的规则
     Json triggers = Json::array();         // 合并后的规则，优先的在前

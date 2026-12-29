@@ -15,6 +15,7 @@ class Shell : public QObject {
     Q_PROPERTY(bool asks READ asks NOTIFY catalogChanged)  // 要问用户是否安装 layout 缺少的 mod
     Q_PROPERTY(ObjectList* panels READ panels CONSTANT)      // layout 指定的，例如列表
     Q_PROPERTY(QJsonObject tree READ tree NOTIFY catalogChanged)  // panels 怎样摆放
+    Q_PROPERTY(QVariantMap images READ images NOTIFY catalogChanged)  // window 和 workspace 后面的图片，见 catalog.h
     Q_PROPERTY(QVariantList shortcuts READ shortcuts NOTIFY catalogChanged)  // 触发规则中的快捷键
     Q_PROPERTY(PanelInfo* activePanel READ activePanel WRITE setActivePanel NOTIFY activePanelChanged)
     Q_PROPERTY(QStringList effects READ effects NOTIFY effectsChanged)  // layout 的效果，依次画在每个面板上层
@@ -50,6 +51,13 @@ public:
     }
     Q_INVOKABLE void closePanel(PanelInfo* p);
     // 面板的标题栏，由提供 panel.bar 的 mod 显示
+    QVariantMap images() const { return api_->catalog()->images(); }
+    // 图片文件的地址。layout 文件夹中的内容变化后不同，这样会重新读取
+    Q_INVOKABLE QUrl picture(const QString& path) const {
+        QUrl url = QUrl::fromLocalFile(path);
+        url.setQuery(api_->catalog()->layoutRevision());
+        return url;
+    }
     Q_INVOKABLE PanelInfo* bar(PanelInfo* p) { return attached(p, QStringLiteral("panel.bar"), api_->catalog()->bar()); }
     // 面板上层的一个效果，见 effects
     QStringList effects() const { return effects_; }

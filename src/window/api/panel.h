@@ -1,5 +1,6 @@
 // 每个 mod 的界面都以 Panel 为根元素。它是 mod 与 cerdr 之间的联系。
 #pragma once
+#include <QColor>
 #include <QJSValue>
 #include <QJsonObject>
 #include <QPointer>
@@ -28,6 +29,8 @@ class Panel : public QQuickItem {
     Q_PROPERTY(QQuickItem* focusItem MEMBER focusItem_ NOTIFY focusItemChanged)
     // 显示在列表等处的名称，不设置时使用 mod 的名称
     Q_PROPERTY(QString title MEMBER title_ NOTIFY titleChanged)
+    // 底色，由 cerdr 画，可以是透明的。不设置时是 Cerdr.theme.background
+    Q_PROPERTY(QColor background MEMBER background_ NOTIFY backgroundChanged)
     // 现在关闭会丢失内容，因此先询问用户。dirtyReason 说明会丢失什么，显示在询问中，例如“有 2 条意见还没有提交”
     Q_PROPERTY(bool dirty MEMBER dirty_ NOTIFY dirtyChanged)
     Q_PROPERTY(QString dirtyReason MEMBER dirtyReason_ NOTIFY dirtyReasonChanged)
@@ -119,6 +122,7 @@ signals:
     void requestsChanged();
     void focusItemChanged();
     void titleChanged();
+    void backgroundChanged();
     void dirtyChanged();
     void dirtyReasonChanged();
     void statusChanged();
@@ -142,6 +146,7 @@ private:
     QPointer<PanelInfo> target_;
     QPointer<QQuickItem> focusItem_;
     QString title_;
+    QColor background_;  // 没有设置时无效
     bool dirty_ = false;
     QString dirtyReason_;
     std::optional<QVariantMap> status_;  // 没有设置过时为空

@@ -48,6 +48,7 @@ public:
     struct View {
         QSizeF size;
         QString preedit;  // 输入法正在组的字
+        QColor background;
         bool focused = false, cursorOn = true;
     };
 

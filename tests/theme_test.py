@@ -56,6 +56,34 @@ def test_default(_):
         assert set(theme) - set(dark) == {"dark", "terminalFont", "terminalFontSize", "fontSize"}, set(theme) - set(dark)
 
 
+def test_spacing(_):
+    """间距和圆角，面板后面和弹出内容的底色，透明度"""
+    with Themed() as s:
+        c = s.client()
+        theme = c.req("catalog.get")["theme"]
+        assert (theme["gap"], theme["radius"]) == (0, 0)
+        theme = s.set(c, {"gap": 8, "radius": 500, "background": "#101820", "text": "#e0e0e0"})
+        assert (theme["gap"], theme["radius"]) == (8, 40) and not s.problems, s.problems
+        assert number(theme["canvas"]) < 0x101820 and theme["popup"] == theme["sidebar"] and len(theme["popup"]) == 7, theme
+        assert s.set(c, {"gap": -3})["gap"] == 0
+
+        # 透明：面板的底色一起透明，菜单和文字不透明
+        theme = s.set(c, {"background": "#10182080", "text": "#e0e0e0"})
+        assert theme["background"] == "#10182080" and theme["sidebar"].endswith("80") and len(theme["sidebar"]) == 9, theme
+        assert theme["terminalBackground"] == "#10182080", theme["terminalBackground"]
+        assert all(len(theme[k]) == 7 for k in ("canvas", "popup", "raised", "border", "text", "terminalText")), theme
+        c.open("sh", "-c", RED)
+        c.until("终端得到不带透明度的颜色", lambda: "red plain" in c.screen() and c.head["bg"] == 0x101820)
+
+        # 换主题时间距和圆角保留，颜色重新推算
+        given = {"theme": {"gap": 6, "radius": 5}}
+        theme = s.set(c, {"background": "#ffffff"}, given)
+        assert (theme["gap"], theme["radius"], theme["dark"]) == (6, 5, False) and theme["canvas"] != theme["background"], theme
+        assert s.set(c, "light", given)["gap"] == 0  # 指定了整个主题，与字体相同
+        theme = s.set(c, {"gap": "8"}, given)
+        assert theme["gap"] == 6 and len(s.problems) == 1 and "gap" in s.problems[0], (theme["gap"], s.problems)
+
+
 def test_terminal_follows(_):
     """已经显示的内容一起变化，程序询问时得到现在的颜色"""
     with Themed() as s:

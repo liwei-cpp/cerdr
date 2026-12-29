@@ -4,6 +4,7 @@ import Cerdr
 // 工作区列表。需要处理的单独排在最上面，其余的按项目分组，每一项显示其中 agent 的状态。
 Panel {
     id: root
+    background: Cerdr.theme.sidebar
 
     property Workspace editing: null  // 正在改名的工作区
     property real now: Date.now()
@@ -88,11 +89,6 @@ Panel {
         const minutes = Math.floor((now - s.since) / 60000)
         if (minutes < 1 || (s.urgency === 0 && s.state !== "working")) return ""
         return " " + (minutes < 60 ? qsTr("%1 分钟").arg(minutes) : qsTr("%1 小时").arg(Math.floor(minutes / 60)))
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: Cerdr.theme.sidebar
     }
 
     Timer {

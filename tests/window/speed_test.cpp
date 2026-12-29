@@ -1,7 +1,10 @@
 // 测量速度。要单独运行，不能与其它测试同时进行。
 #include <QDirIterator>
 #include <QElapsedTimer>
+#include <QEventLoop>
+#include <QTimer>
 
+#include "theme.h"
 #include "window_test.h"
 
 namespace {
@@ -23,10 +26,12 @@ bool onBattery() {
 
 class SpeedTest : public WindowTest {
     Q_OBJECT
+    // 最不利的情况：整屏都是中文，每行都变化
+    static constexpr auto kFill = "i=0; while [ $i -lt 200 ]; do echo \"$i 正在检查这个项目里的全部文件，请稍等片刻 reading src/main.cpp 第 $i 行\"; i=$((i+1)); done";
+
 private slots:
     void speed() {
-        // 最不利的情况：整屏都是中文，每行都变化
-        type("i=0; while [ $i -lt 200 ]; do echo \"$i 正在检查这个项目里的全部文件，请稍等片刻 reading src/main.cpp 第 $i 行\"; i=$((i+1)); done");
+        type(kFill);
         QTRY_VERIFY(shows("第 199 行"));
         QTest::qWait(100);
         double worst = 0, sum = 0;
@@ -50,6 +55,51 @@ private slots:
         if (onBattery()) QSKIP("正在使用电池，处理器会降低速度，只记录结果，不判断是否合格");
         QVERIFY(n > 20);
         QVERIFY2(sum / n < 16.7, "平均每帧超过一次屏幕刷新的时间");
+    }
+
+    // 间距、圆角和透明对整帧的影响。只有用显卡绘制时才有意义，见 CLAUDE.md；屏幕大小用 CERDR_TEST_SIZE=2560x1440 指定
+    void frames() {
+        if (win_->rendererInterface()->graphicsApi() == QSGRendererInterface::Software) QSKIP("没有用显卡绘制");
+        CerdrApi::of(engine_.get())->call("terminal.open");
+        QTRY_COMPARE(workspaces_->current()->panels()->count(), 2);
+        QTest::qWait(300);
+        view_->forceActiveFocus();
+        QTRY_VERIFY(view_->hasActiveFocus());
+        type(kFill);
+        QTRY_VERIFY(shows("第 199 行"));
+        const auto measure = [&](const QString& theme) {
+            const Theme* now = CerdrApi::of(engine_.get())->theme();
+            write("settings.json", "{ \"theme\": " + theme + " }");
+            if (!QTest::qWaitFor([&] { return (now->radius() > 0) == theme.contains("radius"); })) return 1e9;
+            QTest::qWait(300);
+            int frames = 0;
+            QElapsedTimer t;
+            t.start();
+            while (t.elapsed() < 1500) {
+                const QPointF at = view_->mapToScene({100, 100});
+                QWheelEvent e(at, at, {}, {0, frames % 20 < 10 ? 120 : -120}, {}, {}, Qt::NoScrollPhase, false);
+                QCoreApplication::sendEvent(win_, &e);
+                QEventLoop loop;
+                const auto drawn = connect(win_, &QQuickWindow::frameSwapped, &loop, &QEventLoop::quit, Qt::QueuedConnection);
+                QTimer::singleShot(200, &loop, &QEventLoop::quit);
+                win_->update();
+                loop.exec();
+                disconnect(drawn);
+                ++frames;
+            }
+            return double(t.nsecsElapsed()) / 1e6 / frames;
+        };
+        measure("{}");  // 刚开始时较慢，不算
+        double plain = 0, fancy = 0;
+        for (int i = 0; i < 3; ++i) {
+            plain += measure("{}") / 3;
+            fancy += measure("{ \"gap\": 8, \"radius\": 8, \"background\": \"#1e1e1ec0\" }") / 3;
+        }
+        qInfo("%d×%d，每帧：默认 %.1f 毫秒，有间距、圆角和透明 %.1f 毫秒", win_->width(), win_->height(), plain, fancy);
+        write("settings.json", "{}");
+        QMetaObject::invokeMethod(view_->parentItem(), "close");
+        if (onBattery()) QSKIP("正在使用电池，处理器会降低速度，只记录结果，不判断是否合格");
+        QVERIFY(fancy < plain * 1.5);
     }
 
     void panelSpeed() {
