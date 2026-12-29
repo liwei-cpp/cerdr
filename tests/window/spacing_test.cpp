@@ -204,8 +204,8 @@ private slots:
         if (qEnvironmentVariableIsEmpty("CERDR_SHOTS")) QSKIP("没有设置 CERDR_SHOTS");
         copyTree(qEnvironmentVariable("CERDR_TEST_LAYOUT", CERDR_EXAMPLES "/layouts/night"), "layouts/shown");
         use("shown");
-        type("printf '\\033[31mred \\033[32mgreen \\033[33myellow \\033[34mblue \\033[0m中文文字 plain\\n'; git log --oneline | head -12\r");
-        QTRY_VERIFY(shows("中文文字 plain"));
+        type("printf '\\033[31mred \\033[32mgreen \\033[33myellow \\033[34mblue \\033[0m中文文字 plain\\n'; git log --oneline | head -5\r");
+        QTRY_VERIFY2(shows("中文文字 plain"), qPrintable(view_ ? view_->plainText().trimmed().left(600) : "没有终端"));
         api()->call("diff.view", {{"repo", QDir::currentPath()}});
         QTRY_VERIFY(item("changes"));
         QTest::qWait(1500);
