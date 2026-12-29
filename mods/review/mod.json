@@ -4,5 +4,14 @@
   "main": "Main.qml",
   "icon": "review.svg",
   "provides": ["diff.view", "edit.confirm"],
-  "area": "right"
+  "area": "right",
+  "options": {
+    "files": { "type": "string", "default": "auto", "values": ["auto", "left", "top"], "description": "文件列表在左边还是上面。auto 是面板较宽时在左边" }
+  },
+  "parts": {
+    "fileList": { "description": "文件列表后面的底" },
+    "file": { "description": "文件列表中的一项。selected 是正在看的文件", "like": "item" },
+    "fileRow": { "description": "改动中每个文件开头的标题行" },
+    "note": { "description": "写好的一条意见" }
+  }
 }

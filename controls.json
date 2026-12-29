@@ -4,7 +4,14 @@
   "parts": {
     "button": { "description": "带文字的按钮" },
     "primaryButton": { "description": "最主要的那个按钮。形状与 button 相同，颜色单独写", "like": "button", "except": ["fill", "fillTo", "text", "hover"] },
-    "input": { "description": "单行输入框。selected 是正在输入时" },
+    "iconButton": {
+      "description": "平时没有底色的图标按钮，例如工具栏和标题栏上的。selected 是已经打开的。圆角、字体、鼠标经过和选中时与 button 相同",
+      "like": "button",
+      "except": ["fill", "fillTo", "border", "borderWidth", "sides", "image", "shadow", "height", "padding", "text", "detail", "fontSize"]
+    },
+    "tab": { "description": "标签页。selected 是正在显示的", "like": "iconButton" },
+    "bar": { "description": "工具栏、面板的标题栏等横条。工具栏的高度由 layout 决定，不看 height。selected 是正在使用的面板的标题栏" },
+    "input": { "description": "输入框。selected 是正在输入时" },
     "check": { "description": "勾选框。selected 是勾上以后" },
     "popup": { "description": "弹出的列表和对话框的框" },
     "menu": { "description": "右键菜单的框", "like": "popup" },

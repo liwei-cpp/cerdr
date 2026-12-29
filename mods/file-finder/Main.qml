@@ -148,7 +148,7 @@ Panel {
                     x: row.width - width - 12
                     anchors.baseline: name.baseline
                     text: row.modelData.change === "new" ? qsTr("新文件") : row.modelData.change === "changed" ? qsTr("有改动") : ""
-                    meaning: Cerdr.theme.textNote
+                    ink: Cerdr.theme.textNote
                 }
             }
         }

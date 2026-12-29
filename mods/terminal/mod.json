@@ -6,5 +6,8 @@
   "provides": ["terminal.open"],
   "area": "main",
   "multiple": true,
-  "minimum": { "columns": 80, "rows": 12 }
+  "minimum": { "columns": 80, "rows": 12 },
+  "parts": {
+    "notice": { "description": "程序结束以后，最下面的一条说明" }
+  }
 }

@@ -32,10 +32,14 @@ ListView {
         objectName: "editorTab-" + modelData.name
         width: Math.min(260, name.x + name.implicitWidth + 28)
         height: root.height
-        Rectangle {
+        Part {
+            id: box
+            name: "tab"
+            hovered: over.hovered
+            selected: tab.shown
             anchors { fill: parent; topMargin: 3; bottomMargin: 3 }
-            radius: 4
-            color: tab.shown ? Cerdr.theme.accentBackground : over.hovered ? Cerdr.theme.raised : "transparent"
+            corner: 4
+            fill: selected ? Cerdr.theme.accentBackground : hovered ? Cerdr.theme.raised : "transparent"
         }
         HoverHandler { id: over }
         MouseArea {
@@ -43,26 +47,27 @@ ListView {
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton
             onClicked: e => e.button === Qt.MiddleButton ? root.closed(tab.modelData) : root.chosen(tab.modelData)
         }
-        Text {
+        PartText {
             id: name
+            look: box.look
+            meaning: tab.modelData.trouble !== "" ? Cerdr.theme.waiting : undefined
+            ink: tab.shown ? Cerdr.theme.textStrong : Cerdr.theme.text
             x: 10
             width: tab.width - x - 28
             anchors.verticalCenter: parent.verticalCenter
             text: root.label(tab.modelData)
-            textFormat: Text.PlainText
             elide: Text.ElideMiddle
-            color: tab.modelData.trouble !== "" ? Cerdr.theme.waiting : tab.shown ? Cerdr.theme.textStrong : Cerdr.theme.text
-            font.pixelSize: Cerdr.theme.fontSize
         }
-        Text {  // 有没保存的修改时是圆点，鼠标移上来变成 ✕
+        PartText {  // 有没保存的修改时是圆点，鼠标移上来变成 ✕
+            look: box.look
+            detail: true
+            ink: cross.containsMouse ? Cerdr.theme.textStrong : Cerdr.theme.textDim
             objectName: "editorTabClose-" + tab.modelData.name
             anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
             width: 16
             horizontalAlignment: Text.AlignHCenter
             visible: tab.modelData.dirty || over.hovered || tab.shown
             text: tab.modelData.dirty && !cross.containsMouse ? "●" : "✕"
-            color: cross.containsMouse ? Cerdr.theme.textStrong : Cerdr.theme.textDim
-            font.pixelSize: Cerdr.theme.smallFontSize
             MouseArea {
                 id: cross
                 anchors { fill: parent; margins: -4 }

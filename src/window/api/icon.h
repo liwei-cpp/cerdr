@@ -12,12 +12,16 @@ class Icon : public QQuickItem {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QUrl source READ source WRITE setSource NOTIFY sourceChanged)
+    // source 是相对的路径时，从这个元素写在哪个文件里算起，默认是自己。供把 source 转交给它的控件使用
+    Q_PROPERTY(QQuickItem* relativeTo READ relativeTo WRITE setRelativeTo NOTIFY relativeToChanged)
     Q_PROPERTY(QColor color READ color WRITE setColor RESET resetColor NOTIFY colorChanged)  // 默认是主题的 icon
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)  // 读到了图片
 public:
     explicit Icon(QQuickItem* parent = nullptr);
     QUrl source() const { return source_; }
     void setSource(const QUrl& source);
+    QQuickItem* relativeTo() const { return relativeTo_; }
+    void setRelativeTo(QQuickItem* item);
     QColor color() const { return color_.isValid() || !theme_ ? color_ : theme_->icon(); }
     void setColor(const QColor& color);
     void resetColor() { setColor({}); }
@@ -25,6 +29,7 @@ public:
 
 signals:
     void sourceChanged();
+    void relativeToChanged();
     void colorChanged();
     void readyChanged();
 
@@ -39,6 +44,7 @@ private:
     void draw();
 
     QUrl source_;
+    QPointer<QQuickItem> relativeTo_;
     QColor color_;
     QPointer<Theme> theme_;
     QByteArray data_;  // 文件的内容

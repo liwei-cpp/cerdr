@@ -54,7 +54,7 @@ def test_declare(_):
         assert values(c) == {k: o["default"] for k, o in OPTIONS.items()}
         assert mod(c, "m")["options"]["size"] == {**OPTIONS["size"], "value": 20}, mod(c, "m")["options"]
         assert mod(c, "m")["icon"] == s.config + "/mods/m/own.svg" and mod(c, "terminal")["icon"].startswith("/")
-        assert mod(c, "toolbar")["options"]["location"]["value"] is True and mod(c, "review")["options"] == {}
+        assert mod(c, "toolbar")["options"]["location"]["value"] is True and mod(c, "terminal")["options"] == {}
         assert problems(s, c) == [], problems(s, c)
         for wrong, why in (({"a": {"type": "int"}}, "a 缺少 default"), ({"a": {"type": "size", "default": 1}}, "a 的 type 不能是 size"),
                            ({"a": {"type": "int", "default": "1"}}, "default：a 应为整数"),

@@ -2,7 +2,7 @@ import QtQuick
 import Cerdr
 
 // 可以写多行的输入框，随内容变高。Ctrl+回车确定，Esc 放弃
-Rectangle {
+Part {
     id: root
     property alias text: edit.text
     property string hint
@@ -11,9 +11,13 @@ Rectangle {
     signal cancelled()
 
     height: Math.min(edit.implicitHeight + 12, 160)
-    radius: 4
-    color: Cerdr.theme.input
-    border { width: 1; color: edit.activeFocus ? Cerdr.theme.accent : Cerdr.theme.border }
+    name: "input"
+    selected: edit.activeFocus
+    mark: ""
+    corner: 4
+    fill: Cerdr.theme.input
+    line: edit.activeFocus ? Cerdr.theme.accent : Cerdr.theme.border
+    lineWidth: 1
 
     Flickable {
         id: area
@@ -29,9 +33,9 @@ Rectangle {
             wrapMode: TextEdit.Wrap
             textFormat: TextEdit.PlainText
             selectByMouse: true
-            color: Cerdr.theme.textStrong
+            color: root.look.text ?? Cerdr.theme.textStrong
             selectionColor: Cerdr.theme.accentBackground
-            font.pixelSize: Cerdr.theme.fontSize
+            font: empty.font
             onCursorRectangleChanged: {
                 const r = cursorRectangle
                 if (r.y < area.contentY) area.contentY = r.y
@@ -46,11 +50,13 @@ Rectangle {
             }
         }
     }
-    Text {
+    PartText {
+        id: empty
+        look: root.look
+        detail: true
+        size: Cerdr.theme.fontSize
         visible: edit.text === "" && edit.preeditText === ""
         x: 6; y: 6
         text: root.hint
-        color: Cerdr.theme.textDim
-        font.pixelSize: Cerdr.theme.fontSize
     }
 }

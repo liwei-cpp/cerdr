@@ -19,43 +19,11 @@ Column {
 
     onHeightChanged: if (writing) review.reveal(index)  // 输入框不能有一部分在看不见的地方
 
-    // 文件的名称
-    Rectangle {
-        visible: root.row.kind === "file"
+    Loader {  // 文件的名称。绝大多数行没有，因此只在需要时建立
+        active: root.row.kind === "file"
+        visible: active
         width: parent.width
-        height: 32
-        color: Cerdr.theme.raised
-        Text {
-            objectName: "fileName"
-            anchors { left: parent.left; leftMargin: 10; right: counts.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
-            text: root.row.from ? root.row.from + " → " + root.row.file : root.row.file || ""
-            textFormat: Text.PlainText
-            elide: Text.ElideMiddle
-            color: Cerdr.theme.textStrong
-            font.pixelSize: Cerdr.theme.fontSize
-        }
-        Text {
-            id: opener
-            objectName: "openFile"
-            visible: root.opens
-            anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-            text: qsTr("打开")
-            color: pointer.containsMouse ? Cerdr.theme.textStrong : Cerdr.theme.textDim
-            font.pixelSize: Cerdr.theme.smallFontSize
-            MouseArea {
-                id: pointer
-                anchors { fill: parent; margins: -6 }
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.review.openFile(root.row.file, Changes.firstChange(root.review.rows, root.row.file), root.index)
-            }
-        }
-        Counts {
-            id: counts
-            anchors { right: opener.visible ? opener.left : parent.right; rightMargin: opener.visible ? 14 : 10; verticalCenter: parent.verticalCenter }
-            added: root.row.added || 0
-            removed: root.row.removed || 0
-        }
+        sourceComponent: FileRow { line: root }
     }
     // 中间省略了没有改动的部分
     Text {

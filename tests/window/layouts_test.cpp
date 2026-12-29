@@ -162,9 +162,9 @@ private slots:
         QCOMPARE(item("badge"), badge.data());
         QCOMPARE(badge->property("loads").toInt(), 1);
 
-        write("settings.json", "{ \"styles\": { \"workspaces\": { \"options\": { \"rowHeight\": 54, \"mark\": \"bar\" } },"
+        write("settings.json", "{ \"styles\": { \"workspaces\": { \"options\": { \"mark\": \"bar\" }, \"parts\": { \"row\": { \"height\": 54 } } },"
                                " \"toolbar\": { \"options\": { \"location\": false, \"iconSize\": 20 } },"
-                               " \"panel-bar\": { \"options\": { \"height\": 40, \"centered\": true } } } }");
+                               " \"panel-bar\": { \"options\": { \"centered\": true }, \"parts\": { \"bar\": { \"height\": 40 } } } } }");
         QTRY_COMPARE(item(row)->height(), before + 20);
         QTRY_COMPARE(item("panelBar")->height(), 40);
         QTRY_VERIFY(item("barTitle")->x() > 100);
@@ -190,7 +190,6 @@ private slots:
         QTRY_VERIFY(!api()->catalog()->mod("badge"));
     }
 
-    // 请 AI 生成样式：用假的 claude 代替，它给说明中列出的每个 mod 画一个图标
     // 部件：公用控件的样式用于所有 mod，某个 mod 的只用于它；没有写时与原来相同
     void parts() {
         const auto style = [&](const QString& styles) {
@@ -221,10 +220,27 @@ private slots:
         QCOMPARE(pixel(boxRect(), 100, 0), theme->border());
         QCOMPARE(pixel(rectOf("modFilter"), 300, 5), theme->input());
 
-        style("'controls': { 'parts': { "
+        // 样式变化的同时收回列表中的一项：它已经脱离 engine，稍后才真正删除
+        std::unique_ptr<QObject> list;
+        bool left = false;
+        const auto leaving = connect(catalog(), &Catalog::changed, this, [&] {
+            for (QQuickItem* row : qobject_cast<QQuickItem*>(list.get())->childItems())
+                if (row->property("look").isValid()) {
+                    list->setProperty("count", 0);
+                    left = !qmlEngine(row);
+                }
+        });
+        QQmlComponent file(engine_.get());
+        file.setData("import QtQuick\nimport Cerdr\nItem { property int count: 1; Repeater { model: parent.count; delegate: Part { name: 'button' } } }", QUrl());
+        list.reset(file.create());
+        QVERIFY2(list, qPrintable(file.errorString()));
+
+        style("'controls': { 'parts': { 'button': { 'fill': '#102030', 'fillTo': '#304050' }, "
               "'item': { 'fill': '#102030', 'height': 44, 'spacing': 6, 'text': '#ffee00', 'selected': { 'fill': '#ff00aa' } }, "
               "'popup': { 'fill': '#203040', 'border': '#00ff88', 'borderWidth': 3, 'radius': 0 }, "
               "'input': { 'fill': '#302010', 'sides': ['bottom'], 'border': '#00ff88', 'borderWidth': 2 } } }");
+        QVERIFY(left);
+        disconnect(leaving);
         QCOMPARE(rectOf(first).height(), 44);
         QCOMPARE(rectOf(second).y() - rectOf(first).y(), 50);
         QVERIFY(item(first)->property("selected").toBool());
@@ -262,6 +278,7 @@ private slots:
         QTRY_COMPARE(pixel(rectOf(second), 200, 2), QColor("#ff8800"));
         QCOMPARE(pixel(rectOf(second), 200, 20), QColor("#102030"));  // 图片画在底色上面，底色来自公用控件的
         QCOMPARE(pixel(rectOf(second), 2, 20), QColor("#ff8800"));
+        QCOMPARE(pixel(rectOf(second), 6, 20), QColor("#102030"));  // 中间的部分拉长时，边框的颜色没有混进来
         QVERIFY(pixel(rectOf("modFilter"), 2, 5).blue() > pixel(rectOf("modFilter"), 2, 5).red());
         QVERIFY(pixel(rectOf("modFilter"), rectOf("modFilter").width() - 3, 5).blue() < pixel(rectOf("modFilter"), rectOf("modFilter").width() - 3, 5).red());
         shot("parts-image");
@@ -298,6 +315,74 @@ private slots:
         QTRY_VERIFY(!item("modFilter"));
     }
 
+    // 自带的 mod 各自的部件，以及横条、图标按钮和标签页
+    void modParts() {
+        const auto pixel = [&](const QString& name, qreal x, qreal y) {
+            const QRectF r = rectOf(name);
+            return win_->grabWindow().pixelColor((r.topLeft() + QPointF(x < 0 ? r.width() + x : x, y < 0 ? r.height() + y : y)).toPoint());
+        };
+        write("../parted/a.txt", "one\n");
+        write("../parted/b.txt", "two\n");
+        const QString folder = repo("parted");
+        write("../parted/a.txt", "one\nmore\n");
+        write("../parted/b.txt", "changed\n");
+        const QString first = "row-" + current();
+        QTest::keyClick(win_, Qt::Key_T, kCtrlShift);
+        QTRY_VERIFY("row-" + current() != first && findView());
+        const QString row = "row-" + current();
+        api()->call("diff.view", {{"repo", folder}});
+        QTRY_VERIFY(items("fileName").size() == 2 && shown("files"));
+        QTest::mouseMove(win_, {600, 600});
+        QTest::qWait(150);
+        const qreal before = item(row)->height();
+        write("settings.json", QString("{ 'styles': {"
+              "'controls': { 'parts': {"
+              "  'bar': { 'fill': '#203040', 'text': '#ffee00', 'selected': { 'fill': '#000080' } },"
+              "  'iconButton': { 'selected': { 'fill': '#ff00aa' } },"
+              "  'item': { 'fill': '#102030', 'selected': { 'fill': '#884400' } } } },"
+              "'workspaces': { 'parts': { 'row': { 'height': 50, 'spacing': 4, 'selected': { 'fill': '#006600' } }, 'group': { 'fill': '#334455', 'height': 40 } } },"
+              "'panel-bar': { 'parts': { 'bar': { 'height': 40 } } },"
+              "'review': { 'options': { 'files': 'top' }, 'parts': { 'file': { 'height': 40 }, 'fileRow': { 'fill': '#665544', 'height': 50 }, 'fileList': { 'fill': '#445500' } } } } }")
+              .replace('\'', '"'));
+        QTRY_COMPARE(item(row)->height(), before + 16);
+        QTRY_COMPARE(item("fileName")->parentItem()->height(), 50);
+        QTest::qWait(200);
+        shot("mod-parts");
+        // 只写了公用控件的，全部一起变；mod 自己的先于它们
+        QCOMPARE(pixel("location", 2, -30), QColor("#203040"));  // 工具栏
+        QCOMPARE(pixel(row, -3, 3), QColor("#006600"));
+        QCOMPARE(pixel(first, -3, 3), QColor("#102030"));
+        QCOMPARE(std::abs(rectOf(row).y() - rectOf(first).y()), item(first)->height() + 4);
+        QCOMPARE(pixel("group", -2, -2), QColor("#334455"));
+        QCOMPARE(pixel("button-review", 3, 5), QColor("#ff00aa"));
+        QList<QQuickItem*> bars = items("panelBar");
+        QCOMPARE(bars.size(), 2);
+        int active = 0;
+        for (QQuickItem* bar : bars) {
+            QCOMPARE(bar->height(), 40);
+            const QColor c = win_->grabWindow().pixelColor(bar->mapToScene({bar->width() / 2, 5}).toPoint());
+            QVERIFY(c == QColor("#000080") || c == QColor("#203040"));
+            active += c == QColor("#000080");
+        }
+        QCOMPARE(active, 1);
+        QCOMPARE(items("file")[0]->height(), 40);
+        QCOMPARE(items("file")[0]->property("color").value<QColor>(), QColor("#884400"));
+        QCOMPARE(items("file")[1]->property("color").value<QColor>(), QColor("#102030"));
+        QVERIFY(rectOf("files").y() < rectOf("changes").y() && rectOf("files").x() == rectOf("changes").x());
+        QCOMPARE(pixel("fileName", -2, -30), QColor("#665544"));
+        // 按钮和列表照常能点
+        clickBar("review", "closePanel");
+        QTRY_COMPARE(workspaces_->current()->panels()->count(), 1);
+        click(first);
+        QTRY_COMPARE("row-" + current(), first);
+        write("settings.json", "{}");
+        QTRY_COMPARE(item(row)->height(), before);
+        QVERIFY2(problem().isEmpty(), qPrintable(problem()));
+        workspaces_->closeNow(workspace(row.mid(4)));
+        QTRY_VERIFY(!item(row));
+    }
+
+    // 请 AI 生成样式：用假的 claude 代替，它给说明中列出的每个 mod 画一个图标
     void makeStyles() {
         // 与真的一样报告状态，做完以后等下一句话，空行时退出
         write("../silent/claude", "#!/bin/sh\n"

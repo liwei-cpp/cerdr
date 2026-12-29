@@ -40,7 +40,10 @@ Item {
         active: root.look.image !== undefined
         anchors.fill: parent
         sourceComponent: BorderImage {
-            readonly property int edge: root.look.edges ?? 0
+            // 拉长中间的部分时，紧挨着它的一像素会被混进来，变成很宽的渐变，因此多留一像素不拉长
+            readonly property int written: root.look.edges ?? 0
+            readonly property bool roomy: Math.min(sourceSize.width, sourceSize.height) > 2 * written + 2
+            readonly property int edge: written + (written && roomy && !root.look.tile ? 1 : 0)
             readonly property int mode: root.look.tile ? BorderImage.Repeat : BorderImage.Stretch
             source: root.look.image ?? ""
             border { left: edge; right: edge; top: edge; bottom: edge }

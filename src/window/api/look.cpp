@@ -112,6 +112,8 @@ bool PartLook::layered() const {
 }
 
 void PartLook::refresh() {
+    QQmlEngine* engine = qmlEngine(this);
+    if (!engine) return;  // 正在删除，例如列表收回的一项：已经脱离 engine，但仍会收到样式变化的通知
     QColor fill = ownFill_, line = ownLine_;
     qreal width = ownLineWidth_, corner = ownCorner_;
     if (!line.isValid() && api_) line = api_->theme()->border();
@@ -132,7 +134,7 @@ void PartLook::refresh() {
             layers_->deleteLater();
             layers_ = nullptr;
         } else {
-            QQmlComponent* file = layersFile(qmlEngine(this));
+            QQmlComponent* file = layersFile(engine);
             layers_ = qobject_cast<QQuickItem*>(file->createWithInitialProperties({{"look", QVariant::fromValue(this)}}, qmlContext(this)));
             if (layers_) {
                 layers_->setParent(part);

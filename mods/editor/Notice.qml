@@ -22,21 +22,21 @@ FocusScope {
         else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) choices[chosen].action()
     }
 
-    Rectangle {
+    Part {
+        id: box
+        name: "notice"
         anchors.fill: parent
-        color: Cerdr.theme.warningBackground
+        fill: Cerdr.theme.warningBackground
     }
-    Text {
+    PartText {
         id: label
+        look: box.look
         objectName: "editorNotice"
         x: 12
         y: root.narrow ? 6 : (root.height - height) / 2
         width: root.width - 24 - (root.narrow ? 0 : buttons.width + 8)
         text: root.text
-        textFormat: Text.PlainText
         wrapMode: Text.Wrap
-        color: Cerdr.theme.textStrong
-        font.pixelSize: Cerdr.theme.fontSize
     }
     Row {
         id: buttons

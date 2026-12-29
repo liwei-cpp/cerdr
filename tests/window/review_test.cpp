@@ -139,6 +139,10 @@ private slots:
         QCOMPARE(items("panelBar").size(), 2);  // 旁边的终端也有
         QVERIFY(!item("use-review") || !item("use-review")->isVisible());
         QVERIFY(!item("pin")->isVisible() && item("maximize")->isVisible());
+        for (const char* name : {"maximize", "closePanel", "button-review"}) {  // 按钮上真的有图标
+            const auto inside = allItems(item(name));
+            QVERIFY2(std::ranges::any_of(inside, [](QQuickItem* i) { return i->property("ready").toBool(); }), name);
+        }
         QTRY_VERIFY(textOf("about").startsWith("2 个文件"));
         QTest::qWait(50);
         shot("bar");
@@ -174,7 +178,7 @@ private slots:
         for (const char c : QByteArray("half")) QTest::keyClick(win_, c);
 
         // 工具栏上一个功能只有一个按钮，高亮的是正在显示它的 mod
-        QVERIFY(item("button-side-by-side") && item("button-side-by-side")->property("open").toBool());
+        QVERIFY(item("button-side-by-side") && item("button-side-by-side")->property("selected").toBool());
         QVERIFY(!item("button-review"));
         // 从菜单中打开能做同一件事的另一个，是换成它，不是再打开一个。菜单自己没有标题栏
         QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
@@ -198,7 +202,7 @@ private slots:
         QTRY_VERIFY(item("review") && !item("sideBySide"));
         QCOMPARE(workspace(agent)->panels()->count(), 2);
         QCOMPARE(workspace(agent)->asks(), "审阅代码改动");
-        QTRY_VERIFY(item("button-review") && item("button-review")->property("open").toBool() && !item("button-side-by-side"));
+        QTRY_VERIFY(item("button-review") && item("button-review")->property("selected").toBool() && !item("button-side-by-side"));
         click("use-side-by-side");
         QTRY_COMPARE(textOf("opinion"), "half");
         QTRY_VERIFY(item("opinion")->hasActiveFocus());
@@ -660,7 +664,7 @@ private slots:
         QVERIFY(line("int value12 = 12;") && !line("int value1 = 1;"));
         QCOMPARE(items("fileName", panel()).value(0)->property("text").toString(), "main.cpp");
         QVERIFY(in("accept")->isVisible() && in("reject")->isVisible() && !in("submit")->isVisible());
-        QVERIFY(item("button-review") && !item("button-review")->property("open").toBool());
+        QVERIFY(item("button-review") && !item("button-review")->property("selected").toBool());
         QVERIFY(in("acceptKeys") && in("acceptKeys")->property("text").toString() == "Ctrl+Shift+Enter 同意");
         QTest::qWait(50);
         shot("confirm");
@@ -708,7 +712,7 @@ private slots:
         QTRY_COMPARE(workspace(agent)->project(), place);  // 后台每秒检查一次目录
         click("button-review");
         QTRY_COMPARE(items("review").size(), 2);
-        QTRY_VERIFY(item("button-review")->property("open").toBool());
+        QTRY_VERIFY(item("button-review")->property("selected").toBool());
         QVERIFY(panel() == first && !panel()->property("idle").toBool());
         QTest::qWait(50);
         shot("confirm-both");

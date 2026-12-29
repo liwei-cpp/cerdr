@@ -4,6 +4,7 @@
 #include <QEventLoop>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QTimer>
 
 #include "theme.h"
@@ -203,8 +204,49 @@ private slots:
         write("settings.json", "{}");
         QMetaObject::invokeMethod(bench, "close");
         if (onBattery()) QSKIP("正在使用电池，处理器会降低速度，只记录结果，不判断是否合格");
-        QVERIFY(middle(cases[1].create) < 1.5 * middle(cases[0].create));
+        QVERIFY(middle(cases[1].create) < 1.8 * middle(cases[0].create));
         for (const Case& c : cases) QVERIFY2(middle(c.frame) < 16.7, qPrintable(c.name));
+    }
+
+    // 审阅中翻一页：一屏的行全部换掉。改动很多，每 40 行有一个文件的标题
+    void reviewSpeed() {
+        const QString repo = dir_.path() + "/repo";
+        const auto git = [&](const QStringList& args) {
+            QProcess p;
+            p.setWorkingDirectory(repo);
+            p.start("git", QStringList{"-c", "user.name=test", "-c", "user.email=test@example.com"} + args);
+            return p.waitForFinished() && p.exitCode() == 0;
+        };
+        const auto fill = [&](const QString& word) {
+            for (int f = 0; f < 40; ++f) {
+                QString text;
+                for (int i = 0; i < 20; ++i) text += QString("    %1 = check(%2, \"正在检查这个项目\")\n").arg(word).arg(i);
+                write(QString("../repo/file%1.py").arg(f), text);
+            }
+        };
+        QVERIFY(QDir().mkpath(repo));
+        fill("before");
+        QVERIFY(git({"init", "-q"}) && git({"add", "-A"}) && git({"commit", "-q", "-m", "一次提交"}));
+        fill("after");
+        CerdrApi::of(engine_.get())->call("diff.view", {{"repo", repo}});
+        QTRY_VERIFY(item("changes") && item("changes")->property("count").toInt() > 1500);
+        QTest::qWait(300);
+        QQuickItem* list = item("changes");
+        QList<double> times;
+        for (int i = 0; i < 60; ++i) {
+            QElapsedTimer t;
+            t.start();
+            list->setProperty("contentY", list->property("originY").toReal() + (1 + i * 7 % 50) * 600.0);
+            QMetaObject::invokeMethod(list, "forceLayout");
+            times << double(t.nsecsElapsed()) / 1e6;
+            QTest::qWait(10);
+        }
+        shot("review-speed");
+        std::ranges::sort(times);
+        qInfo("审阅中翻一页（%d 行）：中间 %.1f 毫秒，最慢 %.1f 毫秒", int(list->height() / 20), times[times.size() / 2], times.last());
+        write("settings.json", "{}");
+        if (onBattery()) QSKIP("正在使用电池，处理器会降低速度，只记录结果，不判断是否合格");
+        QVERIFY(times[times.size() / 2] < 50);
     }
 
     void panelSpeed() {

@@ -5,8 +5,8 @@ import Cerdr
 Panel {
     id: root
     objectName: "panelBar"
-    background: Cerdr.theme.sidebar
-    implicitHeight: options.height
+    background: bar.look.fill === undefined ? Cerdr.theme.sidebar : "transparent"
+    implicitHeight: Math.max(24, bar.look.height ?? 28)
 
     readonly property var job: target ? Cerdr.functions[target.function] || null : null
     // 按安装顺序排列，切换之后各项的位置不变
@@ -29,33 +29,27 @@ Panel {
         return i >= 0 ? pages[i] : target
     }
 
-    component Button: Rectangle {
+    component Button: IconButton {
         id: button
         property string hint
-        property url icon
-        property color tint: Cerdr.theme.icon
-        signal pressed
-
         width: 26
         height: 22
-        radius: 4
-        color: area.hovered ? Cerdr.theme.raised : "transparent"
-        HoverHandler {
-            id: area
-            onHoveredChanged: if (hovered) root.pointed = button
-                              else if (root.pointed === button) root.pointed = null
-        }
+        iconSize: 14
+        around: bar.look
+        onMouseOverChanged: if (mouseOver) root.pointed = button
+                            else if (root.pointed === button) root.pointed = null
         Component.onDestruction: if (root.pointed === button) root.pointed = null
-        TapHandler { onTapped: button.pressed() }
-        Icon {
-            anchors.centerIn: parent
-            width: 14; height: 14
-            source: button.icon
-            color: button.tint
-        }
     }
 
+    Part {
+        id: bar
+        name: "bar"
+        selected: root.target !== null && root.target.active
+        mark: ""
+        anchors.fill: parent
+    }
     Rectangle {
+        visible: bar.look.border === undefined && bar.look.image === undefined
         anchors.bottom: parent.bottom
         width: parent.width
         height: 1
@@ -63,18 +57,19 @@ Panel {
     }
 
     // 左边依次是：标题或标签页，能做同一件事的 mod
-    Text {
+    PartText {
         id: name
         objectName: "barTitle"
+        look: bar.look
+        detail: root.several && !root.target.active
+        size: Cerdr.theme.smallFontSize
+        ink: !root.several ? Cerdr.theme.text : root.target.active ? Cerdr.theme.textStrong : Cerdr.theme.textDim
         visible: root.pages.length === 0 && (root.choices.length < 2 || root.several)
         x: root.options.centered && !mods.visible ? Math.max(12, Math.min(Math.round((root.width - width) / 2), root.room - width)) : 12
         width: Math.min(implicitWidth, root.room - mods.width)
         anchors.verticalCenter: parent.verticalCenter
         text: root.target ? root.target.title : ""
-        textFormat: Text.PlainText
         elide: Text.ElideRight
-        color: !root.several ? Cerdr.theme.text : root.target.active ? Cerdr.theme.textStrong : Cerdr.theme.textDim
-        font.pixelSize: Cerdr.theme.smallFontSize
     }
     ListView {
         id: tabs
@@ -96,12 +91,16 @@ Panel {
             objectName: "tab-" + modelData.id
             width: Math.min(220, title.x + title.implicitWidth + 26)
             height: tabs.height
-            Rectangle {
+            Part {
+                id: page
+                name: "tab"
+                hovered: pagePointer.hovered
+                selected: tab.current
                 anchors { fill: parent; topMargin: 3; bottomMargin: 3 }
-                radius: 4
-                color: tab.current ? Cerdr.theme.accentBackground : page.hovered ? Cerdr.theme.raised : "transparent"
+                corner: 4
+                fill: selected ? Cerdr.theme.accentBackground : hovered ? Cerdr.theme.raised : "transparent"
             }
-            HoverHandler { id: page }
+            HoverHandler { id: pagePointer }
             TapHandler { onTapped: tab.modelData.show() }
             Rectangle {  // 需要用户处理
                 objectName: "tabMark"
@@ -114,17 +113,17 @@ Panel {
                     return state === "done" ? Cerdr.theme.done : state === "error" ? Cerdr.theme.error : Cerdr.theme.waiting
                 }
             }
-            Text {
+            PartText {
                 id: title
                 objectName: "tabTitle"
+                look: page.look
+                size: Cerdr.theme.smallFontSize
+                ink: tab.current ? Cerdr.theme.textStrong : bar.look.text ?? Cerdr.theme.text
                 x: tab.modelData.urgency > 0 ? 21 : 8
                 width: Math.min(implicitWidth, parent.width - x - 26)
                 anchors.verticalCenter: parent.verticalCenter
                 text: tab.modelData.title
-                textFormat: Text.PlainText
                 elide: Text.ElideRight
-                color: tab.current ? Cerdr.theme.textStrong : Cerdr.theme.text
-                font.pixelSize: Cerdr.theme.smallFontSize
             }
             Item {
                 objectName: "closeTab-" + tab.modelData.id
@@ -141,6 +140,7 @@ Panel {
                     anchors.centerIn: parent
                     width: 12; height: 12
                     source: "close.svg"
+                    color: page.look.text ?? bar.look.text ?? Cerdr.theme.icon
                 }
                 MouseArea {  // 不能用 TapHandler：在可以滚动的列表里，它的点击会被取消
                     id: over
@@ -171,20 +171,24 @@ Panel {
             objectName: "use-" + modelData.id
             width: label.implicitWidth + 16
             height: mods.height
-            Rectangle {
+            Part {
+                id: box
+                name: "tab"
+                hovered: pointer.hovered
+                selected: choice.current
                 anchors { fill: parent; topMargin: 3; bottomMargin: 3 }
-                radius: 4
-                color: choice.current ? Cerdr.theme.accentBackground : pointer.hovered ? Cerdr.theme.raised : "transparent"
+                corner: 4
+                fill: selected ? Cerdr.theme.accentBackground : hovered ? Cerdr.theme.raised : "transparent"
             }
             HoverHandler { id: pointer }
             TapHandler { onTapped: if (!choice.current) root.target.use(choice.modelData.id) }
-            Text {
+            PartText {
                 id: label
+                look: box.look
+                size: Cerdr.theme.smallFontSize
+                ink: choice.current ? Cerdr.theme.textStrong : bar.look.text ?? Cerdr.theme.text
                 anchors.centerIn: parent
                 text: choice.modelData.title
-                textFormat: Text.PlainText
-                color: choice.current ? Cerdr.theme.textStrong : Cerdr.theme.text
-                font.pixelSize: Cerdr.theme.smallFontSize
             }
         }
     }
@@ -197,19 +201,18 @@ Panel {
         x: (mods.visible ? mods.x + mods.width : tabs.visible ? tabs.x + tabs.width : name.x + name.width) + 2
         anchors.verticalCenter: parent.verticalCenter
         icon: root.pinned ? "pinned.svg" : "pin.svg"
-        tint: root.pinned ? Cerdr.theme.waiting : Cerdr.theme.icon
+        tint: root.pinned ? Cerdr.theme.waiting : undefined
         hint: root.pinned ? qsTr("总是使用“%1”，点击取消").arg(root.modTitle) : qsTr("以后总是使用“%1”").arg(root.modTitle)
-        onPressed: Cerdr.pin(root.target.function, root.pinned ? "" : root.target.mod)
+        onClicked: Cerdr.pin(root.target.function, root.pinned ? "" : root.target.mod)
     }
-    Text {
+    PartText {
         id: hint
         objectName: "barHint"
+        look: bar.look
+        detail: true
         visible: text !== "" && x > pin.x + pin.width
         anchors { right: right.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
         text: root.pointed ? root.pointed.hint : ""
-        textFormat: Text.PlainText
-        color: Cerdr.theme.textDim
-        font.pixelSize: Cerdr.theme.smallFontSize
     }
     Row {
         id: right
@@ -219,14 +222,14 @@ Panel {
             visible: root.workspace !== null && root.workspace.panels.count > 1
             icon: root.target && root.target.maximized ? "restore.svg" : "maximize.svg"
             hint: [root.target && root.target.maximized ? qsTr("还原") : qsTr("放大"), Cerdr.shortcuts["panel.maximize"]].filter(s => s).join("  ")
-            onPressed: root.target.maximized = !root.target.maximized
+            onClicked: root.target.maximized = !root.target.maximized
         }
         Button {
             objectName: "closePanel"
             visible: root.pages.length === 0  // 标签页上各有一个
             icon: "close.svg"
             hint: qsTr("关闭")
-            onPressed: root.target.close()
+            onClicked: root.target.close()
         }
     }
 }

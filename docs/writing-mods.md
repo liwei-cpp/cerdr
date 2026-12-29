@@ -62,16 +62,16 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 
 ```json
 "options": {
-  "rowHeight": { "type": "int", "default": 34, "min": 26, "max": 80, "description": "每一项的高度，像素" },
+  "columns": { "type": "int", "default": 2, "min": 1, "max": 6, "description": "分成几列" },
   "mark": { "type": "string", "default": "dot", "values": ["dot", "bar"], "description": "状态用圆点还是左边的竖条表示" },
   "picture": { "type": "path", "default": "", "description": "显示在最上面的图片" }
 }
 ```
 
-- 在 QML 中用 `root.options.rowHeight` 读取，`root` 是 `Panel`。写成绑定就会立即跟着变，不会重新加载 mod。
+- 在 QML 中用 `root.options.columns` 读取，`root` 是 `Panel`。写成绑定就会立即跟着变，不会重新加载 mod。
 - 类型有 `string`、`int`、`number`、`bool`、`color` 和 `path`。每一项都要有 `default`；`description` 给填写的人看，AI 生成样式时也靠它了解用途。数字可以限定 `min` 和 `max`，文字可以用 `values` 列出能用的几种。
 - `path` 是文件，例如图片，可以直接用作 `Image` 或者 `Icon` 的 `source`；`default` 为空表示没有。
-- 颜色和字体不必做成选项，使用 `Cerdr.theme` 就会跟着变。
+- 颜色和字体不必做成选项，使用 `Cerdr.theme` 就会跟着变。各部分的高度、边框和底色也不必，见下面的“部件”。选项适合内容和摆放，例如显示什么、列表在左边还是上面。
 
 怎样填写见下文“图标、选项和部件”。
 
@@ -107,7 +107,8 @@ Part {
 - `hovered` 和 `selected` 说明鼠标是否经过、是否选中。`mark` 是选中时靠什么表示：`fill`（默认）、`border` 或者空的。样式没有写选中的样子时，这一项仍用 mod 原来的，否则看不出选中了哪个。
 - `look` 是样式写明的内容，名称见下文的表，没有写时是 `undefined`。高度、左右的空白和各项的距离要由 mod 自己使用，例如 `look.height ?? 32`。
 - `PartText` 有 `look`、`detail`（次要的文字）、`ink` 和 `size`（原来的颜色和大小）。有特别含义的颜色，例如错误，写在 `meaning` 中，样式不会改变它。
-- 按钮、输入框、弹出的框和列表中的一项（`ListRow`）是公用控件，不必自己声明，也会随样式变化。
+- 能用公用控件的就用，不必自己声明：除了按钮、输入框、弹出的框和列表中的一项（`ListRow`），还有图标按钮（`IconButton`）、标签页和横条。后两种没有做好的控件，把 `Part` 的 `name` 写成 `tab` 或 `bar`。只有自己特有的才另外起名，例如审阅中写好的意见。
+- 整个面板就是一个横条时，样式写了底色就让面板的底色透明，否则会叠两层：`background: bar.look.fill === undefined ? Cerdr.theme.sidebar : "transparent"`。
 - `like` 是与哪个公用控件相像，没有写的照它的样子；`except` 列出不照着的几项。名称不能与公用控件相同。
 - 名称是给别人用的，起了以后不要随便改。
 
@@ -280,7 +281,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 
 ```json
 "styles": {
-  "workspaces": { "options": { "rowHeight": 40, "mark": "bar" } },
+  "workspaces": { "options": { "mark": "bar" }, "parts": { "row": { "height": 40 } } },
   "review": { "icon": "review.svg", "parts": { "button": { "radius": 14 } } },
   "controls": {
     "parts": {
@@ -291,7 +292,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 }
 ```
 
-- 公用控件有 `button`、`primaryButton`（最主要的按钮，除了颜色都与 `button` 相同）、`input`、`check`、`popup`、`menu`（右键菜单，与 `popup` 相同）和 `item`（列表和菜单中的一项）。写在某个 mod 的 `parts` 中时只用于它里面的，先于 `controls` 中的。
+- 公用控件有 `button`、`primaryButton`（最主要的按钮，除了颜色都与 `button` 相同）、`iconButton`（工具栏和标题栏上的图标按钮，圆角、字体、鼠标经过和选中时与 `button` 相同）、`tab`（标签页，与 `iconButton` 相同）、`bar`（工具栏、标题栏等横条）、`input`、`check`、`popup`、`menu`（右键菜单，与 `popup` 相同）和 `item`（列表和菜单中的一项）。写在某个 mod 的 `parts` 中时只用于它里面的，先于 `controls` 中的。
 - 部件能写的内容：
 
 | 名称 | 说明 |
@@ -309,7 +310,16 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 - 颜色写 `#rrggbb` 或者带透明度的 `#rrggbbaa`，也可以写主题中颜色的名称，例如 `accent`，这样换主题时跟着变。
 - 图标和类型是 `path` 的选项写文件的路径，从 `layout.json` 所在的地方算起。图标建议用 SVG，颜色写作 `currentColor`。
 - mod 没有安装时先留着，装上以后生效。写错的在窗口底部说明，改用 mod 自己的。
-- 自带的 mod 有这些选项：`workspaces`（列表）的 `rowHeight`、`detail`、`mark`，`toolbar`（工具栏）的 `location`、`iconSize`，`panel-bar`（标题栏）的 `height`、`centered`。
+- 自带的 mod 有这些选项和部件，说明见各自的 `mod.json`：
+
+| mod | 选项 | 自己的部件 |
+|---|---|---|
+| `workspaces`（列表） | `detail`、`mark` | `row`（一个工作区）、`group`（各组的标题）、`action`（最下面的两项） |
+| `toolbar`（工具栏） | `location`、`iconSize` | 用公用控件的 `bar`、`iconButton` |
+| `panel-bar`（标题栏） | `centered` | 用公用控件的 `bar`（`selected` 是正在使用的面板的）、`tab`、`iconButton` |
+| `review`（审阅） | `files`（文件列表在左边还是上面） | `fileList`、`file`（其中的一项）、`fileRow`（文件的标题行）、`note`（写好的意见） |
+| `editor`（编辑器） | | `notice`（文件上方的说明） |
+| `terminal`（终端） | | `notice`（程序结束以后的说明） |
 
 用户也能填写，格式相同。写在 `settings.json` 的 `styles` 中时用于所有的 layout；只用于某一个 layout 时，写在 `~/.config/cerdr/styles/<layout>/<mod>/style.json`，内容只有这个 mod 的部分，图片放在旁边，删除这个文件夹就恢复：
 
@@ -359,8 +369,9 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 | `TextButton` | 按钮：`text`、`primary`（最主要的那个，用强调色）、`chosen`（按回车就是按它，由 mod 处理按键）、`padding`，按下时发出 `clicked()`。`enabled: false` 时变淡 |
 | `Part`、`PartText` | 有名字的部分和其中的文字，见上文“部件” |
 | `ListRow` | 列表中的一项，鼠标经过和选中时变色：`selected`、`size`（样式没有写高度时使用，默认 34）、`mouseOver`。它是名称为 `item` 的 `Part`，其中的文字用 `PartText` |
+| `IconButton` | 平时没有底色的图标按钮：`icon`、`label`（没有图标时显示的文字）、`iconSize`、`selected`（已经打开），`tint`（有特别含义的颜色，样式不改变它），`around`（所在横条的 `look`，图标跟着其中文字的颜色），`mouseOver`，按下时发出 `clicked()` |
 | `CheckMark` | 勾选框的样子：`checked`，`enabled: false` 时变淡。点击和按键由 mod 处理 |
-| `Icon` | 图标，填满自己的大小，默认 16×16：`source`、`color`（代替 SVG 中的 `currentColor`，默认是 `Cerdr.theme.icon`）、`ready`（读到了图片）。其它图片照原样显示 |
+| `Icon` | 图标，填满自己的大小，默认 16×16：`source`、`color`（代替 SVG 中的 `currentColor`，默认是 `Cerdr.theme.icon`）、`relativeTo`（自己写控件时用：`source` 是相对的路径时，从这个元素写在哪个文件里算起）、`ready`（读到了图片）。其它图片照原样显示 |
 | `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`line` 和 `lineWidth`（边框，默认没有）、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
 | `PopupBox` | 弹出的框：后面变暗，框在中间，写在里面的元素从上到下排列，高度随内容变化。`boxWidth`、`padding`、`verticalPadding`、`spacing`，`shade`（后面的颜色）；点击时发出 `pressedInside()`（框里的空白处）或 `pressedOutside()`。后面的界面收不到鼠标，不用时设 `visible: false` |
 | `PopupMenu` | 右键菜单，放在 mod 的最上层并充满它。用 `open(元素, 位置, 各项)` 打开，位置相对于这个元素，每项有 `text` 和 `run`；选了一项、点击别处、按 Esc 或者转到别的面板时关闭 |

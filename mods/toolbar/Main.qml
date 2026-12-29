@@ -4,7 +4,7 @@ import Cerdr
 // 工具栏：左边是当前的工作区，右边是打开各个 mod 的按钮。按钮的内容和顺序由 cerdr 决定。
 Panel {
     id: root
-    background: Cerdr.theme.sidebar
+    background: bar.look.fill === undefined ? Cerdr.theme.sidebar : "transparent"
 
     readonly property Workspace workspace: Cerdr.workspaces.current
     // 一个功能只有一个按钮：已经打开时是正在显示它的 mod，否则是下次会使用的
@@ -21,62 +21,41 @@ Panel {
         return Cerdr.mods.filter(m => !m.multiple && open.includes(m.id) && !fixed.includes(m.id))
     }
 
-    component Button: Rectangle {
+    component Button: IconButton {
         id: button
-        property string label
         property string hint
-        property url icon
-        property bool open: false
-        signal pressed
-
-        width: root.options.iconSize + 14
-        height: root.options.iconSize + 10
-        radius: 4
-        color: open ? Cerdr.theme.accentBackground : area.hovered ? Cerdr.theme.raised : "transparent"
-        HoverHandler {
-            id: area
-            onHoveredChanged: if (hovered) root.pointed = button
-                              else if (root.pointed === button) root.pointed = null
-        }
+        iconSize: root.options.iconSize
+        around: bar.look
+        onMouseOverChanged: if (mouseOver) root.pointed = button
+                            else if (root.pointed === button) root.pointed = null
         Component.onDestruction: if (root.pointed === button) root.pointed = null
-        TapHandler { onTapped: button.pressed() }
-        Icon {
-            anchors.centerIn: parent
-            width: root.options.iconSize
-            height: width
-            source: button.icon
-        }
-        Text {
-            visible: button.icon.toString() === ""
-            anchors.centerIn: parent
-            text: button.label
-            textFormat: Text.PlainText
-            color: Cerdr.theme.text
-            font.pixelSize: Cerdr.theme.fontSize
-        }
     }
 
     property var pointed: null  // 鼠标所在的按钮
 
-    Text {
+    Part {
+        id: bar
+        name: "bar"
+        anchors.fill: parent
+    }
+    PartText {
+        look: bar.look
+        detail: true
         objectName: "location"
         visible: root.options.location
-        anchors { left: parent.left; leftMargin: 12; right: note.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+        anchors { left: parent.left; leftMargin: bar.look.padding ?? 12; right: note.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
         text: !root.workspace ? ""
               : [root.workspace.label, Cerdr.shortPath(root.workspace.folder), root.workspace.branch].filter(s => s).join("  ·  ")
-        textFormat: Text.PlainText
         elide: Text.ElideRight
-        color: Cerdr.theme.textDim
-        font.pixelSize: Cerdr.theme.smallFontSize
     }
-    Text {
+    PartText {
         id: note
+        look: bar.look
+        size: Cerdr.theme.smallFontSize
+        ink: Cerdr.theme.text
         objectName: "buttonHint"
         anchors { right: row.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
         text: root.pointed ? root.pointed.hint : ""
-        textFormat: Text.PlainText
-        color: Cerdr.theme.text
-        font.pixelSize: Cerdr.theme.smallFontSize
     }
     Row {
         id: row
@@ -91,15 +70,15 @@ Panel {
                 icon: modelData.icon
                 label: modelData.title.slice(0, 1)
                 hint: modelData.title
-                open: !modelData.multiple && root.workspace !== null && root.workspace.openMods.includes(modelData.mod)
-                onPressed: Cerdr.toggle(modelData.mod, modelData.function)
+                selected: !modelData.multiple && root.workspace !== null && root.workspace.openMods.includes(modelData.mod)
+                onClicked: Cerdr.toggle(modelData.mod, modelData.function)
             }
         }
         Button {
             objectName: "button-more"
             label: "⋯"
             hint: [qsTr("全部 mod"), Cerdr.shortcuts["mod.menu"]].filter(s => s).join("  ")
-            onPressed: Cerdr.call("mod.menu")
+            onClicked: Cerdr.call("mod.menu")
         }
     }
 }

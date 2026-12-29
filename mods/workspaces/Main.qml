@@ -22,13 +22,16 @@ Panel {
             if (group !== last) next += headerHeight
             last = group
             y[w.id] = next
-            next += rowHeight(w)
+            next += rowHeight(w) + (rowLook.spacing ?? 0)
         }
         return { y: y, headers: headers, height: next }
     }
-    readonly property real unit: Cerdr.theme.fontSize / 14  // 行高随字号变化
-    readonly property int headerHeight: 30 * unit
-    readonly property int more: options.rowHeight - 34  // 每一项比原来高多少，内容放在中间
+    Look { id: rowLook; part: "row" }
+    Look { id: groupLook; part: "group" }
+    readonly property real unit: (Cerdr.theme.fontSize + rowLook.larger) / 14  // 行高随字号变化
+    readonly property int headerHeight: Math.max(20, groupLook.height ?? 30) * unit
+    readonly property int more: Math.max(26, rowLook.height ?? 34) - 34  // 每一项比原来高多少，内容放在中间
+    readonly property real side: rowLook.padding ?? 12  // 左右的空白
     // 有需要处理的，而且现在看不到
     readonly property bool elsewhere: Cerdr.workspaces.waiting.some(
         w => w !== Cerdr.workspaces.current || w.panels.items.some(p => p.urgency > 0 && p.hidden))
@@ -108,28 +111,36 @@ Panel {
 
         Repeater {
             model: root.places.headers
-            Text {
+            Part {
+                id: group
                 required property var modelData
-                objectName: "group"
-                x: 12
-                y: modelData.y + root.headerHeight - height - 4  // 靠近下面的内容
-                width: root.width - 24
-                text: modelData.text
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: modelData.waiting ? Cerdr.theme.waiting : Cerdr.theme.textDim
-                font.pixelSize: Cerdr.theme.smallFontSize
+                name: "group"
+                y: modelData.y
+                width: root.width
+                height: root.headerHeight
+                PartText {
+                    objectName: "group"
+                    look: group.look
+                    detail: true
+                    meaning: group.modelData.waiting ? Cerdr.theme.waiting : undefined
+                    x: group.look.padding ?? 12
+                    y: parent.height - height - 4  // 靠近下面的内容
+                    width: parent.width - 2 * x
+                    text: group.modelData.text
+                    elide: Text.ElideRight
+                }
                 TapHandler {
-                    enabled: modelData.folder !== ""
+                    enabled: group.modelData.folder !== ""
                     acceptedButtons: Qt.RightButton
-                    onTapped: at => menu.open(parent, at.position, [root.newWorktree(parent.modelData.folder), root.manage(parent.modelData.folder)])
+                    onTapped: at => menu.open(group, at.position, [root.newWorktree(group.modelData.folder), root.manage(group.modelData.folder)])
                 }
             }
         }
         Repeater {
             model: Cerdr.workspaces
-            Rectangle {
+            Part {
                 id: row
+                name: "row"
                 required property Workspace workspace
                 readonly property bool current: Cerdr.workspaces.current === workspace
                 readonly property bool waiting: workspace.urgency > 0
@@ -137,7 +148,9 @@ Panel {
                 width: root.width
                 height: root.rowHeight(workspace)
                 y: root.places.y[workspace.id] || 0
-                color: current ? Cerdr.theme.selected : mouse.hovered ? Cerdr.theme.hover : "transparent"
+                hovered: mouse.hovered
+                selected: current
+                fill: current ? Cerdr.theme.selected : hovered ? Cerdr.theme.hover : "transparent"
                 Behavior on y { NumberAnimation { duration: 120 } }
 
                 HoverHandler { id: mouse }
@@ -153,34 +166,33 @@ Panel {
                 Rectangle {
                     objectName: "mark"
                     readonly property bool bar: root.options.mark === "bar"
-                    x: bar ? 0 : 12
+                    x: bar ? 0 : root.side
                     y: bar ? 0 : Math.round(title.y + (title.height - height) / 2 + 1)
                     width: bar ? 4 : 9
                     height: bar ? row.height : 9
                     radius: bar ? 0 : 4.5
                     color: root.stateColor(row.workspace.status)
-                    border { width: bar || color.a > 0 ? 0 : 1; color: Cerdr.theme.textDim }
+                    border { width: bar || color.a > 0 ? 0 : 1; color: row.look.detail ?? Cerdr.theme.textDim }
                 }
-                Text {
+                PartText {
                     id: title
+                    look: row.look
                     visible: !edit.visible
-                    anchors { left: parent.left; leftMargin: root.options.mark === "bar" ? 14 : 30; right: status.left; rightMargin: 8 }
+                    anchors { left: parent.left; leftMargin: root.side + (root.options.mark === "bar" ? 2 : 18); right: status.left; rightMargin: 8 }
                     y: (6 + root.more / 2) * root.unit
                     height: 22 * root.unit
                     verticalAlignment: Text.AlignVCenter
-                    font.pixelSize: Cerdr.theme.fontSize
                     text: row.workspace.label
-                    textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    color: row.waiting || row.current ? Cerdr.theme.textStrong : Cerdr.theme.text
-                    font.weight: row.waiting ? Font.DemiBold : Font.Normal  // Bold 会使汉字糊成一团
+                    ink: row.waiting || row.current ? Cerdr.theme.textStrong : Cerdr.theme.text
+                    font.weight: row.waiting ? Font.DemiBold : look.boldness  // Bold 会使汉字糊成一团
                 }
                 TextInput {
                     id: edit
                     visible: root.editing === row.workspace
-                    anchors { left: title.left; right: parent.right; rightMargin: 12; baseline: title.baseline }
-                    color: Cerdr.theme.textStrong
-                    font.pixelSize: Cerdr.theme.fontSize
+                    anchors { left: title.left; right: parent.right; rightMargin: root.side; baseline: title.baseline }
+                    color: title.color
+                    font: title.font
                     clip: true
                     onVisibleChanged: if (visible) {
                         text = row.workspace.name
@@ -194,40 +206,40 @@ Panel {
                         root.editing = null
                     }
                 }
-                Text {
+                PartText {
                     id: status
+                    look: row.look
+                    detail: true
+                    meaning: row.waiting && !mouse.hovered ? root.stateColor(row.workspace.status) : undefined
                     objectName: "status-" + row.workspace.id
                     visible: !edit.visible
-                    anchors { right: parent.right; rightMargin: 12; baseline: title.baseline }
+                    anchors { right: parent.right; rightMargin: root.side; baseline: title.baseline }
                     text: mouse.hovered ? "✕" : root.stateText(row.workspace.status) + root.elapsed(row.workspace.status)
-                    color: !row.waiting || mouse.hovered ? Cerdr.theme.textDim : root.stateColor(row.workspace.status)
-                    font.pixelSize: Cerdr.theme.smallFontSize
                     // 不能用 TapHandler：在可以滚动的列表里，它的点击会被取消
                     MouseArea {
                         anchors { fill: parent; margins: -8 }
                         onClicked: row.workspace.close()
                     }
                 }
-                Text {
+                PartText {
                     id: about
+                    look: row.look
+                    detail: true
                     visible: text !== ""
-                    anchors { left: title.left; right: parent.right; rightMargin: 12; top: title.bottom }
+                    anchors { left: title.left; right: parent.right; rightMargin: root.side; top: title.bottom }
                     height: 18 * root.unit
                     text: root.detail(row.workspace)
-                    textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    color: Cerdr.theme.textDim
-                    font.pixelSize: Cerdr.theme.smallFontSize
                 }
-                Text {
+                PartText {
+                    look: row.look
+                    detail: true
+                    ink: Cerdr.theme.textNote
                     visible: row.waiting
-                    anchors { left: title.left; right: parent.right; rightMargin: 12; top: about.visible ? about.bottom : title.bottom; topMargin: 1 }
+                    anchors { left: title.left; right: parent.right; rightMargin: root.side; top: about.visible ? about.bottom : title.bottom; topMargin: 1 }
                     height: 18 * root.unit
                     text: row.workspace.status.text
-                    textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    color: Cerdr.theme.textNote
-                    font.pixelSize: Cerdr.theme.smallFontSize
                 }
             }
         }
@@ -243,26 +255,28 @@ Panel {
                   run: () => Cerdr.workspaces.selectWaiting() },
                 { text: qsTr("新建"), keys: Cerdr.shortcuts["workspace.new"] || "", on: true, run: () => Cerdr.call("workspace.new") }
             ]
-            Rectangle {
+            Part {
                 id: button
                 required property var modelData
+                name: "action"
+                hovered: area.hovered && modelData.on
                 width: root.width
-                height: 32 * root.unit
-                color: area.hovered && modelData.on ? Cerdr.theme.hover : "transparent"
+                height: Math.max(24, look.height ?? 32) * root.unit
+                fill: hovered ? Cerdr.theme.hover : "transparent"
                 opacity: modelData.on ? 1 : 0.4
                 HoverHandler { id: area }
                 TapHandler { onTapped: if (button.modelData.on) button.modelData.run() }
-                Text {
-                    anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                PartText {
+                    look: button.look
+                    ink: Cerdr.theme.text
+                    anchors { left: parent.left; leftMargin: button.look.padding ?? 12; verticalCenter: parent.verticalCenter }
                     text: button.modelData.text
-                    color: Cerdr.theme.text
-                    font.pixelSize: Cerdr.theme.fontSize
                 }
-                Text {
-                    anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                PartText {
+                    look: button.look
+                    detail: true
+                    anchors { right: parent.right; rightMargin: button.look.padding ?? 12; verticalCenter: parent.verticalCenter }
                     text: button.modelData.keys
-                    color: Cerdr.theme.textDim
-                    font.pixelSize: Cerdr.theme.smallFontSize
                 }
             }
         }

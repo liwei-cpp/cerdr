@@ -207,7 +207,9 @@ Panel {
 
     // ---- 界面 ----
 
-    readonly property bool wide: width >= 640
+    readonly property bool wide: options.files === "auto" ? width >= 640 : options.files === "left"  // 文件列表在左边
+    Look { id: fileLook; part: "file" }
+    readonly property real fileHeight: Math.max(20, fileLook.height ?? 26)
     readonly property int topFile: {  // 正在看的文件
         const at = view.indexAt(10, view.contentY + 1)
         let found = 0
@@ -221,79 +223,87 @@ Panel {
         font { family: Cerdr.theme.terminalFont; pixelSize: Cerdr.theme.fontSize - 1 }
     }
 
-    Rectangle {
+    Part {
         id: head
+        name: "bar"
         width: parent.width
-        height: 34
-        color: Cerdr.theme.sidebar
-        Text {
+        height: Math.max(28, look.height ?? 34)
+        fill: Cerdr.theme.sidebar
+        PartText {
             id: about
+            look: head.look
+            ink: Cerdr.theme.text
             objectName: "about"
             anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
             text: root.confirming ? (root.input.create ? qsTr("%1 准备新建这个文件") : qsTr("%1 准备修改这个文件")).arg(root.input.agent)
                   : root.loading && root.files.length === 0 ? qsTr("正在读取…")
                   : qsTr("%1 个文件有改动").arg(root.files.length) + (root.base === "HEAD" ? "" : qsTr("，与 %1 比较").arg(root.base))
-            textFormat: Text.PlainText
-            color: Cerdr.theme.text
-            font.pixelSize: Cerdr.theme.fontSize
         }
         Counts {
             anchors { left: about.right; leftMargin: 12; verticalCenter: parent.verticalCenter }
             added: root.files.reduce((n, f) => n + f.added, 0)
             removed: root.files.reduce((n, f) => n + f.removed, 0)
         }
-        Text {
+        PartText {
+            look: head.look
+            detail: true
             objectName: "acceptKeys"
             visible: root.confirming && !root.idle && root.empty && !!Cerdr.shortcuts["edit.accept"] && x > about.x + about.width + 90
             anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
             text: qsTr("%1 同意").arg(Cerdr.shortcuts["edit.accept"])
-            color: Cerdr.theme.textDim
-            font.pixelSize: Cerdr.theme.smallFontSize
         }
-        Text {
+        PartText {
+            look: head.look
+            detail: true
+            size: Cerdr.theme.fontSize
+            meaning: root.stale && !again.hovered ? Cerdr.theme.accent : undefined
+            ink: again.hovered ? Cerdr.theme.textStrong : Cerdr.theme.textDim
             objectName: "refresh"
             visible: !root.confirming
             anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
             text: root.stale ? qsTr("又有改动，刷新") : qsTr("刷新")
-            color: again.hovered ? Cerdr.theme.textStrong : root.stale ? Cerdr.theme.accent : Cerdr.theme.textDim
-            font.pixelSize: Cerdr.theme.fontSize
             HoverHandler { id: again }
             TapHandler { onTapped: root.load() }
         }
     }
 
-    // 文件列表：面板较宽时在左边，否则在上面
-    Rectangle {
+    // 文件列表
+    Part {
         id: side
+        name: "fileList"
         visible: root.files.length > 0 && !root.confirming
         y: head.height
         width: root.wide ? Math.min(240, root.width * 0.3) : root.width
-        height: !visible ? 0 : root.wide ? root.height - head.height - foot.height : Math.min(names.contentHeight, 5 * 26)
-        color: Cerdr.theme.sidebar
+        height: !visible ? 0 : root.wide ? root.height - head.height - foot.height : Math.min(names.contentHeight, 5 * (root.fileHeight + names.spacing))
+        fill: Cerdr.theme.sidebar
         ListView {
             id: names
             objectName: "files"
             anchors.fill: parent
             clip: true
+            spacing: fileLook.spacing ?? 0
             boundsBehavior: Flickable.StopAtBounds
             model: root.files
-            delegate: Rectangle {
+            delegate: Part {
                 id: entry
                 required property var modelData
                 required property int index
                 objectName: "file"
                 width: names.width
-                height: 26
-                color: index === root.topFile ? Cerdr.theme.selected : over.hovered ? Cerdr.theme.hover : "transparent"
+                height: root.fileHeight
+                name: "file"
+                hovered: over.hovered
+                selected: index === root.topFile
+                fill: selected ? Cerdr.theme.selected : hovered ? Cerdr.theme.hover : "transparent"
                 HoverHandler { id: over }
                 TapHandler { onTapped: view.positionViewAtIndex(entry.modelData.row, ListView.Beginning) }
-                Text {
-                    anchors { left: parent.left; leftMargin: 12; right: numbers.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                PartText {
+                    look: entry.look
+                    ink: Cerdr.theme.text
+                    size: Cerdr.theme.smallFontSize
+                    anchors { left: parent.left; leftMargin: entry.look.padding ?? 12; right: numbers.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     text: entry.modelData.path
-                    textFormat: Text.PlainText
                     elide: Text.ElideLeft  // 文件名比目录重要
-                    color: Cerdr.theme.text
-                    font.pixelSize: Cerdr.theme.smallFontSize
                 }
                 Counts {
                     id: numbers
@@ -362,12 +372,13 @@ Panel {
         font.pixelSize: Cerdr.theme.fontSize
     }
 
-    Rectangle {
+    Part {
         id: foot
+        name: "bar"
         anchors.bottom: parent.bottom
         width: parent.width
-        height: Math.max(overall.height, 28) + 16
-        color: Cerdr.theme.sidebar
+        height: Math.max(overall.height, buttons.height, 28) + 16
+        fill: Cerdr.theme.sidebar
         Field {
             id: overall
             objectName: "summary"
@@ -377,15 +388,15 @@ Panel {
             onTextChanged: if (text !== root.summary) { root.summary = text; root.save() }
             onAccepted: root.submit()
         }
-        Text {
+        PartText {
+            look: foot.look
+            detail: true
+            size: Cerdr.theme.fontSize
             objectName: "outcome"
             visible: root.idle
             anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
             text: (root.outcome || qsTr("已经取消")) + qsTr("，等待下一处修改")
-            textFormat: Text.PlainText
             elide: Text.ElideRight
-            color: Cerdr.theme.textDim
-            font.pixelSize: Cerdr.theme.fontSize
         }
         Grid {
             id: buttons

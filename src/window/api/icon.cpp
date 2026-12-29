@@ -33,6 +33,13 @@ void Icon::setSource(const QUrl& source) {
     read();
 }
 
+void Icon::setRelativeTo(QQuickItem* item) {
+    if (item == relativeTo_) return;
+    relativeTo_ = item;
+    emit relativeToChanged();
+    read();
+}
+
 void Icon::setColor(const QColor& color) {
     if (color == color_) return;
     color_ = color;
@@ -53,7 +60,7 @@ void Icon::itemChange(ItemChange change, const ItemChangeData& data) {
 void Icon::read() {
     if (!isComponentComplete()) return;
     data_.clear();
-    const QQmlContext* context = qmlContext(this);
+    const QQmlContext* context = qmlContext(relativeTo_ ? relativeTo_.data() : this);
     const QUrl url = context ? context->resolvedUrl(source_) : source_;
     if (QFile file(QQmlFile::urlToLocalFileOrQrc(url)); !source_.isEmpty() && file.open(QIODevice::ReadOnly)) data_ = file.readAll();
     draw();

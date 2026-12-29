@@ -43,19 +43,20 @@ Panel {
         y: 6 + (view.height - height) * view.scrollPosition / Math.max(0.0001, 1 - view.scrollSize)
     }
 
-    Rectangle {
+    Part {
         id: bar
+        name: "notice"
         visible: root.ended
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 32
-        color: Cerdr.theme.noticeBackground
-        Text {
+        height: Math.max(24, look.height ?? 32)
+        fill: Cerdr.theme.noticeBackground
+        PartText {
+            look: bar.look
+            ink: Cerdr.theme.text
             anchors.centerIn: parent
             readonly property string closing: Cerdr.shortcuts["panel.close"] || ""
             text: root.ended ? qsTr("程序已结束（代码 %1）。回车重新运行").arg(root.terminal.exitCode)
                                + (closing ? qsTr("，%1 关闭").arg(closing) : "") : ""
-            color: Cerdr.theme.text
-            font.pixelSize: Cerdr.theme.fontSize
         }
     }
 }
