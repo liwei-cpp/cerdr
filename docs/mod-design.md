@@ -68,9 +68,9 @@
 | `theme` | 颜色、字体、间距、圆角，见第 5 节“主题” | layout、设置 | 第 5 步 |
 | `image`、`fit` | 背景图片，怎样铺 | layout 的切分树 | 已有 |
 | `options`、`styles` | mod 自己的选项，例如每一行的高度。格式与功能的 `input` 相同，可以检查，见第 5 节“mod 的样式” | mod 用 `options` 声明，layout、用户选用的样式和设置用 `styles` 填写 | 第 5 步，已实现 |
-| `status` 增加几项 | 正在使用的工具、子任务、剩余的上下文。不另立“agent 信息”，别的 mod 也能报告 | `Panel.status` 和终端 | 第 6 步 |
+| `status` 增加几项 | 正在使用的工具、子任务、剩余的上下文。不另立“agent 信息”，别的 mod 也能报告 | `Panel.status` 和终端 | 第 7 步 |
 
-另外增加几个操作：得知文件的变化（已实现，`Panel.watchedFiles`），向终端发送按键、只显示而不操作一个终端（第 6 步）。
+另外增加几个操作：得知文件的变化（已实现，`Panel.watchedFiles`），向终端发送按键、只显示而不操作一个终端（第 7 步）。
 
 **检查**：`mod.json`、layout、`settings.json`、触发规则和功能定义能写的字段登记在一处（`config_fields.cpp`），包括名称、类型和默认值。写了不认识的字段或者类型不对时，窗口底部说明在哪个文件的什么地方，只忽略这一项，其余的照常使用；与某个字段只差一两个字母时提示“是不是”，写的是改名以前的名称时说明现在怎样写。原来写错时没有任何提示，只是不起作用。
 
@@ -845,7 +845,7 @@ Claude Code 由 `integrations/claude-code-session` 中的 `SessionStart` hook �
 - 从这个目录现在的提交开始，包括还没有推送的。还没有提交的改动不带过去，有的时候写明有几处。
 - 放在项目之外：`~/.local/share/cerdr/worktrees/<项目>/<分支>`，可以用 `settings.json` 的 `worktreeFolder` 换到别处。放在项目里面会被编译器、搜索和 `git status` 当成项目的内容。
 - 当前在仓库的子目录中时，在新的 worktree 里也进入同一个子目录。
-- 由后台程序完成，不做成 mod：窗口关着时也能进行，以后 agent 指挥 agent 时（路线图第二阶段第 6 步）使用同一个请求。
+- 由后台程序完成，不做成 mod：窗口关着时也能进行，以后 agent 指挥 agent 时（路线图第二阶段第 7 步）使用同一个请求。
 - 直接运行 `claude --worktree` 不受影响。
 
 **复制 git 不管的文件**
