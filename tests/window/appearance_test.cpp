@@ -7,8 +7,7 @@
 
 namespace {
 
-// 没有许可证的布局不能放进仓库，这里只用相近的颜色：深蓝加金色
-const char* kNight = R"({ "background": "#0e1426", "text": "#e8dcc0", "accent": "#c9a961" })";
+const char* kNight = "\"night\"";  // 自带的，深蓝加金色
 
 }  // namespace
 
@@ -82,7 +81,7 @@ private slots:
         QTest::keyClick(win_, Qt::Key_Plus, Qt::ControlModifier);
         QTRY_COMPARE(theme()->terminalFontSize(), 12.0);
         setTheme(kNight);
-        QTRY_COMPARE(theme()->background(), QColor("#0e1426"));
+        QTRY_COMPARE(theme()->background(), QColor("#10172a"));
         QCOMPARE(theme()->terminalFontSize(), 12.0);
         setTheme(R"({ "terminalFontSize": 16, "fontSize": 17 })");
         QTRY_COMPARE(theme()->terminalFontSize(), 16.0);

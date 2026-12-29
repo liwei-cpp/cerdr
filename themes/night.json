@@ -1,0 +1,25 @@
+// 深蓝加金色的主题。没有写的颜色由这几种推算
+{
+  "background": "#10172a",
+  "text": "#e6ddc8",
+  "accent": "#cfae66",
+
+  "canvas": "#0a0f1d",
+  "sidebar": "#161e35",
+  "textStrong": "#fbf5e6",
+  "textNote": "#d8bd84",
+  "border": "#4b473f",
+
+  "working": "#7ba3dc",
+  "waiting": "#e08a3c",
+  "done": "#8fb573",
+  "error": "#e0686a",
+
+  "terminalSelection": "#33436d",
+  "terminalCursor": "#e08a3c",
+  // 终端中的程序使用的 16 种：黑、红、绿、黄、蓝、紫、青、白，以及各自更亮的一种
+  "terminalColors": [
+    "#2a3450", "#d8696b", "#8fb573", "#d9b25f", "#7ba3dc", "#b38cc9", "#6fb3ae", "#cfc6b0",
+    "#707b99", "#ec8a86", "#abcf8d", "#f0cd7f", "#9cbdec", "#cda9df", "#90ccc6", "#f5eedd"
+  ]
+}

@@ -199,11 +199,21 @@ private slots:
         QVERIFY2(problem().isEmpty(), qPrintable(problem()));
     }
 
-    // 截图供人查看：设置 CERDR_SHOTS。默认是示例 layout，CERDR_TEST_LAYOUT 可以指定别的文件夹
+    // 截图供人查看：设置 CERDR_SHOTS。默认是示例 layout，CERDR_TEST_LAYOUT 可以指定别的文件夹，
+    // CERDR_TEST_MODS 是其中有几个 mod 的文件夹，供它使用
     void looks() {
         if (qEnvironmentVariableIsEmpty("CERDR_SHOTS")) QSKIP("没有设置 CERDR_SHOTS");
+        if (const QString mods = qEnvironmentVariable("CERDR_TEST_MODS"); !mods.isEmpty()) copyTree(mods, "mods");
         copyTree(qEnvironmentVariable("CERDR_TEST_LAYOUT", CERDR_EXAMPLES "/layouts/night"), "layouts/shown");
         use("shown");
+        const QString first = current();
+        for (const char* fields : {"state=working:progress=68:app=claude-code:msg=5q2j5Zyo5L+u5pS5IDMg5Liq5paH5Lu2", "state=blocked:kind=permission:app=claude-code:msg=6L+Q6KGMIG5wbSB0ZXN0"}) {
+            const QString before = current();
+            workspaces_->create({{"command", report(fields) + "cat"}, {"folder", QDir::currentPath()}});
+            QTRY_VERIFY(current() != before && !workspaces_->current()->status()["state"].toString().isEmpty());
+        }
+        workspace(first)->select();
+        QTRY_VERIFY(findView());
         type("printf '\\033[31mred \\033[32mgreen \\033[33myellow \\033[34mblue \\033[0m中文文字 plain\\n'; git log --oneline | head -5\r");
         QTRY_VERIFY2(shows("中文文字 plain"), qPrintable(view_ ? view_->plainText().trimmed().left(600) : "没有终端"));
         api()->call("diff.view", {{"repo", QDir::currentPath()}});

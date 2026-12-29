@@ -235,7 +235,7 @@ def test_readable(_):
              ("done", ("background", "sidebar", "selected"), 3), ("error", ("background", "sidebar", "selected"), 3),
              ("waiting", ("background", "sidebar", "selected"), 3), ("working", ("background", "sidebar"), 3),
              ("terminalText", ("terminalBackground", "terminalSelection"), 4.5)]
-    themes = {"dark": "dark", "light": "light", "night": {"background": "#0e1426", "text": "#e8dcc0", "accent": "#c9a961"},
+    themes = {"dark": "dark", "light": "light", "night": "night", "navy": {"background": "#0e1426", "text": "#e8dcc0", "accent": "#c9a961"},
               "black": {"background": "#000000", "text": "#ffffff", "accent": "#ff5500"},
               "paper": {"background": "#f4ecd8", "text": "#433422", "accent": "#8a5a00"}, "only": {"background": "#fdf6e3"}}
     with Themed() as s:
@@ -245,8 +245,9 @@ def test_readable(_):
             t = s.set(c, given)
             wrong += [f"{name}: {front} {t[front]} 在 {back} {t[back]} 上只有 {contrast(t[front], t[back]):.1f}，至少要 {least}"
                       for front, backs, least in needs for back in backs if contrast(t[front], t[back]) < least]
-            if not t["dark"]:  # 浅色背景上的 16 种颜色
-                wrong += [f"{name}: 终端的 {i} {x}" for i, x in enumerate(t["terminalColors"]) if contrast(x, t["terminalBackground"]) < 2.9]
+            # 终端的 16 种颜色。深色背景上的“黑”本来就接近背景
+            assert t["dark"] or "terminalColors" in t
+            wrong += [f"{name}: 终端的 {i} {x}" for i, x in enumerate(t.get("terminalColors", [])) if contrast(x, t["terminalBackground"]) < 2.9 and (i or not t["dark"])]
         assert not wrong, "\n".join(wrong)
 
 

@@ -12,7 +12,7 @@
   "workspace": {
     "column": [{ "function": "terminal.open", "open": true }, { "other": true, "size": 0.45 }]
   },
-  "theme": { "background": "#0e1426", "text": "#e8dcc0", "accent": "#c9a961", "border": "#c9a96180", "gap": 8, "radius": 8 },
+  "theme": { "base": "night", "border": "#cfae6680", "gap": 8, "radius": 8 },
 
   // 标题栏，以及画在面板上层的效果，文件就在这个文件夹里
   "panel": [{ "function": "panel.bar" }, { "effect": "Glow.qml" }]

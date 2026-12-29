@@ -241,7 +241,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 
 ### 主题
 
-自带 `dark`（默认）和 `light`。用法：
+自带 `dark`（默认）、`light` 和 `night`（深蓝加金色）。用法：
 
 ```json
 { "theme": "light" }
@@ -355,7 +355,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 "panel": [{ "function": "panel.bar" }, { "effect": "Glow.qml" }]
 ```
 
-- 与 mod 一样，根元素是 `Panel`，可以使用 `Cerdr` 中的内容。`target` 是所在的面板，`target.status` 是它的状态，成员与上面的 `status` 相同。
+- 与 mod 一样，根元素是 `Panel`，可以使用 `Cerdr` 中的内容。`target` 是所在的面板，`target.status` 是它的状态，成员与上面的 `status` 相同；`target.active` 表示用户正在使用它，可以用来画出不同的边框。
 - 大小与面板相同，包括标题栏。背景是透明的，不要画满，否则会挡住内容。
 - 只用来看：鼠标和键盘都由下面的面板处理，这里的 `MouseArea`、`HoverHandler`、`focusItem` 不起作用。
 - 每次重画都要重画整个窗口，动画只在需要时运行，`visible` 为 `false` 时停止。用 `Timer` 控制每秒重画的次数，20 次通常足够。
