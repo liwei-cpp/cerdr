@@ -21,6 +21,7 @@ Panel {
     readonly property bool several: target !== null && workspace !== null && workspace.panels.items.filter(
         p => target.function ? p.function === target.function : p.mod === target.mod).length > 1
     readonly property real room: right.x - pin.width - 24  // 左边可以使用的宽度
+    readonly property real iconSize: Math.max(14, height - 10)
     property var pointed: null  // 鼠标所在的按钮
 
     // 拖动标题栏时，按住的是哪一个面板
@@ -56,7 +57,18 @@ Panel {
         color: Cerdr.theme.border
     }
 
-    // 左边依次是：标题或标签页，能做同一件事的 mod
+    // 左边依次是：图标，标题或标签页，能做同一件事的 mod
+    Icon {
+        id: icon
+        objectName: "barIcon"
+        readonly property real taken: visible ? width + 8 : 0
+        visible: root.pages.length === 0 && root.target !== null && root.target.icon.toString() !== ""
+        source: root.target ? root.target.icon : ""
+        x: name.visible ? name.x - taken : 8
+        anchors.verticalCenter: parent.verticalCenter
+        width: root.iconSize; height: root.iconSize
+        color: bar.look.text ?? Cerdr.theme.icon
+    }
     PartText {
         id: name
         objectName: "barTitle"
@@ -65,8 +77,9 @@ Panel {
         size: Cerdr.theme.smallFontSize
         ink: !root.several ? Cerdr.theme.text : root.target.active ? Cerdr.theme.textStrong : Cerdr.theme.textDim
         visible: root.pages.length === 0 && (root.choices.length < 2 || root.several)
-        x: root.options.centered && !mods.visible ? Math.max(12, Math.min(Math.round((root.width - width) / 2), root.room - width)) : 12
-        width: Math.min(implicitWidth, root.room - mods.width)
+        readonly property real start: icon.visible ? 8 + icon.taken : 12
+        x: root.options.centered && !mods.visible ? Math.max(start, Math.min(Math.round((root.width - width) / 2), root.room - width)) : start
+        width: Math.min(implicitWidth, root.room - mods.width - icon.taken)
         anchors.verticalCenter: parent.verticalCenter
         text: root.target ? root.target.title : ""
         elide: Text.ElideRight
@@ -89,7 +102,7 @@ Panel {
             required property PanelInfo modelData
             readonly property bool current: modelData === root.target
             objectName: "tab-" + modelData.id
-            width: Math.min(220, title.x + title.implicitWidth + 26)
+            width: Math.min(220 + face.taken, title.x + title.implicitWidth + 26)
             height: tabs.height
             Part {
                 id: page
@@ -102,10 +115,21 @@ Panel {
             }
             HoverHandler { id: pagePointer }
             TapHandler { onTapped: tab.modelData.show() }
+            Icon {
+                id: face
+                objectName: "tabIcon"
+                readonly property real taken: visible ? width + 6 : 0
+                visible: tab.modelData.icon.toString() !== ""
+                source: tab.modelData.icon
+                x: 6
+                anchors.verticalCenter: parent.verticalCenter
+                width: root.iconSize; height: root.iconSize
+                color: page.look.text ?? bar.look.text ?? Cerdr.theme.icon
+            }
             Rectangle {  // 需要用户处理
                 objectName: "tabMark"
                 visible: tab.modelData.urgency > 0
-                x: 8
+                x: 8 + face.taken
                 anchors.verticalCenter: parent.verticalCenter
                 width: 7; height: 7; radius: 3.5
                 color: {
@@ -119,7 +143,7 @@ Panel {
                 look: page.look
                 size: Cerdr.theme.smallFontSize
                 ink: tab.current ? Cerdr.theme.textStrong : bar.look.text ?? Cerdr.theme.text
-                x: tab.modelData.urgency > 0 ? 21 : 8
+                x: (tab.modelData.urgency > 0 ? 21 : 8) + face.taken
                 width: Math.min(implicitWidth, parent.width - x - 26)
                 anchors.verticalCenter: parent.verticalCenter
                 text: tab.modelData.title
@@ -155,7 +179,7 @@ Panel {
         id: mods
         visible: root.choices.length > 1
         anchors { top: parent.top; bottom: parent.bottom }
-        x: tabs.visible ? tabs.x + tabs.width + 10 : name.visible ? name.x + name.width + 10 : 6
+        x: tabs.visible ? tabs.x + tabs.width + 10 : name.visible ? name.x + name.width + 10 : 6 + icon.taken
         // 与标题或标签页一起显示时，最多占一半
         width: visible ? Math.min(contentWidth, tabs.visible || name.visible ? root.room / 2 : root.room) : 0
         orientation: ListView.Horizontal

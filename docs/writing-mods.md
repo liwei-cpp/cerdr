@@ -69,8 +69,8 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 ```
 
 - 在 QML 中用 `root.options.columns` 读取，`root` 是 `Panel`。写成绑定就会立即跟着变，不会重新加载 mod。
-- 类型有 `string`、`int`、`number`、`bool`、`color` 和 `path`。每一项都要有 `default`；`description` 给填写的人看，AI 生成样式时也靠它了解用途。数字可以限定 `min` 和 `max`，文字可以用 `values` 列出能用的几种。
-- `path` 是文件，例如图片，可以直接用作 `Image` 或者 `Icon` 的 `source`；`default` 为空表示没有。
+- 类型有 `string`、`int`、`number`、`bool`、`color` 和 `path`，以及它们的数组，例如 `path[]`。每一项都要有 `default`；`description` 给填写的人看，AI 生成样式时也靠它了解用途。数字可以限定 `min` 和 `max`，文字可以用 `values` 列出能用的几种。
+- `path` 是文件，例如图片，可以直接用作 `Image` 或者 `Icon` 的 `source`；`default` 为空表示没有。`path[]` 是一组文件，配合 `Panel` 的 `pick()` 为每个面板固定选一个。
 - 颜色和字体不必做成选项，使用 `Cerdr.theme` 就会跟着变。各部分的高度、边框和底色也不必，见下面的“部件”。选项适合内容和摆放，例如显示什么、列表在左边还是上面。
 
 怎样填写见下文“图标、选项和部件”。
@@ -169,6 +169,8 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 |---|---|
 | `input` | 打开时传入的内容，总是一个对象。创建时已经就绪；再次打开时变化，用 `onInputChanged` 处理 |
 | `title` | 显示在列表等处的名称，例如文件名。不设置时使用 mod 的名称 |
+| `icon` | 显示在标题栏上、标题前面的图标，例如文件的类型或者 agent 的头像。不设置时没有。路径从 `mod.json` 所在的目录算起。它与 `mod.json` 中的 `icon` 不同：那个代表整个 mod，用在工具栏和菜单里 |
+| `pick(一组)` | 从数组中固定选一项，例如 `icon: pick(options.faces) \|\| ""`。同一个面板总是选同一个位置上的，重启以后也是；数组为空时没有结果。不同的面板可能选到相同的。列表等处可以对其中的面板使用同名的方法 |
 | `options` | 选项现在的值，见上文“选项” |
 | `background` | 整个面板的底色，由 cerdr 画，不设置时是 `Cerdr.theme.background`。不要自己画一个铺满的矩形：底色可能是透明的，叠两层会不一样，也会盖住 layout 的背景图片 |
 | `workspace` | 所属的工作区。`scope` 为 `window` 时为空，应使用 `Cerdr.workspaces.current` |
@@ -220,8 +222,8 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.confirm` | agent 写入文件之前是否先请用户确认，也由自带的询问界面使用：`agent`、`available`、`on`、`set(on, r => …)`。要在用户同意后才能开启 |
 
 - **回调**：需要等待的操作都用同样的写法 `r => …`。`r.error` 为空表示成功，否则是原因，这时 `r.code` 是错误的种类；成功时 `r` 中是结果。
-- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（用户打开的 mod）、`adjusted`（用户调整过其中面板的摆放）、`panels.items`（打开的面板，每项有 `title`、`function`、`mod`、`input`、`status`、`urgency`，`confirms`：正在代替 agent 询问，不是用户打开的，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`status`（其中最需要处理的面板的状态，都不需要时是正在运行的那个）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`terminals`、`terminal`（其中最需要处理的，可能为空）。方法：`select()` 切换到它，`close()` 关闭（需要时先请用户确认），`rename(名字)`。
-- 其中的面板有三个方法：`show()` 显示它并转到它，例如它在标签页的后面时；`close()` 关闭，需要时先请用户确认；`use(mod)` 换用另一个 mod。
+- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（用户打开的 mod）、`adjusted`（用户调整过其中面板的摆放）、`panels.items`（打开的面板，每项有 `title`、`icon`、`function`、`mod`、`input`、`status`、`urgency`，`confirms`：正在代替 agent 询问，不是用户打开的，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`status`（其中最需要处理的面板的状态，都不需要时是正在运行的那个）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`terminals`、`terminal`（其中最需要处理的，可能为空）。方法：`select()` 切换到它，`close()` 关闭（需要时先请用户确认），`rename(名字)`。
+- 其中的面板有四个方法：`show()` 显示它并转到它，例如它在标签页的后面时；`close()` 关闭，需要时先请用户确认；`use(mod)` 换用另一个 mod；`pick(一组)` 与 `Panel` 的相同，从数组中固定选一项。
 - 面板、工作区和终端的 `status` 格式相同：`state`（`interrupted` 重启前没有做完，`notice` 有还没看到的通知，`ended` 其中的程序已经结束，`unusable` 没有能用的 mod，只由 cerdr 设置；没有状态时为空）、`kind`（`blocked` 时在等什么：`permission`、`question`、`auth` 或空）、`text`、`progress`（没有时为 -1）、`since`（与 `Date.now()` 相同）、`urgency`。显示状态时用它，不必区分其中是终端还是别的 mod。
 - `Terminal`：`address`、`label`（用来显示的名字）、`name`（用户起的）、`title`（其中的程序设置的）、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`status`、`agent`（其中的程序会报告自己的状态，也就是 agent）、`running`（前台有程序在运行，停在命令提示符时为 `false`）、`program`（它的名称）、`ended`、`exitCode`。方法：`close()`、`rename(名字)`、`paste(文字)`（与用户粘贴相同，不会按回车）。
 - `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。`background` 是现在的底色，可能是透明的，通常交给面板的 `background`，这时把 `filled` 设为 `false`，自己不再画。鼠标移到网址或文件路径上时显示下划线，单独按住 Ctrl 0.3 秒后全部显示，只包括按触发规则现在有 mod 能打开的，不包括目录；按住 Ctrl 时变成小手，点击后发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
@@ -308,7 +310,8 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 | `hover`、`selected` | 鼠标经过和选中时的样子，其中能写 `fill`、`fillTo`、`border`、`borderWidth`、`image`、`text`、`detail`。没有写 `hover` 时在写明的底色上变亮一点，没有写 `selected` 时仍然看得出选中了哪个 |
 
 - 颜色写 `#rrggbb` 或者带透明度的 `#rrggbbaa`，也可以写主题中颜色的名称，例如 `accent`，这样换主题时跟着变。
-- 图标和类型是 `path` 的选项写文件的路径，从 `layout.json` 所在的地方算起。图标建议用 SVG，颜色写作 `currentColor`。
+- 图标和类型是 `path` 的选项写文件的路径，从 `layout.json` 所在的地方算起；`path[]` 是几个文件的数组。图标建议用 SVG，颜色写作 `currentColor`。
+- 头像的大小随标题栏变化，默认只有 18 像素。要看得清，把公用控件的 `bar` 加高，例如 `"height": 40`。
 - mod 没有安装时先留着，装上以后生效。写错的在窗口底部说明，改用 mod 自己的。
 - 自带的 mod 有这些选项和部件，说明见各自的 `mod.json`：
 
@@ -319,7 +322,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 | `panel-bar`（标题栏） | `centered` | 用公用控件的 `bar`（`selected` 是正在使用的面板的）、`tab`、`iconButton` |
 | `review`（审阅） | `files`（文件列表在左边还是上面） | `fileList`、`file`（其中的一项）、`fileRow`（文件的标题行）、`note`（写好的意见） |
 | `editor`（编辑器） | | `notice`（文件上方的说明） |
-| `terminal`（终端） | | `notice`（程序结束以后的说明） |
+| `terminal`（终端） | `agentIcons`（agent 的头像，一组图片，显示在标题栏上） | `notice`（程序结束以后的说明） |
 
 用户也能填写，格式相同。写在 `settings.json` 的 `styles` 中时用于所有的 layout；只用于某一个 layout 时，写在 `~/.config/cerdr/styles/<layout>/<mod>/style.json`，内容只有这个 mod 的部分，图片放在旁边，删除这个文件夹就恢复：
 
@@ -404,7 +407,7 @@ PopupMenu { id: menu; anchors.fill: parent }  // 写在最后，盖住其它内�
 
 提供 `panel.bar`、`scope` 为 `panel` 的 mod 代替自带的标题栏，每个面板各有一份，例子见 [panel-bar](../mods/panel-bar)。高度由根元素的 `implicitHeight` 决定。
 
-- `target`（`Panel` 的成员）：标题栏所属的面板，有 `title`、`function`、`mod`、`asks`，`switchable`（可以换用别的 mod）、`active`（用户正在使用它），以及 `maximized`（可以修改，暂时占满整个工作区）。
+- `target`（`Panel` 的成员）：标题栏所属的面板，有 `title`、`icon`（没有时为空，标题栏应当把它显示在标题前面）、`function`、`mod`、`asks`，`switchable`（可以换用别的 mod）、`active`（用户正在使用它），以及 `maximized`（可以修改，暂时占满整个工作区）。
 - `target.tabs`：排成标签页时，是同一个位置的全部面板，包括 `target` 自己；没有时为空。标题栏负责把它们都列出来，用它们的 `show()` 切换、`close()` 关闭，否则用户看不到后面的面板。`urgency` 大于 0 的应当有标记。
 - 用户抓住标题栏可以把面板拖到别处，由 cerdr 处理。标题栏上有几个标签页时，定义函数 `panelAt(x, y)`，返回这个位置的面板；没有定义时是 `target`。
 - `target.use(mod)`：换用另一个 mod；`target.close()`：关闭。需要时先请用户确认。

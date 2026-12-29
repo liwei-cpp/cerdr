@@ -7,6 +7,9 @@
   "area": "main",
   "multiple": true,
   "minimum": { "columns": 80, "rows": 12 },
+  "options": {
+    "agentIcons": { "type": "path[]", "default": [], "description": "agent 的头像，一组图片。每个 agent 固定使用其中一张，显示在标题栏上；没有时不显示" }
+  },
   "parts": {
     "notice": { "description": "程序结束以后，最下面的一条说明" }
   }

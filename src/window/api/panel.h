@@ -32,6 +32,8 @@ class Panel : public QQuickItem {
     Q_PROPERTY(QQuickItem* focusItem MEMBER focusItem_ NOTIFY focusItemChanged)
     // 显示在列表等处的名称，不设置时使用 mod 的名称
     Q_PROPERTY(QString title MEMBER title_ NOTIFY titleChanged)
+    // 显示在标题前面的图标，不设置时没有。相对的路径从 mod 的目录算起
+    Q_PROPERTY(QUrl icon MEMBER icon_ NOTIFY iconChanged)
     // 底色，由 cerdr 画，可以是透明的。不设置时是 Cerdr.theme.background
     Q_PROPERTY(QColor background MEMBER background_ NOTIFY backgroundChanged)
     // 现在关闭会丢失内容，因此先询问用户。dirtyReason 说明会丢失什么，显示在询问中，例如“有 2 条意见还没有提交”
@@ -70,6 +72,8 @@ public:
     // 保存，what 中是 path、text 和 version（读取或上次保存时得到的，新建时为空）。结束后调用 done，参数中是新的 version。
     // 内容已经不是那个版本时不写入，这时 code 是 changed；文件已经不在时是 gone
     Q_INVOKABLE void writeFile(const QVariantMap& what, const QJSValue& done);
+    // 从一组中固定选一项，例如为每个面板选一个头像，见 PanelInfo::pick。标题栏和效果选的与所在的面板相同
+    Q_INVOKABLE QVariant pick(const QVariantList& from) const { return info_ ? info_->pick(from) : QVariant(); }
     // 重新运行面板中已经结束的终端
     Q_INVOKABLE void restart() { emit restartRequested(); }
 
@@ -96,9 +100,13 @@ public:
     WorkspaceInfo* workspace() const { return workspace_; }
     void setWorkspace(WorkspaceInfo* w) { workspace_ = w; }
     PanelInfo* target() const { return target_; }
-    void setTarget(PanelInfo* t) { target_ = t; }
+    void setInfo(PanelInfo* i) {
+        target_ = i->target();
+        info_ = target_ ? target_.data() : i;
+    }
     QQuickItem* focusItem() const { return focusItem_; }
     QString title() const { return title_; }
+    QUrl icon() const { return icon_; }
     bool dirty() const { return dirty_; }
     QVariantMap status() const;
     void setStatus(const QVariantMap& s);
@@ -132,6 +140,7 @@ signals:
     void requestsChanged();
     void focusItemChanged();
     void titleChanged();
+    void iconChanged();
     void backgroundChanged();
     void dirtyChanged();
     void dirtyReasonChanged();
@@ -153,9 +162,10 @@ private:
     QVariantMap input_, options_;
     int requests_ = 0;
     QPointer<WorkspaceInfo> workspace_;
-    QPointer<PanelInfo> target_;
+    QPointer<PanelInfo> target_, info_;
     QPointer<QQuickItem> focusItem_;
     QString title_;
+    QUrl icon_;
     QColor background_;  // 没有设置时无效
     bool dirty_ = false;
     QString dirtyReason_;

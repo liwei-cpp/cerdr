@@ -14,8 +14,8 @@ class Choices {
 public:
     explicit Choices(const CatalogData& data) : data_(data) {}
 
-    // 能提供某个功能的 mod，应当优先使用的在前：固定使用的、最近为它选过的、按安装顺序的、自带的。
-    // 打不开的在最后
+    // 能提供某个功能的 mod，应当优先使用的在前：固定使用的、最近为它选过的、按安装顺序的、自带的、
+    // 为别的 layout 安装的。打不开的在最后
     std::vector<const Mod*> providers(const std::string& function) const;
     // 由哪个 mod 提供功能。指定了 mod 时就是它。没有安装，或者它不提供这个功能时为空
     const Mod* choose(const std::string& function, const std::string& mod = {}) const;
@@ -93,6 +93,9 @@ private:
         bool kept = false;
     };
     const LayoutInfo* current() const;  // 正在使用的 layout，安全模式下为空
+    // 组成窗口框架的 mod，例如列表和标题栏，用在别的 layout 里，正在使用的没有用到。用户不能在界面上
+    // 换用它们，因此为一个 layout 安装的，不能改变别的 layout
+    bool elsewhere(const Mod& mod) const;
     const Failure* failure(const std::string& mod) const;  // 文件改过以后不再算
     const Mod* chosen(const Json& entry) const;            // layout 中的一项由哪个 mod 显示
     // part 是 layout 中的 workspace 或 window

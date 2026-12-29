@@ -256,7 +256,7 @@ QString PanelHost::load(const ModInfo& mod) {
         const QSignalBlocker quiet(panel);
         panel->mod = mod.id;
         panel->setWorkspace(info_->workspace());
-        panel->setTarget(info_->target());
+        panel->setInfo(info_);
         panel->setInput(info_->input());
         panel->setOptions(mod.options);
         panel->setSavedState(info_->state);
@@ -298,9 +298,15 @@ QString PanelHost::load(const ModInfo& mod) {
         if (info_) info_->setTitle(panel->title().isEmpty() ? name : panel->title());
     };
     connect(panel, &Panel::titleChanged, this, retitle);
+    const auto redraw = [this, panel] {
+        // 由标题栏显示，它在另一个目录中，因此换成完整的地址
+        if (info_) info_->setIcon(panel->icon().isEmpty() ? QUrl() : qmlContext(panel)->resolvedUrl(panel->icon()));
+    };
+    connect(panel, &Panel::iconChanged, this, redraw);
     connect(panel, &Panel::statusChanged, this, &PanelHost::tell);
     connect(panel, &Panel::keepOpenChanged, this, &PanelHost::tellKeep);
     retitle();
+    redraw();
     tellKeep();
     emit panelChanged();
     if (focused) takeFocus();

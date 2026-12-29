@@ -29,7 +29,15 @@ QVariantMap valuesOf(const QJsonObject& options) {
     QVariantMap all;
     for (auto it = options.begin(); it != options.end(); ++it) {
         const QJsonObject o = it->toObject();
-        all[it.key()] = o["type"] == "path" ? QVariant(fileUrl(o["value"].toString(), o["revision"].toString())) : o["value"].toVariant();
+        const QString type = o["type"].toString(), revision = o["revision"].toString();
+        QVariant& value = all[it.key()] = o["value"].toVariant();
+        if (type == "path") {
+            value = fileUrl(value.toString(), revision);
+        } else if (type == "path[]") {
+            QVariantList files = value.toList();
+            for (QVariant& file : files) file = fileUrl(file.toString(), revision);
+            value = files;
+        }
     }
     return all;
 }

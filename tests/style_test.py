@@ -11,6 +11,7 @@ OPTIONS = {
     "ratio": {"type": "number", "default": 0.5, "min": 0},
     "on": {"type": "bool", "default": True},
     "picture": {"type": "path", "default": ""},
+    "faces": {"type": "path[]", "default": []},
 }
 
 
@@ -54,7 +55,7 @@ def test_declare(_):
         assert values(c) == {k: o["default"] for k, o in OPTIONS.items()}
         assert mod(c, "m")["options"]["size"] == {**OPTIONS["size"], "value": 20}, mod(c, "m")["options"]
         assert mod(c, "m")["icon"] == s.config + "/mods/m/own.svg" and mod(c, "terminal")["icon"].startswith("/")
-        assert mod(c, "toolbar")["options"]["location"]["value"] is True and mod(c, "terminal")["options"] == {}
+        assert mod(c, "toolbar")["options"]["location"]["value"] is True and mod(c, "file-finder")["options"] == {}
         assert problems(s, c) == [], problems(s, c)
         for wrong, why in (({"a": {"type": "int"}}, "a 缺少 default"), ({"a": {"type": "size", "default": 1}}, "a 的 type 不能是 size"),
                            ({"a": {"type": "int", "default": "1"}}, "default：a 应为整数"),
@@ -71,10 +72,12 @@ def test_layers(_):
     """逐项决定：设置，用户为这个 layout 选用的，layout，mod。写错的改用下一级的"""
     with Styled() as s:
         c = s.client()
-        s.layout({"m": {"icon": "a.svg", "options": {"size": 30, "tint": "#111111", "shape": "square", "picture": "pic.png"}}})
+        s.layout({"m": {"icon": "a.svg", "options": {"size": 30, "tint": "#111111", "shape": "square", "picture": "pic.png", "faces": ["pic.png", "a.svg"]}}})
         soon("layout 的", lambda: values(c)["size"] == 30)
         look = s.config + "/layouts/look/"
-        assert values(c) == {"size": 30, "tint": "#111111", "shape": "square", "ratio": 0.5, "on": True, "picture": look + "pic.png"}, values(c)
+        assert values(c) == {"size": 30, "tint": "#111111", "shape": "square", "ratio": 0.5, "on": True, "picture": look + "pic.png",
+                             "faces": [look + "pic.png", look + "a.svg"]}, values(c)
+        assert all(mod(c, "m")["options"][k]["revision"] for k in ("picture", "faces")), "文件换了内容时窗口要重新读取"
         assert mod(c, "m")["icon"] == look + "a.svg"
 
         s.write("styles/look/m/b.svg", "b")
@@ -89,13 +92,16 @@ def test_layers(_):
         assert problems(s, c) == [], problems(s, c)
 
         # 写错的只影响这一项
-        s.settings({"m": {"icon": "no.svg", "options": {"size": 51, "shape": "oval", "colour": 1, "ratio": 1}}, "terminal": {"options": {"x": 1}},
+        s.settings({"m": {"icon": "no.svg", "options": {"size": 51, "shape": "oval", "colour": 1, "ratio": 1, "faces": ["mine.svg", "gone.svg"]}},
+                    "file-finder": {"options": {"x": 1}},
                     "toolbr": {"icon": "mine.svg"}, "somebody": {"icon": "mine.svg"}})
         soon("写错的", lambda: values(c)["ratio"] == 1)
+        assert values(c)["faces"] == [look + "pic.png", look + "a.svg"], values(c)
         assert values(c)["size"] == 40 and values(c)["shape"] == "square" and mod(c, "m")["icon"] == s.config + "/styles/look/m/b.svg"
         assert sorted(problems(s, c)) == sorted("settings.json：styles：" + p for p in (
             "m：icon：找不到文件 no.svg", "m：options：size 不能大于 50", "m：options：shape 不能是 oval，可以用 round、square",
-            "m：options：不认识 colour，可以使用：on、picture、ratio、shape、size、tint", "terminal：options：“终端”没有可以调整的选项",
+            "m：options：不认识 colour，可以使用：faces、on、picture、ratio、shape、size、tint", "m：options：找不到文件 gone.svg",
+            f"file-finder：options：“{mod(c, 'file-finder')['title']}”没有可以调整的选项",
             "没有安装 toolbr，是不是 toolbar")), "\n".join(problems(s, c))
 
         # 删除以后恢复

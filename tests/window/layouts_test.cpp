@@ -751,6 +751,70 @@ private slots:
         QTest::qWait(100);
         shot("installed");
     }
+
+    // 标题前面的图标由 mod 决定，没有时不占位置；agent 的头像由 layout 给出
+    void titleIcons() {
+        const QStringList colors{"#ff00aa", "#00ff00", "#00aaff"};
+        const auto picture = [](const QString& color) {
+            return "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='" + color + "'/></svg>";
+        };
+        const auto colorOf = [&](QQuickItem* i) { return win_->grabWindow().pixelColor(i->mapToScene(i->boundingRect().center()).toPoint()).name(); };
+        write("mods/flag/flag.svg", picture(colors[0]));
+        installMod("flag", "\"area\": \"right\"", "Panel { objectName: \"flag\"; property bool on: true; icon: on ? \"flag.svg\" : \"\" }");
+        QString faces;
+        for (const QString& c : colors) {
+            write("layouts/faces/" + c.mid(1) + ".svg", picture(c));
+            faces += (faces.isEmpty() ? "\"" : ", \"") + c.mid(1) + ".svg\"";
+        }
+        const auto layoutWith = [&](const QString& icons) {
+            write("layouts/faces/layout.json", "{ \"title\": \"头像\", \"workspace\": { \"row\": [{ \"function\": \"terminal.open\", \"open\": true, \"together\": \"tabs\" },"
+                  " { \"other\": true }] }, \"styles\": { \"terminal\": { \"options\": { \"agentIcons\": [" + icons + "] } } } }");
+        };
+        layoutWith(faces);
+        use("faces");
+        run("cat");
+        QTRY_VERIFY(api()->catalog()->mod("flag"));
+        api()->open("flag");
+        QTRY_VERIFY(shown("flag") && inBar("flag", "barIcon") && inBar("terminal", "barIcon"));
+        QQuickItem* const icon = inBar("flag", "barIcon");
+        QQuickItem* const title = inBar("flag", "barTitle");
+        QTRY_COMPARE(colorOf(icon), colors[0]);  // 相对的路径从 mod 的目录算起，不是标题栏的
+        QCOMPARE(icon->size(), QSizeF(18, 18));
+        QCOMPARE(title->x(), icon->x() + icon->width() + 8);
+        QVERIFY(!inBar("terminal", "barIcon")->isVisible());  // 不是 agent
+        QCOMPARE(inBar("terminal", "barTitle")->x(), 12);
+        item("flag")->setProperty("on", false);
+        QTRY_VERIFY(!icon->isVisible());
+        QCOMPARE(title->x(), 12);
+        QMetaObject::invokeMethod(item("flag"), "close");  // 让标签页都放得下，放不下时会滚动
+        QTRY_VERIFY(!item("flag"));
+
+        // 两个 agent 排成标签页，各是固定的一张
+        for (int i = 0; i < 2; ++i) api()->call("terminal.open", {{"command", report("state=idle:app=demo") + "cat"}});
+        const auto visible = [&](const QString& name) {
+            QList<QQuickItem*> all = items(name);
+            all.removeIf([](const QQuickItem* i) { return !i->isVisible(); });
+            return all;
+        };
+        QTRY_COMPARE(visible("tabTitle").size(), 3);
+        QTRY_COMPARE(visible("tabIcon").size(), 2);
+        QTest::qWait(100);
+        const auto right = [&](const QStringList& from) {
+            for (QQuickItem* face : visible("tabIcon")) {
+                const auto* panel = face->parentItem()->property("modelData").value<PanelInfo*>();
+                if (!panel || colorOf(face) != from[panel->id().mid(1).toInt() % from.size()]) return false;
+            }
+            return true;
+        };
+        QTRY_VERIFY(right(colors));
+        shot("title-icons");
+        layoutWith("\"" + colors[2].mid(1) + ".svg\"");
+        QTRY_VERIFY(right({colors[2]}));
+        layoutWith("");
+        QTRY_VERIFY(visible("tabIcon").isEmpty());
+        for (const QQuickItem* t : visible("tabTitle")) QCOMPARE(t->x(), t->parentItem()->findChild<QQuickItem*>("tabMark")->isVisible() ? 21 : 8);
+        QVERIFY2(problem().isEmpty(), qPrintable(problem()));
+    }
 };
 
 CERDR_TEST_MAIN(LayoutsTest)

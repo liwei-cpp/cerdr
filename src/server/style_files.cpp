@@ -68,6 +68,15 @@ void apply(ConfigReader& read, const fs::path& file, const std::string& where, c
         if (!fs::is_regular_file(p, ec)) throw FormatError("找不到文件 " + path.get<std::string>());
         return p.string();
     };
+    // 类型是 path 或者 path[] 时，换成绝对路径
+    const auto isFile = [](const std::string& type) { return type == "path" || type == "path[]"; };
+    const auto placed = [&](const std::string& type, Json value) {
+        if (type == "path" && value.is_string()) return Json(place(value));
+        if (type == "path[]" && value.is_array())
+            for (Json& one : value)
+                if (one.is_string()) one = place(one);
+        return value;
+    };
     const Mod* m = out.styled(id);
     if (!m) {  // 先留着，装上以后生效
         std::vector<std::string> ids;
@@ -97,10 +106,10 @@ void apply(ConfigReader& read, const fs::path& file, const std::string& where, c
     for (const auto& [name, v] : given.value("options", Json::object()).items())
         attempt("options：", [&, &name = name, &v = v] {
             if (m->options.empty()) throw FormatError("“" + m->title + "”没有可以调整的选项");
-            const bool isFile = m->options.contains(name) && text(m->options[name], "type") == "path" && v.is_string();
-            const Json value = checkedFields(m->options, {{name, isFile ? Json(place(v)) : v}}).at(name);
+            const std::string type = m->options.contains(name) ? text(m->options[name], "type") : "";
+            const Json value = checkedFields(m->options, {{name, placed(type, v)}}).at(name);
             s.options[name]["value"] = value;
-            if (isFile) s.options[name]["revision"] = revision;
+            if (isFile(type)) s.options[name]["revision"] = revision;
             if (kept) (*kept)[id]["options"][name] = value;
         });
     for (const auto& [name, v] : given.value("parts", Json::object()).items())
@@ -118,11 +127,11 @@ void apply(ConfigReader& read, const fs::path& file, const std::string& where, c
                     attempt("parts：" + name + "：" + state, [&, &field = field, &value = value] {
                         if (state.empty() && isState(field)) return;
                         const Json known = state.empty() ? partFields() : stateFields();
-                        const bool isFile = known.contains(field) && text(known[field], "type") == "path" && value.is_string();
-                        const bool named = known.contains(field) && text(known[field], "type") == "color" && isThemeColor(out.theme, value);
-                        const Json used = checkedFields(known, {{field, isFile ? Json(place(value)) : named ? out.theme[value.get<std::string>()] : value}}).at(field);
+                        const std::string type = known.contains(field) ? text(known[field], "type") : "";
+                        const bool named = type == "color" && isThemeColor(out.theme, value);
+                        const Json used = checkedFields(known, {{field, named ? out.theme[value.get<std::string>()] : placed(type, value)}}).at(field);
                         now[field] = used;
-                        if (isFile) now[field + "Revision"] = revision;
+                        if (isFile(type)) now[field + "Revision"] = revision;
                         if (keep) (*keep)[field] = named ? value : used;  // 换了主题以后仍跟着变
                     });
             };

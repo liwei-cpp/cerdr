@@ -17,6 +17,12 @@ PanelInfo::PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject*
     update(info);
 }
 
+QVariant PanelInfo::pick(const QVariantList& from) const {
+    // 编号写作 p12，由后台保存，重启以后不变。整个窗口共用的面板没有编号
+    const qsizetype number = QStringView(id_).mid(1).toLongLong();
+    return from.isEmpty() ? QVariant() : from[number % from.size()];
+}
+
 void PanelInfo::update(const QJsonObject& i) {
     const QString function = i["function"].toString(), mod = i["mod"].toString();
     const QVariantMap input = i["input"].toObject().toVariantMap();

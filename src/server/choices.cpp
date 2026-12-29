@@ -32,11 +32,12 @@ std::vector<const Mod*> Choices::providers(const std::string& function) const {
     const auto last = chosen_.find(function);
     const std::string fixed = pinned(function);
     const auto rank = [&](const Mod* m) {
-        if (!usable(m->id)) return std::pair(2, std::ptrdiff_t{0});
+        if (!usable(m->id)) return std::pair(3, std::ptrdiff_t{0});
         if (m->id == fixed) return std::pair(0, std::ptrdiff_t{-1});
-        if (last == chosen_.end()) return std::pair(1, std::ptrdiff_t{0});
-        const auto it = std::ranges::find(last->second, m->id);
-        return std::pair(it != last->second.end() ? 0 : 1, it != last->second.end() ? it - last->second.begin() : 0);
+        if (last != chosen_.end())
+            if (const auto it = std::ranges::find(last->second, m->id); it != last->second.end())
+                return std::pair(0, it - last->second.begin());
+        return std::pair(elsewhere(*m) ? 2 : 1, std::ptrdiff_t{0});
     };
     std::ranges::stable_sort(found, {}, rank);
     return found;
@@ -207,6 +208,12 @@ Json Choices::layout() const {
 const LayoutInfo* Choices::current() const {
     const auto it = std::ranges::find(data_.layouts, data_.layoutId, &LayoutInfo::id);
     return it != data_.layouts.end() ? &*it : nullptr;
+}
+
+bool Choices::elsewhere(const Mod& mod) const {
+    const LayoutInfo* now = current();
+    const auto uses = [&](const LayoutInfo& l) { return std::ranges::contains(l.installed, mod.id); };
+    return !mod.inWorkspace() && !(now && uses(*now)) && std::ranges::any_of(data_.layouts, uses);
 }
 
 bool Choices::asks() const {

@@ -239,6 +239,41 @@ def test_missing(_):
             assert json.load(f)["mods"]["notes"] == "https://example.com/notes"
 
 
+def test_mods_of_other_layouts(_):
+    """为一个 layout 安装的列表、工具栏和标题栏，不用在没有写明它的 layout 里"""
+    with OwnServer() as s:
+        s.write("layouts/cards.json", {"window": {"row": [{"function": "workspace.list", "mod": "cards"}, {"function": "mod.bar"}, {"content": True}]},
+                                       "panel": [{"function": "panel.bar", "mod": "strip"}], "toolbar": [{"function": "diff.view", "mod": "differ"}]})
+        s.write("layouts/plain.json", {"window": {"row": [{"function": "workspace.list"}, {"content": True}]}, "mods": {"cards": "/x/y"}})
+        s.write("layouts/other.json", {"window": {"row": [{"function": "workspace.list"}, {"content": True}]}})
+        s.mod("cards", provides=["workspace.list"], scope="window")
+        s.mod("strip", provides=["panel.bar"], scope="panel")
+        s.mod("differ", provides=["diff.view"])
+        c = s.client()
+        soon("读到了", lambda: len({"cards", "strip", "differ"} & {m["id"] for m in c.req("catalog.get")["mods"]}) == 3)
+
+        def used(function="workspace.list"):
+            now = c.req("catalog.get")
+            frame = {p["function"]: p["mod"] for p in now["layout"]["window"]["panels"]}
+            return frame["workspace.list"], now["layout"]["bar"]
+        assert used() == ("workspaces", "panel-bar"), used()
+        first = next(f for f in c.req("catalog.get")["functions"] if f["id"] == "diff.view")["providers"][0]
+        assert first == "differ", "工作区中的面板用户可以自己换，仍然先用后来装的"
+        use(c, "cards")
+        assert used() == ("cards", "strip"), used()
+        use(c, "other")
+        assert used() == ("workspaces", "panel-bar"), used()
+        use(c, "plain")
+        assert used()[0] == "cards", "layout 说明需要它，只是没有写在哪个位置上"
+        # 没有 layout 写明的，仍然到处都用；只有它能用时也用它
+        use(c, "main")
+        s.mod("mine", provides=["workspace.list"], scope="window")
+        soon("用上了", lambda: used()[0] == "mine")
+        shutil.rmtree(s.config + "/mods/mine")
+        c.req("mod.failed", mod="workspaces", revision=next(m for m in c.req("catalog.get")["mods"] if m["id"] == "workspaces")["revision"], message="打不开")
+        soon("只有它能用", lambda: used()[0] == "cards")
+
+
 def test_images(_):
     """背景图片：路径，写在哪里，找不到时，用户调整和另存以后仍在，间距中的拖动"""
     with OwnServer() as s:
