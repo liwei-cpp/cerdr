@@ -31,12 +31,15 @@ private slots:
         QTRY_COMPARE(waiting(), QStringList{b});
         poke(a);
         QTRY_COMPARE(waiting(), QStringList({a, b}));  // 等待许可比已完成更紧急
-        QCOMPARE(order(), QStringList({a, b, shell}));
+        QCOMPARE(order(), QStringList({shell, a, b}));  // 位置不随状态变化
         QCOMPARE(info(a)->status().text, "rm -rf build");
         QCOMPARE(current(), shell);  // 不打断用户
-        // 两个等待处理的在最上面，其余的在自己项目的标题下面
-        QTRY_COMPARE(headings(), QStringList({"等你处理", "cerdr"}));
-        QTRY_VERIFY(item("row-" + a)->y() < item("row-" + b)->y() && item("row-" + b)->y() < item("row-" + shell)->y());
+        QTRY_COMPARE(headings(), QStringList({"cerdr", "/"}));
+        QTRY_VERIFY(item("row-" + shell)->y() < item("row-" + a)->y() && item("row-" + a)->y() < item("row-" + b)->y());
+        const Theme* theme = CerdrApi::of(engine_.get())->theme();
+        QCOMPARE(dot(a), theme->waiting());
+        QCOMPARE(dot(b), theme->done());
+        QCOMPARE(dot(shell).alpha(), 0);
         QTest::qWait(200);  // 等移动的动画结束
         shot("agents");
 
@@ -191,6 +194,20 @@ private slots:
         open(base + "/old/app");  // 名字相同的两个项目，加上所在的目录来区分
         const QString old = current();
         QTRY_COMPARE(headings(), QStringList({"/", "web/app", "old/app"}));
+        // 用分支名，同一个项目中重名的，后建的加编号；用户起的名字不加
+        QCOMPARE(workspace(app)->label(), "main");
+        QCOMPARE(workspace(moved)->label(), "main 2");
+        QCOMPARE(workspace(moved)->fullLabel(), "web/app · main 2");
+        QCOMPARE(workspace(old)->fullLabel(), "old/app · main");
+        QCOMPARE(textOf(qPrintable("name-" + moved)), "main 2");
+        workspace(app)->rename("登录");
+        QTRY_COMPARE(workspace(app)->fullLabel(), "web/app · 登录");
+        QCOMPARE(workspace(moved)->label(), "main");
+        workspace(app)->rename("main");
+        QTRY_COMPARE(workspace(moved)->label(), "main 2");
+        workspace(app)->rename("");
+        QTRY_COMPARE(workspace(app)->name(), "");
+        QCOMPARE(workspace(moved)->label(), "main 2");
         QTest::qWait(150);
         shot("projects");
         for (const QString& id : {old, moved, app}) {
@@ -229,8 +246,9 @@ private slots:
         QTRY_VERIFY(win_->activeFocusItem() == typing);
         view_ = qobject_cast<TerminalView*>(win_->activeFocusItem());
         QTest::mouseMove(win_, middle("row-" + other));
-        QTRY_COMPARE(textOf(qPrintable("status-" + other)), "✕");
-        click("status-" + other);
+        QTRY_COMPARE(item("close-" + other)->opacity(), 1);
+        QCOMPARE(dot(other).alpha(), 0);  // 让出位置
+        click("close-" + other);
         QTRY_COMPARE(closing(), other);
         QCOMPARE(current(), shell);
         agree();
@@ -240,10 +258,10 @@ private slots:
 
         // 关闭整个工作区只问一次，列出全部
         QTest::mouseMove(win_, middle("row-" + shell));
-        QTRY_COMPARE(textOf(qPrintable("status-" + shell)), "✕");
+        QTRY_COMPARE(item("close-" + shell)->opacity(), 1);
         QTest::qWait(50);
         shot("list-hover");
-        click("status-" + shell);
+        click("close-" + shell);
         QTRY_COMPARE(question().count('\n'), 2);
         QCOMPARE(question().count("sleep 正在运行"), 2);
         QTest::qWait(50);
@@ -586,7 +604,7 @@ private slots:
         const auto top = [&] {  // 工具栏的下边，即那条横的分界线
             for (const QQuickItem* i : items("divider")) {
                 const QRectF line = i->mapRectToScene(i->boundingRect());
-                if (i->isVisible() && line.width() > line.height()) return line.top() + 3;
+                if (i->isVisible() && line.width() > line.height() && line.left() > 200) return line.top() + 3;
             }
             return -1.0;
         };
@@ -724,17 +742,15 @@ private slots:
         stopServer();
         click("disconnected-retry");
         QTRY_VERIFY(!item("disconnected")->isVisible());
-        QTRY_COMPARE(waiting(), QStringList{agent});  // 没有做完的排在最上面
-        QStringList now = order(), old = before;
-        now.sort();
-        old.sort();
-        QCOMPARE(now, old);
+        QTRY_COMPARE(waiting(), QStringList{agent});  // 没有做完的需要处理
+        QCOMPARE(order(), before);
         QCOMPARE(current(), shell);
         QTRY_VERIFY(findView());
         QTRY_VERIFY(shows("$"));
         type("echo again-$((1+1))");
         QTRY_VERIFY(shows("again-2"));
-        QTRY_COMPARE(textOf(qPrintable("status-" + agent)), "被中断");
+        QTRY_COMPARE(agentLines().value(0), "等你处理");
+        QVERIFY2(agentLines().value(1).endsWith("被中断"), qPrintable(agentLines().value(1)));
         QTest::qWait(200);
         shot("interrupted");
 

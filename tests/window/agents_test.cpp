@@ -1,0 +1,196 @@
+// agent 列表：排列，与工作区列表的关系，以及只有工作区列表的 layout。
+#include "window_test.h"
+
+class AgentsTest : public WindowTest {
+    Q_OBJECT
+
+    CerdrApi* api() const { return CerdrApi::of(engine_.get()); }
+    static QString panelOf(const AgentInfo* a) { return a->panel()->id(); }
+    AgentInfo* agent(const QString& panel) const {
+        for (QObject* o : api()->agents()->items())
+            if (auto* a = static_cast<AgentInfo*>(o); panelOf(a) == panel) return a;
+        return nullptr;
+    }
+    // 列表中的一项：正在使用的 selected，所在的工作区正在显示的 hovered
+    bool deep(const QString& panel) const { return item("agent-" + panel)->property("selected").toBool(); }
+    bool lit(const QString& panel) const { return item("agent-" + panel)->property("hovered").toBool(); }
+    // 在当前的工作区里再运行一个 agent，返回它的面板
+    QString beside(const QString& command) {
+        const qsizetype before = workspaces_->current()->agents().size();
+        api()->call("terminal.open", {{"command", command}});
+        return QTest::qWaitFor([&] { return workspaces_->current()->agents().size() > before; }, 8000)
+                   ? panelOf(workspaces_->current()->agents().constLast()) : QString();
+    }
+    static QString named(const char* name, const char* status, const char* rest = "cat") {
+        return QString("printf '\\033]2;%1\\007'; ").arg(name) + report(status) + rest;
+    }
+    void answer(const QString& panel, const QString& text) {
+        view_->link()->send({{"t", "term.text"}, {"term", agent(panel)->terminal()->address()}, {"text", text}});
+    }
+
+private slots:
+    void init() { QTest::mouseMove(win_, {700, 400}); }
+
+    void list() {
+        const QString shell = current();
+        QCOMPARE(agentLines(), QStringList());
+        QVERIFY(item("noAgents") && item("noAgents")->isVisible());
+        QTest::qWait(50);
+        shot("no-agents");
+
+        run(named("改名", "state=working:app=demo", "read x; ") + report("state=done:app=demo") + "cat");
+        const QString first = current();
+        QTRY_COMPARE(workspace(first)->agents().size(), 1);
+        const QString rename = panelOf(workspace(first)->agents().constFirst());
+        const QString analyse = beside(named("分析", "state=idle:app=demo"));
+        QVERIFY(!analyse.isEmpty());
+        run(named("测试", "state=blocked:kind=permission:app=demo:msg=cm0gLXJmIGJ1aWxk", "read x; ") + report("state=working:app=demo") + "cat");
+        const QString second = current();
+        QTRY_COMPARE(workspace(second)->agents().size(), 1);
+        const QString test = panelOf(workspace(second)->agents().constFirst());
+        QTRY_COMPARE(agentLines(), QStringList({"等你处理", "测试 等你许可", "工作中", "改名", "空闲", "分析"}));
+        QVERIFY(!item("noAgents")->isVisible());
+        QCOMPARE(items("agentPlace").size(), 3);
+
+        // 两个列表都看现在是哪个工作区
+        QTRY_VERIFY(deep(test));
+        QVERIFY(!lit(rename) && !lit(analyse));
+        workspace(shell)->select();
+        QTRY_VERIFY(current() == shell && findView());
+        QTRY_VERIFY(!deep(test) && !lit(test));
+        QTest::qWait(150);
+        click("agent-" + analyse);
+        QTRY_COMPARE(current(), first);
+        QTRY_VERIFY(deep(analyse) && !deep(rename) && lit(rename) && !lit(test));
+        QTRY_VERIFY(item("row-" + first)->property("selected").toBool());
+        QTest::mouseMove(win_, {700, 400});
+        QTest::qWait(50);
+        shot("two-lists");
+        click("agent-" + rename);
+        QTRY_VERIFY(deep(rename) && !deep(analyse) && lit(analyse));
+        click("name-" + second);
+        QTRY_VERIFY(current() == second && deep(test) && !lit(rename));
+
+        // 状态变化时移到另一组，工作区的位置不变
+        const QStringList order = this->order();
+        workspace(shell)->select();
+        QTRY_VERIFY(findView());
+        answer(rename, "\n");
+        QTRY_COMPARE(agentLines(), QStringList({"等你处理", "测试 等你许可", "已完成", "改名", "空闲", "分析"}));
+        answer(test, "\n");
+        QTRY_COMPARE(agentLines(), QStringList({"已完成", "改名", "工作中", "测试", "空闲", "分析"}));
+        QCOMPARE(this->order(), order);
+        QCOMPARE(dot(first), api()->theme()->done());
+        QTest::qWait(150);
+        click("agent-" + rename);  // 看过以后变为空闲
+        QTest::mouseMove(win_, {700, 400});
+        QTRY_COMPARE(agentLines(), QStringList({"工作中", "测试", "空闲", "改名", "分析"}));
+
+        // 右键改名和关闭，鼠标移上去时右边是关闭
+        QTest::qWait(150);
+        QTest::mouseClick(win_, Qt::RightButton, {}, middle("agent-" + analyse));
+        QTRY_VERIFY(item("agentMenu")->isVisible());
+        QTest::qWait(50);
+        shot("agent-menu");
+        QTest::keyClick(win_, Qt::Key_Down);
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_VERIFY(!item("agentMenu")->isVisible());
+        for (const char c : {'s', 't', 'u', 'd', 'y'}) QTest::keyClick(win_, c);
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTest::mouseMove(win_, {700, 400});
+        QTRY_COMPARE(agentLines().constLast(), "study");
+        QTRY_VERIFY(win_->activeFocusItem() && win_->activeFocusItem()->objectName() == "terminal");
+        QTest::mouseMove(win_, middle("agent-" + analyse));
+        QTRY_COMPARE(agentLines().constLast(), "study ✕");
+        const QPointF right = item("agent-" + analyse)->mapToScene({item("agent-" + analyse)->width() - 16, 15});
+        QTest::mouseClick(win_, Qt::LeftButton, {}, right.toPoint());
+        QTRY_VERIFY(!question().isEmpty());
+        agree();
+        QTRY_COMPARE(agentLines(), QStringList({"工作中", "测试", "空闲", "改名"}));
+
+        for (const QString& id : {first, second}) {
+            workspaces_->closeNow(workspace(id));
+            QTRY_VERIFY(!this->order().contains(id));
+        }
+        QTRY_COMPARE(current(), shell);
+        QTRY_COMPARE(agentLines(), QStringList());
+    }
+
+    // agent 在等用户审阅时，它自己报告的仍是工作中
+    void asking() {
+        const QString shell = current();
+        const QString folder = dir_.path() + "/code";
+        QVERIFY(QDir().mkpath(folder));
+        QCOMPARE(QProcess::execute("git", {"init", "-q", folder}), 0);
+        write("../code/a.txt", "新的文件\n");
+        run("cd '" + folder + "'; " + named("改代码", "state=working:app=demo", "read x; cerdr call diff.view --repo . --wait > /dev/null; cat"));
+        const QString id = current();
+        QTRY_COMPARE(workspace(id)->agents().size(), 1);
+        const QString panel = panelOf(workspace(id)->agents().constFirst());
+        const QString other = beside(named("别的", "state=working:app=demo"));
+        workspace(shell)->select();
+        QTRY_VERIFY(findView());
+        QTRY_COMPARE(agentLines(), QStringList({"工作中", "改代码", "别的"}));
+        answer(panel, "\n");
+        QTRY_COMPARE(agentLines(), QStringList({"等你处理", "改代码", "工作中", "别的"}));  // 只有发起的那个
+        QCOMPARE(agent(panel)->status()["text"].toString(), "请你审阅代码改动");
+        QTest::qWait(150);
+        shot("agent-asks");
+        click("agent-" + panel);
+        QTRY_COMPARE(current(), id);
+        QTRY_VERIFY(item("changes"));
+        QVERIFY(agent(panel)->asking());
+        QTRY_VERIFY(deep(panel) && !deep(other));
+        QTRY_VERIFY(findView());  // 键盘在发起的 agent 这里
+        QCOMPARE(view_->term(), agent(panel)->terminal()->address());
+        click("summary");  // 在审阅里工作时，仍然算在用发起的那个 agent
+        QTRY_VERIFY(agent(panel)->asking()->active() && !agent(panel)->panel()->active());
+        QVERIFY(deep(panel) && !deep(other));
+        CerdrApi::of(engine_.get())->link()->send({{"t", "term.text"}, {"term", agent(panel)->terminal()->address()}, {"text", "\x03"}});
+        QTRY_COMPARE(agent(panel) ? agent(panel)->asking() : nullptr, nullptr);
+        workspaces_->closeNow(workspace(id));
+        QTRY_COMPARE(current(), shell);
+        QTRY_COMPARE(agentLines(), QStringList());
+    }
+
+    // 没有 agent 列表的 layout，在每个工作区下面列出来
+    void inside() {
+        const QString shell = current();
+        write("layouts/one/layout.json", "{ \"title\": \"一个列表\", \"window\": { \"row\": [{ \"function\": \"workspace.list\", \"size\": 250 }, { \"content\": true }] } }");
+        write("settings.json", "{ \"layout\": \"one\" }");
+        QTRY_VERIFY(!item("noAgents"));
+        const double alone = item("row-" + shell)->height();
+        run(named("改名", "state=working:app=demo"));
+        const QString first = current();
+        QTRY_COMPARE(workspace(first)->agents().size(), 1);
+        const QString rename = panelOf(workspace(first)->agents().constFirst());
+        const QString test = beside(named("测试", "state=blocked:kind=permission:app=demo:msg=cm0gLXJmIGJ1aWxk"));
+        QTRY_COMPARE(agentLines(), QStringList({"改名 工作中", "测试 等你许可"}));
+        QVERIFY(item("row-" + first)->height() > alone + 50);
+        workspace(shell)->select();
+        QTRY_VERIFY(current() == shell && findView());
+        QTest::qWait(150);
+        shot("agents-inside");
+        click("agent-" + rename);  // 转到点击的那个，不是需要处理的那个
+        QTRY_COMPARE(current(), first);
+        QTRY_VERIFY(agent(rename)->panel()->active());
+        QTest::qWait(100);
+        QVERIFY(agent(rename)->panel()->active() && deep(rename) && !deep(test));
+        workspace(shell)->select();
+        QTRY_VERIFY(current() == shell && findView());
+        click("name-" + first);  // 点击工作区时，转到需要处理的
+        QTRY_VERIFY(current() == first && agent(test)->panel()->active());
+        QTest::mouseClick(win_, Qt::RightButton, {}, middle("agent-" + test));
+        QTRY_VERIFY(item("workspaceMenu")->isVisible());
+        QCOMPARE(item("workspaceMenu")->property("items").toList().size(), 2);  // agent 的，不是工作区的
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("workspaceMenu")->isVisible());
+        workspaces_->closeNow(workspace(first));
+        QTRY_COMPARE(current(), shell);
+        write("settings.json", "{}");
+        QTRY_VERIFY(item("noAgents"));
+    }
+};
+
+CERDR_TEST_MAIN(AgentsTest)
+#include "agents_test.moc"

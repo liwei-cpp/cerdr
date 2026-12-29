@@ -33,6 +33,9 @@ protected:
     WorkspaceInfo* workspace(const QString& id) const;
     TerminalInfo* info(const QString& id) const;  // 工作区中的终端
     QStringList headings() const;                 // 列表中各组的标题，从上到下
+    // agent 列表从上到下的内容：各组的标题，以及每个 agent 的名字和状态，例如“等你处理”“改名 等你许可”
+    QStringList agentLines() const;
+    QColor dot(const QString& id) const;  // 工作区列表中圆点的颜色，没有圆点时是透明的
 
     // ---- 窗口框架的提示 ----
     QString closing() const;       // 正在询问是否关闭的工作区

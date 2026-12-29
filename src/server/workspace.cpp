@@ -59,8 +59,8 @@ Json savedTerminal(const Json& info) {
 Json Panel::describe() const {
     const auto state = states.find(mod);
     return {{"panel", id}, {"function", function}, {"mod", mod}, {"input", input}, {"requests", requests}, {"keeps", keeps},
-            {"state", state != states.end() ? state->second : Json()}, {"call", call}, {"asks", asks}, {"titled", false},
-            {"switchable", switchable}, {"confirms", confirms}};
+            {"state", state != states.end() ? state->second : Json()}, {"call", call}, {"caller", caller}, {"asks", asks},
+            {"titled", false}, {"switchable", switchable}, {"confirms", confirms}};
 }
 
 void Panel::show(const std::string& terminal) {

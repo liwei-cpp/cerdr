@@ -9,6 +9,7 @@
 #include <optional>
 
 #include "agent_guide.h"
+#include "agents.h"
 #include "catalog.h"
 #include "compare.h"
 #include "edit_confirm.h"
@@ -28,6 +29,7 @@ class CerdrApi : public QObject {
     QML_NAMED_ELEMENT(Cerdr)
     QML_SINGLETON
     Q_PROPERTY(Workspaces* workspaces READ workspaces CONSTANT)
+    Q_PROPERTY(Agents* agents READ agents CONSTANT)
     Q_PROPERTY(Terminals* terminals READ terminals CONSTANT)
     Q_PROPERTY(Worktrees* worktrees READ worktrees CONSTANT)
     Q_PROPERTY(Theme* theme READ theme CONSTANT)
@@ -76,6 +78,7 @@ public:
     Q_INVOKABLE void notify(const QString& message) { emit notified(message); }
 
     Workspaces* workspaces() { return &workspaces_; }
+    Agents* agents() { return agents_; }
     Terminals* terminals() { return &terminals_; }
     Worktrees* worktrees() { return &worktrees_; }
     Theme* theme() { return &theme_; }
@@ -124,6 +127,7 @@ private:
     Catalog catalog_;
     Terminals terminals_;
     Workspaces workspaces_;
+    Agents* const agents_ = new Agents(&workspaces_);
     Worktrees worktrees_;
     Theme theme_;
     AgentGuide guide_;

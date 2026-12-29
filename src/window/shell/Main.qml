@@ -11,7 +11,7 @@ Window {
     // 面板没有盖满时才用另外的底色，否则打开窗口时会先闪过它
     readonly property bool covered: Cerdr.theme.gap === 0 && Cerdr.theme.radius === 0 && Cerdr.theme.background.a === 1
     color: covered ? Cerdr.theme.background : Cerdr.theme.canvas
-    title: (Cerdr.workspaces.current ? Cerdr.workspaces.current.label : "cerdr") + (Shell.safe ? qsTr("（安全模式）") : "")
+    title: (Cerdr.workspaces.current ? Cerdr.workspaces.current.fullLabel : "cerdr") + (Shell.safe ? qsTr("（安全模式）") : "")
 
     property bool safe: false
     property string folder: ""         // 启动时所在的目录
@@ -93,7 +93,7 @@ Window {
     }
     function askToCloseWorkspace(workspace, worktrees) {
         const view = viewOf(workspace), all = view.hosts()
-        askToClose(workspace, workspace.label, view, all.filter(dirty).map(
+        askToClose(workspace, workspace.fullLabel, view, all.filter(dirty).map(
             h => all.length > 1 ? qsTr("%1：%2").arg(short(h.info.title)).arg(reasonOf(h)) : reasonOf(h)),
             chosen => Shell.closeWorkspace(workspace, chosen), worktrees)
     }

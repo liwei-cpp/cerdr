@@ -1,0 +1,7 @@
+{
+  "id": "agent.list",
+  "version": 1,
+  "title": "agent 列表",
+  "description": "列出所有 agent、它们在做什么和在等什么，用来转到其中一个。",
+  "input": {}
+}

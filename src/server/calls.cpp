@@ -180,7 +180,10 @@ void Calls::start(const Request& r) {
 void Calls::open(Call& c) {
     c.queued = false;
     Json p{{"function", c.function}, {"mod", c.mod}, {"input", c.input}};
-    if (c.answers) p["call"] = c.id;
+    if (c.answers) {
+        p["call"] = c.id;
+        p["caller"] = c.term;
+    }
     // 还没有任何工作区时，以这个 mod 为主体新建一个
     const bool inWorkspace = !c.workspace.empty();
     if (inWorkspace)

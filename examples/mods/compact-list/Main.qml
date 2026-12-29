@@ -17,7 +17,7 @@ Panel {
     ListView {
         id: list
         anchors { fill: parent; topMargin: 6; bottomMargin: 40 }
-        model: Cerdr.workspaces.order  // 需要处理的排在前面
+        model: Cerdr.workspaces.order  // 同一个项目的排在一起
         delegate: Rectangle {
             id: row
             required property Workspace modelData

@@ -212,7 +212,8 @@ private slots:
     // 没有终端的 mod 也能报告自己在做什么，与 agent 一样显示在列表中
     void statusOfMods() {
         const QString shell = current();
-        const auto shown = [&] { return textOf(qPrintable("status-" + shell)); };
+        const auto shown = [&] { return agentLines().join(" / "); };
+        const auto* theme = CerdrApi::of(engine_.get())->theme();
         installMod("runner", "\"area\": \"right\"",
                    "Panel {\n  objectName: \"runner\"\n  property string now\n"
                    "  status: ({ state: now, text: \"三项测试\", progress: 40 })\n}\n");
@@ -222,16 +223,19 @@ private slots:
         const auto say = [&](const char* state) { item("runner")->setProperty("now", state); };
         QCOMPARE(shown(), "");
         say("working");
-        QTRY_COMPARE(shown(), "工作中 40%");
+        QTRY_COMPARE(shown(), "工作中 / runner 40%");
+        QCOMPARE(dot(shell), theme->working());
         QCOMPARE(waiting(), QStringList());
         say("blocked");
-        QTRY_COMPARE(shown(), "等你处理");
+        QTRY_COMPARE(shown(), "等你处理 / runner");
+        QCOMPARE(dot(shell), theme->waiting());
         QCOMPARE(waiting(), QStringList{shell});
         shot("mod-status");
         say("unusable");  // 只由 cerdr 设置
         QTRY_COMPARE(shown(), "");
         say("done");  // 用户正看着，不用提醒
-        QTRY_COMPARE(shown(), "空闲");
+        QTRY_COMPARE(shown(), "空闲 / runner");
+        QCOMPARE(dot(shell).alpha(), 0);
         QCOMPARE(waiting(), QStringList());
 
         // 用户在别的工作区时完成，看到以后不再提醒
@@ -240,16 +244,16 @@ private slots:
         QTRY_VERIFY(current() != shell && findView());
         const QString other = current();
         say("done");
-        QTRY_COMPARE(shown(), "已完成");
+        QTRY_COMPARE(shown(), "已完成 / runner");
         QCOMPARE(waiting(), QStringList{shell});
         QTest::keyClick(win_, Qt::Key_J, kCtrlShift);
         QTRY_COMPARE(current(), shell);
-        QTRY_COMPARE(shown(), "空闲");
+        QTRY_COMPARE(shown(), "空闲 / runner");
         workspace(other)->select();
         QTRY_VERIFY(current() == other && findView());
-        QCOMPARE(shown(), "空闲");
+        QCOMPARE(shown(), "空闲 / runner");
         say("error");
-        QTRY_COMPARE(shown(), "出错");
+        QTRY_COMPARE(shown(), "等你处理 / runner 出错");
         workspaces_->closeNow(workspace(other));
         QTRY_COMPARE(current(), shell);
         uninstall("runner");
@@ -528,7 +532,7 @@ private slots:
         QVERIFY(findView());  // 旁边的终端照常使用
         type("echo beside");
         QTRY_VERIFY(shows("\nbeside"));
-        QCOMPARE(textOf(qPrintable("status-" + shell)), "");  // 只是其中一个面板
+        QCOMPARE(dot(shell).alpha(), 0);  // 只是其中一个面板
         QCOMPARE(waiting(), QStringList());
 
         click("unusableNote");
@@ -559,7 +563,7 @@ private slots:
         QTRY_VERIFY(api->settings().contains("worktreeFolder"));
         workspaces_->create({{"mod", "weak"}});
         QTRY_VERIFY(current() != shell && broken());
-        QTRY_COMPARE(textOf(qPrintable("status-" + current())), "无法使用");
+        QTRY_COMPARE(dot(current()), api->theme()->error());
         QCOMPARE(waiting(), QStringList());
         workspaces_->closeNow(workspace(current()));
         QTRY_COMPARE(current(), shell);

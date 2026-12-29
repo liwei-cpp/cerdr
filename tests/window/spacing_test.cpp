@@ -57,8 +57,8 @@ private slots:
     void spacing() {
         QTest::mouseMove(win_, {600, 500});
         QTest::qWait(700);
-        QQuickItem *const left = slotOf(view_), *const right = slotOf(item("notes")), *const list = slotOf(item("group"));
-        QVERIFY(left && right && list && left != right);
+        QQuickItem *const left = slotOf(view_), *const right = slotOf(item("notes")), *const list = slotOf(item("group")), *const agents = slotOf(item("noAgents"));
+        QVERIFY(left && right && list && agents && left != right && list != agents);
         const QRect before = rectOf(left);
         QCOMPARE(rectOf(right).left() - before.right(), 2);  // 中间是一条线
         QCOMPARE(grab().pixelColor(before.right() + 1, 300), theme()->border());
@@ -68,12 +68,13 @@ private slots:
         QTRY_COMPARE(theme()->gap(), 10);
         QTRY_COMPARE(rectOf(right).left() - rectOf(left).right(), 11);
         QCOMPARE(rectOf(list).topLeft(), QPoint(10, 10));
-        QCOMPARE(rectOf(list).bottom(), win_->height() - 11);
+        QCOMPARE(rectOf(agents).top() - rectOf(list).bottom(), 11);
+        QCOMPARE(rectOf(agents).bottom(), win_->height() - 11);
         QCOMPARE(rectOf(right).right(), win_->width() - 11);
         QCOMPARE(rectOf(left).left() - rectOf(list).right(), 11);  // 自带的 layout 在这里不画线，间距仍然有
         QImage image = grab();
         const QColor canvas("#ff00ff");
-        for (const QQuickItem* slot : {left, right, list}) {
+        for (const QQuickItem* slot : {left, right, list, agents}) {
             const QRect r = rectOf(slot);
             QCOMPARE(image.pixelColor(r.left() - 1, r.center().y()), canvas);
             QVERIFY(near(image.pixelColor(r.left(), r.center().y()), theme()->border()));

@@ -297,7 +297,7 @@ private slots:
         QTest::qWait(50);
         shot("manage-worktrees");
         QVERIFY2(lineOf("one").startsWith("1 处还没有提交的改动"), qPrintable(lineOf("one")));
-        const QString used = QString("正在使用：工作区“%1”里的 sh；sleep  ·  ").arg(workspace(id)->label());
+        const QString used = QString("正在使用：工作区“%1”里的 sh；sleep  ·  ").arg(workspace(id)->fullLabel());
         QVERIFY2(lineOf("two").startsWith(used), qPrintable(lineOf("two")));
         QCOMPARE(textOf("worktreesUsed"), "正在使用的不能删除，关闭使用它的工作区时可以一起删除。");
         outside.kill();

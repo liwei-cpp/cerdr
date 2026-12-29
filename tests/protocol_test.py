@@ -500,8 +500,8 @@ def test_arrangement(_):
         c = s.client()
         settled(c, lambda e: len([m for m in e["mods"] if not m["bundled"]]) == 7 and not e["problems"])
         assert c.req("catalog.get")["layout"]["window"]["tree"] == {
-            "row": [{"panel": "0", "width": 250, "line": False},
-                    {"column": [{"panel": "1", "height": 34}, {"content": True}]}]}
+            "row": [{"column": [{"panel": "0"}, {"panel": "1"}], "width": 250, "line": False},
+                    {"column": [{"panel": "2", "height": 34}, {"content": True}]}]}
 
         w = c.req("workspace.create", folder="/tmp")["workspace"]
         opened = {}
@@ -600,7 +600,8 @@ def test_written_wrong(_):
         assert next(m for m in r["mods"] if m["id"] == "one")["multiple"] is False
         assert r["settings"]["theme"] == {"terminalFontSize": 13} and r["settings"]["newMenu"] == [{"title": "终端"}], r["settings"]
         # 没有写的部分与自带的相同
-        assert [e["function"] for e in r["layout"]["window"]["panels"]] == ["workspace.list", "mod.bar"], r["layout"]
+        assert [e["function"] for e in r["layout"]["window"]["panels"]] == ["workspace.list", "agent.list", "mod.bar"], r["layout"]
+        assert r["layout"]["window"]["panels"][0]["input"] == {"agents": False}
         assert [t["function"] for t in r["toolbar"]] == ["terminal.open", "diff.view"], r["toolbar"]
 
 
@@ -814,7 +815,7 @@ def test_saved_arrangement(_):
 
         # 整个窗口的列表和工具栏
         c.req("layout.resize", path=[], sizes=[300, 900])
-        assert layout()["window"]["tree"]["row"][0] == {"panel": "0", "width": 300, "line": False}
+        assert layout()["window"]["tree"]["row"][0] == {"column": [{"panel": "0"}, {"panel": "1"}], "width": 300, "line": False}
         assert "code" in c.req("layout.resize", path=[], sizes=[300])
         c.until("通知窗口", lambda: any(e["t"] == "catalog.changed" and e["layout"]["window"]["tree"]["row"][0]["width"] == 300
                                    for e in c.events))
@@ -1095,7 +1096,7 @@ def test_calls(_):
         waiting.n += 1
         waiting.send(t="req", id=waiting.n, m="call.wait", p={"call": call})
         [(panel, info)] = mod_panels(c, w).items()
-        assert info["call"] == call and info["mod"] == "main-viewer", info
+        assert info["call"] == call and info["caller"] == term and info["mod"] == "main-viewer", info
         assert info["input"] == {"repo": "/tmp", "base": "HEAD", "depth": 3}, info
         assert c.req("call.finish", panel=panel, output={"comments": [{"text": "x"}]})["code"] == "bad_output"
         assert waiting.recv(0.2) is None or all(e["t"] != "res" for e in waiting.events)
@@ -1130,7 +1131,7 @@ def test_calls(_):
             c.req("panel.keep", panel=panel, on=True)
             end(call, panel)
             assert c.req("call.wait", call=call)["status"] == status
-            assert {p: i["call"] for p, i in mod_panels(c, w).items()} == {panel: ""}, status
+            assert {p: i["call"] + i["caller"] for p, i in mod_panels(c, w).items()} == {panel: ""}, status
         call, again = start()
         assert again == panel, "继续使用留下的面板"
         c.req("panel.keep", panel=panel, on=False)

@@ -35,7 +35,7 @@ ListView {
             else if (group) group.names.push(u.name)
             else inside.push({ workspace: workspace, names: [u.name] })
         }
-        const all = inside.map(g => qsTr("工作区“%1”里的 %2").arg(g.workspace.label).arg(g.names.join(qsTr("、"))))
+        const all = inside.map(g => qsTr("工作区“%1”里的 %2").arg(g.workspace.fullLabel).arg(g.names.join(qsTr("、"))))
         return (others.length > 0 ? all.concat([others.join(qsTr("、"))]) : all).join(qsTr("；"))
     }
     // 删除后会丢失的

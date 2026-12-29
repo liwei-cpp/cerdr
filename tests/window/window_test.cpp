@@ -3,6 +3,7 @@
 #include <QDirIterator>
 #include <QInputMethodEvent>
 #include <algorithm>
+#include <cmath>
 
 QStringList WindowTest::idsOf(const QList<WorkspaceInfo*>& list) {
     QStringList out;
@@ -28,6 +29,22 @@ QStringList WindowTest::headings() const {
     QStringList out;
     for (const QQuickItem* i : found) out << i->property("text").toString();
     return out;
+}
+
+QStringList WindowTest::agentLines() const {
+    QMap<qreal, QString> lines;
+    for (const char* name : {"agentGroup", "agentName", "agentState"})
+        for (const QQuickItem* i : items(name))
+            if (const QString text = i->property("text").toString(); i->isVisible() && !text.isEmpty()) {
+                QString& line = lines[std::round(i->mapToScene({0, i->baselineOffset()}).y())];
+                line += line.isEmpty() ? text : ' ' + text;
+            }
+    return lines.values();
+}
+
+QColor WindowTest::dot(const QString& id) const {
+    const QQuickItem* mark = item("mark-" + id);
+    return mark && mark->isVisible() ? mark->property("color").value<QColor>() : Qt::transparent;
 }
 
 QString WindowTest::closing() const {

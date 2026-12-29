@@ -3,7 +3,11 @@
 
   "window": {
     "row": [
-      { "function": "workspace.list", "size": 250, "line": false },
+      {
+        "column": [{ "function": "workspace.list", "input": { "agents": false } }, { "function": "agent.list" }],
+        "size": 250,
+        "line": false
+      },
       { "column": [{ "function": "mod.bar", "size": 34 }, { "content": true }] }
     ]
   },

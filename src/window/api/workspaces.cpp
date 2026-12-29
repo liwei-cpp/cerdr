@@ -1,10 +1,14 @@
 #include "workspaces.h"
 
 #include <QDateTime>
+#include <QDir>
 #include <QJsonArray>
+#include <QMultiHash>
+#include <QSet>
 #include <algorithm>
 #include <functional>
 
+#include "agents.h"
 #include "callback.h"
 #include "server_link.h"
 #include "worktrees.h"
@@ -15,6 +19,13 @@ PanelInfo::PanelInfo(const QJsonObject& info, WorkspaceInfo* workspace, QObject*
     : QObject(parent), workspace_(workspace), target_(target), id_(info["panel"].toString()) {
     keeps = info["keeps"].toBool();
     update(info);
+}
+
+// 用来显示的目录名
+static QString folderLabel(const QString& path) {
+    if (path == QDir::homePath()) return "~";
+    const QString name = path.section('/', -1);
+    return name.isEmpty() ? path : name;
 }
 
 QVariant PanelInfo::pick(const QVariantList& from) const {
@@ -48,6 +59,7 @@ void PanelInfo::update(const QJsonObject& i) {
     }
     if (const QString call = i["call"].toString(); call != call_) {
         call_ = call;
+        caller_ = i["caller"].toString();
         asked_.start();
         if (!call.isEmpty()) reveal();  // 有新的请求等用户处理，不能被挡住
         emit callChanged();
@@ -238,7 +250,7 @@ void WorkspaceInfo::update(const QJsonObject& i) {
             static_cast<PanelInfo*>(*it)->update(o);
         } else {
             auto* p = new PanelInfo(o, this, this);
-            connect(p, &PanelInfo::titleChanged, this, &WorkspaceInfo::updateLabel);
+            connect(p, &PanelInfo::titleChanged, this, &WorkspaceInfo::reported);  // 可能用作工作区的名字
             connect(p, &PanelInfo::reported, this, &WorkspaceInfo::reported);
             p->bringToFront();
             panels_.append(p);
@@ -276,6 +288,7 @@ void WorkspaceInfo::refresh(const Terminals& all) {
         auto* p = static_cast<PanelInfo*>(o);
         TerminalInfo* t = all.find(p->input()["term"].toString());
         if (t) terminals.append(t);
+        p->terminal_ = t;
         p->refresh();
         if (!shown || weight(p) > weight(shown)) shown = p;
     }
@@ -311,19 +324,37 @@ void WorkspaceInfo::refresh(const Terminals& all) {
         machine_ = machine;
         emit projectChanged();
     }
-    updateLabel();
+    QList<AgentInfo*> agents;
+    for (QObject* o : panels_.items()) {
+        auto* p = static_cast<PanelInfo*>(o);
+        if (!AgentInfo::is(p)) continue;
+        const auto it = std::ranges::find(agents_, p, &AgentInfo::panel);
+        agents.append(it != agents_.end() ? *it : new AgentInfo(p));
+        agents.last()->refresh();
+    }
+    if (agents == agents_) return;
+    const QList<AgentInfo*> gone = std::exchange(agents_, agents);
+    emit agentsChanged();
+    for (AgentInfo* a : gone)
+        if (!agents_.contains(a)) a->deleteLater();
 }
 
-// 依次使用：用户起的名字、终端的标题、第一个面板的标题
-void WorkspaceInfo::updateLabel() {
+QString WorkspaceInfo::ownLabel() const {
+    if (!name_.isEmpty()) return name_;
+    if (!branch_.isEmpty()) return branch_;
     const auto* panel = panels_.count() ? static_cast<PanelInfo*>(panels_.items().constFirst()) : nullptr;
-    QString label = !name_.isEmpty()          ? name_
-                    : !terminals_.isEmpty()   ? terminals_.constFirst()->label()
-                    : panel                   ? panel->title()
-                                              : folder_.section('/', -1);
-    if (label.isEmpty()) label = tr("工作区");
-    if (label == label_) return;
+    if (terminals_.isEmpty() && panel && !panel->title().isEmpty()) return panel->title();
+    return folderLabel(folder_);
+}
+
+QString WorkspaceInfo::fullLabel() const {
+    return name_.isEmpty() && branch_.isEmpty() ? label_ : projectLabel_ + " · " + label_;
+}
+
+void WorkspaceInfo::setLabels(const QString& label, const QString& project) {
+    if (label == label_ && project == projectLabel_) return;
     label_ = label;
+    projectLabel_ = project;
     emit labelChanged();
 }
 
@@ -377,13 +408,13 @@ WorkspaceInfo* Workspaces::put(const QJsonObject& info) {
         w = new WorkspaceInfo(id, this);
         connect(w, &WorkspaceInfo::reported, this, [this, w] {
             w->refresh(*terminals_);
-            sort();
+            arrange();
         });
     }
     w->update(info);
     w->refresh(*terminals_);
     if (isNew) append(w);
-    sort();
+    arrange();
     return w;
 }
 
@@ -394,34 +425,55 @@ void Workspaces::drop(WorkspaceInfo* w) {
         setCurrent(i + 1 < order_.size() ? order_[i + 1] : i > 0 ? order_[i - 1] : nullptr);
     }
     take(w);
-    sort();
+    arrange();
     w->deleteLater();
 }
 
 void Workspaces::refresh() {
     for (QObject* w : items()) static_cast<WorkspaceInfo*>(w)->refresh(*terminals_);
-    sort();
+    arrange();
 }
 
-void Workspaces::sort() {
-    QList<WorkspaceInfo*> waiting, rest;
+void Workspaces::arrange() {
+    nameAll();
+    QList<WorkspaceInfo*> order, waiting;
     QStringList projects;
     const auto projectOf = [](const WorkspaceInfo* w) { return QString(w->machine() + w->project()); };
     for (QObject* o : items()) {
         auto* w = static_cast<WorkspaceInfo*>(o);
-        (w->urgency() > 0 ? waiting : rest).append(w);
-        // 等待处理的也计入，否则它移到最上面时，其余项目的顺序会跟着变
+        order.append(w);
+        if (w->urgency() > 0) waiting.append(w);
         if (!projects.contains(projectOf(w))) projects.append(projectOf(w));
     }
-    std::ranges::stable_sort(rest, {}, [&](const WorkspaceInfo* w) { return projects.indexOf(projectOf(w)); });
-    std::ranges::stable_sort(waiting, [](const WorkspaceInfo* a, const WorkspaceInfo* b) {
-        return a->urgency() != b->urgency() ? a->urgency() > b->urgency() : a->since() < b->since();
-    });
-    const QList<WorkspaceInfo*> order = waiting + rest;
-    if (order == order_ && waiting == waiting_) return;
-    order_ = order;
-    waiting_ = waiting;
-    emit orderChanged();
+    std::ranges::stable_sort(order, {}, [&](const WorkspaceInfo* w) { return projects.indexOf(projectOf(w)); });
+    std::ranges::stable_sort(waiting, {}, [](const WorkspaceInfo* w) { return std::pair(-w->urgency(), w->since()); });
+    if (order != order_ || waiting != waiting_) {
+        order_ = order;
+        waiting_ = waiting;
+        emit orderChanged();
+    }
+    emit arranged();
+}
+
+// 规则见 docs/mod-design.md 第 5 节“工作区”中的“名字”
+void Workspaces::nameAll() {
+    QMultiHash<QString, QString> projects;  // 目录名 → 全部同名的项目
+    QSet<std::pair<QString, QString>> used;  // 项目和其中已经用过的名字
+    const auto key = [](const WorkspaceInfo* w, const QString& label) { return std::pair(w->machine() + w->project(), label); };
+    for (QObject* o : items()) {
+        const auto* w = static_cast<WorkspaceInfo*>(o);
+        if (!projects.contains(folderLabel(w->project()), w->project())) projects.insert(folderLabel(w->project()), w->project());
+        if (!w->name().isEmpty()) used.insert(key(w, w->name()));
+    }
+    for (QObject* o : items()) {
+        auto* w = static_cast<WorkspaceInfo*>(o);
+        QString project = folderLabel(w->project()), label = w->ownLabel();
+        if (projects.count(project) > 1)
+            if (const QString above = w->project().section('/', -2, -2); !above.isEmpty()) project = above + '/' + project;
+        for (int n = 2; w->name().isEmpty() && used.contains(key(w, label)); ++n) label = w->ownLabel() + ' ' + QString::number(n);
+        used.insert(key(w, label));
+        w->setLabels(label, project);
+    }
 }
 
 // ---- 操作 ----
@@ -434,9 +486,10 @@ void Workspaces::setCurrent(WorkspaceInfo* w) {
 }
 
 // 有需要用户处理的面板时直接转到它，它可能在标签页的后面
-void Workspaces::goTo(WorkspaceInfo* w) {
+void Workspaces::goTo(WorkspaceInfo* w, PanelInfo* p) {
     setCurrent(w);
-    if (PanelInfo* p = w->urgentPanel()) emit panelWanted(p);
+    if (!p) p = w->urgentPanel();
+    if (p) emit panelWanted(p);
 }
 
 void Workspaces::selectNext(int step) {

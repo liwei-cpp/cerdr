@@ -168,7 +168,7 @@ private slots:
         QTRY_COMPARE(item(row)->height(), before + 20);
         QTRY_COMPARE(item("panelBar")->height(), 40);
         QTRY_VERIFY(item("barTitle")->x() > 100);
-        QCOMPARE(item("mark")->x(), 0);
+        QCOMPARE(item("mark-" + current())->x(), 0);
         QVERIFY(!shown("location"));
         QCOMPARE(item("button-badge")->size(), QSizeF(34, 30));
         QTest::qWait(200);
@@ -353,7 +353,7 @@ private slots:
         QCOMPARE(pixel(row, -3, 3), QColor("#006600"));
         QCOMPARE(pixel(first, -3, 3), QColor("#102030"));
         QCOMPARE(std::abs(rectOf(row).y() - rectOf(first).y()), item(first)->height() + 4);
-        QCOMPARE(pixel("group", -2, -2), QColor("#334455"));
+        QCOMPARE(pixel("group", -2, 2), QColor("#334455"));
         QCOMPARE(pixel("button-review", 3, 5), QColor("#ff00aa"));
         QList<QQuickItem*> bars = items("panelBar");
         QCOMPARE(bars.size(), 2);

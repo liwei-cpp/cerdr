@@ -278,7 +278,7 @@ Panel Workspaces::makePanel(const Json& what) {
     setMod(p, mod);
     p.area = mod.area;
     if (what.contains("input") && what["input"].is_object()) p.input = what["input"];
-    setCall(p, text(what, "call"));
+    setCall(p, text(what, "call"), text(what, "caller"));
     return p;
 }
 
@@ -292,8 +292,9 @@ void Workspaces::prepare(const Request& r, Panel panel, Json terminal,
                   });
 }
 
-void Workspaces::setCall(Panel& p, const std::string& call) const {
+void Workspaces::setCall(Panel& p, const std::string& call, const std::string& caller) const {
     p.call = call;
+    p.caller = caller;
     const auto f = catalog_.data().functions.find(p.function);
     p.asks = call.empty() || f == catalog_.data().functions.end() ? "" : text(f->second, "title");
 }
@@ -324,7 +325,7 @@ void Workspaces::openPanel(const Request& r) {
             ++same->requests;
             same->function = panel.function;
             same->switchable = panel.switchable;
-            setCall(*same, panel.call);
+            setCall(*same, panel.call, panel.caller);
             publish(w);
         }
         return r.ok(w.describe(*same));
@@ -749,7 +750,7 @@ bool Workspaces::release(const std::string& panel) {
         for (Panel& p : w.panels)
             if (p.id == panel) {
                 if (!p.call.empty()) {
-                    setCall(p, "");
+                    setCall(p, "", "");
                     publish(w);
                 }
                 return !p.keeps;

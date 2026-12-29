@@ -1,0 +1,99 @@
+import QtQuick
+import Cerdr
+
+// agent 列表中的一项：名字，在等什么、多久了。点击后转到它，✕ 关闭它所在的面板。
+// name 是 mod 给它起的部件名；高度由内容决定
+Part {
+    id: root
+
+    property Agent agent: null
+    property bool placed: true     // 写明在哪个工作区
+    property bool grouped: false   // 上方的标题已经写明是等你处理、已完成、工作中还是空闲
+    property real side: look.padding ?? 12
+    property real rightSide: look.padding ?? 12
+    readonly property real unit: (Cerdr.theme.fontSize + look.larger) / 14  // 行高随字号变化
+    readonly property bool waiting: agent.group === "waiting"
+    readonly property bool noted: waiting && agent.status.text !== ""  // 写明在等什么
+    // 所在的工作区正在显示。工作区已经用别的方式表示时设为 false
+    property bool lit: agent.workspace === Cerdr.workspaces.current
+    signal menuRequested(point at, var items)  // 用户点了右键，items 交给 PopupMenu
+
+    function rename() { edit.open(agent.terminal ? agent.terminal.name : "") }
+
+    hovered: mouse.hovered || lit  // 正在使用的更深
+    selected: agent.panel.active || (agent.asking !== null && agent.asking.active)
+    fill: selected ? Cerdr.theme.selected : hovered ? Cerdr.theme.hover : "transparent"
+    height: Math.round((Math.max(26, look.height ?? 30) + (placed ? 18 : 0) + (noted ? 18 : 0)) * unit)
+
+    HoverHandler { id: mouse }
+    TapHandler { onTapped: root.agent.select() }
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: at => root.menuRequested(at.position, (root.agent.terminal ? [{ text: qsTr("改名"), run: () => root.rename() }] : [])
+                                                        .concat([{ text: qsTr("关闭"), run: () => root.agent.panel.close() }]))
+    }
+    StateWords { id: words; status: root.agent.status }
+
+    PartText {
+        id: title
+        look: root.look
+        objectName: "agentName"
+        visible: !edit.visible
+        anchors { left: parent.left; leftMargin: root.side; right: state.left; rightMargin: 8 }
+        y: (Math.max(26, look.height ?? 30) - 26) * root.unit / 2 + 2 * root.unit
+        height: 22 * root.unit
+        verticalAlignment: Text.AlignVCenter
+        text: root.agent.panel.title
+        elide: Text.ElideRight
+        ink: root.waiting || root.selected ? Cerdr.theme.textStrong : Cerdr.theme.text
+        font.weight: root.waiting ? Font.DemiBold : look.boldness
+    }
+    NameEdit {
+        id: edit
+        over: title
+        anchors.rightMargin: root.rightSide
+        onRenamed: name => root.agent.terminal.rename(name)
+    }
+    PartText {
+        id: state
+        look: root.look
+        detail: true
+        meaning: words.status.urgency > 0 && !mouse.hovered ? words.color : undefined
+        objectName: "agentState"
+        visible: !edit.visible
+        anchors { right: parent.right; rightMargin: root.rightSide; baseline: title.baseline }
+        readonly property string short: {
+            const s = root.agent.status, said = ["done", "working", "idle"].includes(s.state) || (s.state === "blocked" && !s.kind)
+            if (!root.grouped || !said) return words.name
+            return s.state === "working" && s.progress >= 0 ? s.progress + "%" : ""
+        }
+        text: mouse.hovered ? "✕" : [short, words.elapsed].filter(s => s).join(" ")
+        // 不能用 TapHandler：在可以滚动的列表里，它的点击会被取消
+        MouseArea {
+            anchors { fill: parent; margins: -8 }
+            onClicked: root.agent.panel.close()
+        }
+    }
+    PartText {
+        id: place
+        look: root.look
+        objectName: "agentPlace"
+        detail: true
+        visible: root.placed
+        anchors { left: title.left; right: parent.right; rightMargin: root.rightSide; top: title.bottom }
+        height: 18 * root.unit
+        text: root.agent.workspace.fullLabel
+        elide: Text.ElideRight
+    }
+    PartText {
+        id: note
+        look: root.look
+        detail: true
+        ink: Cerdr.theme.textNote
+        visible: root.noted
+        anchors { left: title.left; right: parent.right; rightMargin: root.rightSide; top: root.placed ? place.bottom : title.bottom }
+        height: 18 * root.unit
+        text: root.agent.status.text
+        elide: Text.ElideRight
+    }
+}

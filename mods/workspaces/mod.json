@@ -6,12 +6,13 @@
   "area": "left",
   "scope": "window",
   "options": {
-    "detail": { "type": "bool", "default": true, "description": "名字下面显示在项目中的位置和分支" },
-    "mark": { "type": "string", "default": "dot", "values": ["dot", "bar"], "description": "状态用名字前面的圆点，还是最左边的竖条表示" }
+    "detail": { "type": "bool", "default": true, "description": "名字下面显示在项目中的位置；用户起了名字时还有分支" },
+    "mark": { "type": "string", "default": "dot", "values": ["dot", "bar"], "description": "状态用右边的圆点，还是最左边的竖条表示" }
   },
   "parts": {
-    "row": { "description": "一个工作区。height 是只有名字时的高度，下面还有说明时相应增加。selected 是当前的工作区", "like": "item" },
-    "group": { "description": "各组的标题：项目的名称，或者“等你处理”" },
+    "row": { "description": "一个工作区。height 是只有名字时的高度，下面还有说明和 agent 时相应增加。selected 是当前的工作区", "like": "item" },
+    "agent": { "description": "工作区下面的一个 agent，在没有 agent 列表的 layout 中。selected 是正在使用的", "like": "item" },
+    "group": { "description": "各组的标题，即项目的名称" },
     "action": { "description": "最下面的“跳到等待处理的”和“新建”", "like": "item" }
   }
 }

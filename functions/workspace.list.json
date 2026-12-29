@@ -2,6 +2,8 @@
   "id": "workspace.list",
   "version": 1,
   "title": "工作区列表",
-  "description": "列出所有工作区及其中 agent 的状态，用来切换。",
-  "input": {}
+  "description": "列出所有工作区，用来切换。",
+  "input": {
+    "agents": { "type": "bool", "default": true, "description": "在每个工作区下面列出其中的 agent。layout 中另有 agent 列表时写 false" }
+  }
 }

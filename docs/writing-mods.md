@@ -196,9 +196,10 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | 成员 | 说明 |
 |---|---|
 | `Cerdr.workspaces` | 所有工作区，可以直接作为模型，每项的 `workspace` 是一个 `Workspace` |
-| `.current`、`.order`、`.waiting`、`.count` | 当前的；按显示顺序排列的（等待处理的在前，其余的同一项目排在一起）；等待用户处理的；数量 |
+| `.current`、`.order`、`.waiting`、`.count` | 当前的；按显示顺序排列的（同一项目的排在一起，不随状态变化）；等待用户处理的，最紧急、等得最久的在前；数量 |
 | `.selectNext(1)`、`.selectWaiting()` | 切换到下一个、下一个等待处理的。切换到某一个用它自己的 `select()` |
 | `.create({folder, command, name}, r => …)` | 新建。`command` 为空时打开 shell；写 `mod` 时以它为主体，没有终端 |
+| `Cerdr.agents` | 全部工作区里的 agent，可以作为模型，每项的 `agent` 是一个 `Agent`；`.items`、`.count`。已经按显示的顺序排列：等你处理、已完成、工作中、空闲 |
 | `Cerdr.terminals` | 所有终端，可以作为模型，每项的 `terminal` 是一个 `Terminal`；`.find(address)` |
 | `Cerdr.call(功能, 输入)` | 使用一个功能，由 cerdr 选择 mod 并打开面板 |
 | `Cerdr.mods` | 用户能打开的全部 mod，每项有 `id`、`title`、`icon`、`multiple`、`scope` |
@@ -222,9 +223,10 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.confirm` | agent 写入文件之前是否先请用户确认，也由自带的询问界面使用：`agent`、`available`、`on`、`set(on, r => …)`。要在用户同意后才能开启 |
 
 - **回调**：需要等待的操作都用同样的写法 `r => …`。`r.error` 为空表示成功，否则是原因，这时 `r.code` 是错误的种类；成功时 `r` 中是结果。
-- `Workspace`：`id`、`name`、`label`、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（用户打开的 mod）、`adjusted`（用户调整过其中面板的摆放）、`panels.items`（打开的面板，每项有 `title`、`icon`、`function`、`mod`、`input`、`status`、`urgency`，`confirms`：正在代替 agent 询问，不是用户打开的，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`status`（其中最需要处理的面板的状态，都不需要时是正在运行的那个）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`terminals`、`terminal`（其中最需要处理的，可能为空）。方法：`select()` 切换到它，`close()` 关闭（需要时先请用户确认），`rename(名字)`。
+- `Workspace`：`id`、`name`（用户起的名字，可能为空）、`label`（用来显示的：用户起的、分支名或者目录名，同一个项目中不会重复）、`projectLabel`（所属项目的名字）、`fullLabel`（项目加上 `label`，用在没有写明项目的地方）、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（用户打开的 mod）、`adjusted`（用户调整过其中面板的摆放）、`panels.items`（打开的面板，每项有 `title`、`icon`、`function`、`mod`、`input`、`status`、`urgency`，`confirms`：正在代替 agent 询问，不是用户打开的，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`status`（其中最需要处理的面板的状态，都不需要时是正在运行的那个）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`agents`（其中的 agent，次序固定）、`terminals`、`terminal`（其中最需要处理的，可能为空）。方法：`select()` 切换到它，`close()` 关闭（需要时先请用户确认），`rename(名字)`。
 - 其中的面板有四个方法：`show()` 显示它并转到它，例如它在标签页的后面时；`close()` 关闭，需要时先请用户确认；`use(mod)` 换用另一个 mod；`pick(一组)` 与 `Panel` 的相同，从数组中固定选一项。
-- 面板、工作区和终端的 `status` 格式相同：`state`（`interrupted` 重启前没有做完，`notice` 有还没看到的通知，`ended` 其中的程序已经结束，`unusable` 没有能用的 mod，只由 cerdr 设置；没有状态时为空）、`kind`（`blocked` 时在等什么：`permission`、`question`、`auth` 或空）、`text`、`progress`（没有时为 -1）、`since`（与 `Date.now()` 相同）、`urgency`。显示状态时用它，不必区分其中是终端还是别的 mod。
+- `Agent`：报告自己在做什么的面板，即其中的程序会报告状态的终端，或者设置了 `status` 的没有终端的 mod。`panel`（所在的面板，名字是 `panel.title`）、`workspace`、`terminal`（不在终端里的为空）、`asking`（它请用户处理、正在等结果的面板，例如审阅，没有时为空）、`status`（在等 `asking` 的结果时，是等你处理）、`group`（列表中属于哪一组：`waiting`、`done`、`working`、`idle`）。方法：`select()` 转到它，在等 `asking` 的结果时显示那个面板。
+- 面板、工作区、终端和 agent 的 `status` 格式相同：`state`（`interrupted` 重启前没有做完，`notice` 有还没看到的通知，`ended` 其中的程序已经结束，`unusable` 没有能用的 mod，只由 cerdr 设置；没有状态时为空）、`kind`（`blocked` 时在等什么：`permission`、`question`、`auth` 或空）、`text`、`progress`（没有时为 -1）、`since`（与 `Date.now()` 相同）、`urgency`。显示状态时用它，不必区分其中是终端还是别的 mod。
 - `Terminal`：`address`、`label`（用来显示的名字）、`name`（用户起的）、`title`（其中的程序设置的）、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`status`、`agent`（其中的程序会报告自己的状态，也就是 agent）、`running`（前台有程序在运行，停在命令提示符时为 `false`）、`program`（它的名称）、`ended`、`exitCode`。方法：`close()`、`rename(名字)`、`paste(文字)`（与用户粘贴相同，不会按回车）。
 - `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。`background` 是现在的底色，可能是透明的，通常交给面板的 `background`，这时把 `filled` 设为 `false`，自己不再画。鼠标移到网址或文件路径上时显示下划线，单独按住 Ctrl 0.3 秒后全部显示，只包括按触发规则现在有 mod 能打开的，不包括目录；按住 Ctrl 时变成小手，点击后发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
 
@@ -266,6 +268,17 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-design.md) 第 5 节，例子见 [night](../examples/layouts/night)。放进 `~/.config/cerdr/layouts/`，可以是 `<名称>.json`，或者文件夹 `<名称>/layout.json`，图片、声音、图标和效果放在其中，路径从 `layout.json` 所在的地方算起。正在使用的 layout 保存后立即生效，已经打开的面板跟着移动。
 
 - `title` 是列表中显示的名称，不写时用文件名。没有写的部分与自带的 `main` 相同。
+- 自己写 `window` 时，工作区列表默认在每个工作区下面列出其中的 agent。要像自带的那样分成两个列表，加上 `agent.list`，并让工作区列表不再列出：
+
+```json
+"window": {
+  "row": [
+    { "column": [{ "function": "workspace.list", "input": { "agents": false } }, { "function": "agent.list" }], "size": 250 },
+    { "column": [{ "function": "mod.bar", "size": 34 }, { "content": true }] }
+  ]
+}
+```
+
 - layout 不带 mod。用到不是自带的 mod 时，在 `mods` 中写明从哪里取得，没有安装的用户第一次使用时会看到，可以选择安装哪几个：
 
 ```json
@@ -317,7 +330,8 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 
 | mod | 选项 | 自己的部件 |
 |---|---|---|
-| `workspaces`（列表） | `detail`、`mark` | `row`（一个工作区）、`group`（各组的标题）、`action`（最下面的两项） |
+| `workspaces`（工作区列表） | `detail`、`mark` | `row`（一个工作区）、`agent`（工作区下面的一个 agent）、`group`（各组的标题）、`action`（最下面的两项） |
+| `agents`（agent 列表） | | `row`（一个 agent）、`group`（各组的标题） |
 | `toolbar`（工具栏） | `location`、`iconSize` | 用公用控件的 `bar`、`iconButton` |
 | `panel-bar`（标题栏） | `centered` | 用公用控件的 `bar`（`selected` 是正在使用的面板的）、`tab`、`iconButton` |
 | `review`（审阅） | `files`（文件列表在左边还是上面） | `fileList`、`file`（其中的一项）、`fileRow`（文件的标题行）、`note`（写好的意见） |
@@ -378,6 +392,9 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 | `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`line` 和 `lineWidth`（边框，默认没有）、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
 | `PopupBox` | 弹出的框：后面变暗，框在中间，写在里面的元素从上到下排列，高度随内容变化。`boxWidth`、`padding`、`verticalPadding`、`spacing`，`shade`（后面的颜色）；点击时发出 `pressedInside()`（框里的空白处）或 `pressedOutside()`。后面的界面收不到鼠标，不用时设 `visible: false` |
 | `PopupMenu` | 右键菜单，放在 mod 的最上层并充满它。用 `open(元素, 位置, 各项)` 打开，位置相对于这个元素，每项有 `text` 和 `run`；选了一项、点击别处、按 Esc 或者转到别的面板时关闭 |
+| `AgentRow` | agent 列表中的一项，`agent` 是要显示的。名字、在等什么和多久了，点击后转到它，✕ 关闭它所在的面板。`name` 是 mod 给它起的部件名；`placed` 写明在哪个工作区（默认写明）；`grouped` 上方的标题已经写明状态；`lit` 所在的工作区正在显示，不需要变亮时设为 `false`。用户点右键时发出 `menuRequested(位置, 各项)`，交给 `PopupMenu` |
+| `StateWords` | 不显示的元素，把 `status` 变成文字和颜色：`name`（例如“等你许可”）、`elapsed`（例如“2 分钟”，不需要时为空）、`color`（不需要处理也不在工作时是透明的） |
+| `NameEdit` | 改名用的输入框，盖在原来的文字 `over` 上，平时隐藏。`open(现在的名字)` 打开，回车后发出 `renamed(名字)` |
 | `WorktreeList` | 列出几个 worktree 供用户选择：`items`（`Cerdr.worktrees.list` 得到的 `worktrees`）、`chosen`（选中的，默认是删除后不会丢失内容的）、`detailed`（也显示路径和“打开”，点击时发出 `opened(worktree)`）、`maximumHeight`。按键用 `move(±1)` 和 `toggle(current)` 处理 |
 
 ```qml

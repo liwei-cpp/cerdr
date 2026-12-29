@@ -67,7 +67,7 @@ private:
 
     // 新建一个终端。完成之前不把新出现的终端当作无主的
     void startTerminal(std::uint64_t client, Json params, std::function<void(const std::string& term, const RequestError*)> done);
-    void setCall(Panel& p, const std::string& call) const;
+    void setCall(Panel& p, const std::string& call, const std::string& caller) const;
     void setMod(Panel& p, const Mod& mod) const;
     // what 中是 function 或 mod，可以有 input 和 call
     Panel makePanel(const Json& what);

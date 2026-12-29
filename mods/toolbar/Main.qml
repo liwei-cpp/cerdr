@@ -44,8 +44,13 @@ Panel {
         objectName: "location"
         visible: root.options.location
         anchors { left: parent.left; leftMargin: bar.look.padding ?? 12; right: note.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+        // 没有起名的工作区用分支或者目录作名字，后面已经有了
+        readonly property string name: {
+            const w = root.workspace
+            return !w || [w.branch, Cerdr.shortPath(w.folder).split("/").pop() || "/"].includes(w.label) ? "" : w.label
+        }
         text: !root.workspace ? ""
-              : [root.workspace.label, Cerdr.shortPath(root.workspace.folder), root.workspace.branch].filter(s => s).join("  ·  ")
+              : [name, Cerdr.shortPath(root.workspace.folder), root.workspace.branch].filter(s => s).join("  ·  ")
         elide: Text.ElideRight
     }
     PartText {

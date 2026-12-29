@@ -100,10 +100,10 @@ if(CERDR_WINDOW)
   # 公开接口：mod 只能使用这个模块
   cerdr_qml_module(cerdr_api Cerdr src/window/api SOURCES
     cerdr_api.h cerdr_api.cpp theme.h theme.cpp look.h look.cpp icon.h icon.cpp object_list.h status.h terminals.h terminals.cpp workspaces.h workspaces.cpp
-    agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp styles.h styles.cpp worktrees.h worktrees.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
+    agents.h agents.cpp agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp styles.h styles.cpp worktrees.h worktrees.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
     terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
     callback.h callback.cpp links.h links.cpp path_kinds.h path_kinds.cpp file_watch.h file_watch.cpp watchdog.h watchdog.cpp
-    QML Part PartLayers PartText ListRow TextButton IconButton CheckMark InputField PopupBox PopupMenu WorktreeList)
+    QML Part PartLayers PartText ListRow TextButton IconButton CheckMark InputField PopupBox PopupMenu WorktreeList StateWords NameEdit AgentRow)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   # 窗口框架，mod 不能使用
   cerdr_qml_module(cerdr_shell Cerdr.Shell src/window/shell SOURCES
@@ -118,7 +118,7 @@ if(CERDR_WINDOW)
   set_target_properties(cerdr-window PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 
   # 窗口测试。每个程序启动自己的 server，可以同时运行；speed 测量速度，要单独运行
-  set(window_tests terminal workspaces layouts worktrees mods review editor appearance spacing speed)
+  set(window_tests terminal workspaces agents layouts worktrees mods review editor appearance spacing speed)
   qt_add_library(window_test STATIC tests/window/window_test.h tests/window/window_test.cpp)
   target_link_libraries(window_test PUBLIC ${window_libraries} Qt6::Test)
   target_compile_definitions(window_test PUBLIC CERDR_EXAMPLES="${CMAKE_SOURCE_DIR}/examples"

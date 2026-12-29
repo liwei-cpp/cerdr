@@ -123,7 +123,7 @@
 ```json
 {"workspace":"w1","name":"","folder":"/home/me/app","project":"","repo":"",
  "panels":[{"panel":"p1","function":"terminal.open","mod":"terminal","input":{"term":"local/t1"},
-            "state":null,"call":"","asks":"","titled":false,"switchable":false,"confirms":false}],
+            "state":null,"call":"","caller":"","asks":"","titled":false,"switchable":false,"confirms":false}],
  "tree":{"panel":"p1"},"adjusted":false,
  "worktrees":[{"machine":"local","path":"/home/me/.local/share/cerdr/worktrees/app/login","project":"/home/me/app"}]}
 ```
@@ -136,7 +136,7 @@
 - `tree` 是怎样摆放这些面板，见下文“切分树”。没有面板时为 `{}`。`adjusted`：用户调整过这个工作区。
 - 用户用 `workspace.resize` 和 `panel.move` 所做的调整由 server 保存，以后打开的面板和新建的工作区照此摆放，规则见 [mod-design.md](mod-design.md) 第 5 节“保存在哪里”。
 - `requests` 是第几次要求打开它，再次打开时加一，由此能区分没有变化和又打开了一次同样的内容。
-- `call` 是正在等待这个面板结果的调用，没有时为空；`asks` 是请用户做的事，即功能的名称。`titled` 表示上方有标题栏：工作区里有几个面板时都有，只有一个时，能换用别的 mod 的才有；`switchable` 表示打开另一个能做同一件事的 mod 时，由它代替这个面板；`confirms` 表示它代替 agent 在终端里的询问，不是用户打开的。
+- `call` 是正在等待这个面板结果的调用，没有时为空；`caller` 是发起它的终端，不是从终端里发起的为空；`asks` 是请用户做的事，即功能的名称。`titled` 表示上方有标题栏：工作区里有几个面板时都有，只有一个时，能换用别的 mod 的才有；`switchable` 表示打开另一个能做同一件事的 mod 时，由它代替这个面板；`confirms` 表示它代替 agent 在终端里的询问，不是用户打开的。
 
 **worktree**
 
