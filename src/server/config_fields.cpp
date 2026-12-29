@@ -30,12 +30,15 @@ const std::map<std::string, Fields>& tables() {
           {"area", "string", "right"},
           {"scope", "string", "workspace"},
           {"multiple", "bool", false},
+          {"options", "object"},
           {"minimum", "minimum", Json::object()}}},
         {"minimum", {{"width", "number", 320}, {"height", "number", 240}, {"columns", "number"}, {"rows", "number"}}},
 
         // 没有写的部分与自带的 main 相同
         {"layout", {{"title", "string"}, {"window", "place"}, {"workspace", "place"}, {"panel", "cover[]"}, {"toolbar", "button[]"},
-                    {"theme", "string|theme"}, {"sounds", "bool|sounds"}, {"mods", "string{}"}}},
+                    {"theme", "string|theme"}, {"sounds", "bool|sounds"}, {"mods", "string{}"}, {"styles", "style{}"}}},
+        // 一个 mod 的样子。也是用户为一个 layout 选用的样式文件的内容
+        {"style", {{"icon", "string"}, {"options", "object"}}},
         {"place",
          {{"row", "place[]"},
           {"column", "place[]"},
@@ -60,7 +63,8 @@ const std::map<std::string, Fields>& tables() {
           {"newMenu", "choice[]"},
           {"worktreeFolder", "string"},
           {"theme", "string|theme"},
-          {"sounds", "bool|sounds"}}},
+          {"sounds", "bool|sounds"},
+          {"styles", "style{}"}}},
         {"choice", {{"title", "string"}, {"command", "string"}, {"mod", "string"}, {"input", "object"}}},
         // layout、设置和主题文件都能写。颜色的名称与 Cerdr.theme 中的相同，没有写的由 themes 推算
         {"theme",
@@ -147,15 +151,27 @@ std::size_t distance(const std::string& a, const std::string& b) {
     return d[a.size()][b.size()];
 }
 
+}  // namespace
+
+std::string nearName(const std::string& written, const std::vector<std::string>& known) {
+    const auto near = std::ranges::min_element(known, {}, [&](const std::string& name) { return distance(name, written); });
+    return near != known.end() && distance(*near, written) <= std::min<std::size_t>(2, written.size() / 2) ? *near : "";
+}
+
+namespace {
+
 // 为什么不能写这个名称
 std::string strange(const std::string& table, const std::string& name) {
     for (const Renamed& r : kRenamed)
         if (table == r.table && name == r.old) return name + " " + r.now;
     const Fields& fields = tables().at(table);
-    const auto near = std::ranges::min_element(fields, {}, [&](const Field& f) { return distance(f.name, name); });
-    if (distance(near->name, name) <= std::min<std::size_t>(2, name.size() / 2)) return "不认识 " + name + "，是不是 " + near->name;
+    std::vector<std::string> names;
     std::string all;
-    for (const Field& f : fields) all += (all.empty() ? "" : "、") + f.name;
+    for (const Field& f : fields) {
+        names.push_back(f.name);
+        all += (all.empty() ? "" : "、") + f.name;
+    }
+    if (const std::string near = nearName(name, names); !near.empty()) return "不认识 " + name + "，是不是 " + near;
     return "不认识 " + name + "，可以写的有 " + all;
 }
 
@@ -241,7 +257,8 @@ Json knownFields(ConfigFile file, const Json& given, std::vector<std::string>& p
                                                              {ConfigFile::Theme, "theme"},
                                                              {ConfigFile::Settings, "settings"},
                                                              {ConfigFile::Trigger, "trigger"},
-                                                             {ConfigFile::Function, "function"}};
+                                                             {ConfigFile::Function, "function"},
+                                                             {ConfigFile::Style, "style"}};
     return Checker(problems).object(kFiles.at(file), given, "");
 }
 

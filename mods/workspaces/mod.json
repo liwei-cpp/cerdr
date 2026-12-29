@@ -4,5 +4,10 @@
   "main": "Main.qml",
   "provides": ["workspace.list"],
   "area": "left",
-  "scope": "window"
+  "scope": "window",
+  "options": {
+    "rowHeight": { "type": "int", "default": 34, "min": 26, "max": 80, "description": "只有名字的一项的高度，像素。下面还有说明时相应增加，字号变大时按比例增加" },
+    "detail": { "type": "bool", "default": true, "description": "名字下面显示在项目中的位置和分支" },
+    "mark": { "type": "string", "default": "dot", "values": ["dot", "bar"], "description": "状态用名字前面的圆点，还是最左边的竖条表示" }
+  }
 }

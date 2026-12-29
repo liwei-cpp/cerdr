@@ -4,5 +4,9 @@
   "main": "Main.qml",
   "provides": ["mod.bar"],
   "area": "top",
-  "scope": "window"
+  "scope": "window",
+  "options": {
+    "location": { "type": "bool", "default": true, "description": "左边显示当前工作区的名称、目录和分支" },
+    "iconSize": { "type": "int", "default": 16, "min": 12, "max": 40, "description": "图标的大小，像素。工具栏的高度由 layout 决定" }
+  }
 }

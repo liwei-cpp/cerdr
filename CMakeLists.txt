@@ -141,7 +141,7 @@ add_test(NAME no-qt-in-server COMMAND ${CMAKE_SOURCE_DIR}/tests/no_qt.sh
   $<TARGET_FILE:cerdr-server> $<TARGET_FILE:cerdr>)
 # 终端在本机，以及在有延迟的“模拟远程”上，各运行一遍（docs/architecture.md 第 5 节）
 foreach(where local remote)
-  foreach(topic protocol worktree document sound theme layout)
+  foreach(topic protocol worktree document sound theme layout style)
     add_test(NAME ${topic}-${where} COMMAND python3 -I ${CMAKE_SOURCE_DIR}/tests/${topic}_test.py
       $<TARGET_FILE:cerdr-server> ${where})
   endforeach()

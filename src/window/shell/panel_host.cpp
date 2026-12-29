@@ -88,7 +88,10 @@ void PanelHost::choose() {
         setProblem(info_->mod().isEmpty() ? tr("没有可以显示这里的 mod") : tr("没有安装 %1").arg(info_->mod()));
         return emit panelChanged();
     }
-    if (panel_ && mod->id == mod_ && mod->revision == revision_) return;
+    if (panel_ && mod->id == mod_ && mod->revision == revision_) {
+        const Watchdog::Turn turn(panel_);
+        return panel_->setOptions(mod->options);
+    }
     if (info_->title().isEmpty()) info_->setTitle(mod->title);  // 打不开时标题栏上也有名字
     const QString version = mod->id + '@' + mod->revision;
     if (version == failed_) {
@@ -253,6 +256,7 @@ QString PanelHost::load(const ModInfo& mod) {
         panel->setWorkspace(info_->workspace());
         panel->setTarget(info_->target());
         panel->setInput(info_->input());
+        panel->setOptions(mod.options);
         panel->setSavedState(info_->state);
         panel->setCall(info_->call());
         panel->setRequests(info_->requests());

@@ -6,7 +6,7 @@ Panel {
     id: root
     objectName: "panelBar"
     background: Cerdr.theme.sidebar
-    implicitHeight: 28
+    implicitHeight: options.height
 
     readonly property var job: target ? Cerdr.functions[target.function] || null : null
     // 按安装顺序排列，切换之后各项的位置不变
@@ -67,7 +67,7 @@ Panel {
         id: name
         objectName: "barTitle"
         visible: root.pages.length === 0 && (root.choices.length < 2 || root.several)
-        x: 12
+        x: root.options.centered && !mods.visible ? Math.max(12, Math.min(Math.round((root.width - width) / 2), root.room - width)) : 12
         width: Math.min(implicitWidth, root.room - mods.width)
         anchors.verticalCenter: parent.verticalCenter
         text: root.target ? root.target.title : ""

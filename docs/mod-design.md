@@ -67,7 +67,7 @@
 | `sounds` | 每种状态的声音，用状态的名称，例如 `done`、`blocked`，见第 5 节“声音” | layout、设置 | 第 3 步，已实现 |
 | `theme` | 颜色、字体、间距、圆角，见第 5 节“主题” | layout、设置 | 第 5 步 |
 | `image`、`fit` | 背景图片，怎样铺 | layout 的切分树 | 已有 |
-| `options` | mod 自己的选项，例如发光的颜色。格式与功能的 `input` 相同，可以检查，见第 5 节“mod 的样式” | mod 声明，layout、用户选用的样式和设置填写 | 第 5 步 |
+| `options`、`styles` | mod 自己的选项，例如每一行的高度。格式与功能的 `input` 相同，可以检查，见第 5 节“mod 的样式” | mod 用 `options` 声明，layout、用户选用的样式和设置用 `styles` 填写 | 第 5 步，已实现 |
 | `status` 增加几项 | 正在使用的工具、子任务、剩余的上下文。不另立“agent 信息”，别的 mod 也能报告 | `Panel.status` 和终端 | 第 6 步 |
 
 另外增加几个操作：得知文件的变化（已实现，`Panel.watchedFiles`），向终端发送按键、只显示而不操作一个终端（第 6 步）。
@@ -143,7 +143,7 @@ layout 中没有写的部分与自带的 `main` 相同，因此可以只写要�
 | `confirm` | 否 | `true` 表示代替 agent 在终端里的询问，见第 8 节“写入之前确认” |
 | `agent` | 否 | `true` 表示适合 agent 使用。只有这样的功能才出现在 `cerdr functions` 和供 agent 阅读的说明中 |
 
-第一版支持的类型：`string`、`int`、`bool`、`path`、`object`，以及它们的数组（如 `path[]`）。`object` 用 `fields` 说明其中的字段。每个输入和输出都可以带可选的 `description`。`path` 指发起调用的那台机器上的路径。
+支持的类型：`string`、`int`、`number`、`bool`、`color`、`path`、`object`，以及它们的数组（如 `path[]`）。数字可以用 `min` 和 `max` 限定范围，`string` 可以用 `values` 列出能用的几种。`object` 用 `fields` 说明其中的字段。每个输入和输出都可以带可选的 `description`。`path` 指发起调用的那台机器上的路径。
 
 ### 每次只做一个功能
 
@@ -560,10 +560,10 @@ layout 是一个 JSON 文件，自带的是 `layouts/main.json`；也可以是�
 
 ### mod 的样式
 
-用户 2026-12-28 提出并同意，还没有实现。layout 会带来自己的风格，用户安装的 mod 却不知道怎样配合。分三层，前面的够用就不用后面的：
+用户 2026-12-28 提出并同意，第 1、2 层已经实现。layout 会带来自己的风格，用户安装的 mod 却不知道怎样配合。分三层，前面的够用就不用后面的：
 
 1. **跟随主题**（已实现）：只要使用 `Cerdr.theme` 的颜色和字体，就自动协调。
-2. **填写数据**：换图标，填写 mod 声明过的选项（`options`）。cerdr 能检查，不会影响功能。
+2. **填写数据**（已实现，见下）：换图标，填写 mod 声明过的选项（`options`）。cerdr 能检查，不会影响功能。
 3. **修改代码**：由 AI 改写 mod 的界面，做成一个副本，不改动原来的。副本与原来的提供相同的功能，打不开时自动用回原来的；原来的 mod 更新以后，说明副本是用旧版做的，可以重新生成。
 
 规则：
@@ -575,6 +575,37 @@ layout 是一个 JSON 文件，自带的是 `layouts/main.json`；也可以是�
 - 默认使用 mod 原来的样式，只在用户点击时才生成：切换 layout 不能等，也不能不经同意就用掉用户的额度。
 - 由 AI 生成时，在 cerdr 的终端里打开 Claude Code，把主题、layout 的风格、要写的文件和检查的方法告诉它。“按要求修改”就是接着和它说话。保存后立即生效，用户看着改。cerdr 不自己调用模型。
 - 谁写的样式（layout 的作者、用户、AI）格式都相同，因此先做好保存和使用，再做生成。
+
+**图标和选项**（用户 2026-12-28 同意）。mod 在 `mod.json` 中说明哪些能调，没有写的就不能调，因此 layout 不会妨碍它的功能：
+
+```json
+"options": {
+  "rowHeight": { "type": "int", "default": 34, "min": 26, "max": 80, "description": "每一项的高度，像素" },
+  "mark": { "type": "string", "default": "dot", "values": ["dot", "bar"], "description": "状态用圆点还是左边的竖条表示" }
+}
+```
+
+格式与功能的 `input` 相同（第 3 节），每一项都必须有 `default`。类型除了 `string`、`int`、`bool`，还有 `number`、`color` 和 `path`（图片等文件，相对于写它的文件）。mod 用 `Panel` 的 `options` 读取现在的值，改变时立即更新，不重新加载。
+
+填写的格式处处相同，名称是 mod 的 `id`：
+
+```json
+"styles": { "workspaces": { "icon": "list.svg", "options": { "rowHeight": 40, "mark": "bar" } } }
+```
+
+| 写在哪里 | 用于 |
+|---|---|
+| `settings.json` 的 `styles` | 所有的 layout，最优先 |
+| `~/.config/cerdr/styles/<layout>/<mod>/style.json`，图片放在旁边。内容只有其中一个 mod 的 `icon` 和 `options` | 用户为这个 layout 选用的，以后 AI 生成的也放在这里。删除文件夹就恢复 |
+| layout 的 `styles` | 这个 layout |
+| `mod.json` | 默认值 |
+
+- 逐项决定：每一项用写了它的最优先的一处。写错的说明原因，改用下一级的。
+- mod 没有安装时先留着。名称与安装的某个 mod 只差一两个字母时，提示是不是写错了。
+- layout 的 `toolbar` 中也能写图标，说的是那个按钮，因此先于 layout 的 `styles`；用户自己选的图标先于两者。
+- 另存 layout 时，现在使用的图标和选项一起写进新的 layout，样子不变。设置中的不写，它们本来就用于所有的 layout。
+- 自带的 mod 目前有这些选项：列表的 `rowHeight`、`detail`、`mark`，工具栏的 `location`、`iconSize`，标题栏的 `height`、`centered`。需要时再加，不预先做很多。
+- 效果没有选项：它本来就是 layout 的一部分，直接修改文件。
 
 ### 间距、圆角和背景图片
 

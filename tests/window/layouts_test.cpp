@@ -122,6 +122,72 @@ private slots:
         QTRY_VERIFY(findView());
     }
 
+    // 图标和选项：立即更新，不重新加载 mod；默认的样子与没有选项时相同
+    void styles() {
+        installMod("badge", "\"area\": \"right\", \"options\": { \"size\": { \"type\": \"int\", \"default\": 20 }, \"picture\": { \"type\": \"path\", \"default\": \"\" } }",
+                   "Panel { id: root; property int loads: 0; Component.onCompleted: ++loads\n"
+                   "Rectangle { objectName: \"badge\"; width: root.options.size; height: 20; color: \"red\"; property int loads: root.loads; property bool started: false\n"
+                   "Component.onCompleted: started = width === root.options.size\n"
+                   "Image { objectName: \"badgePicture\"; source: root.options.picture; width: 20; height: 20 } } }");
+        QTRY_VERIFY(api()->catalog()->mod("badge"));
+        api()->open("badge");
+        QTRY_VERIFY(shown("badge") && shown("button-badge"));
+        QPointer<QQuickItem> badge = item("badge");
+        QCOMPARE(badge->width(), 20);
+        QVERIFY(badge->property("started").toBool());
+        QTest::mouseMove(win_, {600, 400});
+        const QString row = "row-" + current();
+        QTRY_COMPARE(item("barTitle")->x(), 12);
+        const double before = item(row)->height(), bar = item("panelBar")->height();
+        QCOMPARE(bar, 28);
+        QVERIFY(shown("location"));
+        QCOMPARE(item("button-badge")->size(), QSizeF(30, 26));
+        const QColor accent("#ff00aa");
+        const auto pink = [&](const QString& name) {  // 这个元素中有没有用到新的颜色
+            const QImage image = win_->grabWindow();
+            const QRect r = rectOf(name).toRect().intersected(image.rect());
+            for (int y = r.top(); y <= r.bottom(); ++y)
+                for (int x = r.left(); x <= r.right(); ++x)
+                    if (image.pixelColor(x, y) == accent) return true;
+            return false;
+        };
+        QVERIFY(!pink("button-badge"));
+
+        write("styles/main/badge/pink.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='#ff00aa'/></svg>");
+        write("styles/main/badge/style.json", "{ \"icon\": \"pink.svg\", \"options\": { \"size\": 60, \"picture\": \"pink.svg\" } }");
+        QTRY_COMPARE(badge ? badge->width() : 0, 60);
+        QTRY_VERIFY(pink("button-badge") && pink("badgePicture"));
+        QCOMPARE(item("badge"), badge.data());
+        QCOMPARE(badge->property("loads").toInt(), 1);
+
+        write("settings.json", "{ \"styles\": { \"workspaces\": { \"options\": { \"rowHeight\": 54, \"mark\": \"bar\" } },"
+                               " \"toolbar\": { \"options\": { \"location\": false, \"iconSize\": 20 } },"
+                               " \"panel-bar\": { \"options\": { \"height\": 40, \"centered\": true } } } }");
+        QTRY_COMPARE(item(row)->height(), before + 20);
+        QTRY_COMPARE(item("panelBar")->height(), 40);
+        QTRY_VERIFY(item("barTitle")->x() > 100);
+        QCOMPARE(item("mark")->x(), 0);
+        QVERIFY(!shown("location"));
+        QCOMPARE(item("button-badge")->size(), QSizeF(34, 30));
+        QTest::qWait(200);
+        shot("styles");
+        QVERIFY2(problem().isEmpty(), qPrintable(problem()));
+
+        // 图片换了内容，名称不变
+        write("styles/main/badge/pink.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='#00ff00'/></svg>");
+        QTRY_VERIFY(!pink("button-badge") && !pink("badgePicture"));
+
+        QVERIFY(QDir(config() + "/styles/main/badge").removeRecursively());
+        write("settings.json", "{}");
+        QTRY_COMPARE(badge ? badge->width() : 0, 20);
+        QTRY_COMPARE(item(row)->height(), before);
+        QTRY_COMPARE(item("panelBar")->height(), bar);
+        QMetaObject::invokeMethod(badge->parentItem(), "close");
+        QTRY_VERIFY(!item("badge"));
+        QVERIFY(QDir(config() + "/mods/badge").removeRecursively());
+        QTRY_VERIFY(!api()->catalog()->mod("badge"));
+    }
+
     // 示例 layout 的效果跟着它来，跟着它走，不需要安装
     void effects() {
         copyTree(CERDR_EXAMPLES "/layouts/night", "layouts/night");

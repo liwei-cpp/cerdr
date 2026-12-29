@@ -3,5 +3,9 @@
   "title": "面板的标题栏",
   "main": "Main.qml",
   "provides": ["panel.bar"],
-  "scope": "panel"
+  "scope": "panel",
+  "options": {
+    "height": { "type": "int", "default": 28, "min": 24, "max": 60, "description": "标题栏的高度，像素" },
+    "centered": { "type": "bool", "default": false, "description": "只有标题时放在正中" }
+  }
 }

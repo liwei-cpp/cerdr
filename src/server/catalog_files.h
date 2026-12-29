@@ -17,6 +17,7 @@ struct Mod {
     std::string plugin, pluginRevision;  // C++ 部分所在的子目录，没有时为空；其中的文件有变化时随之变化
     std::vector<std::string> provides;
     bool multiple = false, bundled = false;
+    Json options = Json::object();  // 能调整的选项：名称 → 定义，都有 default
     // 至少要多大才好用，决定同时打开几个时怎样排列。按像素，或者按终端的列数和行数，后者不为 0 时优先
     double minWidth = 0, minHeight = 0;
     int minColumns = 0, minRows = 0;
@@ -48,6 +49,13 @@ struct LayoutInfo {
     std::vector<std::string> installed;  // 用到、由用户安装的 mod
 };
 
+// 一个 mod 现在的样子，见 docs/mod-design.md 第 5 节“mod 的样式”
+struct ModStyle {
+    std::string icon, iconRevision;  // 绝对路径，没有时为空；文件的内容可能有变化时，版本随之变化
+    bool ownIcon = false;            // 图标是用户自己选的，不是 mod 或者 layout 的
+    Json options = Json::object();   // 与 Mod::options 相同，另有 value：现在的值，是文件时还有 revision
+};
+
 struct CatalogDirs {
     std::string bundled, config;
 };
@@ -60,6 +68,9 @@ struct CatalogData {
     std::string layoutId;                  // 正在使用的 layout。安全模式下为空，不使用也不保存用户的调整
     std::string layoutFile;                // 它的文件，其中的图标和声音相对于文件所在的目录
     std::string layoutRevision;            // 它是文件夹时，其中的文件有变化时随之变化
+    std::map<std::string, ModStyle> styles;    // 每个 mod 现在的图标和选项
+    Json layoutStyles = Json::object();        // 其中由 layout 和用户为它选用的样式决定的部分，路径是绝对的，另存时使用
+    std::map<std::string, Json> styleFiles;    // 用户为这个 layout 选用的样式，文件 → 内容
     std::vector<LayoutInfo> layouts;       // 可以选用的全部，自带的在前。安全模式下只有自带的
     std::map<std::string, Json> triggerFiles;  // 文件 → 其中有效的规则
     Json triggers = Json::array();         // 合并后的规则，优先的在前

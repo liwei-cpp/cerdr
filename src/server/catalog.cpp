@@ -26,7 +26,7 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
 
     // 预先建立目录，用户放入文件后就能发现
     std::error_code ec;
-    for (const char* d : {"mods", "functions", "layouts", "themes"}) fs::create_directories(fs::path(dirs_.config) / d, ec);
+    for (const char* d : {"mods", "functions", "layouts", "themes", "styles"}) fs::create_directories(fs::path(dirs_.config) / d, ec);
     if (std::ifstream in(stateFile_); in)
         if (const Json j = Json::parse(in, nullptr, false); j.is_object()) {
             for (const Json& id : j.value("installed", Json::array()))
@@ -157,12 +157,15 @@ void Catalog::saveLayout(const Request& r) {
 
 Json Catalog::describe() const {
     Json mods = Json::array(), functions = Json::array(), layout = data_.layout, problems = choices_.problems();
-    for (const Mod& m : data_.mods)
-        mods.push_back({{"id", m.id}, {"title", m.title}, {"icon", m.icon}, {"main", m.main}, {"dir", m.dir},
+    for (const Mod& m : data_.mods) {
+        const ModStyle& s = data_.styles.at(m.id);
+        mods.push_back({{"id", m.id}, {"title", m.title}, {"icon", s.icon}, {"iconRevision", s.iconRevision},
+                        {"options", s.options}, {"main", m.main}, {"dir", m.dir},
                         {"revision", m.revision}, {"scope", m.scope}, {"provides", m.provides},
                         {"multiple", m.multiple}, {"bundled", m.bundled},
                         {"openable", choices_.openable(m)}, {"problem", choices_.problem(m.id)},
                         {"plugin", m.plugin}, {"pluginRevision", m.pluginRevision}});
+    }
     for (const auto& [id, definition] : data_.functions) {
         Json f = definition;
         f["providers"] = Json::array();

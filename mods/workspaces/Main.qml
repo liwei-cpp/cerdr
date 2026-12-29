@@ -28,6 +28,7 @@ Panel {
     }
     readonly property real unit: Cerdr.theme.fontSize / 14  // 行高随字号变化
     readonly property int headerHeight: 30 * unit
+    readonly property int more: options.rowHeight - 34  // 每一项比原来高多少，内容放在中间
     // 有需要处理的，而且现在看不到
     readonly property bool elsewhere: Cerdr.workspaces.waiting.some(
         w => w !== Cerdr.workspaces.current || w.panels.items.some(p => p.urgency > 0 && p.hidden))
@@ -45,7 +46,7 @@ Panel {
         return canBranch(w) ? [newWorktree(w.folder), manage(w.folder)].concat(items) : items
     }
 
-    function rowHeight(w) { return Math.round((w.urgency > 0 ? 72 : detail(w) ? 52 : 34) * unit) }
+    function rowHeight(w) { return Math.round((34 + more + (detail(w) ? 18 : 0) + (w.urgency > 0 ? 20 : 0)) * unit) }
     // 项目的目录名。有同名的项目时加上所在的目录，以便区分
     function projectName(path, all) {
         const short = Cerdr.shortPath(path), parts = short.split("/"), name = parts.pop() || "/"
@@ -54,6 +55,7 @@ Panel {
     }
     // 名字下面的一行：在项目中的位置和分支
     function detail(w) {
+        if (!options.detail) return ""
         const inside = w.folder.startsWith(w.project + "/")
         const place = inside ? w.folder.slice(w.project.length + 1) : w.folder === w.project ? "" : w.folder.split("/").pop()
         const project = w.urgency > 0 ? projectName(w.project, []) : ""
@@ -149,16 +151,21 @@ Panel {
                 }
 
                 Rectangle {
-                    x: 12; y: 14
-                    width: 9; height: 9; radius: 4.5
+                    objectName: "mark"
+                    readonly property bool bar: root.options.mark === "bar"
+                    x: bar ? 0 : 12
+                    y: bar ? 0 : Math.round(title.y + (title.height - height) / 2 + 1)
+                    width: bar ? 4 : 9
+                    height: bar ? row.height : 9
+                    radius: bar ? 0 : 4.5
                     color: root.stateColor(row.workspace.status)
-                    border { width: color.a > 0 ? 0 : 1; color: Cerdr.theme.textDim }
+                    border { width: bar || color.a > 0 ? 0 : 1; color: Cerdr.theme.textDim }
                 }
                 Text {
                     id: title
                     visible: !edit.visible
-                    anchors { left: parent.left; leftMargin: 30; right: status.left; rightMargin: 8 }
-                    y: 6 * root.unit
+                    anchors { left: parent.left; leftMargin: root.options.mark === "bar" ? 14 : 30; right: status.left; rightMargin: 8 }
+                    y: (6 + root.more / 2) * root.unit
                     height: 22 * root.unit
                     verticalAlignment: Text.AlignVCenter
                     font.pixelSize: Cerdr.theme.fontSize
@@ -202,8 +209,9 @@ Panel {
                     }
                 }
                 Text {
-                    anchors { left: title.left; right: parent.right; rightMargin: 12 }
-                    y: 28 * root.unit
+                    id: about
+                    visible: text !== ""
+                    anchors { left: title.left; right: parent.right; rightMargin: 12; top: title.bottom }
                     height: 18 * root.unit
                     text: root.detail(row.workspace)
                     textFormat: Text.PlainText
@@ -213,8 +221,7 @@ Panel {
                 }
                 Text {
                     visible: row.waiting
-                    anchors { left: title.left; right: parent.right; rightMargin: 12 }
-                    y: 47 * root.unit
+                    anchors { left: title.left; right: parent.right; rightMargin: 12; top: about.visible ? about.bottom : title.bottom; topMargin: 1 }
                     height: 18 * root.unit
                     text: row.workspace.status.text
                     textFormat: Text.PlainText

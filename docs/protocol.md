@@ -200,12 +200,12 @@
 
 `catalog.get` 的结果和 `catalog.changed` 事件内容相同：
 
-- `mods`：`id`、`title`、`icon`、`main`、`dir`、`scope`、`provides`、`multiple`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开）、`problem`（打不开或者已经停用的原因，能用时为空，窗口不加载这样的 mod）、`plugin`（C++ 部分所在的子目录，没有时为空），以及 `revision` 和 `pluginRevision`，文件或者 C++ 部分有变化时随之变化。
+- `mods`：`id`、`title`、`icon`（绝对路径，没有时为空，已经是 layout 和用户选用的）、`iconRevision`（图标的内容可能有变化时随之变化）、`options`（能调整的选项，内容与 `mod.json` 中相同，另有 `value`：现在的值；是文件时为绝对路径，并有 `revision`）、`main`、`dir`、`scope`、`provides`、`multiple`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开）、`problem`（打不开或者已经停用的原因，能用时为空，窗口不加载这样的 mod）、`plugin`（C++ 部分所在的子目录，没有时为空），以及 `revision` 和 `pluginRevision`，文件或者 C++ 部分有变化时随之变化。
 - `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前；`pinned`：固定使用的 mod，没有时为空，可能已经卸载。
 - `layout`、`settings`：文件的内容，只包括认识的字段，layout 没有写的部分用自带的 `main` 的。没有工具栏的 layout 会补上；`layout.window` 换成整个窗口共用的面板 `panels`，每一项有 `function`、`mod`（由哪个 mod 显示，没有时为空；layout 指定的 mod 没有安装时仍是它的名称）和 `input`，以及切分树 `tree`，其中的面板用在 `panels` 中的次序表示，例如 `"0"`；`layout.bar` 是显示面板标题栏的 mod，`layout.effects` 是依次画在每个面板上层的效果，都已经去掉不能用的；`layout.images` 中的 `window` 和 `workspace` 是整个窗口和整个工作区后面的图片，各有 `path`（绝对路径）和 `fit`（`cover`、`contain`、`stretch` 或 `tile`），没有时为空对象；`layout.revision`：它是文件夹时，其中的文件有变化时随之变化；效果也列在 `mods` 中，`scope` 为 `effect`，`id` 是 `<layout>/<文件>`，像 mod 一样加载和报告，但不能打开；`layout.id` 是它的名称，安全模式下为空；`layout.adjusted`：用户调整过，`layout.window` 已经是调整后的；`layout.asks`：它缺少 mod，还没有问过用户要不要安装；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
 - `layouts`：可以选用的全部 layout，自带的在前，安全模式下只有自带的。每项有 `id`、`title`、`problem`（不能使用的原因，能用时为空）和 `missing`：用到但没有安装的 mod，每项有 `mod`、`from`（从哪里取得，layout 没有写时为空）和 `places`：用在哪里，每项有 `part`（`window`、`workspace`、`panel` 或 `toolbar`）和 `instead`（没有安装时由哪个 mod 代替，是它的 `title`，没有时为空）。
 - `theme`：合并并推算以后的主题，有全部的颜色（`#rrggbb` 或 `#rrggbbaa`）、字体，以及面板的间距 `gap` 和圆角 `radius`（像素），窗口直接使用。`dark`：背景是深色的；`terminalCursor` 和 `terminalColors` 可能没有，表示与文字相同和使用终端库自带的。
-- `toolbar`：按钮，每项有 `mod`、`function`（layout 按功能指定时）和 `icon`（layout 指定的图标，绝对路径，可能为空）。先是 layout 指定的，然后是最近使用的三个。
+- `toolbar`：按钮，每项有 `mod`、`function`（layout 按功能指定时）和 `icon`（layout 为这个按钮指定的图标，绝对路径，为空时用 mod 的）。先是 layout 指定的，然后是最近使用的三个。
 - `triggers`：合并后的触发规则，每项有 `on`、`call`、`input`、`match`，优先的在前。每个快捷键只有一条。
 - `problems`：打不开的 mod，文件中的错误和写错的字段，以及不能播放声音的原因，供用户查看。有错误的文件继续使用上一个可用版本。
 - `safe`：是否处于安全模式。

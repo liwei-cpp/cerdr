@@ -1,4 +1,4 @@
-// 功能定义中的输入和输出：检查定义本身，以及按定义检查内容。格式见 docs/mod-design.md 第 3 节。
+// 功能定义中的输入和输出，以及 mod 的选项：检查定义本身，以及按定义检查内容。格式见 docs/mod-design.md 第 3 节。
 #pragma once
 #include <string>
 

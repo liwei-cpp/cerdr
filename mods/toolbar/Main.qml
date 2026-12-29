@@ -29,8 +29,8 @@ Panel {
         property bool open: false
         signal pressed
 
-        width: 30
-        height: 26
+        width: root.options.iconSize + 14
+        height: root.options.iconSize + 10
         radius: 4
         color: open ? Cerdr.theme.accentBackground : area.hovered ? Cerdr.theme.raised : "transparent"
         HoverHandler {
@@ -42,6 +42,8 @@ Panel {
         TapHandler { onTapped: button.pressed() }
         Icon {
             anchors.centerIn: parent
+            width: root.options.iconSize
+            height: width
             source: button.icon
         }
         Text {
@@ -57,6 +59,8 @@ Panel {
     property var pointed: null  // 鼠标所在的按钮
 
     Text {
+        objectName: "location"
+        visible: root.options.location
         anchors { left: parent.left; leftMargin: 12; right: note.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
         text: !root.workspace ? ""
               : [root.workspace.label, Cerdr.shortPath(root.workspace.folder), root.workspace.branch].filter(s => s).join("  ·  ")

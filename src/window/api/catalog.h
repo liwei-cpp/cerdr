@@ -17,6 +17,7 @@ struct ModInfo {
     bool openable = false, multiple = false, bundled = false;
     QString problem;                 // 已经发现它不能用，是原因
     QString plugin, pluginRevision;  // C++ 部分所在的子目录和版本，没有时为空
+    QVariantMap options;             // 选项现在的值，文件是网址
 };
 
 struct FunctionInfo {

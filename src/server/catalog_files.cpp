@@ -92,6 +92,22 @@ std::string keyName(const std::string& written) {
     return name + key;
 }
 
+// mod 的选项的定义有错误时返回说明
+std::string optionsProblem(const Json& options) {
+    if (const std::string wrong = fieldsProblem(options); !wrong.empty()) return wrong;
+    for (const auto& [name, option] : options.items()) {
+        if (!option.contains("default")) return name + " 缺少 default";
+        const std::string type = text(option, "type");
+        if (type == "path" && option["default"] == "") continue;  // 默认没有
+        try {
+            checkedFields(options, {{name, option["default"]}});
+        } catch (const std::invalid_argument& e) {
+            return std::string("default：") + e.what();
+        }
+    }
+    return {};
+}
+
 class Reader {
 public:
     Reader(const CatalogData& previous, CatalogData& out) : old_(previous), out_(out) {}
@@ -162,6 +178,8 @@ public:
             check(m.scope, {"workspace", "window", "panel"}, "scope");
             m.provides = j.value("provides", std::vector<std::string>{});
             m.multiple = flag(j, "multiple");
+            m.options = j.value("options", Json::object());
+            if (const std::string wrong = optionsProblem(m.options); !wrong.empty()) throw FormatError("options 中的 " + wrong);
             const Json& least = j["minimum"];
             m.minWidth = real(least, "width", 0);
             m.minHeight = real(least, "height", 0);
@@ -286,6 +304,85 @@ public:
         for (const char* layer : {"row", "column"})
             if (const auto it = node.find(layer); it != node.end())
                 for (const Json& child : *it) images(child);
+    }
+
+    // 每个 mod 的图标和选项。依次看 mod 自己的，layout，用户为这个 layout 选用的，用户的设置，后面的优先。
+    // own 是用户选用的样式所在的目录，安全模式下为空
+    void styles(const fs::path& own, const fs::path& settings) {
+        for (const Mod& m : out_.mods) {
+            ModStyle& s = out_.styles[m.id];
+            if (!m.icon.empty()) s.icon = (fs::path(m.dir) / m.icon).string();
+            s.iconRevision = m.revision;
+            s.options = m.options;
+            for (Json& option : s.options) option["value"] = option["default"];
+        }
+        const auto each = [&](const fs::path& file, const Json& from, const std::string& revision, bool byUser, Json* kept) {
+            for (const auto& [id, style] : from.items()) this->style(file, "styles：" + id + "：", id, style, revision, byUser, kept);
+        };
+        each(out_.layoutFile, out_.layout.value("styles", Json::object()), out_.layoutRevision, false, &out_.layoutStyles);
+        if (own.empty()) return;
+        watch(own);
+        for (const fs::path& p : list(own / out_.layoutId)) {
+            std::error_code ec;
+            const fs::path file = p / "style.json";
+            if (!fs::is_directory(p, ec)) continue;
+            const std::string revision = watchTree(p);
+            if (!fs::exists(file, ec)) continue;
+            Json& style = out_.styleFiles[file.string()];
+            try {
+                style = known(ConfigFile::Style, file, readJson(file));
+            } catch (const std::exception& e) {
+                problem(file, e.what());
+                const auto before = old_.styleFiles.find(file.string());
+                style = before != old_.styleFiles.end() ? before->second : Json::object();
+            }
+            this->style(file, "", p.filename().string(), style, revision, true, &out_.layoutStyles);
+        }
+        each(settings, out_.settings.value("styles", Json::object()), "", true, nullptr);
+    }
+
+    // file 中为名为 id 的 mod 写的样式，改变前面决定的。where 说明在文件的什么地方；kept 记下有效的部分
+    void style(const fs::path& file, const std::string& where, const std::string& id, const Json& given,
+               const std::string& revision, bool byUser, Json* kept) {
+        const auto place = [&](const Json& path) {
+            const fs::path p = (file.parent_path() / expandHome(path.get<std::string>())).lexically_normal();
+            std::error_code ec;
+            if (!fs::is_regular_file(p, ec)) throw FormatError("找不到文件 " + path.get<std::string>());
+            return p.string();
+        };
+        const Mod* m = out_.mod(id);
+        if (!m) {  // 先留着，装上以后生效
+            std::vector<std::string> ids;
+            for (const Mod& one : out_.mods) ids.push_back(one.id);
+            if (const std::string near = nearName(id, ids); !near.empty() && !std::ranges::count(out_.installed, id))
+                problem(file, "styles：没有安装 " + id + "，是不是 " + near);
+            if (kept) (*kept)[id].update(given);
+            return;
+        }
+        ModStyle& s = out_.styles[id];
+        const auto attempt = [&](const std::string& name, const auto& change) {
+            try {
+                change();
+            } catch (const std::exception& e) {
+                problem(file, where + name + e.what());
+            }
+        };
+        if (given.contains("icon"))
+            attempt("icon：", [&] {
+                s.icon = place(given["icon"]);
+                s.iconRevision = revision;
+                s.ownIcon = byUser;
+                if (kept) (*kept)[id]["icon"] = s.icon;
+            });
+        for (const auto& [name, v] : given.value("options", Json::object()).items())
+            attempt("options：", [&, &name = name, &v = v] {
+                if (m->options.empty()) throw FormatError("“" + m->title + "”没有可以调整的选项");
+                const bool isFile = m->options.contains(name) && text(m->options[name], "type") == "path" && v.is_string();
+                const Json value = checkedFields(m->options, {{name, isFile ? Json(place(v)) : v}}).at(name);
+                s.options[name]["value"] = value;
+                if (isFile) s.options[name]["revision"] = revision;
+                if (kept) (*kept)[id]["options"][name] = value;
+            });
     }
 
     // 正在使用的 layout 的效果。roots 是存放 layout 的目录：效果必须在其中某个 layout 的文件夹里，
@@ -630,6 +727,7 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     }
     read.effects({bundled / "layouts", config / "layouts"});
     for (const char* part : {"window", "workspace"}) read.images(out.layout[part]);
+    read.styles(safe ? fs::path() : config / "styles", config / "settings.json");
     if (safe) {
         out.layoutId.clear();
         for (LayoutInfo& l : out.layouts) l.missing.clear();

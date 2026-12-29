@@ -53,7 +53,27 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 | `area` | 建议的位置，由 layout 和用户最终决定：`left`、`main`、`right`（默认）、`top`、`bottom` |
 | `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份；`panel`：每个面板各有一份，只用于标题栏，见下文 |
 | `multiple` | `true` 表示同一个工作区中可以打开多个 |
+| `options` | layout 和用户能调整哪些地方，见下文“选项” |
 | `minimum` | 至少要多大才好用，同时打开几个时据此决定左右、上下或标签页，例如 `{ "width": 500, "height": 300 }`，默认 320 × 240；显示终端的可以写 `{ "columns": 80, "rows": 12 }` |
+
+### 选项
+
+让 layout 和用户不改代码就能调整样子。没有写在这里的就不能调，因此不必担心影响功能：
+
+```json
+"options": {
+  "rowHeight": { "type": "int", "default": 34, "min": 26, "max": 80, "description": "每一项的高度，像素" },
+  "mark": { "type": "string", "default": "dot", "values": ["dot", "bar"], "description": "状态用圆点还是左边的竖条表示" },
+  "picture": { "type": "path", "default": "", "description": "显示在最上面的图片" }
+}
+```
+
+- 在 QML 中用 `root.options.rowHeight` 读取，`root` 是 `Panel`。写成绑定就会立即跟着变，不会重新加载 mod。
+- 类型有 `string`、`int`、`number`、`bool`、`color` 和 `path`。每一项都要有 `default`；`description` 给填写的人看，AI 生成样式时也靠它了解用途。数字可以限定 `min` 和 `max`，文字可以用 `values` 列出能用的几种。
+- `path` 是文件，例如图片，可以直接用作 `Image` 或者 `Icon` 的 `source`；`default` 为空表示没有。
+- 颜色和字体不必做成选项，使用 `Cerdr.theme` 就会跟着变。
+
+怎样填写见下文“图标和选项”。
 
 一个 mod 可以提供多个功能，但每次只做被调用的那一个，不要顺便做别的。例如 `diff.view` 只查看改动和写意见，不修改文件；`edit.confirm` 只同意，或者拒绝并写意见。用户想修改时另外打开文件，算一次独立的 `text.edit`：用 `Cerdr.trigger("click.path", { path, line })`，由 cerdr 选择能打开它的 mod。这是约定，cerdr 不检查。
 
@@ -112,6 +132,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 |---|---|
 | `input` | 打开时传入的内容，总是一个对象。创建时已经就绪；再次打开时变化，用 `onInputChanged` 处理 |
 | `title` | 显示在列表等处的名称，例如文件名。不设置时使用 mod 的名称 |
+| `options` | 选项现在的值，见上文“选项” |
 | `background` | 整个面板的底色，由 cerdr 画，不设置时是 `Cerdr.theme.background`。不要自己画一个铺满的矩形：底色可能是透明的，叠两层会不一样，也会盖住 layout 的背景图片 |
 | `workspace` | 所属的工作区。`scope` 为 `window` 时为空，应使用 `Cerdr.workspaces.current` |
 | `focusItem` | 得到键盘焦点时由哪个元素接收输入。不设置表示不需要键盘，点击后焦点回到原处 |
@@ -177,6 +198,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `newMenu` | 新建菜单中的各项，每项有 `title`，以及 `command`（在终端里运行）或 `mod`（以它为主体），还可以写 `input` |
 | `worktreeFolder` | 在哪里新建 git worktree，默认 `~/.local/share/cerdr/worktrees` |
 | `theme` | 使用哪个主题，见下文。layout 中也能写，用户的设置优先 |
+| `styles` | 各个 mod 的图标和选项，用于所有的 layout，见下文 |
 | `sounds` | agent 做完（`done`）、等用户处理（`blocked`）、出错（`error`）和普通的通知（`notice`）时的声音。每一项是声音文件、`true`（自带的）或 `false`（不播放）；`"sounds": false` 全部关闭。layout 中也能写，用户的设置优先 |
 
 ### 主题
@@ -214,6 +236,29 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 ```
 
 地址是 git 仓库，可以是 `https://`、`ssh://`、`git@` 或本机的目录；`#` 后面是仓库中的子目录，一个仓库可以放几个 mod。其中应当有 `mod.json`，`id` 与这里的名称相同。
+
+### 图标和选项
+
+给用到的 mod 换图标，填写它们的选项。名称是 mod 的 `id`，能填哪些看它的 `mod.json`：
+
+```json
+"styles": {
+  "workspaces": { "options": { "rowHeight": 40, "mark": "bar" } },
+  "review": { "icon": "review.svg" }
+}
+```
+
+- 图标和类型是 `path` 的选项写文件的路径，从 `layout.json` 所在的地方算起。图标建议用 SVG，颜色写作 `currentColor`。
+- mod 没有安装时先留着，装上以后生效。写错的在窗口底部说明，改用 mod 自己的。
+- 自带的 mod 有这些选项：`workspaces`（列表）的 `rowHeight`、`detail`、`mark`，`toolbar`（工具栏）的 `location`、`iconSize`，`panel-bar`（标题栏）的 `height`、`centered`。
+
+用户也能填写，格式相同。写在 `settings.json` 的 `styles` 中时用于所有的 layout；只用于某一个 layout 时，写在 `~/.config/cerdr/styles/<layout>/<mod>/style.json`，内容只有这个 mod 的部分，图片放在旁边，删除这个文件夹就恢复：
+
+```json
+{ "icon": "review.svg", "options": {} }
+```
+
+逐项决定，优先的次序是：`settings.json`，用户为这个 layout 写的，layout，`mod.json`。
 
 ### 背景图片
 

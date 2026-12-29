@@ -190,6 +190,7 @@ Json Choices::layout() const {
         for (Json& e : all["panel"])  // 与图标相同
             if (const std::string effect = text(e, "effect"); !effect.empty()) e["effect"] = data_.besideLayout(effect);
     }
+    if (!data_.layoutStyles.empty()) all["styles"] = data_.layoutStyles;
     for (const char* same : {"theme", "mods"})
         if (const auto it = data_.layout.find(same); it != data_.layout.end()) all[same] = *it;
     if (const auto it = data_.layout.find("sounds"); it != data_.layout.end()) {
@@ -286,7 +287,7 @@ Json Choices::toolbar() const {
         for (const Json& e : *it) {
             const Mod* m = chosen(e);
             if (!m || !shown.insert(m->id).second) continue;
-            const std::string icon = text(e, "icon");
+            const std::string icon = data_.styles.at(m->id).ownIcon ? "" : text(e, "icon");  // 用户自己选的优先
             buttons.push_back({{"mod", m->id}, {"function", text(e, "function")},
                                {"icon", icon.empty() ? "" : data_.besideLayout(icon)}});
         }

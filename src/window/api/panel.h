@@ -18,6 +18,9 @@ class Panel : public QQuickItem {
     QML_ELEMENT
     // 打开时传入的内容，创建时已经就绪，之后可能变化；没有时为空对象
     Q_PROPERTY(QVariantMap input READ input NOTIFY inputChanged)
+    // mod.json 中 options 的每一项现在的值，由 mod、layout 和用户决定。创建时已经就绪，改变时不重新加载。
+    // 类型是 path 的可以直接用作图片的 source，没有时为空
+    Q_PROPERTY(QVariantMap options READ options NOTIFY optionsChanged)
     // 第几次被要求打开。再次打开时加一，即使 input 没有变化；重新打开窗口时不变。
     // 把处理过的记在 savedState 中，就能知道有没有还没处理的，例如窗口关着时 agent 要求打开的
     Q_PROPERTY(int requests READ requests NOTIFY requestsChanged)
@@ -72,6 +75,12 @@ public:
 
     QString mod;  // 由哪个 mod 显示，只供 C++ 使用
 
+    QVariantMap options() const { return options_; }
+    void setOptions(const QVariantMap& v) {
+        if (v == options_) return;
+        options_ = v;
+        emit optionsChanged();
+    }
     QVariantMap input() const { return input_; }
     void setInput(const QVariantMap& v) {
         if (v == input_) return;
@@ -119,6 +128,7 @@ signals:
     void fileChanged(const QString& path);
     void watchedFilesChanged();
     void inputChanged();
+    void optionsChanged();
     void requestsChanged();
     void focusItemChanged();
     void titleChanged();
@@ -140,7 +150,7 @@ private:
     // 与 request 相同，结果交给 mod。面板关闭后不再调用
     void ask(const QString& method, QJsonObject params, const QJSValue& done);
 
-    QVariantMap input_;
+    QVariantMap input_, options_;
     int requests_ = 0;
     QPointer<WorkspaceInfo> workspace_;
     QPointer<PanelInfo> target_;

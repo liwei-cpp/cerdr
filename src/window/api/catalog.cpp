@@ -14,17 +14,38 @@ void Catalog::load(bool safe) {
     });
 }
 
+namespace {
+
+// revision 变化后地址不同，这样会重新读取
+QUrl fileUrl(const QString& path, const QString& revision) {
+    if (path.isEmpty()) return {};
+    QUrl url = QUrl::fromLocalFile(path);
+    if (!revision.isEmpty()) url.setQuery(revision);
+    return url;
+}
+
+QVariantMap valuesOf(const QJsonObject& options) {
+    QVariantMap all;
+    for (auto it = options.begin(); it != options.end(); ++it) {
+        const QJsonObject o = it->toObject();
+        all[it.key()] = o["type"] == "path" ? QVariant(fileUrl(o["value"].toString(), o["revision"].toString())) : o["value"].toVariant();
+    }
+    return all;
+}
+
+}  // namespace
+
 void Catalog::apply(const QJsonObject& m) {
     QHash<QString, ModInfo> mods;
     bool replaced = false;
     openable_.clear();
     for (const auto& v : m["mods"].toArray()) {
         const QJsonObject o = v.toObject();
-        const QString dir = o["dir"].toString() + '/', icon = o["icon"].toString();
+        const QString dir = o["dir"].toString() + '/', iconRevision = o["iconRevision"].toString();
         ModInfo i{o["id"].toString(), o["title"].toString(), o["revision"].toString(),
-                  QUrl::fromLocalFile(dir + o["main"].toString()), icon.isEmpty() ? QUrl() : QUrl::fromLocalFile(dir + icon),
+                  QUrl::fromLocalFile(dir + o["main"].toString()), fileUrl(o["icon"].toString(), iconRevision),
                   o["openable"].toBool(), o["multiple"].toBool(), o["bundled"].toBool(), o["problem"].toString(),
-                  o["plugin"].toString(), o["pluginRevision"].toString()};
+                  o["plugin"].toString(), o["pluginRevision"].toString(), valuesOf(o["options"].toObject())};
         if (i.openable) openable_.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"icon", i.icon}, {"multiple", i.multiple},
                                                   {"scope", o["scope"].toString()}});
         const ModInfo* before = mod(i.id);
@@ -39,7 +60,7 @@ void Catalog::apply(const QJsonObject& m) {
         const ModInfo* i = mod(o["mod"].toString());
         const QString icon = o["icon"].toString();
         if (i) toolbar_.append(QVariantMap{{"mod", i->id}, {"function", o["function"]}, {"title", i->title}, {"multiple", i->multiple},
-                                           {"icon", icon.isEmpty() ? i->icon : QUrl::fromLocalFile(icon)}});
+                                           {"icon", icon.isEmpty() ? i->icon : fileUrl(icon, m["layout"]["revision"].toString())}});
     }
     functions_.clear();
     for (const auto& v : m["functions"].toArray()) {
