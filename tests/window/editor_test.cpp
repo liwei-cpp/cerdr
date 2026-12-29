@@ -553,6 +553,41 @@ private slots:
         QTRY_COMPARE(line(), 42);
         QCOMPARE(title(), path("src/server/main.cpp"));
 
+        // 完整的路径：项目以外的文件，先选中目录，再输入文件名和行号
+        const QString other = dir_.path() + "/其它 目录/$(x)";
+        QVERIFY(QDir().mkpath(other));
+        for (const char* name : {"a.txt", "a.txt.old", ".hidden"}) {
+            QFile f(other + '/' + name);
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(lines) > 0);
+        }
+        QTest::keyClick(win_, Qt::Key_O, kCtrlShift);
+        QTRY_VERIFY(finder());
+        QTRY_COMPARE(found().size(), 6);
+        item("fileFilter")->setProperty("text", dir_.path() + "/其它");
+        QTRY_COMPARE(found(), QStringList({"0 " + dir_.path() + "/其它 目录/"}));
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(found(), QStringList({"0 " + other + "/"}));
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(found(), QStringList({"0 " + other + "/a.txt", "1 " + other + "/a.txt.old"}));
+        shot("finder-path");
+        keys("a.txt:7");
+        QTRY_COMPARE(found().size(), 2);
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_VERIFY(!item("fileFinder"));
+        QTRY_COMPARE(title(), other + "/a.txt");
+        QTRY_COMPARE(line(), 7);
+        // 没有这样的路径时，仍按名称的一部分查找
+        QTest::keyClick(win_, Qt::Key_O, kCtrlShift);
+        QTRY_VERIFY(finder());
+        item("fileFilter")->setProperty("text", "/server/");
+        QTRY_COMPARE(found(), QStringList({"0 src/server/main.cpp"}));
+        QTest::qWait(300);
+        QCOMPARE(found().size(), 1);
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(title(), path("src/server/main.cpp"));
+        QTRY_COMPARE(tabs().size(), 2);
+        QTRY_COMPARE(shown(), QString(lines));
+
         // 在编辑器中按 Ctrl+P，查找的是工作区所在的项目；用鼠标选择。取消后回到编辑器
         click("editorPage");
         QTRY_VERIFY(ask("document.hasFocus()").toBool());
@@ -565,7 +600,7 @@ private slots:
         QTRY_VERIFY(finder() && item("found-docs/说明 一.md"));
         click("found-docs/说明 一.md");
         QTRY_COMPARE(title(), "说明 一.md");  // 工作区在 docs 目录
-        QTRY_COMPARE(tabs().size(), 2);
+        QTRY_COMPARE(tabs().size(), 3);
 
         // 不在 git 仓库中的目录，不列出隐藏的；目录不存在时说明原因
         const QString plain = QFileInfo(dir_.path()).canonicalFilePath() + "/plain";

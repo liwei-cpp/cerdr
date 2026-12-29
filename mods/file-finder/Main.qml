@@ -3,7 +3,7 @@ import Cerdr
 import "files.js" as Files
 
 // 按名称打开文件：列出当前项目中的文件，输入名称的一部分，上下键选择，回车打开。
-// 由哪个 mod 打开，与在终端里点击这个文件相同。
+// 也可以输入以 / 或 ~/ 开头的完整路径，用来打开项目以外的文件。由哪个 mod 打开，与在终端里点击这个文件相同。
 Panel {
     id: root
     objectName: "fileFinder"
@@ -15,7 +15,9 @@ Panel {
     property string note: ""     // 为什么没有全部列出
     readonly property var wanted: Files.read(field.text)
     readonly property var result: Files.search(files, wanted.words, 100)
-    readonly property var found: result.found
+    property var near: []        // 写的是完整的路径时，以它开头的文件和目录
+    readonly property bool byPath: near.length > 0
+    readonly property var found: byPath ? near : result.found
     property int selected: 0
 
     focusItem: field
@@ -36,6 +38,17 @@ Panel {
         })
     }
 
+    readonly property string typed: wanted.path
+    onTypedChanged: typed ? look.restart() : near = []
+    Timer {
+        id: look
+        interval: 50
+        onTriggered: {
+            const path = root.typed
+            root.exec(Files.near(path), r => { if (path === root.typed) root.near = r.error ? [] : Files.parseNear(r.out) })
+        }
+    }
+
     function move(step) {
         if (found.length === 0) return
         selected = Math.max(0, Math.min(found.length - 1, selected + step))
@@ -45,8 +58,13 @@ Panel {
         const file = found[index]
         if (!file) return
         const line = wanted.line
+        if (file.path.endsWith("/")) {  // 目录：补全，接着输入
+            field.text = field.text.slice(0, field.text.lastIndexOf("/") + 1) + file.path.slice(file.name)
+            return
+        }
+        const path = byPath ? file.path : (project === "/" ? "" : project) + "/" + file.path
         close()
-        Cerdr.trigger("click.path", { path: (project === "/" ? "" : project) + "/" + file.path, line: line })
+        Cerdr.trigger("click.path", { path: path, line: line })
     }
 
     PopupBox {
@@ -61,7 +79,7 @@ Panel {
             objectName: "fileFilter"
             width: parent.width
             padding: 12
-            hint: qsTr("文件名的一部分，后面可以写行号，例如 main.cpp:20")
+            hint: qsTr("文件名的一部分，或者完整的路径，后面可以写行号，例如 main.cpp:20")
             Keys.onUpPressed: root.move(-1)
             Keys.onDownPressed: root.move(1)
             Keys.onPressed: e => {
@@ -121,7 +139,7 @@ Panel {
                 }
                 Text {
                     anchors { left: name.right; leftMargin: 10; right: change.left; rightMargin: 10; baseline: name.baseline }
-                    text: row.modelData.path.slice(0, Math.max(0, row.modelData.name - 1))
+                    text: Cerdr.shortPath(row.modelData.path.slice(0, Math.max(0, row.modelData.name - 1)))
                     textFormat: Text.PlainText
                     elide: Text.ElideMiddle
                     color: Cerdr.theme.textDim
@@ -139,7 +157,7 @@ Panel {
         }
         Text {
             objectName: "findingIn"
-            visible: root.project !== ""
+            visible: root.project !== "" && !root.byPath
             width: parent.width
             leftPadding: 12
             topPadding: 8

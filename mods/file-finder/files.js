@@ -48,10 +48,28 @@ function parse(out) {
     return { root: out.slice(0, start - 1), files }
 }
 
-// 输入的内容：用空格分开的几部分都要符合。末尾可以写行号，例如 main.cpp:20
+// 以 $1 开头的文件和目录，目录以 / 结尾，最多 100 个。~/ 是运行命令的机器上的用户目录
+const nearScript = `
+case $1 in "~/"*) at=$HOME/\${1#??} ;; *) at=$1 ;; esac
+n=0
+for f in "$at"*
+do
+    if [ -d "$f" ]; then printf '%s/\\0' "$f"; elif [ -f "$f" ]; then printf '%s\\0' "$f"; else continue; fi
+    n=$((n + 1)); [ $n -lt 100 ] || break
+done
+`
+function near(path) { return { argv: ["sh", "-c", nearScript, "sh", path], timeout: 5000 } }
+// 格式与 parse 中的每个文件相同，path 是绝对路径。完全相同的排在前面，它总是最短的
+function parseNear(out) {
+    return out.split("\0").slice(0, -1).map(path => ({ path, change: "", name: path.lastIndexOf("/", path.length - 2) + 1 }))
+        .sort((a, b) => a.path.length - b.path.length || (a.path < b.path ? -1 : 1))
+}
+
+// 输入的内容：用空格分开的几部分都要符合。末尾可以写行号，例如 main.cpp:20。path：写的是完整的路径，否则为空
 function read(text) {
     const m = /^(.*?)(?::(\d*)(?::\d*)?)?$/.exec(text.trim())
-    return { words: m[1].toLowerCase().split(/\s+/).filter(w => w !== ""), line: Number(m[2] || 0) }
+    return { words: m[1].toLowerCase().split(/\s+/).filter(w => w !== ""), line: Number(m[2] || 0),
+             path: /^~?\//.test(m[1]) ? m[1] : "" }
 }
 
 // 与 word 有多符合，越大越好，不符合时为 -1。连在一起的比分散的好，在文件名中的比在目录中的好
