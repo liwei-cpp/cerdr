@@ -144,21 +144,29 @@ int confirm(const std::vector<std::string>& args, const SendRequest& request) {
     return 0;
 }
 
-// 正在使用的 layout 中，各个 mod 用的样式和写错的地方
+// 一个 layout 中各个 mod 用的样式和写错的地方，默认是正在使用的 layout
 int styles(const std::vector<std::string>& args, const SendRequest& request) {
-    if (!args.empty() && (args.size() != 2 || args[0] != "reset")) throw UsageError("用法：cerdr styles [reset <mod>]");
-    if (!args.empty()) {
-        request("style.reset", {{"mod", args[1]}});
+    const bool reset = !args.empty() && args[0] == "reset";
+    if (args.size() > (reset ? 3 : 1) || (reset && args.size() < 2)) throw UsageError("用法：cerdr styles [<layout>]，或者 cerdr styles reset <mod> [<layout>]");
+    Json of = Json::object();
+    if (args.size() == (reset ? 3 : 1)) of["layout"] = args.back();
+    if (reset) {
+        of["mod"] = args[1];
+        request("style.reset", of);
         std::printf("已经收起来，可以在 cerdr 的样式列表中换回去\n");
         return 0;
     }
-    const Json r = request("style.check", Json::object());
-    std::printf("layout：%s（%s）\n", r.value("layout", "").c_str(), r.value("folder", "").c_str());
+    const Json r = request("style.check", of);
+    const std::string layout = r.value("layout", ""), current = r.value("current", layout);
+    std::printf("layout：%s（%s）\n", layout.c_str(), r.value("folder", "").c_str());
+    if (layout != current) std::printf("用户现在用的是 %s，切换到 %s 以后才能看到这些样式\n", current.c_str(), layout.c_str());
     const std::map<std::string, std::string> from{{"layout", "layout 自带"}, {"user", "用户选用"}, {"settings", "写在 settings.json"}};
     for (const Json& m : r["mods"]) {
-        std::printf("%s\t%s\t图标 %s", m.value("id", "").c_str(), from.at(m.value("from", "")).c_str(), m.value("icon", "").c_str());
+        std::printf("%s\t%s", m.value("id", "").c_str(), from.at(m.value("from", "")).c_str());
+        if (const std::string icon = m.value("icon", ""); !icon.empty()) std::printf("\t图标 %s", icon.c_str());
         for (const auto& [name, v] : m["options"].items()) std::printf("\t%s=%s", name.c_str(), v.dump().c_str());
         std::printf("\n");
+        for (const auto& [name, v] : m["parts"].items()) std::printf("\t%s %s\n", name.c_str(), v.dump().c_str());
     }
     for (const Json& p : r["problems"]) std::printf("有问题：%s\n", p.get<std::string>().c_str());
     if (r["problems"].empty()) std::printf("没有问题\n");

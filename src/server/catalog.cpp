@@ -159,15 +159,18 @@ void Catalog::saveLayout(const Request& r) {
 
 Json Catalog::describe() const {
     Json mods = Json::array(), functions = Json::array(), layout = data_.layout, problems = choices_.problems();
+    const auto earlier = [](const ModStyle& s) {
+        Json all = Json::array();
+        for (const auto& e : s.earlier) all.push_back({{"version", e.version}, {"icon", e.icon}});
+        return all;
+    };
     for (const Mod& m : data_.mods) {
         const ModStyle& s = data_.styles.at(m.id);
-        Json earlier = Json::array();
-        for (const auto& e : s.earlier) earlier.push_back({{"version", e.version}, {"icon", e.icon}});
         const bool openable = choices_.openable(m);
         mods.push_back({{"id", m.id}, {"title", m.title}, {"icon", s.icon}, {"iconRevision", s.iconRevision},
-                        {"options", s.options}, {"parts", s.parts},
+                        {"options", s.options}, {"parts", s.looks},
                         {"adjustable", openable || !m.options.empty() || !m.parts.empty()}, {"style", s.from},
-                        {"earlier", earlier}, {"main", m.main}, {"dir", m.dir},
+                        {"earlier", earlier(s)}, {"main", m.main}, {"dir", m.dir},
                         {"revision", m.revision}, {"scope", m.scope}, {"provides", m.provides},
                         {"multiple", m.multiple}, {"bundled", m.bundled},
                         {"openable", openable}, {"problem", choices_.problem(m.id)},
@@ -207,8 +210,10 @@ Json Catalog::describe() const {
     }
     for (const auto& p : data_.problems) problems.push_back(p);
     for (const auto& [about, what] : warnings_) problems.push_back(what);
-    return {{"mods", mods}, {"controls", {{"parts", data_.styles.at(CatalogData::kControls).parts}}}, {"functions", functions}, {"layout", layout}, {"layouts", layouts}, {"toolbar", choices_.toolbar()},
-            {"triggers", data_.triggers}, {"settings", data_.settings}, {"theme", data_.theme}, {"problems", problems}, {"safe", safe_}};
+    const ModStyle& s = data_.styles.at(CatalogData::kControls);
+    const Json controls{{"id", CatalogData::kControls}, {"title", data_.controls.title}, {"parts", s.looks}, {"style", s.from}, {"earlier", earlier(s)}};
+    return {{"mods", mods}, {"controls", controls}, {"functions", functions}, {"layout", layout}, {"layouts", layouts},
+            {"toolbar", choices_.toolbar()}, {"triggers", data_.triggers}, {"settings", data_.settings}, {"theme", data_.theme}, {"problems", problems}, {"safe", safe_}};
 }
 
 std::string Catalog::worktreeFolder() const {

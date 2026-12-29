@@ -59,6 +59,13 @@ void Catalog::apply(const QJsonObject& m) {
     parts_ = {{QString(), partsOf(m["controls"].toObject()["parts"].toObject())}};
     openable_.clear();
     styles_.clear();
+    const auto addStyle = [this](const QJsonObject& o, const QUrl& icon) {
+        QVariantList earlier;
+        for (const QJsonValue e : o["earlier"].toArray())
+            earlier.append(QVariantMap{{"version", e["version"].toString()}, {"icon", fileUrl(e["icon"].toString(), {})}});
+        styles_.append(QVariantMap{{"id", o["id"].toString()}, {"title", o["title"].toString()}, {"icon", icon}, {"from", o["style"].toString()}, {"earlier", earlier}});
+    };
+    addStyle(m["controls"].toObject(), {});  // 用于全部 mod，因此在最前面
     for (const auto& v : m["mods"].toArray()) {
         const QJsonObject o = v.toObject();
         const QString dir = o["dir"].toString() + '/', iconRevision = o["iconRevision"].toString();
@@ -68,12 +75,7 @@ void Catalog::apply(const QJsonObject& m) {
                   o["plugin"].toString(), o["pluginRevision"].toString(), valuesOf(o["options"].toObject())};
         if (i.openable) openable_.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"icon", i.icon}, {"multiple", i.multiple},
                                                   {"scope", o["scope"].toString()}});
-        if (o["adjustable"].toBool()) {
-            QVariantList earlier;
-            for (const QJsonValue e : o["earlier"].toArray())
-                earlier.append(QVariantMap{{"version", e["version"].toString()}, {"icon", fileUrl(e["icon"].toString(), {})}});
-            styles_.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"icon", i.icon}, {"from", o["style"].toString()}, {"earlier", earlier}});
-        }
+        if (o["adjustable"].toBool()) addStyle(o, i.icon);
         parts_.insert(i.id, partsOf(o["parts"].toObject()));
         const ModInfo* before = mod(i.id);
         replaced |= before && (before->revision != i.revision || before->main != i.main);

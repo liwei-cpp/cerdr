@@ -395,9 +395,12 @@ private slots:
               "    grep -o '\"folder\": \"[^\"]*\"' \"$job\" | cut -d'\"' -f4 | while read f; do\n"
               "      mkdir -p \"$f\"\n"
               "      echo \"<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='#ff00aa'/></svg>\" > \"$f/icon.svg\"\n"
-              "      echo '{ \"icon\": \"icon.svg\" }' > \"$f/style.json\"\n"
+              "      case $f in\n"
+              "        */controls) echo '{ \"parts\": { \"button\": { \"fill\": \"#ff00aa\" } } }' > \"$f/style.json\";;\n"
+              "        *) echo '{ \"icon\": \"icon.svg\" }' > \"$f/style.json\";;\n"
+              "      esac\n"
               "    done\n"
-              "    cerdr styles; echo \"made $2 $3\";;\n"
+              "    cerdr styles; times=$((times + 1)); echo \"made $2 $3\"; echo \"times:$times\";;\n"
               "  esac\n"
               "  case $line in *slow*) ;; *) say idle;; esac\n"
               "  read -r line || exit\n"
@@ -430,6 +433,8 @@ private slots:
         click("layoutStyles");
         QTRY_VERIFY(shown("styleList") && shown("styleRow-review") && shown("styleRow-workspaces"));
         QVERIFY(!item("styleRow-layouts") && !item("styleRow-styles"));
+        QVERIFY(shown("styleRow-controls") && item("styleRow-controls")->y() == 0);  // 公用控件在最前面
+        QCOMPARE(textOf("styleFrom-controls"), QString("原样"));
         QTRY_VERIFY(textOf("styleNote").contains("没有找到 Claude Code"));
         QVERIFY(!shown("styleAll"));
         QCOMPARE(textOf("styleFrom-review"), QString("原样"));
@@ -462,6 +467,22 @@ private slots:
         shot("style-made");
         TerminalView* made = view_;
 
+        // 公用控件：全部按钮一起变，恢复原样后变回来
+        open("controls");
+        QVERIFY(!pink("styleGenerate"));
+        click("styleGenerate");
+        QTRY_VERIFY(!item("styleList"));
+        QTRY_COMPARE(catalog()->part("", "button")["fill"].value<QColor>(), QColor("#ff00aa"));
+        QTRY_VERIFY(focused() && view_ == made && !workspaces_->current()->terminals().isEmpty());
+        open("controls");
+        QVERIFY(pink("styleGenerate") && pink("styleAll"));
+        shot("style-controls");
+        click("styleReset");
+        QTRY_COMPARE(textOf("styleFrom-controls"), QString("原样"));
+        QTRY_VERIFY(!pink("styleGenerate"));
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("styleList"));
+
         // 终端还在时转到它，不打开新的
         open("review");
         QCOMPARE(textOf("styleFrom-review"), QString("你选用的"));
@@ -471,20 +492,25 @@ private slots:
         QTRY_VERIFY(focused() && view_ == made);
         QCOMPARE(terminals(), before + 1);
         // 空闲时把下一个交给它，不打开新的；它做过的都能转到它
-        const auto talks = [&] { return view_->plainText().count("made "); };
-        QCOMPARE(talks(), 1);
+        const auto times = [](const TerminalView* v) {  // 做过几次。前面的可能已经不在屏幕上，因此由它自己数
+            const QString text = v->plainText();
+            const qsizetype at = text.lastIndexOf("times:");
+            return at < 0 ? 0 : text.mid(at + 6, 1).toInt();
+        };
+        const auto talks = [&] { return times(view_); };
+        QCOMPARE(talks(), 2);
         open("terminal");
         click("styleGenerate");
         QTRY_VERIFY(!item("styleList"));
         QTRY_VERIFY(pink("button-terminal"));
         QTRY_VERIFY(focused() && view_ == made);
-        QTRY_COMPARE(talks(), 2);
+        QTRY_COMPARE(talks(), 3);
         QCOMPARE(terminals(), before + 1);
         open("terminal");
         click("styleAdjust");
         QTRY_VERIFY(!item("styleList"));
         QTRY_VERIFY(focused() && view_ == made);
-        QCOMPARE(talks(), 2);
+        QCOMPARE(talks(), 3);
         // 它在等用户同意时不能替用户按回车，打开新的
         type("slow");
         QTRY_VERIFY2(shows("waiting"), qPrintable(state()));
@@ -492,9 +518,9 @@ private slots:
         click("styleGenerate");
         QTRY_COMPARE(terminals(), before + 2);
         QTRY_VERIFY(focused() && view_ != made && shows("made"));
-        QVERIFY(!made->plainText().contains("asked") && made->plainText().count("made ") == 2);
+        QVERIFY(!made->plainText().contains("asked") && times(made) == 3);
         QTest::qWait(400);  // 按回车是稍后进行的
-        QCOMPARE(made->plainText().count("made "), 2);
+        QCOMPARE(times(made), 3);
         QTest::keyClick(win_, Qt::Key_Return);
         QTRY_COMPARE(terminals(), before + 1);
         QTRY_VERIFY(focused() && view_ == made);

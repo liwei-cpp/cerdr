@@ -60,7 +60,8 @@ struct ModStyle {
     };
     std::vector<Earlier> earlier;  // 用户为这个 layout 用过、已经收起来的，新的在前
     Json options = Json::object();   // 与 Mod::options 相同，另有 value：现在的值，是文件时还有 revision
-    Json parts = Json::object();     // 部件的名称 → 写明的样子，包括公用控件的；没有写的部件不在其中
+    Json parts = Json::object();     // 部件的名称 → 为它写明的样子，没有写的部件不在其中
+    Json looks = Json::object();     // 部件的名称 → 最后的样子，包括公用控件的，以及照着公用控件的
 };
 
 struct CatalogDirs {
@@ -103,7 +104,8 @@ struct CatalogData {
     std::string besideLayout(const std::string& path) const;  // layout 中写的路径，换成绝对路径
 };
 
-// 内容有错误时使用 previous 中的版本。safe 为真时只读取自带的内容
-CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bool safe);
+// 内容有错误时使用 previous 中的版本。safe 为真时只读取自带的内容。
+// layout 代替设置中选用的，用来检查没有在用的
+CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bool safe, const std::string& layout = {});
 
 }  // namespace cerdr

@@ -21,6 +21,8 @@ private:
     void check(const Request& r);
     // 请求中的 mod，不能调整时抛出 RequestError
     std::string modOf(const Json& name) const;
+    // 请求中的 layout，默认是正在使用的。做样式的 agent 总是写明：做到一半时用户可能已经切换
+    std::string layoutOf(const Request& r) const;
     std::string folder() const { return catalog_.dirs().config + "/styles"; }
     // 依次进行：在工作线程中运行 work，重新读取以后应答。work 失败时抛出异常
     void perform(const Request& r, std::function<void()> work, std::function<void()> done);

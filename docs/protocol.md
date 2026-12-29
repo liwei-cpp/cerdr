@@ -60,10 +60,10 @@
 | `layout.use` | `name` | 在 `settings.json` 中改用另一个 layout，不改动别的内容和注释，立即生效；安全模式下到正常打开时才生效。已经打开的工作区重新摆放，不关闭也不新开面板。没有这个 layout、它不能使用或无法写入时返回错误 `bad_request` |
 | `layout.asked` | | 已经问过用户要不要安装正在使用的 layout 缺少的 mod，以后不再询问 |
 | `layout.install` | `name`：哪个 layout；`mods`：用户选中的 mod | 用户同意以后，安装其中这个 layout 确实缺少、并且写明了从哪里取得的。`installed`：装好的名称；`failed`：每项有 `mod` 和 `message`。地址只用 layout 中写的 |
-| `style.start` | `mods`；`fresh`：做新的，现在的先收起来，默认为修改现在的 | 准备请 AI 为正在使用的 layout 做样式，写好给它看的说明，不运行它。`command`、`cwd`：接着由窗口在终端里运行的命令；`message`：其中对 agent 说的话，做过样式的 agent 空闲时，窗口直接对它说这一句，不再打开终端；`job`：说明的文件，命令中有它的名称。只在用户点击时发出 |
-| `style.reset` | `mod` | 把用户为正在使用的 layout 选用的样式收起来，恢复原样。没有选用时返回错误 `failed` |
+| `style.start` | `mods`：mod 的名称，公用控件是 `controls`，以下几个请求相同；`fresh`：做新的，现在的先收起来，默认为修改现在的 | 准备请 AI 为正在使用的 layout 做样式，写好给它看的说明，不运行它。`command`、`cwd`：接着由窗口在终端里运行的命令；`message`：其中对 agent 说的话，做过样式的 agent 空闲时，窗口直接对它说这一句，不再打开终端；`job`：说明的文件，命令中有它的名称。只在用户点击时发出 |
+| `style.reset` | `mod`；`layout`：默认是正在使用的 | 把用户为这个 layout 选用的样式收起来，恢复原样。没有选用时返回错误 `failed` |
 | `style.use` | `mod`、`version`：`earlier` 中的一个 | 换回以前的，现在的收起来 |
-| `style.check` | | 重新读取文件以后，`layout`；`folder`：样式写在哪里；`mods`：改过样式的，每项有 `id`、`from`（同 `mods` 的 `style`）、`icon` 和 `options`（与默认不同的）；`problems`：样式中写错的地方 |
+| `style.check` | `layout`：默认是正在使用的。做样式的 agent 总是写明，因为用户可能已经切换 | 重新读取文件以后，`layout`；`current`：正在使用的 layout；`folder`：样式写在哪里；`mods`：改过样式的，每项有 `id`、`from`（同 `mods` 的 `style`）、`icon`、`options`（与默认不同的）和 `parts`（为它写明的）；`problems`：样式中写错的地方 |
 | `workspace.rename` | `workspace`、`name` | 工作区信息 |
 | `panel.open` | `workspace`；`function` 或 `mod`；`input`、尺寸；`sizes`：现有的面板各有多大，例如 `{"p1":{"width":950,"height":686}}`，用来决定怎样排列，见“切分树” | 面板信息。mod 由整个窗口共用时，带有 `"scope":"window"`，`panel` 为空，由窗口自己显示，server 不保存 |
 | `panel.close` | `panel` | |
@@ -205,7 +205,7 @@
 `catalog.get` 的结果和 `catalog.changed` 事件内容相同：
 
 - `mods`：`id`、`title`、`icon`（绝对路径，没有时为空，已经是 layout 和用户选用的）、`iconRevision`（图标的内容可能有变化时随之变化）、`options`（能调整的选项，内容与 `mod.json` 中相同，另有 `value`：现在的值；是文件时为绝对路径，并有 `revision`）、`parts`（部件的名称 → 样式写明的样子，包括公用控件的，没有写的不在其中；颜色和图片的路径都已经换成能直接使用的，图片另有 `imageRevision`；`hover` 和 `selected` 是这两种状态下的）、`adjustable`（能不能调整样式：能显示图标，或者有选项或部件）、`style`（现在的样式写在哪里，取最优先的一处：`layout`、`user`（用户为这个 layout 选用的）、`settings`，都没有时为空）、`earlier`（用户为这个 layout 用过、已经收起来的，新的在前，最多 12 个，每项有 `version` 和 `icon`）、`main`、`dir`、`scope`、`provides`、`multiple`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开）、`problem`（打不开或者已经停用的原因，能用时为空，窗口不加载这样的 mod）、`plugin`（C++ 部分所在的子目录，没有时为空），以及 `revision` 和 `pluginRevision`，文件或者 C++ 部分有变化时随之变化。
-- `controls`：`parts` 与 `mods` 中的相同，用于窗口自己的对话框和还没有对应 mod 的地方。
+- `controls`：公用控件，有 `id`（总是 `controls`）、`title`、`parts`、`style`、`earlier`，与 `mods` 中的相同。它的 `parts` 也用于窗口自己的对话框。
 - `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前；`pinned`：固定使用的 mod，没有时为空，可能已经卸载。
 - `layout`、`settings`：文件的内容，只包括认识的字段，layout 没有写的部分用自带的 `main` 的。没有工具栏的 layout 会补上；`layout.window` 换成整个窗口共用的面板 `panels`，每一项有 `function`、`mod`（由哪个 mod 显示，没有时为空；layout 指定的 mod 没有安装时仍是它的名称）和 `input`，以及切分树 `tree`，其中的面板用在 `panels` 中的次序表示，例如 `"0"`；`layout.bar` 是显示面板标题栏的 mod，`layout.effects` 是依次画在每个面板上层的效果，都已经去掉不能用的；`layout.unused` 是写了样式、但是没有安装的 mod；`layout.images` 中的 `window` 和 `workspace` 是整个窗口和整个工作区后面的图片，各有 `path`（绝对路径）和 `fit`（`cover`、`contain`、`stretch` 或 `tile`），没有时为空对象；`layout.revision`：它是文件夹时，其中的文件有变化时随之变化；效果也列在 `mods` 中，`scope` 为 `effect`，`id` 是 `<layout>/<文件>`，像 mod 一样加载和报告，但不能打开；`layout.id` 是它的名称，安全模式下为空；`layout.adjusted`：用户调整过，`layout.window` 已经是调整后的；`layout.asks`：它缺少 mod，还没有问过用户要不要安装；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
 - `layouts`：可以选用的全部 layout，自带的在前，安全模式下只有自带的。每项有 `id`、`title`、`problem`（不能使用的原因，能用时为空）和 `missing`：用到但没有安装的 mod，每项有 `mod`、`from`（从哪里取得，layout 没有写时为空）和 `places`：用在哪里，每项有 `part`（`window`、`workspace`、`panel` 或 `toolbar`）和 `instead`（没有安装时由哪个 mod 代替，是它的 `title`，没有时为空）。

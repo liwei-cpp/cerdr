@@ -511,7 +511,7 @@ std::string CatalogData::besideLayout(const std::string& path) const {
     return (fs::path(layoutFile).parent_path() / expandHome(path)).string();
 }
 
-CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bool safe) {
+CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bool safe, const std::string& layout) {
     CatalogData out;
     Reader read(previous, out);
     const fs::path bundled = dirs.bundled, config = dirs.config;
@@ -550,7 +550,7 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
         read.functions(config / "functions", config / "functions");
     }
 
-    const std::string wanted = safe ? "main" : text(out.settings, "layout", "main");
+    const std::string wanted = safe ? "main" : !layout.empty() ? layout : text(out.settings, "layout", "main");
     read.layouts(bundled / "layouts");
     if (!safe) read.layouts(config / "layouts");
     if (!read.useLayout(wanted)) {

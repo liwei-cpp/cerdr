@@ -36,7 +36,8 @@ constexpr const char* kUsage =
     "  cancel <调用编号>                               取消调用\n"
     "  skill [install|remove]                         供 Claude Code 阅读的说明：查看、安装或删除\n"
     "  confirm [on|off]                               Claude Code 修改文件之前，先在窗口中显示对比，由你决定\n"
-    "  styles [reset <mod>]                           检查各个 mod 的样式；把其中一个收起来\n";
+    "  styles [<layout>]                              检查各个 mod 的样式，默认是正在使用的 layout\n"
+    "  styles reset <mod> [<layout>]                  把其中一个收起来，以后能换回去\n";
 
 class Client {
 public:

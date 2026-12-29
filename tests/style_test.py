@@ -255,11 +255,14 @@ def test_start(_):
         assert r["cwd"] == styles and r["job"].startswith(".jobs/20") and r["job"] in r["command"], r
         assert f"claude '{r['message']}' --" in r["command"], r
         assert r["command"].startswith("claude '先读 CLAUDE.md 和 .jobs/") and "rm -rf" not in r["command"] and r["command"].count("'") == 6, r["command"]
-        assert "--permission-mode acceptEdits" in r["command"] and "--allowedTools 'Bash(cerdr styles)'" in r["command"]
+        assert "--permission-mode acceptEdits" in r["command"] and "--allowedTools 'Bash(cerdr styles)' 'Bash(cerdr styles *)'" in r["command"]
         with open(f"{styles}/{r['job']}") as f:
             job = json.load(f)
         m, x = job["mods"]
+        assert job["controls"]["button"]["description"] and "now" not in job["controls"]["button"], job["controls"]
+        assert job["fields"]["fill"]["state"] and "state" not in job["fields"]["height"] and m["parts"] == {}
         assert (m["folder"], x["folder"]) == ("look/m", "look/x") and x["icon"] == {"file": "x.svg", "svg": "<svg/>"}, job["mods"]
+        assert m["showsIcon"] and x["showsIcon"]
         assert m["options"]["size"]["value"] == 40 and m["options"]["size"]["max"] == 50 and x["earlier"] == []
         assert job["theme"]["background"].startswith("#") and job["layout"]["id"] == "look"
         assert "review" in [o["id"] for o in job["others"]] and "m" not in [o["id"] for o in job["others"]]
@@ -277,6 +280,23 @@ def test_start(_):
         assert "问用户想怎样改" in r["message"] and values(c)["size"] == 41 and len(mod(c, "m")["earlier"]) == 1
         with open(styles + "/CLAUDE.md") as f:
             assert f.read() == "我自己写的"
+        # 公用控件与 mod 相同，没有图标和选项。为别的 mod 做时知道它现在的样子，重新做时不照现在的
+        s.write("styles/look/controls/style.json", {"icon": "x.svg", "parts": {"button": {"radius": 9, "text": "accent"}}})
+        controls = lambda: c.req("catalog.get")["controls"]
+        soon("公用控件", lambda: controls()["style"] == "user" and controls()["parts"]["primaryButton"] == {"radius": 9})
+        assert problems(s, c) == ["styles/look/controls/style.json：icon：公用控件没有图标"], problems(s, c)
+        checked = c.req("style.check")["mods"][0]
+        assert (checked["id"], checked["from"], list(checked["parts"])) == ("controls", "user", ["button"]), checked
+
+        def job(**p):
+            with open(f"{styles}/{c.req('style.start', **p)['job']}") as f:
+                return json.load(f)
+        now = job(mods=["review"], fresh=True)
+        assert now["controls"]["button"]["now"]["radius"] == 9 and now["mods"][0]["parts"]["file"]["like"] == "item", now["mods"]
+        now = job(mods=["controls", "review"], fresh=True)
+        assert [m["folder"] for m in now["mods"]] == ["look/controls", "look/review"] and "now" not in now["controls"]["button"], now["mods"]
+        assert [m["showsIcon"] for m in now["mods"]] == [False, True]
+        assert controls()["style"] == "" and len(controls()["earlier"]) == 1 and controls()["parts"] == {}, controls()
         # 只留下最近几次的
         for _ in range(21):
             c.req("style.start", mods=["m"])
@@ -343,6 +363,29 @@ def test_look(_):
         assert code == 0 and "size=46" in out and "没有问题" in out and "terminal\t写在 settings.json" in out, out
         assert cerdr("reset", "m")[0] == 0 and values(c)["size"] == 30 and mod(c, "m")["style"] == "layout"
         assert cerdr("reset", "m")[0] == 1 and cerdr("reset")[0] == 2
+
+        # 做到一半时用户切换了 layout：检查和收起的仍是写明的那一个
+        s.write("layouts/two words/layout.json", {})
+        s.write("styles/two words/m/style.json", {"options": {"size": 22}})
+        s.write("settings.json", {"layout": "two words"})
+        soon("切换", lambda: values(c)["size"] == 22)
+        s.write("styles/look/m/style.json", {"options": {"size": 47, "shape": "oval"}})
+        code, out = cerdr("look")
+        assert code == 1 and "size=47" in out and "shape 不能是 oval" in out and "size=22" not in out, out
+        assert "用户现在用的是 two words，切换到 look 以后才能看到" in out, out
+        code, out = cerdr("two words")
+        assert code == 0 and "size=22" in out and "用户现在用的是" not in out and cerdr() == (code, out), out
+        assert values(c)["size"] == 22, "检查别的不影响正在使用的"
+        assert cerdr("reset", "m", "look")[0] == 0
+        assert values(c)["size"] == 22 and not os.path.exists(s.config + "/styles/look/m") and mod(c, "m")["earlier"] == []
+        kept = [open(os.path.join(d, f)).read() for d, _, names in os.walk(s.config + "/styles/.old/look/m") for f in names]
+        assert any('47' in one for one in kept), kept
+        assert cerdr("reset", "m", "two words")[0] == 0 and values(c)["size"] == 20
+        for wrong in ("nobody", "..", "../mods", ""):
+            code, out = cerdr(wrong)
+            assert code == 1 and "没有名为 " + wrong + " 的 layout" in out, out
+            assert "没有名为" in refused(c, "style.reset", mod="m", layout=wrong)
+        assert cerdr("look", "m")[0] == 2 and cerdr("reset", "m", "look", "x")[0] == 2
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "server/style_files.h"
 #include "server/text_file.h"
 
 namespace cerdr {
@@ -75,7 +76,7 @@ Styles::Styles(uv_loop_t* loop, Hub& hub, Catalog& catalog) : loop_(loop), catal
     hub.onLocalRequest("style.start", [this](const Request& r) { start(r); });
     hub.onLocalRequest("style.check", [this](const Request& r) { check(r); });
     hub.onLocalRequest("style.reset", [this](const Request& r) {
-        const std::string mod = modOf(r.params.at("mod")), layout = catalog_.data().layoutId;
+        const std::string mod = modOf(r.params.at("mod")), layout = layoutOf(r);
         perform(r, [root = folder(), layout, mod] {
             if (!putAway(root, layout, mod)) throw std::runtime_error("没有为它选用样式");
         }, [r] { r.ok(); });
@@ -102,6 +103,15 @@ std::string Styles::modOf(const Json& name) const {
     if (!m) throw RequestError("no_mod", "没有安装 " + id);
     // 名称用作文件夹
     if (m->isEffect() || id.starts_with('.') || id.contains('/')) throw RequestError("bad_request", "不能调整 " + id);
+    return id;
+}
+
+std::string Styles::layoutOf(const Request& r) const {
+    const CatalogData& data = catalog_.data();
+    const std::string id = text(r.params, "layout", data.layoutId);
+    // 名称用作文件夹，因此只能是已有的
+    if (id != data.layoutId && std::ranges::find(data.layouts, id, &LayoutInfo::id) == data.layouts.end())
+        throw RequestError("bad_request", "没有名为 " + id + " 的 layout");
     return id;
 }
 
@@ -137,12 +147,20 @@ void Styles::start(const Request& r) {
 
     Json job{{"theme", data.theme}, {"layout", data.layout}, {"mods", Json::array()}, {"others", Json::array()}};
     job["layout"]["id"] = data.layoutId;
+    // 公用控件和它们现在的样子，其它 mod 要与它们协调。重新做时，现在的马上要收起来
+    const std::string controls = CatalogData::kControls;
+    const bool asked = std::ranges::count(mods, controls);
+    job["controls"] = data.controls.parts;
+    for (const auto& [name, look] : data.styles.at(controls).parts.items())
+        if (!(asked && fresh)) job["controls"][name]["now"] = look;
+    job["fields"] = partFields();
+    if (asked) job["mods"].push_back({{"id", controls}, {"title", data.controls.title}, {"icon", ""}, {"showsIcon", false}, {"folder", data.layoutId + "/" + controls}});
     for (const Mod& m : data.mods) {
         const ModStyle& s = data.styles.at(m.id);
         const Json about{{"id", m.id}, {"title", m.title}, {"icon", s.icon}};
         if (std::ranges::count(mods, m.id)) {
             job["mods"].push_back(about);
-            job["mods"].back().update({{"folder", data.layoutId + "/" + m.id}, {"options", s.options}});
+            job["mods"].back().update({{"folder", data.layoutId + "/" + m.id}, {"showsIcon", catalog_.choices().openable(m)}, {"options", s.options}, {"parts", m.parts}});
         } else if (!s.icon.empty() && catalog_.choices().openable(m)) {
             job["others"].push_back(about);
         }
@@ -176,26 +194,34 @@ void Styles::start(const Request& r) {
         const std::string what = fresh ? "先读 CLAUDE.md 和 " + *file + "，只读这两个，不要用命令查看目录，然后按照其中的说明做样式。"
                                        : "先读 CLAUDE.md 和 " + *file + "，只读这两个，不要用命令查看目录。用户要修改其中这几个 mod 现在的样式，问用户想怎样改。";
         r.ok({{"job", *file}, {"cwd", cwd}, {"message", what},
-              {"command", "claude '" + what + "' --permission-mode acceptEdits --allowedTools 'Bash(cerdr styles)' 'Bash(cerdr styles reset *)'"}});
+              {"command", "claude '" + what + "' --permission-mode acceptEdits --allowedTools 'Bash(cerdr styles)' 'Bash(cerdr styles *)'"}});
     });
 }
 
 // 重新读取以后，各个 mod 用的样式和其中的问题。供写样式的人和 agent 检查
 void Styles::check(const Request& r) {
-    catalog_.refresh([this, r] {
-        const CatalogData& data = catalog_.data();
+    const auto answer = [this, r](const CatalogData& data) {
         Json mods = Json::array(), problems = Json::array();
-        for (const Mod& m : data.mods) {
+        const auto add = [&](const Mod& m) {
             const ModStyle& s = data.styles.at(m.id);
-            if (s.from.empty()) continue;
+            if (s.from.empty()) return;
             Json options = Json::object();
             for (const auto& [name, o] : s.options.items())
                 if (o["value"] != o["default"]) options[name] = o["value"];
-            mods.push_back({{"id", m.id}, {"from", s.from}, {"icon", s.icon}, {"options", options}});
-        }
+            mods.push_back({{"id", m.id}, {"from", s.from}, {"icon", s.icon}, {"options", options}, {"parts", s.parts}});
+        };
+        add(data.controls);
+        for (const Mod& m : data.mods) add(m);
         for (const std::string& p : data.problems)
             if (p.starts_with(folder() + "/") || p.contains("：styles：")) problems.push_back(p);
-        r.ok({{"layout", data.layoutId}, {"folder", folder() + "/" + data.layoutId}, {"mods", mods}, {"problems", problems}});
+        r.ok({{"layout", data.layoutId}, {"current", catalog_.data().layoutId}, {"folder", folder() + "/" + data.layoutId}, {"mods", mods}, {"problems", problems}});
+    };
+    catalog_.refresh([this, answer, layout = layoutOf(r)] {
+        if (layout == catalog_.data().layoutId) return answer(catalog_.data());
+        auto other = std::make_shared<CatalogData>();  // 没有在用的，另外读取一次，不影响正在使用的
+        inBackground(
+            loop_, [other, layout, dirs = catalog_.dirs(), now = catalog_.data()] { *other = readCatalog(dirs, now, false, layout); },
+            [answer, other] { answer(*other); });
     });
 }
 

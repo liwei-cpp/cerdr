@@ -88,6 +88,7 @@ void apply(ConfigReader& read, const fs::path& file, const std::string& where, c
     };
     if (given.contains("icon"))
         attempt("icon：", [&] {
+            if (id == CatalogData::kControls) throw FormatError(m->title + "没有图标");
             s.icon = place(given["icon"]);
             s.iconRevision = revision;
             s.ownIcon = byUser;
@@ -248,15 +249,16 @@ void readStyles(ConfigReader& read, const fs::path& own, const fs::path& setting
     for (const Mod& m : out.mods) begin(m);
     readWritten(read, own, settings);
     // 先看 mod 的，再看公用控件的
-    Json& controls = out.styles[CatalogData::kControls].parts;
+    ModStyle& controls = out.styles[CatalogData::kControls];
     for (const Mod& m : out.mods) {
-        Json all = controls;
-        all.update(out.styles[m.id].parts, true);
-        likeControls(all, out.controls.parts);
-        likeControls(all, m.parts);
-        out.styles[m.id].parts = std::move(all);
+        ModStyle& s = out.styles[m.id];
+        s.looks = controls.parts;
+        s.looks.update(s.parts, true);
+        likeControls(s.looks, out.controls.parts);
+        likeControls(s.looks, m.parts);
     }
-    likeControls(controls, out.controls.parts);
+    controls.looks = controls.parts;
+    likeControls(controls.looks, out.controls.parts);
 }
 
 }  // namespace cerdr
