@@ -60,6 +60,8 @@ public:
     Q_INVOKABLE void rename(const QString& name);  // 为空时恢复显示标题
     // 与用户粘贴相同，不会自动按回车
     Q_INVOKABLE void paste(const QString& text);
+    // 替用户输入一句话并按回车，不提供给 mod。只能在 agent 停下来等用户说话时使用：它在请用户同意时，回车就是同意
+    void say(const QString& text);
 
 signals:
     void nameChanged();

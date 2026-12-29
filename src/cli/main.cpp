@@ -35,7 +35,8 @@ constexpr const char* kUsage =
     "  wait <调用编号>                                 等待已经发起的调用\n"
     "  cancel <调用编号>                               取消调用\n"
     "  skill [install|remove]                         供 Claude Code 阅读的说明：查看、安装或删除\n"
-    "  confirm [on|off]                               Claude Code 修改文件之前，先在窗口中显示对比，由你决定\n";
+    "  confirm [on|off]                               Claude Code 修改文件之前，先在窗口中显示对比，由你决定\n"
+    "  styles [reset <mod>]                           检查各个 mod 的样式；把其中一个收起来\n";
 
 class Client {
 public:
@@ -108,7 +109,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         const bool function = cmd == "functions" || cmd == "call" || cmd == "wait" || cmd == "cancel" || cmd == "skill" ||
-                              cmd == "confirm";
+                              cmd == "confirm" || cmd == "styles";
         const bool needsTerm = cmd == "read" || cmd == "close";
         if (!function && ((cmd != "ls" && cmd != "stop" && !needsTerm) || argc != (needsTerm ? 3 : 2))) {
             const bool help = cmd == "--help" || cmd == "help";

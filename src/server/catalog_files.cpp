@@ -322,6 +322,7 @@ public:
         each(out_.layoutFile, out_.layout.value("styles", Json::object()), out_.layoutRevision, false, &out_.layoutStyles);
         if (own.empty()) return;
         watch(own);
+        for (auto& [id, s] : out_.styles) s.earlier = earlier(own / ".old" / out_.layoutId / id);
         for (const fs::path& p : list(own / out_.layoutId)) {
             std::error_code ec;
             const fs::path file = p / "style.json";
@@ -339,6 +340,29 @@ public:
             this->style(file, "", p.filename().string(), style, revision, true, &out_.layoutStyles);
         }
         each(settings, out_.settings.value("styles", Json::object()), "", true, nullptr);
+    }
+
+    // 收起来的样式，见 styles.cpp。只有 cerdr 自己会改动它们，因此不监视
+    static std::vector<ModStyle::Earlier> earlier(const fs::path& dir) {
+        constexpr std::size_t kShown = 12;
+        std::error_code ec;
+        std::vector<fs::path> found;
+        for (const auto& e : fs::directory_iterator(dir, ec)) found.push_back(e.path());
+        std::ranges::sort(found, std::greater());
+        if (found.size() > kShown) found.resize(kShown);
+        std::vector<ModStyle::Earlier> all;
+        for (const fs::path& p : found) {
+            std::string icon;
+            try {
+                if (const std::string name = text(readJson(p / "style.json"), "icon"); !name.empty()) {
+                    const fs::path file = (p / expandHome(name)).lexically_normal();
+                    if (fs::is_regular_file(file, ec)) icon = file.string();
+                }
+            } catch (const std::exception&) {  // 换回来以后再说明哪里写错了
+            }
+            all.push_back({p.filename().string(), icon});
+        }
+        return all;
     }
 
     // file 中为名为 id 的 mod 写的样式，改变前面决定的。where 说明在文件的什么地方；kept 记下有效的部分
@@ -360,6 +384,7 @@ public:
             return;
         }
         ModStyle& s = out_.styles[id];
+        if (!given.empty()) s.from = !byUser ? "layout" : kept ? "user" : "settings";
         const auto attempt = [&](const std::string& name, const auto& change) {
             try {
                 change();

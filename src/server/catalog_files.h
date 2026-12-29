@@ -53,6 +53,11 @@ struct LayoutInfo {
 struct ModStyle {
     std::string icon, iconRevision;  // 绝对路径，没有时为空；文件的内容可能有变化时，版本随之变化
     bool ownIcon = false;            // 图标是用户自己选的，不是 mod 或者 layout 的
+    std::string from;                // 最优先的一处写在哪里：layout、user（用户为这个 layout 选用的）、settings，都没有时为空
+    struct Earlier {
+        std::string version, icon;  // 所在文件夹的名称；其中的图标，绝对路径，没有时为空
+    };
+    std::vector<Earlier> earlier;  // 用户为这个 layout 用过、已经收起来的，新的在前
     Json options = Json::object();   // 与 Mod::options 相同，另有 value：现在的值，是文件时还有 revision
 };
 

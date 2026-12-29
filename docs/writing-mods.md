@@ -179,6 +179,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.settings` | 用户的 `settings.json`，见下文 |
 | `Cerdr.worktrees` | git worktree。`look(目录, r => …)` 查看一个目录，`r` 中有 `repo`（不在 git 仓库中时为空）、`branch`、`project`、`changes`（还没有提交的改动有几处）。`list(目录, r => …)`：所在项目的全部 worktree，`r` 中有 `project` 和 `worktrees`，每一项的内容见 [protocol.md](protocol.md) 的“worktree”。`remove(其中的几个, r => …)` 删除它们，有些没有删除时 `r.note` 说明原因；还没有提交的改动会丢失，要先让用户看到并同意。新建用 `Cerdr.workspaces.create({ folder: 目录, worktree: { branch: "" } }, …)`，分支名为空时自动取名 |
 | `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, r => …)` |
+| `Cerdr.styles` | 正在使用的 layout 中各个 mod 的样式，用来代替自带的列表。`mods`：能调整的，每项有 `id`、`title`、`icon`、`from`（现在的写在哪里：`layout`、`user`、`settings`，原样时为空）和 `earlier`（以前用过的，每项有 `version`、`icon`）；`unused`：layout 写了样式但没有安装的。`generate([mod…], r => …)` 请 AI 生成，做过样式的 agent 空闲时交给它，否则打开终端，会使用用户的额度，只在用户点击时调用；`adjust(mod, r => …)` 按要求修改；`reset(mod, r => …)` 恢复原样；`use(mod, version, r => …)` 换回以前的 |
 | `Cerdr.confirm` | agent 写入文件之前是否先请用户确认，也由自带的询问界面使用：`agent`、`available`、`on`、`set(on, r => …)`。要在用户同意后才能开启 |
 
 - **回调**：需要等待的操作都用同样的写法 `r => …`。`r.error` 为空表示成功，否则是原因，这时 `r.code` 是错误的种类；成功时 `r` 中是结果。
@@ -259,6 +260,8 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 ```
 
 逐项决定，优先的次序是：`settings.json`，用户为这个 layout 写的，layout，`mod.json`。
+
+也可以请 AI 来写：在 `⋯` 菜单或者 layout 列表中选“调整 mod 的样式…”。写完后运行 `cerdr styles` 检查，它列出各个 mod 现在用的样式和写错的地方；`cerdr styles reset <mod>` 把用户为这个 layout 写的收起来，以后能在同一个列表中换回去。
 
 ### 背景图片
 

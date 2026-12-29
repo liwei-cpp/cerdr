@@ -1,0 +1,7 @@
+{
+  "id": "style.adjust",
+  "version": 1,
+  "title": "调整 mod 的样式",
+  "description": "列出正在使用的 layout 中各个 mod 的样式，供用户请 AI 生成、恢复原样或者换回以前的。",
+  "input": {}
+}

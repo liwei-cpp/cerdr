@@ -39,6 +39,7 @@ void Catalog::apply(const QJsonObject& m) {
     QHash<QString, ModInfo> mods;
     bool replaced = false;
     openable_.clear();
+    styles_.clear();
     for (const auto& v : m["mods"].toArray()) {
         const QJsonObject o = v.toObject();
         const QString dir = o["dir"].toString() + '/', iconRevision = o["iconRevision"].toString();
@@ -48,6 +49,12 @@ void Catalog::apply(const QJsonObject& m) {
                   o["plugin"].toString(), o["pluginRevision"].toString(), valuesOf(o["options"].toObject())};
         if (i.openable) openable_.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"icon", i.icon}, {"multiple", i.multiple},
                                                   {"scope", o["scope"].toString()}});
+        if (o["adjustable"].toBool()) {
+            QVariantList earlier;
+            for (const QJsonValue e : o["earlier"].toArray())
+                earlier.append(QVariantMap{{"version", e["version"].toString()}, {"icon", fileUrl(e["icon"].toString(), {})}});
+            styles_.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"icon", i.icon}, {"from", o["style"].toString()}, {"earlier", earlier}});
+        }
         const ModInfo* before = mod(i.id);
         replaced |= before && (before->revision != i.revision || before->main != i.main);
         mods.insert(i.id, i);
@@ -77,6 +84,7 @@ void Catalog::apply(const QJsonObject& m) {
     effects_ = m["layout"].toObject()["effects"].toVariant().toStringList();
     const QJsonObject layout = m["layout"].toObject();
     layout_ = {{"id", layout["id"].toString()}, {"adjusted", layout["adjusted"].toBool()}};
+    unusedStyles_ = layout["unused"].toVariant().toStringList();
     asks_ = layout["asks"].toBool();
     images_ = layout["images"].toObject().toVariantMap();
     layoutRevision_ = layout["revision"].toString();

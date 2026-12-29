@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <utility>
 
 namespace fs = std::filesystem;
 
@@ -159,11 +160,15 @@ Json Catalog::describe() const {
     Json mods = Json::array(), functions = Json::array(), layout = data_.layout, problems = choices_.problems();
     for (const Mod& m : data_.mods) {
         const ModStyle& s = data_.styles.at(m.id);
+        Json earlier = Json::array();
+        for (const auto& e : s.earlier) earlier.push_back({{"version", e.version}, {"icon", e.icon}});
+        const bool openable = choices_.openable(m);
         mods.push_back({{"id", m.id}, {"title", m.title}, {"icon", s.icon}, {"iconRevision", s.iconRevision},
-                        {"options", s.options}, {"main", m.main}, {"dir", m.dir},
+                        {"options", s.options}, {"adjustable", openable || !m.options.empty()}, {"style", s.from},
+                        {"earlier", earlier}, {"main", m.main}, {"dir", m.dir},
                         {"revision", m.revision}, {"scope", m.scope}, {"provides", m.provides},
                         {"multiple", m.multiple}, {"bundled", m.bundled},
-                        {"openable", choices_.openable(m)}, {"problem", choices_.problem(m.id)},
+                        {"openable", openable}, {"problem", choices_.problem(m.id)},
                         {"plugin", m.plugin}, {"pluginRevision", m.pluginRevision}});
     }
     for (const auto& [id, definition] : data_.functions) {
@@ -180,6 +185,9 @@ Json Catalog::describe() const {
     layout["images"] = {{"window", choices_.backdrop("window")}, {"workspace", choices_.backdrop("workspace")}};
     layout["revision"] = data_.layoutRevision;
     layout["id"] = data_.layoutId;
+    layout["unused"] = Json::array();  // 写了样式，但是没有安装的 mod
+    for (const auto& [id, style] : data_.layoutStyles.items())
+        if (!data_.mod(id)) layout["unused"].push_back(id);
     layout["adjusted"] = choices_.adjusted();
     layout["asks"] = choices_.asks();
     Json layouts = Json::array();
@@ -218,6 +226,11 @@ void Catalog::reloadAfter(std::uint64_t ms) {
     uv_timer_start(delay_.get(), [](uv_timer_t* t) { static_cast<Catalog*>(t->data)->reload(); }, ms, 0);
 }
 
+void Catalog::refresh(std::function<void()> then) {
+    waiting_.push_back(std::move(then));
+    reload();
+}
+
 void Catalog::reload() {
     again_ = reading_;
     if (reading_) return;
@@ -228,8 +241,9 @@ void Catalog::reload() {
         CatalogDirs dirs;
         CatalogData previous, result;
         bool safe;
+        std::vector<std::function<void()>> then;
     };
-    auto* w = new Work{{}, this, dirs_, data_, {}, safe_};
+    auto* w = new Work{{}, this, dirs_, data_, {}, safe_, std::exchange(waiting_, {})};
     w->req.data = w;
     uv_queue_work(
         loop_, &w->req,
@@ -242,6 +256,7 @@ void Catalog::reload() {
             Catalog& self = *w->self;
             self.reading_ = false;
             if (w->safe == self.safe_) self.apply(std::move(w->result));
+            for (const auto& then : w->then) then();
             if (self.again_) self.reload();
         });
 }

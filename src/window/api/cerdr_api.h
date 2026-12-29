@@ -12,6 +12,7 @@
 #include "catalog.h"
 #include "compare.h"
 #include "edit_confirm.h"
+#include "styles.h"
 #include "path_kinds.h"
 #include "server_link.h"
 #include "terminals.h"
@@ -32,6 +33,7 @@ class CerdrApi : public QObject {
     Q_PROPERTY(Theme* theme READ theme CONSTANT)
     Q_PROPERTY(AgentGuide* guide READ guide CONSTANT)
     Q_PROPERTY(EditConfirm* confirm READ confirm CONSTANT)
+    Q_PROPERTY(Styles* styles READ styles CONSTANT)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)  // 用户的 settings.json
     // 用户能打开的全部 mod，每项有 id、title、icon（可能为空）、multiple（能同时打开几个）和 scope
     Q_PROPERTY(QVariantList mods READ mods NOTIFY modsChanged)
@@ -79,6 +81,7 @@ public:
     Theme* theme() { return &theme_; }
     AgentGuide* guide() { return &guide_; }
     EditConfirm* confirm() { return &confirm_; }
+    Styles* styles() { return &styles_; }
     QVariantMap settings() const { return settings_; }
     QVariantList mods() const { return catalog_.openable(); }
     QVariantList toolbar() const { return catalog_.toolbar(); }
@@ -97,6 +100,7 @@ public:
     void run(const QJsonObject& trigger, const QVariantMap& values, const QString& mod = {});
     void start(const QString& function, const QVariantMap& input, const QString& mod);
     void press(const QString& function, const QString& mod);
+    void runInTerminal(const QString& command, const QString& cwd);  // 在当前工作区中打开一个终端，没有工作区时新建
     bool hasButton(const QString& function) const;
     bool handles(const QString& on, const QVariantMap& values) const;  // trigger 能不能做到：有规则，也有能用的 mod
     QPointer<PanelInfo> activePanel;  // 用户正在使用的面板
@@ -124,6 +128,7 @@ private:
     Theme theme_;
     AgentGuide guide_;
     EditConfirm confirm_;
+    Styles styles_{this};
     Watchdog watchdog_;
     QVariantMap settings_;
     mutable QHash<QString, QRegularExpression> patterns_;

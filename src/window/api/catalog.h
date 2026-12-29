@@ -50,6 +50,8 @@ public:
     static QKeySequence keysOf(const QJsonObject& trigger);
     QJsonObject window() const { return window_; }
     QVariantMap layout() const { return layout_; }
+    QVariantList styles() const { return styles_; }         // 见 styles.h
+    QStringList unusedStyles() const { return unusedStyles_; }
     QVariantList layouts() const { return layouts_; }  // 可以选用的全部 layout，供 mod 使用
     // 整个窗口和整个工作区后面的图片：window 和 workspace，各有 path 和 fit，没有时为空
     QVariantMap images() const { return images_; }
@@ -69,8 +71,8 @@ private:
     ServerLink* link_;
     QHash<QString, ModInfo> mods_;
     QHash<QString, FunctionInfo> functions_;
-    QVariantList openable_, toolbar_, layouts_;
-    QStringList effects_;
+    QVariantList openable_, toolbar_, layouts_, styles_;
+    QStringList effects_, unusedStyles_;
     QList<QJsonObject> triggers_;
     QJsonObject window_;
     QVariantMap settings_, theme_, layout_, images_;

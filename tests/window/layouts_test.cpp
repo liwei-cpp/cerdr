@@ -188,6 +188,175 @@ private slots:
         QTRY_VERIFY(!api()->catalog()->mod("badge"));
     }
 
+    // 请 AI 生成样式：用假的 claude 代替，它给说明中列出的每个 mod 画一个图标
+    void makeStyles() {
+        // 与真的一样报告状态，做完以后等下一句话，空行时退出
+        write("../silent/claude", "#!/bin/sh\n"
+              "say() { printf '\\033]7501;state=%s:app=claude-code\\007' \"$1\"; }\n"
+              "line=$1\n"
+              "while [ -n \"$line\" ]; do\n"
+              "  say working\n"
+              "  job=$(printf '%s' \"$line\" | grep -o '\\.jobs/[0-9-]*\\.json')\n"
+              "  case $line in *问用户想怎样改*) echo \"asked\";; *slow*) say blocked; echo \"waiting\";; *)\n"
+              "    grep -o '\"folder\": \"[^\"]*\"' \"$job\" | cut -d'\"' -f4 | while read f; do\n"
+              "      mkdir -p \"$f\"\n"
+              "      echo \"<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='#ff00aa'/></svg>\" > \"$f/icon.svg\"\n"
+              "      echo '{ \"icon\": \"icon.svg\" }' > \"$f/style.json\"\n"
+              "    done\n"
+              "    cerdr styles; echo \"made $2 $3\";;\n"
+              "  esac\n"
+              "  case $line in *slow*) ;; *) say idle;; esac\n"
+              "  read -r line || exit\n"
+              "done\n");
+        QVERIFY(QFile::setPermissions(dir_.path() + "/silent/claude", QFile::ReadOwner | QFile::ExeOwner));
+        const auto pink = [&](const QString& name) {
+            const QImage image = win_->grabWindow();
+            const QRect r = rectOf(name).toRect().intersected(image.rect());
+            for (int y = r.top(); y <= r.bottom(); ++y)
+                for (int x = r.left(); x <= r.right(); ++x)
+                    if (image.pixelColor(x, y) == QColor("#ff00aa")) return true;
+            return false;
+        };
+        // 工作区里有几个终端，取得到键盘焦点的
+        const auto focused = [&] { return (view_ = qobject_cast<TerminalView*>(win_->activeFocusItem())) != nullptr; };
+        const auto terminals = [&] { return workspaces_->current()->terminals().size(); };
+        const auto open = [&](const QString& mod) {
+            api()->call("style.adjust");
+            QTRY_VERIFY(shown("styleRow-" + mod));
+            QTest::qWait(50);
+            click("styleRow-" + mod);
+            QTRY_VERIFY(item("styleRow-" + mod)->height() > 40);
+            QTest::qWait(50);
+        };
+
+        // 从 layout 列表打开。没有安装 Claude Code 时不能生成
+        QTest::keyClick(win_, Qt::Key_L, kCtrlShift);
+        QTRY_VERIFY(shown("layoutStyles"));
+        QTest::qWait(50);
+        click("layoutStyles");
+        QTRY_VERIFY(shown("styleList") && shown("styleRow-review") && shown("styleRow-workspaces"));
+        QVERIFY(!item("styleRow-layouts") && !item("styleRow-styles"));
+        QTRY_VERIFY(textOf("styleNote").contains("没有找到 Claude Code"));
+        QVERIFY(!shown("styleAll"));
+        QCOMPARE(textOf("styleFrom-review"), QString("原样"));
+        QTRY_VERIFY(item("styleKeys")->hasActiveFocus());
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("styleList"));
+
+        QVERIFY(QDir().mkpath(dir_.path() + "/claude"));
+        // 装好以后会问用户两件事，事先回答，否则对话框会换掉后面打开的列表
+        int answered = 0;
+        api()->link()->request("guide.answer", {{"choice", "never"}}, [&](const QJsonObject&, const QString& e) { answered += e.isEmpty(); });
+        api()->link()->request("confirm.set", {{"on", false}}, [&](const QJsonObject&, const QString& e) { answered += e.isEmpty(); });
+        QTRY_COMPARE(answered, 2);
+        api()->confirm()->load();
+        QTRY_VERIFY(api()->confirm()->available());
+        QVERIFY(!api()->confirm()->wanted() && !api()->guide()->wanted());
+        const auto before = terminals();
+        open("review");
+        QVERIFY(shown("styleAll") && shown("styleGenerate") && !shown("styleReset") && !shown("styleAdjust"));
+        shot("style-list");
+        QVERIFY(!pink("button-review"));
+        click("styleGenerate");
+        QTRY_VERIFY(!item("styleList"));
+        QTRY_COMPARE(terminals(), before + 1);
+        QTRY_VERIFY(pink("button-review"));
+        QTRY_VERIFY(focused() && shows("made"));
+        QTRY_VERIFY2(shows("made --permission-mode acceptEdits"), qPrintable(state()));
+        QVERIFY2(shows("没有问题"), qPrintable(state()));
+        QTest::qWait(100);
+        shot("style-made");
+        TerminalView* made = view_;
+
+        // 终端还在时转到它，不打开新的
+        open("review");
+        QCOMPARE(textOf("styleFrom-review"), QString("你选用的"));
+        QVERIFY(shown("styleReset"));
+        click("styleAdjust");
+        QTRY_VERIFY(!item("styleList"));
+        QTRY_VERIFY(focused() && view_ == made);
+        QCOMPARE(terminals(), before + 1);
+        // 空闲时把下一个交给它，不打开新的；它做过的都能转到它
+        const auto talks = [&] { return view_->plainText().count("made "); };
+        QCOMPARE(talks(), 1);
+        open("terminal");
+        click("styleGenerate");
+        QTRY_VERIFY(!item("styleList"));
+        QTRY_VERIFY(pink("button-terminal"));
+        QTRY_VERIFY(focused() && view_ == made);
+        QTRY_COMPARE(talks(), 2);
+        QCOMPARE(terminals(), before + 1);
+        open("terminal");
+        click("styleAdjust");
+        QTRY_VERIFY(!item("styleList"));
+        QTRY_VERIFY(focused() && view_ == made);
+        QCOMPARE(talks(), 2);
+        // 它在等用户同意时不能替用户按回车，打开新的
+        type("slow");
+        QTRY_VERIFY2(shows("waiting"), qPrintable(state()));
+        open("editor");
+        click("styleGenerate");
+        QTRY_COMPARE(terminals(), before + 2);
+        QTRY_VERIFY(focused() && view_ != made && shows("made"));
+        QVERIFY(!made->plainText().contains("asked") && made->plainText().count("made ") == 2);
+        QTest::qWait(400);  // 按回车是稍后进行的
+        QCOMPARE(made->plainText().count("made "), 2);
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(terminals(), before + 1);
+        QTRY_VERIFY(focused() && view_ == made);
+        // 关闭以后打开新的，从现在的改起
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(terminals(), before);
+        open("review");
+        click("styleAdjust");
+        QTRY_COMPARE(terminals(), before + 1);
+        QTRY_VERIFY(focused() && shows("asked"));
+        QVERIFY(pink("button-review"));
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(terminals(), before);
+
+        // 恢复原样，再换回来
+        open("review");
+        click("styleReset");
+        QTRY_COMPARE(textOf("styleFrom-review"), QString("原样"));
+        QTRY_VERIFY(!pink("button-review"));
+        QTRY_VERIFY(shown("styleEarlier-0"));
+        QTest::qWait(100);
+        QVERIFY(pink("styleEarlier-0"));
+        shot("style-earlier");
+        click("styleEarlier-0");
+        QTRY_COMPARE(textOf("styleFrom-review"), QString("你选用的"));
+        QTRY_VERIFY(pink("button-review") && !item("styleEarlier-0"));
+
+        // 写在设置中的不能在这里调整，也不为它生成
+        write("settings.json", "{ \"styles\": { \"terminal\": { \"icon\": \"mods/none.svg\" }, \"workspaces\": { \"options\": { \"mark\": \"bar\" } } } }");
+        QTRY_COMPARE(textOf("styleFrom-workspaces"), QString("写在 settings.json"));
+        click("styleRow-workspaces");
+        QTRY_VERIFY(!shown("styleGenerate"));
+        write("settings.json", "{ \"styles\": { \"workspaces\": { \"options\": { \"mark\": \"bar\" } } } }");
+        QTRY_COMPARE(textOf("styleFrom-terminal"), QString("你选用的"));
+        win_->setProperty("problem", "");
+        click("styleAll");
+        QTRY_VERIFY(!item("styleList"));
+        QTRY_VERIFY(pink("button-terminal"));
+        QTRY_VERIFY(QFile::exists(config() + "/styles/main/toolbar/style.json"));
+        QVERIFY(!QFile::exists(config() + "/styles/main/workspaces"));
+        QTRY_VERIFY(focused() && shows("made"));
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(terminals(), before);
+
+        QTRY_VERIFY(findView());
+        QVERIFY(QDir(config() + "/styles").removeRecursively());
+        QVERIFY(QDir().mkpath(config() + "/styles"));
+        write("settings.json", "{}");
+        QTRY_VERIFY(!pink("button-terminal"));
+        QVERIFY(QDir(dir_.path() + "/claude").removeRecursively());
+        api()->confirm()->load();
+        QTRY_VERIFY(!api()->confirm()->available());
+        QVERIFY(QFile::remove(dir_.path() + "/silent/claude"));
+        QVERIFY2(problem().isEmpty(), qPrintable(problem()));
+    }
+
     // 示例 layout 的效果跟着它来，跟着它走，不需要安装
     void effects() {
         copyTree(CERDR_EXAMPLES "/layouts/night", "layouts/night");

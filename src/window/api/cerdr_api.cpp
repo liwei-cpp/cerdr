@@ -61,6 +61,11 @@ void CerdrApi::start(const QString& function, const QVariantMap& input, const QS
     openPanel(p);
 }
 
+void CerdrApi::runInTerminal(const QString& command, const QString& cwd) {
+    if (workspaces_.current()) return start("terminal.open", {{"command", command}, {"cwd", cwd}}, {});
+    workspaces_.create({{"command", command}, {"folder", cwd}});
+}
+
 PanelInfo* CerdrApi::panelFor(const QString& mod) const {
     const ModInfo* info = catalog_.mod(mod);
     WorkspaceInfo* w = workspaces_.current();

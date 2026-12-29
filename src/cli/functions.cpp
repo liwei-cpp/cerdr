@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <map>
 #include <stdexcept>
 
 #include "common/paths.h"
@@ -143,6 +144,27 @@ int confirm(const std::vector<std::string>& args, const SendRequest& request) {
     return 0;
 }
 
+// 正在使用的 layout 中，各个 mod 用的样式和写错的地方
+int styles(const std::vector<std::string>& args, const SendRequest& request) {
+    if (!args.empty() && (args.size() != 2 || args[0] != "reset")) throw UsageError("用法：cerdr styles [reset <mod>]");
+    if (!args.empty()) {
+        request("style.reset", {{"mod", args[1]}});
+        std::printf("已经收起来，可以在 cerdr 的样式列表中换回去\n");
+        return 0;
+    }
+    const Json r = request("style.check", Json::object());
+    std::printf("layout：%s（%s）\n", r.value("layout", "").c_str(), r.value("folder", "").c_str());
+    const std::map<std::string, std::string> from{{"layout", "layout 自带"}, {"user", "用户选用"}, {"settings", "写在 settings.json"}};
+    for (const Json& m : r["mods"]) {
+        std::printf("%s\t%s\t图标 %s", m.value("id", "").c_str(), from.at(m.value("from", "")).c_str(), m.value("icon", "").c_str());
+        for (const auto& [name, v] : m["options"].items()) std::printf("\t%s=%s", name.c_str(), v.dump().c_str());
+        std::printf("\n");
+    }
+    for (const Json& p : r["problems"]) std::printf("有问题：%s\n", p.get<std::string>().c_str());
+    if (r["problems"].empty()) std::printf("没有问题\n");
+    return r["problems"].empty() ? 0 : 1;
+}
+
 }  // namespace
 
 int functionCommand(const std::string& command, const std::vector<std::string>& args, const SendRequest& request) {
@@ -153,6 +175,7 @@ int functionCommand(const std::string& command, const std::vector<std::string>& 
         }
         if (command == "skill") return skill(args, request);
         if (command == "confirm") return confirm(args, request);
+        if (command == "styles") return styles(args, request);
         if (args.size() != 1) throw UsageError("用法：cerdr " + command + " <调用编号>");
         const Json r = request("call." + command, {{"call", args[0]}});
         return command == "wait" ? report(r) : 0;

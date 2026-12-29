@@ -28,6 +28,8 @@ public:
     void adjust(const Arrangement& workspace);
     void restoreLayout();
     void onChanged(std::function<void()> f) { listeners_.push_back(std::move(f)); }
+    // 现在就重新读取文件，读完以后调用 then。刚刚改过文件、需要知道结果时使用
+    void refresh(std::function<void()> then);
     // 与其它错误一起告诉用户。about 相同的只留最后一条，what 为空表示已经好了
     void warn(const std::string& about, const std::string& what);
 
@@ -54,7 +56,7 @@ private:
     bool safe_ = false, reading_ = false, again_ = false;
     std::map<CatalogData::Folder, Handle<uv_fs_event_t>> watches_;
     Handle<uv_timer_t> delay_;
-    std::vector<std::function<void()>> listeners_;
+    std::vector<std::function<void()>> listeners_, waiting_;  // waiting_：等待下一次读取的
 };
 
 }  // namespace cerdr

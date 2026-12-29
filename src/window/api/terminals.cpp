@@ -1,5 +1,6 @@
 #include "terminals.h"
 
+#include <QTimer>
 #include <QDateTime>
 #include <QJsonArray>
 #include <cmath>
@@ -58,6 +59,12 @@ void TerminalInfo::rename(const QString& name) { all_->request("term.rename", {{
 
 void TerminalInfo::paste(const QString& text) {
     all_->link_->send({{"t", "term.paste"}, {"term", address_}, {"text", text}});
+}
+
+void TerminalInfo::say(const QString& text) {
+    paste(text);
+    // 连在一起时，agent 会把回车当作粘贴的内容
+    QTimer::singleShot(300, this, [this] { all_->link_->send({{"t", "term.text"}, {"term", address_}, {"text", "\r"}}); });
 }
 
 // ---- 全部终端 ----

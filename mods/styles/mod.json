@@ -1,0 +1,8 @@
+{
+  "id": "styles",
+  "title": "mod 的样式",
+  "main": "Main.qml",
+  "provides": ["style.adjust"],
+  "area": "main",
+  "scope": "window"
+}
