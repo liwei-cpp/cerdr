@@ -57,6 +57,7 @@ build/bin/cerdr                       # 打开窗口
 - 绘制文字时重复使用 `QFont` 对象，颜色用 `QSGTextNode::setColor`。每次新建字体或使用排版格式会慢 3 倍以上。
 - 用户的 shell 启动时会运行别的程序（例如 fastfetch），它们可能读走输入、改变终端的状态。替用户输入命令要用 `Session::typeFirst`；测试恢复用 `protocol_lab.py` 的 `Lab`，其中的 shell 有这样的启动脚本。
 - 终端里的路径要等后台查看以后才能点，测试中用 `clickLink` 点击；文件要真的存在。
+- 不显示窗口时 Qt 会悄悄改用软件绘制，与用户平时用的显卡绘制不同。要用显卡测试时设置 `QT_QUICK_BACKEND=rhi`，再设置 `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu`，否则网页内核会崩溃（只在不显示窗口时）；用 `QSG_INFO=1` 确认输出中有 `Creating QRhi`。界面有变化时两种都要通过。显卡绘制的细笔画边缘是渐变的，不能查找完全相同的颜色。
 - 测试输入要等上一条命令结束，否则提前输入的字符会混入画面。
 - 测量速度时确认确实重新绘制过（`paintCount`），并且没有其它测试同时运行，否则会慢一倍以上。使用电池时也会慢几倍，要与旧版本在相同条件下比较。
 - 场景图中的容器节点要用 `QSGTransformNode`；普通 `QSGNode` 显示之后再加入的内容会丢失位置，画到窗口左上角。截图时留意左上角有没有多余的内容。

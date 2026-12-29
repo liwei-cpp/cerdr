@@ -1055,11 +1055,14 @@ private slots:
         const QImage image = win_->grabWindow();
         shot("plugin");
         const QRect area = item("codeView")->mapRectToScene(item("codeView")->boundingRect()).toRect();
+        const auto close = [](const QColor& a, const QColor& b) {  // 显卡绘制的细笔画没有完全相同的颜色
+            return std::abs(a.red() - b.red()) <= 30 && std::abs(a.green() - b.green()) <= 30 && std::abs(a.blue() - b.blue()) <= 30;
+        };
         int keywords = 0, comments = 0;
         for (int y = area.top(); y < area.bottom(); ++y)
             for (int x = area.left(); x < area.right(); ++x) {
-                keywords += image.pixelColor(x, y) == QColor("#c792ea");
-                comments += image.pixelColor(x, y) == QColor("#f0a868");
+                keywords += close(image.pixelColor(x, y), QColor("#c792ea"));
+                comments += close(image.pixelColor(x, y), QColor("#f0a868"));
             }
         QVERIFY2(keywords > 20 && comments > 20, qPrintable(QStringLiteral("%1 %2").arg(keywords).arg(comments)));
 
