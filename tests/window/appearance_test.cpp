@@ -180,9 +180,12 @@ private slots:
         save("new");
         QTest::keyClick(win_, Qt::Key_Escape);
         QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
+        QTRY_VERIFY(item("modFilter"));
         save("menu");
         QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("modFilter"));  // 机器忙时要等一会儿，否则下面关闭的是它
         view_->forceActiveFocus();
+        QTRY_VERIFY(view_->hasActiveFocus());
         QTest::keyClick(win_, Qt::Key_W, kCtrlShift);
         QTRY_VERIFY(!closingPanel().isEmpty());
         save("close");
