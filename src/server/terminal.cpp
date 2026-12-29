@@ -14,7 +14,8 @@ namespace {
 
 using protocol::Attr;
 
-constexpr std::size_t kScrollbackLines = 10000;
+// 历史输出最多占用的内存，120 列时约 7000 到 9000 行。不设置时终端库只保留几百行
+constexpr std::size_t kScrollbackBytes = 10'000'000;
 
 void check(GhosttyResult r, const char* what) {
     if (r != GHOSTTY_SUCCESS)
@@ -79,7 +80,7 @@ Terminal::Terminal(TerminalSize size, Events events) : size_(size), events_(std:
         check(ghostty_terminal_set(term_, o, v), "terminal_set");
     };
     set(GHOSTTY_TERMINAL_OPT_USERDATA, this);
-    set(GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &kScrollbackLines);
+    set(GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &kScrollbackBytes);
     const GhosttyString terminfo = str("xterm-256color");
     set(GHOSTTY_TERMINAL_OPT_TERMINFO_NAME, &terminfo);
 

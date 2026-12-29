@@ -91,6 +91,16 @@ def test_scroll_select_copy(new):
     c.until("输入后回到底部", lambda: "hello" in c.screen())
 
 
+def test_long_history(new):
+    c = new()
+    c.open("sh", "-c", r"i=0; while [ $i -lt 6000 ]; do printf '\033[3%dm第 %d 行\033[0m\n' $((i % 8)) $i; i=$((i+1)); done; echo end; sleep 60")
+    c.until("输出完成", lambda: "end" in c.screen())
+    text = c.req("term.read", term=c.term)["text"]
+    assert "第 0 行" in text and "第 5999 行" in text, text[:200]
+    c.to("scroll", lines=-10000)
+    c.until("滚动到最前面", lambda: "第 0 行" in c.screen())
+
+
 def test_mouse_and_alternate_screen(new):
     c = new()
     c.open("sh", "-c", r"printf '\033[?1049h\033[?1000h\033[?1006h'; stty -echo -icanon; echo ready; od -An -c")
