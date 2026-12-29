@@ -34,7 +34,7 @@ add_executable(cerdr-server
   src/server/main.cpp src/server/server.cpp src/server/connection.cpp
   src/server/terminal.cpp src/server/pty.cpp src/server/status.cpp
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
-  src/server/files.cpp src/server/documents.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/config_fields.cpp src/server/themes.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspace.cpp src/server/workspaces.cpp
+  src/server/files.cpp src/server/documents.cpp src/server/catalog.cpp src/server/catalog_files.cpp src/server/config_reader.cpp src/server/style_files.cpp src/server/layout_files.cpp src/server/config_fields.cpp src/server/themes.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspace.cpp src/server/workspaces.cpp
   src/server/calls.cpp src/server/commands.cpp src/server/worktrees.cpp src/server/worktree_job.cpp src/server/worktree_clean.cpp src/server/job.cpp src/server/installs.cpp src/server/styles.cpp src/server/mod_install.cpp src/server/git_run.cpp src/server/fields.cpp
   src/server/agent_guide.cpp src/server/claude_hook.cpp src/server/crashes.cpp src/server/sounds.cpp src/server/resume.cpp src/server/restore.cpp src/server/background.cpp src/server/text_file.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)
@@ -44,7 +44,7 @@ target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV
 set(bundled ${CMAKE_BINARY_DIR}/share/cerdr)
 file(GLOB_RECURSE bundled_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/mods/* ${CMAKE_SOURCE_DIR}/functions/*
   ${CMAKE_SOURCE_DIR}/layouts/* ${CMAKE_SOURCE_DIR}/themes/* ${CMAKE_SOURCE_DIR}/integrations/*
-  ${CMAKE_SOURCE_DIR}/sounds/* ${CMAKE_SOURCE_DIR}/triggers.json)
+  ${CMAKE_SOURCE_DIR}/sounds/* ${CMAKE_SOURCE_DIR}/guides/* ${CMAKE_SOURCE_DIR}/triggers.json)
 # 自带的编辑器使用 Monaco，由 scripts/setup.sh 下载。没有下载时不带这个 mod
 set(monaco ${CMAKE_SOURCE_DIR}/third_party/monaco)
 if(EXISTS ${monaco}/version)
@@ -63,6 +63,7 @@ add_custom_command(OUTPUT ${bundled}/.copied
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/themes ${bundled}.new/themes
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/integrations ${bundled}.new
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/sounds ${bundled}.new/sounds
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/guides ${bundled}.new/guides
   COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/triggers.json ${bundled}.new/triggers.json
   COMMAND ${CMAKE_COMMAND} -E touch ${bundled}.new/.copied
   COMMAND ${CMAKE_COMMAND} -E rm -rf ${bundled}

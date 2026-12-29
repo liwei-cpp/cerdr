@@ -100,9 +100,4 @@ struct CatalogData {
 // 内容有错误时使用 previous 中的版本。safe 为真时只读取自带的内容
 CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bool safe);
 
-// 在 settings.json 中改用另一个 layout，不改动别的内容和注释。返回错误说明，成功时为空
-std::string chooseLayout(const CatalogDirs& dirs, const std::string& id);
-// 把 layout 保存为用户的文件，并改用它。返回同上
-std::string writeLayout(const CatalogDirs& dirs, const std::string& id, const Json& layout);
-
 }  // namespace cerdr

@@ -1,5 +1,5 @@
 // 用户为正在使用的 layout 选用的样式：准备好请 AI 生成时要用的文件，把样式收起来，换回以前的。
-// 只移动和准备文件，怎样读取和检查见 catalog_files。规则见 docs/mod-design.md 第 5 节“mod 的样式”。
+// 只移动和准备文件，怎样读取和检查见 style_files。规则见 docs/mod-design.md 第 5 节“mod 的样式”。
 #pragma once
 #include <uv.h>
 

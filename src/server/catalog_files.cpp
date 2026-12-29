@@ -1,7 +1,5 @@
 #include "server/catalog_files.h"
 
-#include <sys/stat.h>
-
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -12,17 +10,16 @@
 
 #include "common/paths.h"
 #include "server/arrangement.h"
-#include "server/config_fields.h"
-#include "server/themes.h"
+#include "server/config_reader.h"
 #include "server/fields.h"
-#include "server/text_file.h"
+#include "server/style_files.h"
+#include "server/themes.h"
 
 namespace fs = std::filesystem;
 
 namespace cerdr {
 namespace {
 
-constexpr std::size_t kMaxFiles = 2000;  // 一个目录中最多查看的文件数
 constexpr const char* kToolbar = "mod.bar";
 constexpr const char* kTitleBar = "panel.bar";
 
@@ -32,30 +29,6 @@ const std::set<std::string> kAreas = {"left", "main", "right", "top", "bottom"};
 bool isSource(const std::string& from) {
     return std::ranges::any_of(std::vector<std::string>{"https://", "ssh://", "git@", "file:///", "/", "~/"},
                                [&](const std::string& start) { return from.starts_with(start) && from.size() > start.size(); });
-}
-
-struct FormatError : std::runtime_error {
-    using std::runtime_error::runtime_error;
-};
-
-Json readJson(const fs::path& file) {
-    std::ifstream in(file);
-    if (!in) throw FormatError("无法读取");
-    std::stringstream s;
-    s << in.rdbuf();
-    try {
-        // 允许注释，方便用户在设置中做说明
-        return Json::parse(s.str(), nullptr, true, true);
-    } catch (const Json::parse_error& e) {
-        const std::string before = s.str().substr(0, e.byte);
-        throw FormatError("第 " + std::to_string(1 + std::ranges::count(before, '\n')) + " 行附近有语法错误");
-    }
-}
-
-std::string required(const Json& j, const char* key) {
-    const std::string v = text(j, key);
-    if (v.empty()) throw FormatError(std::string("缺少 ") + key);
-    return v;
 }
 
 void check(const std::string& value, const std::set<std::string>& allowed, const char* key) {
@@ -92,36 +65,9 @@ std::string keyName(const std::string& written) {
     return name + key;
 }
 
-// mod 的选项的定义有错误时返回说明
-std::string optionsProblem(const Json& options) {
-    if (const std::string wrong = fieldsProblem(options); !wrong.empty()) return wrong;
-    for (const auto& [name, option] : options.items()) {
-        if (!option.contains("default")) return name + " 缺少 default";
-        const std::string type = text(option, "type");
-        if (type == "path" && option["default"] == "") continue;  // 默认没有
-        try {
-            checkedFields(options, {{name, option["default"]}});
-        } catch (const std::invalid_argument& e) {
-            return std::string("default：") + e.what();
-        }
-    }
-    return {};
-}
-
-class Reader {
+class Reader : public ConfigReader {
 public:
-    Reader(const CatalogData& previous, CatalogData& out) : old_(previous), out_(out) {}
-
-    // 目录按名称排列，结果与文件系统的顺序无关
-    std::vector<fs::path> list(const fs::path& dir) {
-        std::error_code ec;
-        std::vector<fs::path> found;
-        for (const auto& e : fs::directory_iterator(dir, ec))
-            if (!e.path().filename().string().starts_with('.')) found.push_back(e.path());
-        watch(dir);
-        std::ranges::sort(found);
-        return found;
-    }
+    using ConfigReader::ConfigReader;
 
     void functions(const fs::path& root, const fs::path& dir) {
         for (const fs::path& p : list(dir)) {
@@ -306,110 +252,6 @@ public:
                 for (const Json& child : *it) images(child);
     }
 
-    // 每个 mod 的图标和选项。依次看 mod 自己的，layout，用户为这个 layout 选用的，用户的设置，后面的优先。
-    // own 是用户选用的样式所在的目录，安全模式下为空
-    void styles(const fs::path& own, const fs::path& settings) {
-        for (const Mod& m : out_.mods) {
-            ModStyle& s = out_.styles[m.id];
-            if (!m.icon.empty()) s.icon = (fs::path(m.dir) / m.icon).string();
-            s.iconRevision = m.revision;
-            s.options = m.options;
-            for (Json& option : s.options) option["value"] = option["default"];
-        }
-        const auto each = [&](const fs::path& file, const Json& from, const std::string& revision, bool byUser, Json* kept) {
-            for (const auto& [id, style] : from.items()) this->style(file, "styles：" + id + "：", id, style, revision, byUser, kept);
-        };
-        each(out_.layoutFile, out_.layout.value("styles", Json::object()), out_.layoutRevision, false, &out_.layoutStyles);
-        if (own.empty()) return;
-        watch(own);
-        for (auto& [id, s] : out_.styles) s.earlier = earlier(own / ".old" / out_.layoutId / id);
-        for (const fs::path& p : list(own / out_.layoutId)) {
-            std::error_code ec;
-            const fs::path file = p / "style.json";
-            if (!fs::is_directory(p, ec)) continue;
-            const std::string revision = watchTree(p);
-            if (!fs::exists(file, ec)) continue;
-            Json& style = out_.styleFiles[file.string()];
-            try {
-                style = known(ConfigFile::Style, file, readJson(file));
-            } catch (const std::exception& e) {
-                problem(file, e.what());
-                const auto before = old_.styleFiles.find(file.string());
-                style = before != old_.styleFiles.end() ? before->second : Json::object();
-            }
-            this->style(file, "", p.filename().string(), style, revision, true, &out_.layoutStyles);
-        }
-        each(settings, out_.settings.value("styles", Json::object()), "", true, nullptr);
-    }
-
-    // 收起来的样式，见 styles.cpp。只有 cerdr 自己会改动它们，因此不监视
-    static std::vector<ModStyle::Earlier> earlier(const fs::path& dir) {
-        constexpr std::size_t kShown = 12;
-        std::error_code ec;
-        std::vector<fs::path> found;
-        for (const auto& e : fs::directory_iterator(dir, ec)) found.push_back(e.path());
-        std::ranges::sort(found, std::greater());
-        if (found.size() > kShown) found.resize(kShown);
-        std::vector<ModStyle::Earlier> all;
-        for (const fs::path& p : found) {
-            std::string icon;
-            try {
-                if (const std::string name = text(readJson(p / "style.json"), "icon"); !name.empty()) {
-                    const fs::path file = (p / expandHome(name)).lexically_normal();
-                    if (fs::is_regular_file(file, ec)) icon = file.string();
-                }
-            } catch (const std::exception&) {  // 换回来以后再说明哪里写错了
-            }
-            all.push_back({p.filename().string(), icon});
-        }
-        return all;
-    }
-
-    // file 中为名为 id 的 mod 写的样式，改变前面决定的。where 说明在文件的什么地方；kept 记下有效的部分
-    void style(const fs::path& file, const std::string& where, const std::string& id, const Json& given,
-               const std::string& revision, bool byUser, Json* kept) {
-        const auto place = [&](const Json& path) {
-            const fs::path p = (file.parent_path() / expandHome(path.get<std::string>())).lexically_normal();
-            std::error_code ec;
-            if (!fs::is_regular_file(p, ec)) throw FormatError("找不到文件 " + path.get<std::string>());
-            return p.string();
-        };
-        const Mod* m = out_.mod(id);
-        if (!m) {  // 先留着，装上以后生效
-            std::vector<std::string> ids;
-            for (const Mod& one : out_.mods) ids.push_back(one.id);
-            if (const std::string near = nearName(id, ids); !near.empty() && !std::ranges::count(out_.installed, id))
-                problem(file, "styles：没有安装 " + id + "，是不是 " + near);
-            if (kept) (*kept)[id].update(given);
-            return;
-        }
-        ModStyle& s = out_.styles[id];
-        if (!given.empty()) s.from = !byUser ? "layout" : kept ? "user" : "settings";
-        const auto attempt = [&](const std::string& name, const auto& change) {
-            try {
-                change();
-            } catch (const std::exception& e) {
-                problem(file, where + name + e.what());
-            }
-        };
-        if (given.contains("icon"))
-            attempt("icon：", [&] {
-                s.icon = place(given["icon"]);
-                s.iconRevision = revision;
-                s.ownIcon = byUser;
-                if (kept) (*kept)[id]["icon"] = s.icon;
-            });
-        for (const auto& [name, v] : given.value("options", Json::object()).items())
-            attempt("options：", [&, &name = name, &v = v] {
-                if (m->options.empty()) throw FormatError("“" + m->title + "”没有可以调整的选项");
-                const bool isFile = m->options.contains(name) && text(m->options[name], "type") == "path" && v.is_string();
-                const Json value = checkedFields(m->options, {{name, isFile ? Json(place(v)) : v}}).at(name);
-                s.options[name]["value"] = value;
-                if (isFile) s.options[name]["revision"] = revision;
-                if (kept) (*kept)[id]["options"][name] = value;
-            });
-    }
-
     // 正在使用的 layout 的效果。roots 是存放 layout 的目录：效果必须在其中某个 layout 的文件夹里，
     // 这样文件有变化时能发现，也不会去查看一个很大的目录
     void effects(const std::vector<fs::path>& roots) {
@@ -579,24 +421,6 @@ public:
         out_.settings.erase(it);
     }
 
-    // 只留下认识的字段，其余的告诉用户。where 说明在文件的什么地方
-    Json known(ConfigFile kind, const fs::path& file, const Json& given, const std::string& where = {}) {
-        if (!given.is_object()) throw FormatError("应为一个对象");
-        std::vector<std::string> problems;
-        Json j = knownFields(kind, given, problems);
-        for (const std::string& p : problems) problem(file, where + p);
-        return j;
-    }
-
-    void problem(const fs::path& file, const std::string& what) {
-        out_.problems.push_back(file.string() + "：" + what);
-    }
-
-    void watch(const fs::path& dir) {
-        struct stat st{};
-        if (::stat(dir.c_str(), &st) == 0) out_.folders.push_back({dir.string(), st.st_ino});
-    }
-
 private:
     struct Layout {
         Json content;  // 不能使用时为空
@@ -657,38 +481,10 @@ private:
         return out_.themeFiles[id] = std::move(theme);
     }
 
-    // 记下目录中的所有文件夹，返回由文件的时间和大小算出的版本
-    std::string watchTree(const fs::path& dir) {
-        std::error_code ec;
-        const fs::path real = fs::canonical(dir, ec);  // 安装的 mod 可以是链接
-        watch(real);
-        std::vector<std::string> files;
-        auto it = fs::recursive_directory_iterator(real, ec);
-        for (; !ec && it != fs::recursive_directory_iterator() && files.size() < kMaxFiles; it.increment(ec)) {
-            if (it->path().filename().string().starts_with('.')) {
-                it.disable_recursion_pending();
-                continue;
-            }
-            struct stat st{};
-            if (::stat(it->path().c_str(), &st) != 0) continue;
-            if (S_ISDIR(st.st_mode))
-                watch(it->path());
-            else
-                files.push_back(it->path().string() + '|' + std::to_string(st.st_size) + '|' +
-                                std::to_string(st.st_mtim.tv_sec) + '.' + std::to_string(st.st_mtim.tv_nsec));
-        }
-        std::ranges::sort(files);
-        std::string all;
-        for (const auto& f : files) all += f + '\n';
-        return std::to_string(std::hash<std::string>{}(all));
-    }
-
     std::string standardSound(const std::string& state) const {
         return (sounds_ / (state == "done" || state == "notice" ? "done.wav" : "blocked.wav")).string();
     }
 
-    const CatalogData& old_;
-    CatalogData& out_;
     fs::path sounds_;  // 自带的声音所在的目录
     std::map<std::string, Layout> contents_;  // out_.layouts 中每一个的内容
 };
@@ -752,7 +548,7 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     }
     read.effects({bundled / "layouts", config / "layouts"});
     for (const char* part : {"window", "workspace"}) read.images(out.layout[part]);
-    read.styles(safe ? fs::path() : config / "styles", config / "settings.json");
+    readStyles(read, safe ? fs::path() : config / "styles", config / "settings.json");
     if (safe) {
         out.layoutId.clear();
         for (LayoutInfo& l : out.layouts) l.missing.clear();
@@ -796,69 +592,6 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     const auto rest = std::ranges::unique(out.folders);
     out.folders.erase(rest.begin(), rest.end());
     return out;
-}
-
-namespace {
-
-// 只改 layout 这一项，用户写的注释和格式保持不变
-std::string withLayout(const std::string& text, const std::string& id) {
-    Json wanted = Json::parse(text, nullptr, true, true);
-    const bool empty = wanted.empty(), has = wanted.contains("layout");
-    wanted["layout"] = id;
-    const std::string entry = "\"layout\": " + Json(id).dump();
-    std::string edited = text;
-    if (std::smatch m; has && std::regex_search(text, m, std::regex("\"layout\"\\s*:\\s*\"[^\"\\\\]*\"")))
-        edited.replace(static_cast<std::size_t>(m.position()), static_cast<std::size_t>(m.length()), entry);
-    else if (const auto at = text.find('{'); !has && at != std::string::npos)
-        edited.insert(at + 1, "\n  " + entry + (empty ? "\n" : ","));
-    // 例如注释中也有同样的文字，改错了地方
-    const bool right = Json::parse(edited, nullptr, false, true) == wanted;
-    return right ? edited : wanted.dump(2) + "\n";
-}
-
-// settings.json 改用另一个 layout 以后的内容
-std::string settingsWith(const fs::path& file, const std::string& id) {
-    std::error_code ec;
-    if (!fs::exists(file, ec)) return withLayout("{}\n", id);
-    if (!readJson(file).is_object()) throw FormatError("settings.json 应为一个对象");
-    return withLayout(readText(file.string()).value_or(""), id);
-}
-
-void write(const fs::path& file, const std::string& content) {
-    if (const std::string error = writeText(file.string(), content); !error.empty()) throw FormatError(error);
-}
-
-}  // namespace
-
-std::string chooseLayout(const CatalogDirs& dirs, const std::string& id) {
-    const fs::path settings = fs::path(dirs.config) / "settings.json";
-    try {
-        write(settings, settingsWith(settings, id));
-        return {};
-    } catch (const std::exception& e) {
-        return "没有写进 " + settings.string() + "：" + e.what();
-    }
-}
-
-std::string writeLayout(const CatalogDirs& dirs, const std::string& id, const Json& layout) {
-    const fs::path settings = fs::path(dirs.config) / "settings.json", added = fs::path(dirs.config) / "layouts" / (id + ".json");
-    std::error_code ec;
-    for (const fs::path& d : {fs::path(dirs.bundled), fs::path(dirs.config)})
-        for (const fs::path& p : {d / "layouts" / (id + ".json"), d / "layouts" / id})
-            if (fs::exists(p, ec)) return "已经有名为 " + id + " 的 layout";
-    try {
-        const std::string next = settingsWith(settings, id);  // 有错误时什么都不写
-        write(added, layout.dump(2) + "\n");
-        try {
-            write(settings, next);
-        } catch (const std::exception&) {
-            fs::remove(added, ec);  // 不留下没有用上的
-            throw;
-        }
-        return {};
-    } catch (const std::exception& e) {
-        return std::string("没有保存：") + e.what();
-    }
 }
 
 }  // namespace cerdr

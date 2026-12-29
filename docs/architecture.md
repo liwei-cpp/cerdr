@@ -32,7 +32,7 @@
 | `machines` | 连接其它机器，转发请求和事件，改写地址，拒绝不允许的消息 |
 | `terminals` | 终端的创建、输入、画面和 agent 状态 |
 | `commands`、`documents`、`files` | 替 mod 运行命令；替 mod 读写文本文件，不覆盖别人的改动，并查看一个路径是文件还是目录；所属的项目和 git 分支 |
-| `catalog` | 登记功能、mod、layout、触发规则和设置。其中 `catalog_files` 读取和检查文件，`config_fields` 登记用户和 mod 能写的全部字段，`themes` 推算主题中没有写的颜色；`choices` 记录用户的选择和对摆放的调整，并决定由哪个 mod 提供功能；`arrangement` 是面板的摆放规则（切分树） |
+| `catalog` | 登记功能、mod、layout、触发规则和设置。其中 `catalog_files` 读取和检查文件，`style_files` 决定每个 mod 的图标和选项，两者共同的部分在 `config_reader`；`layout_files` 替用户写 layout 和设置；`config_fields` 登记用户和 mod 能写的全部字段，`themes` 推算主题中没有写的颜色；`choices` 记录用户的选择和对摆放的调整，并决定由哪个 mod 提供功能；`arrangement` 是面板的摆放规则（切分树） |
 | `workspaces` | 全部工作区：新建、打开和关闭面板、移动、跟随终端的变化。其中 `workspace` 是一个工作区的内容，以及怎样保存和读回 |
 | `worktrees` | 查看、新建、列出和删除 git worktree。实际的工作是 `worktree_job`，其中 `worktree_clean` 列出和删除，并决定能不能删、默认删除哪些 |
 | `installs` | 用户同意以后，安装 layout 缺少的 mod。实际的工作是 `mod_install` |
@@ -49,7 +49,7 @@
 - 依赖只有一个方向：`calls` 使用 `catalog` 和 `workspaces`，`restore` 使用 `workspaces`，`workspaces`、`worktrees`、`installs`、`agent_guide`、`claude_hook`、`crashes` 和 `sounds` 使用 `catalog`（`sounds` 还使用 `terminals`），`terminals` 和 `workspaces` 通过 `files` 得到所属的项目和 git 分支，所有模块使用 `hub`。其余模块互不依赖，需要配合时由 `server` 连接。
 - `workspaces` 只通过 `hub` 向终端发请求、收事件，不直接引用 `terminals`，因此工作区里的终端可以在其它机器上。
 - `workspaces` 新建 worktree、`worktrees` 开始单独的进程也是通过 `hub`，因此它们也可以在其它机器上。
-- 终端内容（`Terminal`）、状态（`StatusBook`）、`catalog_files`、`config_fields`、`choices`、`arrangement` 和 `workspace` 只有逻辑，不涉及网络和进程，可以单独测试。
+- 终端内容（`Terminal`）、状态（`StatusBook`）、`catalog_files`、`style_files`、`config_fields`、`choices`、`arrangement` 和 `workspace` 只有逻辑，不涉及网络和进程，可以单独测试。
 
 ### 窗口的模块
 
