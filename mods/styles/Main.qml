@@ -46,14 +46,15 @@ Panel {
         Keys.onDownPressed: root.move(1)
         Keys.onEscapePressed: root.close()
     }
-    Rectangle {
+    Part {
+        name: "popup"
         anchors { right: parent.right; top: parent.top; margins: 6 }
         width: Math.min(360, parent.width - 12)
         height: Math.min(content.height + 12, parent.height - 12)
-        radius: 8
-        color: Cerdr.theme.popup
-        border { color: Cerdr.theme.border; width: 1 }
-        clip: true
+        corner: 8
+        fill: Cerdr.theme.popup
+        lineWidth: 1
+        clip: look.shadow === undefined  // 阴影在它的外面
         MouseArea { anchors.fill: parent }
 
         Column {
@@ -90,16 +91,17 @@ Panel {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 model: root.mods
-                delegate: Rectangle {
+                spacing: items.spacing ?? 0
+                Look { id: items; part: "item" }
+                delegate: ListRow {
                     id: row
                     required property var modelData
                     readonly property bool open: root.selected === modelData.id
                     objectName: "styleRow-" + modelData.id
                     width: list.width
-                    height: 36 + (open ? actions.height + 10 : 0)
-                    radius: 4
-                    color: open ? Cerdr.theme.accentBackground : hover.hovered ? Cerdr.theme.hover : "transparent"
-                    HoverHandler { id: hover }
+                    readonly property real rowHeight: look.height ?? 36
+                    height: rowHeight + (open ? actions.height + 10 : 0)
+                    selected: open
                     MouseArea {
                         anchors.fill: parent
                         onClicked: root.selected = row.open ? "" : row.modelData.id
@@ -107,37 +109,36 @@ Panel {
                     Item {
                         id: icon
                         x: 10
-                        width: 16; height: 36
+                        width: 16; height: row.rowHeight
                         Icon {
                             anchors.centerIn: parent
                             source: row.modelData.icon
+                            color: row.look.text ?? Cerdr.theme.icon
                         }
                     }
-                    Text {
+                    PartText {
+                        look: row.look
                         anchors { left: icon.right; leftMargin: 10; right: from.left; rightMargin: 8 }
-                        height: 36
+                        height: row.rowHeight
                         verticalAlignment: Text.AlignVCenter
                         text: row.modelData.title
-                        textFormat: Text.PlainText
                         elide: Text.ElideRight
-                        color: Cerdr.theme.textStrong
-                        font.pixelSize: Cerdr.theme.fontSize
                     }
-                    Text {
+                    PartText {
                         id: from
+                        look: row.look
+                        detail: true
                         objectName: "styleFrom-" + row.modelData.id
                         anchors { right: parent.right; rightMargin: 10 }
-                        height: 36
+                        height: row.rowHeight
                         verticalAlignment: Text.AlignVCenter
                         text: root.about(row.modelData)
-                        color: Cerdr.theme.textDim
-                        font.pixelSize: Cerdr.theme.smallFontSize
                     }
                     Flow {
                         id: actions
                         visible: row.open
                         anchors { left: parent.left; right: parent.right; margins: 10 }
-                        y: 36
+                        y: row.rowHeight
                         spacing: 6
                         Text {
                             visible: row.modelData.from === "settings"

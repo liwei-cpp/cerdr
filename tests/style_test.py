@@ -107,6 +107,71 @@ def test_layers(_):
         assert mod(c, "m")["icon"] == s.config + "/mods/m/own.svg" and problems(s, c) == []
 
 
+def parts(c, id_="m"):
+    return mod(c, id_)["parts"] if id_ != "controls" else c.req("catalog.get")["controls"]["parts"]
+
+
+def test_parts(_):
+    """部件：公用控件的用于所有 mod，mod 自己的优先，写错的只影响那一项"""
+    with Styled() as s:
+        c = s.client()
+        s.mod("m", options=OPTIONS, parts={"line": {"description": "一行", "like": "item", "except": ["radius"]}, "head": {"description": "标题"}})
+        s.layout({"controls": {"parts": {"button": {"radius": 0, "border": "accent", "hover": {"fill": "#112233"}, "sides": ["top", "left"]},
+                                         "item": {"radius": 9, "height": 40, "selected": {"text": "#ffffff"}}}}})
+        soon("公用控件的", lambda: "button" in parts(c))
+        theme = c.req("catalog.get")["theme"]
+        assert problems(s, c) == [], problems(s, c)
+        button = {"radius": 0, "border": theme["accent"], "hover": {"fill": "#112233"}, "sides": ["top", "left"]}
+        for id_ in ("controls", "m", "terminal", "toolbar"):
+            assert parts(c, id_)["button"] == button, (id_, parts(c, id_))
+        # 相像的照它的样子，except 中的除外
+        assert parts(c)["primaryButton"] == {k: v for k, v in button.items() if k != "hover"}, parts(c)["primaryButton"]
+        assert parts(c)["line"] == {"height": 40, "selected": {"text": "#ffffff"}} and "line" not in parts(c, "terminal") and "head" not in parts(c)
+
+        # mod 中写的只用于它自己；用户的先于 layout 的
+        s.write("styles/look/m/pic.png", "x")
+        s.write("styles/look/m/style.json", {"parts": {"button": {"radius": 5}, "line": {"height": 50, "image": "pic.png", "edges": 4},
+                                                       "head": {"hover": {"fill": "raised"}}}})
+        soon("mod 的", lambda: "head" in parts(c))
+        assert parts(c)["button"] == {**button, "radius": 5} and parts(c)["primaryButton"]["radius"] == 5 and parts(c, "terminal")["button"] == button
+        line = parts(c)["line"]
+        assert line.pop("imageRevision") and line == {"height": 50, "image": s.config + "/styles/look/m/pic.png", "edges": 4, "selected": {"text": "#ffffff"}}, line
+        assert parts(c)["head"] == {"hover": {"fill": theme["raised"]}} and mod(c, "m")["style"] == "user"
+        s.write("styles/look/controls/style.json", {"parts": {"button": {"border": "#445566"}}})
+        soon("用户的公用控件", lambda: parts(c, "terminal")["button"]["border"] == "#445566")
+        assert parts(c, "terminal")["button"]["radius"] == 0
+
+        # 换主题时跟着变，另存以后也是
+        s.settings(theme={"raised": "#010203"})
+        soon("换了颜色", lambda: parts(c)["head"]["hover"]["fill"] == "#010203")
+        c.req("layout.save", name="copy")
+        soon("换用另存的", lambda: c.req("catalog.get")["layout"]["id"] == "copy")
+        assert parts(c)["button"]["radius"] == 5 and parts(c)["line"]["height"] == 50 and problems(s, c) == [], (parts(c), problems(s, c))
+        s.settings(layout="copy", theme={"raised": "#040506"})
+        soon("另存的也跟着变", lambda: parts(c)["head"]["hover"]["fill"] == "#040506")
+
+        s.settings({"m": {"parts": {"button": {"radius": 99, "height": 30, "hover": {"height": 30}, "fill": "red"}, "lines": {}, "head": 1,
+                                    "line": {"image": "no.png", "colour": 1, "sides": ["up"]}}}}, layout="look")
+        soon("写错的", lambda: parts(c)["button"].get("height") == 30)
+        assert parts(c)["button"]["radius"] == 5 and "fill" not in parts(c)["button"]
+        at = "settings.json：styles：m：parts："
+        found = sorted(p.partition("，可以使用")[0] for p in problems(s, c))
+        assert found == sorted(at + p for p in ("button：radius 不能大于 60", "button：hover：不认识 height", "button：fill 应为颜色，例如 #1e1e1e",
+                                                "不认识 lines", "head 应为一个对象", "line：找不到文件 no.png", "line：不认识 colour",
+                                                "line：sides[0] 不能是 up，可以用 top、bottom、left、right")), "\n".join(found)
+
+        # mod.json 中写错的
+        for wrong, why in (({"button": {}}, "button 是公用控件的名称，换一个"), ({"a": 1}, "a 应为一个对象"), ({"a": {"like": "b"}}, "a 的 like 应为公用控件的名称，没有 b"),
+                           ({"a": {"descripton": "x"}}, "a：不认识 descripton，可以写的有 description、like、except"),
+                           ({"a": {"except": "x"}}, "a 的 except 应为文字的数组")):
+            s.mod("m", parts=wrong)
+            soon(why, lambda: any(p == "mods/m/mod.json：parts 中的 " + why for p in problems(s, c)))
+        s.mod("controls")
+        soon("名称已经有了", lambda: any("controls 是公用控件的名称" in p for p in problems(s, c)))
+        r = c.req("catalog.get", safe=True)
+        assert r["controls"]["parts"] == {} and all(m["parts"] == {} for m in r["mods"])
+
+
 def test_installed_later(_):
     """mod 还没有安装时先留着，装上以后生效"""
     with Styled() as s:
@@ -143,7 +208,7 @@ def test_files(_):
         assert values(c)["size"] == 33
         s.write("styles/look/m/style.json", {"options": {"size": 34}, "colour": 1})
         soon("改好了", lambda: values(c)["size"] == 34)
-        assert problems(s, c) == ["styles/look/m/style.json：不认识 colour，可以写的有 icon、options"], problems(s, c)
+        assert problems(s, c) == ["styles/look/m/style.json：不认识 colour，可以写的有 icon、options、parts"], problems(s, c)
 
         r = c.req("catalog.get", safe=True)
         assert not [m for m in r["mods"] if m["id"] == "m"] and all("value" in o for m in r["mods"] for o in m["options"].values())

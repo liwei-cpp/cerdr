@@ -47,14 +47,15 @@ FocusScope {
         onPressed: root.close()
         onWheel: {}
     }
-    Rectangle {
+    Part {
+        name: "menu"
         x: Math.max(4, Math.min(root.width - width - 4, root.place.x))
         y: Math.max(4, Math.min(root.height - height - 4, root.place.y))
         width: Math.min(root.width - 8, Math.max(140, column.implicitWidth + 8))
         height: column.height + 8
-        radius: 6
-        color: Cerdr.theme.raised
-        border { color: Cerdr.theme.border; width: 1 }
+        corner: 6
+        fill: Cerdr.theme.raised
+        lineWidth: 1
 
         Column {
             id: column
@@ -62,32 +63,32 @@ FocusScope {
             width: parent.width - 8
             Repeater {
                 model: root.items
-                Rectangle {
+                Part {
                     id: row
                     required property var modelData
                     required property int index
                     objectName: "menuItem"
                     width: column.width
                     implicitWidth: label.implicitWidth + 20
-                    height: 28
-                    radius: 4
-                    color: root.selected === index ? Cerdr.theme.accentBackground : "transparent"
+                    height: look.height ?? 28
+                    name: "item"
+                    selected: root.selected === index
+                    corner: 4
+                    fill: selected ? Cerdr.theme.accentBackground : "transparent"
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
                         onEntered: root.selected = row.index
                         onClicked: root.run(row.index)
                     }
-                    Text {
+                    PartText {
                         id: label
+                        look: row.look
                         x: 10
                         width: parent.width - 20
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.modelData.text
-                        textFormat: Text.PlainText
                         elide: Text.ElideRight
-                        color: Cerdr.theme.textStrong
-                        font.pixelSize: Cerdr.theme.fontSize
                     }
                 }
             }

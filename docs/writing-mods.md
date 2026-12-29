@@ -73,7 +73,43 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 - `path` 是文件，例如图片，可以直接用作 `Image` 或者 `Icon` 的 `source`；`default` 为空表示没有。
 - 颜色和字体不必做成选项，使用 `Cerdr.theme` 就会跟着变。
 
-怎样填写见下文“图标和选项”。
+怎样填写见下文“图标、选项和部件”。
+
+### 部件
+
+给界面中的各部分起名字，layout 和用户就能像写 CSS 那样改变它们的底色、边框、高度和文字，不用改代码，也不会影响功能：
+
+```json
+"parts": {
+  "note": { "description": "写好的意见" },
+  "fileRow": { "description": "文件标题行", "like": "item" }
+}
+```
+
+在 QML 中用 `Part` 代替 `Rectangle`，用 `PartText` 代替 `Text`，写出原来的样子，样式写了的那几项由 cerdr 代替：
+
+```qml
+Part {
+    id: note
+    name: "note"
+    hovered: mouse.hovered
+    width: parent.width
+    height: look.height ?? 32
+    corner: 4
+    fill: hovered ? Cerdr.theme.hover : Cerdr.theme.raised
+    HoverHandler { id: mouse }
+    PartText { look: note.look; x: note.look.padding ?? 10; text: "标题" }
+    PartText { look: note.look; detail: true; text: "说明" }
+}
+```
+
+- `Part` 原来的样子写在 `fill`（底色）、`corner`（圆角）、`line` 和 `lineWidth`（边框，默认没有）。不要设置 `color`、`radius` 和 `border`，否则样式不起作用。
+- `hovered` 和 `selected` 说明鼠标是否经过、是否选中。`mark` 是选中时靠什么表示：`fill`（默认）、`border` 或者空的。样式没有写选中的样子时，这一项仍用 mod 原来的，否则看不出选中了哪个。
+- `look` 是样式写明的内容，名称见下文的表，没有写时是 `undefined`。高度、左右的空白和各项的距离要由 mod 自己使用，例如 `look.height ?? 32`。
+- `PartText` 有 `look`、`detail`（次要的文字）、`ink` 和 `size`（原来的颜色和大小）。有特别含义的颜色，例如错误，写在 `meaning` 中，样式不会改变它。
+- 按钮、输入框、弹出的框和列表中的一项（`ListRow`）是公用控件，不必自己声明，也会随样式变化。
+- `like` 是与哪个公用控件相像，没有写的照它的样子；`except` 列出不照着的几项。名称不能与公用控件相同。
+- 名称是给别人用的，起了以后不要随便改。
 
 一个 mod 可以提供多个功能，但每次只做被调用的那一个，不要顺便做别的。例如 `diff.view` 只查看改动和写意见，不修改文件；`edit.confirm` 只同意，或者拒绝并写意见。用户想修改时另外打开文件，算一次独立的 `text.edit`：用 `Cerdr.trigger("click.path", { path, line })`，由 cerdr 选择能打开它的 mod。这是约定，cerdr 不检查。
 
@@ -238,17 +274,39 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 
 地址是 git 仓库，可以是 `https://`、`ssh://`、`git@` 或本机的目录；`#` 后面是仓库中的子目录，一个仓库可以放几个 mod。其中应当有 `mod.json`，`id` 与这里的名称相同。
 
-### 图标和选项
+### 图标、选项和部件
 
-给用到的 mod 换图标，填写它们的选项。名称是 mod 的 `id`，能填哪些看它的 `mod.json`：
+给用到的 mod 换图标，填写它们的选项，改变其中的部件。名称是 mod 的 `id`，能填哪些看它的 `mod.json`；`controls` 是公用控件，用于所有的 mod：
 
 ```json
 "styles": {
   "workspaces": { "options": { "rowHeight": 40, "mark": "bar" } },
-  "review": { "icon": "review.svg" }
+  "review": { "icon": "review.svg", "parts": { "button": { "radius": 14 } } },
+  "controls": {
+    "parts": {
+      "button": { "radius": 0, "border": "accent", "hover": { "fill": "accent", "text": "background" } },
+      "popup": { "image": "frame.png", "edges": 12 }
+    }
+  }
 }
 ```
 
+- 公用控件有 `button`、`primaryButton`（最主要的按钮，除了颜色都与 `button` 相同）、`input`、`check`、`popup`、`menu`（右键菜单，与 `popup` 相同）和 `item`（列表和菜单中的一项）。写在某个 mod 的 `parts` 中时只用于它里面的，先于 `controls` 中的。
+- 部件能写的内容：
+
+| 名称 | 说明 |
+|---|---|
+| `fill`、`fillTo`、`across` | 底色；渐变到的颜色，从上到下；改为从左到右 |
+| `border`、`borderWidth`、`sides` | 边框的颜色和粗细（0–8）；只画哪几边，例如 `["bottom"]`，这时没有圆角 |
+| `radius` | 圆角 |
+| `image`、`edges`、`tile` | 画在底色上面的图片，拉伸到占满；四边不拉伸的宽度，用来做花纹边框；中间重复而不是拉伸 |
+| `shadow`、`shadowSize`、`shadowOffset` | 阴影的颜色；向外变淡的距离，0 时边缘清楚；向右下移动的距离 |
+| `height`、`padding`、`spacing` | 高度；左右的空白；与下一项的距离 |
+| `text`、`detail` | 主要和次要文字的颜色 |
+| `font`、`fontSize`、`weight`、`letterSpacing` | 字体；主要文字的大小，其它的跟着变；粗细（100–600）；字间距 |
+| `hover`、`selected` | 鼠标经过和选中时的样子，其中能写 `fill`、`fillTo`、`border`、`borderWidth`、`image`、`text`、`detail`。没有写 `hover` 时在写明的底色上变亮一点，没有写 `selected` 时仍然看得出选中了哪个 |
+
+- 颜色写 `#rrggbb` 或者带透明度的 `#rrggbbaa`，也可以写主题中颜色的名称，例如 `accent`，这样换主题时跟着变。
 - 图标和类型是 `path` 的选项写文件的路径，从 `layout.json` 所在的地方算起。图标建议用 SVG，颜色写作 `currentColor`。
 - mod 没有安装时先留着，装上以后生效。写错的在窗口底部说明，改用 mod 自己的。
 - 自带的 mod 有这些选项：`workspaces`（列表）的 `rowHeight`、`detail`、`mark`，`toolbar`（工具栏）的 `location`、`iconSize`，`panel-bar`（标题栏）的 `height`、`centered`。
@@ -256,7 +314,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 用户也能填写，格式相同。写在 `settings.json` 的 `styles` 中时用于所有的 layout；只用于某一个 layout 时，写在 `~/.config/cerdr/styles/<layout>/<mod>/style.json`，内容只有这个 mod 的部分，图片放在旁边，删除这个文件夹就恢复：
 
 ```json
-{ "icon": "review.svg", "options": {} }
+{ "icon": "review.svg", "options": {}, "parts": {} }
 ```
 
 逐项决定，优先的次序是：`settings.json`，用户为这个 layout 写的，layout，`mod.json`。
@@ -299,9 +357,11 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 | 控件 | 说明 |
 |---|---|
 | `TextButton` | 按钮：`text`、`primary`（最主要的那个，用强调色）、`chosen`（按回车就是按它，由 mod 处理按键）、`padding`，按下时发出 `clicked()`。`enabled: false` 时变淡 |
+| `Part`、`PartText` | 有名字的部分和其中的文字，见上文“部件” |
+| `ListRow` | 列表中的一项，鼠标经过和选中时变色：`selected`、`size`（样式没有写高度时使用，默认 34）、`mouseOver`。它是名称为 `item` 的 `Part`，其中的文字用 `PartText` |
 | `CheckMark` | 勾选框的样子：`checked`，`enabled: false` 时变淡。点击和按键由 mod 处理 |
 | `Icon` | 图标，填满自己的大小，默认 16×16：`source`、`color`（代替 SVG 中的 `currentColor`，默认是 `Cerdr.theme.icon`）、`ready`（读到了图片）。其它图片照原样显示 |
-| `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`border`、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
+| `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`line` 和 `lineWidth`（边框，默认没有）、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
 | `PopupBox` | 弹出的框：后面变暗，框在中间，写在里面的元素从上到下排列，高度随内容变化。`boxWidth`、`padding`、`verticalPadding`、`spacing`，`shade`（后面的颜色）；点击时发出 `pressedInside()`（框里的空白处）或 `pressedOutside()`。后面的界面收不到鼠标，不用时设 `visible: false` |
 | `PopupMenu` | 右键菜单，放在 mod 的最上层并充满它。用 `open(元素, 位置, 各项)` 打开，位置相对于这个元素，每项有 `text` 和 `run`；选了一项、点击别处、按 Esc 或者转到别的面板时关闭 |
 | `WorktreeList` | 列出几个 worktree 供用户选择：`items`（`Cerdr.worktrees.list` 得到的 `worktrees`）、`chosen`（选中的，默认是删除后不会丢失内容的）、`detailed`（也显示路径和“打开”，点击时发出 `opened(worktree)`）、`maximumHeight`。按键用 `move(±1)` 和 `toggle(current)` 处理 |

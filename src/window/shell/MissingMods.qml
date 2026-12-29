@@ -120,7 +120,7 @@ Item {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: root.missing
-            delegate: Rectangle {
+            delegate: ListRow {
                 id: row
                 required property var modelData
                 required property int index
@@ -128,13 +128,12 @@ Item {
                 objectName: "missingRow-" + modelData.mod
                 width: list.width
                 height: texts.height + 14
-                radius: 4
-                color: root.current === index ? Cerdr.theme.selected : mouse.containsMouse && modelData.from ? Cerdr.theme.hover : "transparent"
+                selected: root.current === index
+                hovered: mouseOver && !!modelData.from
+                fill: selected ? Cerdr.theme.selected : hovered ? Cerdr.theme.hover : "transparent"
 
                 MouseArea {
-                    id: mouse
                     anchors.fill: parent
-                    hoverEnabled: true
                     onClicked: root.toggle(row.index)
                 }
                 CheckMark {
@@ -153,30 +152,28 @@ Item {
                     y: 7
                     width: parent.width - x - 8
                     spacing: 2
-                    Text {
+                    PartText {
                         id: label
+                        look: row.look
                         width: parent.width
                         text: row.modelData.mod
-                        textFormat: Text.PlainText
                         elide: Text.ElideRight
-                        color: Cerdr.theme.textStrong
-                        font.pixelSize: Cerdr.theme.fontSize
                     }
-                    Text {
+                    PartText {
+                        look: row.look
+                        detail: true
+                        ink: Cerdr.theme.text
                         width: parent.width
                         text: root.without(row.modelData)
-                        textFormat: Text.PlainText
                         wrapMode: Text.Wrap
-                        color: Cerdr.theme.text
-                        font.pixelSize: Cerdr.theme.smallFontSize
                     }
-                    Text {
+                    PartText {
+                        look: row.look
+                        detail: true
+                        meaning: row.problem ? Cerdr.theme.error : undefined
                         width: parent.width
                         text: row.problem || row.modelData.from || qsTr("layout 没有写从哪里取得，请自己安装")
-                        textFormat: Text.PlainText
                         wrapMode: Text.Wrap
-                        color: row.problem ? Cerdr.theme.error : Cerdr.theme.textDim
-                        font.pixelSize: Cerdr.theme.smallFontSize
                     }
                 }
             }

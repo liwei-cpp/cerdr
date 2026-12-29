@@ -4,6 +4,7 @@
 #include <QQmlEngine>
 #include <QQuickWindow>
 
+#include "look.h"
 #include "plugins.h"
 
 namespace {
@@ -244,6 +245,7 @@ QString PanelHost::load(const ModInfo& mod) {
     };
     if (component.isError()) return problem();
     auto* context = new QQmlContext(engine->rootContext());
+    context->setProperty(Look::kMod, mod.id);
     QObject* object = component.beginCreate(context);
     auto* panel = qobject_cast<Panel*>(object);
     if (panel) {

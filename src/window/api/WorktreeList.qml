@@ -62,21 +62,19 @@ ListView {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     model: items
-    delegate: Rectangle {
+    delegate: ListRow {
         id: row
         required property var modelData
         required property int index
         readonly property bool on: root.picked.includes(modelData.path)
         objectName: "worktree-" + modelData.path.split("/").pop()
         width: root.width
-        height: 46
-        radius: 4
-        color: root.current === index ? Cerdr.theme.selected : mouse.containsMouse ? Cerdr.theme.hover : "transparent"
+        height: 46  // 有两行文字
+        selected: root.current === index
+        fill: selected ? Cerdr.theme.selected : hovered ? Cerdr.theme.hover : "transparent"
 
         MouseArea {
-            id: mouse
             anchors.fill: parent
-            hoverEnabled: true
             onClicked: root.toggle(row.index)
         }
         CheckMark {
@@ -86,37 +84,36 @@ ListView {
             enabled: row.modelData.removable
             checked: row.on
         }
-        Text {
+        PartText {
+            look: row.look
             id: name
             anchors { left: box.right; leftMargin: 10; right: maker.left; rightMargin: 10 }
             y: 5
             text: row.modelData.branch || qsTr("%1（没有分支）").arg(row.modelData.path.split("/").pop())
-            textFormat: Text.PlainText
             elide: Text.ElideMiddle
-            color: row.modelData.removable ? Cerdr.theme.textStrong : Cerdr.theme.textDim
-            font.pixelSize: Cerdr.theme.fontSize
+            meaning: row.modelData.removable ? undefined : Cerdr.theme.textDim
         }
-        Text {
+        PartText {
+            look: row.look
+            detail: true
             id: maker
             anchors { right: open.visible ? open.left : parent.right; rightMargin: 10; baseline: name.baseline }
             text: root.makerOf(row.modelData)
-            color: Cerdr.theme.textDim
-            font.pixelSize: Cerdr.theme.smallFontSize
         }
-        Text {
+        PartText {
+            look: row.look
+            detail: true
             objectName: "worktreeState"
             anchors { left: name.left; right: open.visible ? open.left : parent.right; rightMargin: 10 }
             y: 25
             text: root.stateOf(row.modelData, row.on) + (root.detailed ? "  ·  " + Cerdr.shortPath(row.modelData.path) : "")
-            textFormat: Text.PlainText
             elide: row.modelData.users.length > 0 ? Text.ElideRight : Text.ElideMiddle  // 由谁使用比路径重要
-            color: row.on && root.loses(row.modelData) ? Cerdr.theme.error : Cerdr.theme.textDim
-            font.pixelSize: Cerdr.theme.smallFontSize
+            meaning: row.on && root.loses(row.modelData) ? Cerdr.theme.error : undefined
         }
         TextButton {
             id: open
             objectName: "openWorktree"
-            visible: root.detailed && !row.modelData.gone && (mouse.containsMouse || hovered || root.current === row.index)
+            visible: root.detailed && !row.modelData.gone && (row.mouseOver || root.current === row.index)
             anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
             text: qsTr("打开")
             onClicked: root.opened(row.modelData)

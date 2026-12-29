@@ -36,14 +36,15 @@ Panel {
         Keys.onEnterPressed: root.use(root.layouts[root.selected])
         Keys.onEscapePressed: root.close()
     }
-    Rectangle {
+    Part {
+        name: "popup"
         anchors { right: parent.right; top: parent.top; margins: 6 }
         width: Math.min(320, parent.width - 12)
         height: Math.min(content.height + 12, parent.height - 12)
-        radius: 8
-        color: Cerdr.theme.popup
-        border { color: Cerdr.theme.border; width: 1 }
-        clip: true
+        corner: 8
+        fill: Cerdr.theme.popup
+        lineWidth: 1
+        clip: look.shadow === undefined  // 阴影在它的外面
         MouseArea { anchors.fill: parent }
 
         Column {
@@ -63,9 +64,11 @@ Panel {
                 width: parent.width
                 height: Math.min(contentHeight, root.height - 60 - styles.height)  // 放不下时可以滚动
                 clip: true
+                spacing: items.spacing ?? 0
                 boundsBehavior: Flickable.StopAtBounds
                 model: root.layouts
-                delegate: Rectangle {
+                Look { id: items; part: "item" }
+                delegate: ListRow {
                     id: row
                     required property var modelData
                     required property int index
@@ -73,10 +76,8 @@ Panel {
                         : qsTr("没有安装 %1").arg(modelData.missing.map(m => m.mod).join("、")))
                     objectName: "layoutRow-" + modelData.id
                     width: list.width
-                    height: lines.height + 14
-                    radius: 4
-                    color: root.selected === index ? Cerdr.theme.accentBackground : hover.hovered ? Cerdr.theme.hover : "transparent"
-                    HoverHandler { id: hover }
+                    height: Math.max(look.height ?? 0, lines.height + 14)
+                    selected: root.selected === index
                     MouseArea {
                         anchors.fill: parent
                         onClicked: root.use(row.modelData)
@@ -85,37 +86,35 @@ Panel {
                         id: lines
                         anchors { left: parent.left; leftMargin: 10; right: side.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                         spacing: 2
-                        Text {
+                        PartText {
+                            look: row.look
                             width: parent.width
                             text: row.modelData.title
-                            textFormat: Text.PlainText
                             elide: Text.ElideRight
-                            color: row.modelData.problem ? Cerdr.theme.textDim : Cerdr.theme.textStrong
-                            font.pixelSize: Cerdr.theme.fontSize
+                            meaning: row.modelData.problem ? Cerdr.theme.textDim : undefined
                         }
-                        Text {
+                        PartText {
+                            look: row.look
+                            detail: true
                             objectName: "about-" + row.modelData.id
                             visible: row.about !== ""
                             width: parent.width
                             text: row.about
-                            textFormat: Text.PlainText
                             wrapMode: Text.Wrap
                             maximumLineCount: 3
                             elide: Text.ElideRight
-                            color: Cerdr.theme.textDim
-                            font.pixelSize: Cerdr.theme.smallFontSize
                         }
                     }
                     Row {
                         id: side
                         anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                         spacing: 8
-                        Text {
+                        PartText {
+                            look: row.look
+                            detail: true
                             visible: row.modelData.current
                             anchors.verticalCenter: parent.verticalCenter
                             text: qsTr("正在使用")
-                            color: Cerdr.theme.textDim
-                            font.pixelSize: Cerdr.theme.smallFontSize
                         }
                         TextButton {
                             objectName: "install-" + row.modelData.id
@@ -134,14 +133,10 @@ Panel {
                 height: 1
                 color: Cerdr.theme.border
             }
-            Rectangle {
+            ListRow {
                 id: styles
                 objectName: "layoutStyles"
                 width: parent.width
-                height: 34
-                radius: 4
-                color: over.hovered ? Cerdr.theme.hover : "transparent"
-                HoverHandler { id: over }
                 MouseArea {
                     anchors.fill: parent
                     onClicked: {
@@ -149,11 +144,10 @@ Panel {
                         Cerdr.call("style.adjust")
                     }
                 }
-                Text {
+                PartText {
+                    look: styles.look
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
                     text: qsTr("调整 mod 的样式…")
-                    color: Cerdr.theme.textStrong
-                    font.pixelSize: Cerdr.theme.fontSize
                 }
             }
         }

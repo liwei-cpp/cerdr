@@ -68,6 +68,8 @@ public:
     qreal terminalFontSize() const { return terminalFontSize_; }
     void setTerminalFontSize(qreal points);  // 只改变这个窗口的
 
+    // 主题和样式中的写法，例如 #1e1e1e80。Qt 要求透明度写在最前面，这里与网页相同，写在最后
+    static QColor parse(QString written);
     void apply(const QVariantMap& theme);  // 后台给出的全部颜色和字体
     // 把主题记在文件中，下次打开窗口时，连接到后台之前就使用它，否则浅色的主题会先闪过深色
     void remember(const QString& file);

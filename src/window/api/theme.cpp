@@ -14,6 +14,11 @@ void Theme::setTerminalFontSize(qreal points) {
     emit terminalFontChanged();
 }
 
+QColor Theme::parse(QString written) {
+    if (written.size() == 9) written = '#' + written.last(2) + written.sliced(1, 6);
+    return QColor(written);
+}
+
 void Theme::apply(const QVariantMap& theme) {
     if (theme.isEmpty() || theme == given_) return;
     const QString font = terminalFont();
@@ -25,11 +30,7 @@ void Theme::apply(const QVariantMap& theme) {
     }
     colors_.clear();
     for (auto it = theme.begin(); it != theme.end(); ++it) {
-        QString color = it->toString();
-        if (!color.startsWith('#')) continue;
-        // 与网页相同，透明度写在最后；Qt 要求写在最前面
-        if (color.size() == 9) color = '#' + color.last(2) + color.sliced(1, 6);
-        colors_.insert(it.key(), QColor(color));
+        if (const QString color = it->toString(); color.startsWith('#')) colors_.insert(it.key(), parse(color));
     }
     emit changed();
     // 主题中的字号没有变时，保留用户在窗口中缩放的

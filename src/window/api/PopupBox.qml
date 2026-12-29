@@ -29,16 +29,17 @@ Item {
         width: root.area.width; height: root.area.height
         color: root.shade
     }
-    Rectangle {
+    Part {
         id: box
+        name: "popup"
         // area 可能比它窄，仍要完整地显示
         x: Math.round(Math.max(8, Math.min(root.width - width - 8, root.area.x + (root.area.width - width) / 2)))
         y: Math.round(Math.max(8, Math.min(root.height - height - 8, root.area.y + (root.area.height - height) / 2)))
         width: root.boxWidth
         height: content.height + 2 * root.verticalPadding
-        radius: 8
-        color: Cerdr.theme.popup
-        border { color: Cerdr.theme.border; width: 1 }
+        corner: 8
+        fill: Cerdr.theme.popup
+        lineWidth: 1
 
         MouseArea {
             anchors.fill: parent

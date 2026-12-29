@@ -18,6 +18,7 @@ struct Mod {
     std::vector<std::string> provides;
     bool multiple = false, bundled = false;
     Json options = Json::object();  // 能调整的选项：名称 → 定义，都有 default
+    Json parts = Json::object();    // 能调整的部件：名称 → 说明，见 style_files.h
     // 至少要多大才好用，决定同时打开几个时怎样排列。按像素，或者按终端的列数和行数，后者不为 0 时优先
     double minWidth = 0, minHeight = 0;
     int minColumns = 0, minRows = 0;
@@ -59,6 +60,7 @@ struct ModStyle {
     };
     std::vector<Earlier> earlier;  // 用户为这个 layout 用过、已经收起来的，新的在前
     Json options = Json::object();   // 与 Mod::options 相同，另有 value：现在的值，是文件时还有 revision
+    Json parts = Json::object();     // 部件的名称 → 写明的样子，包括公用控件的；没有写的部件不在其中
 };
 
 struct CatalogDirs {
@@ -73,7 +75,10 @@ struct CatalogData {
     std::string layoutId;                  // 正在使用的 layout。安全模式下为空，不使用也不保存用户的调整
     std::string layoutFile;                // 它的文件，其中的图标和声音相对于文件所在的目录
     std::string layoutRevision;            // 它是文件夹时，其中的文件有变化时随之变化
-    std::map<std::string, ModStyle> styles;    // 每个 mod 现在的图标和选项
+    // 公用控件：不是 mod，不在 mods 中，但它的样式与 mod 的写法、保存和生成都相同
+    static constexpr const char* kControls = "controls";
+    Mod controls;
+    std::map<std::string, ModStyle> styles{{kControls, {}}};  // 每个 mod，以及公用控件，现在的样子
     Json layoutStyles = Json::object();        // 其中由 layout 和用户为它选用的样式决定的部分，路径是绝对的，另存时使用
     std::map<std::string, Json> styleFiles;    // 用户为这个 layout 选用的样式，文件 → 内容
     std::vector<LayoutInfo> layouts;       // 可以选用的全部，自带的在前。安全模式下只有自带的
@@ -94,6 +99,7 @@ struct CatalogData {
     std::vector<Folder> folders;
 
     const Mod* mod(const std::string& id) const;
+    const Mod* styled(const std::string& id) const;  // 能有样式的：mod，或者公用控件
     std::string besideLayout(const std::string& path) const;  // layout 中写的路径，换成绝对路径
 };
 

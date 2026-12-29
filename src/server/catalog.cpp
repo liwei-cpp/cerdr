@@ -165,7 +165,8 @@ Json Catalog::describe() const {
         for (const auto& e : s.earlier) earlier.push_back({{"version", e.version}, {"icon", e.icon}});
         const bool openable = choices_.openable(m);
         mods.push_back({{"id", m.id}, {"title", m.title}, {"icon", s.icon}, {"iconRevision", s.iconRevision},
-                        {"options", s.options}, {"adjustable", openable || !m.options.empty()}, {"style", s.from},
+                        {"options", s.options}, {"parts", s.parts},
+                        {"adjustable", openable || !m.options.empty() || !m.parts.empty()}, {"style", s.from},
                         {"earlier", earlier}, {"main", m.main}, {"dir", m.dir},
                         {"revision", m.revision}, {"scope", m.scope}, {"provides", m.provides},
                         {"multiple", m.multiple}, {"bundled", m.bundled},
@@ -188,7 +189,7 @@ Json Catalog::describe() const {
     layout["id"] = data_.layoutId;
     layout["unused"] = Json::array();  // 写了样式，但是没有安装的 mod
     for (const auto& [id, style] : data_.layoutStyles.items())
-        if (!data_.mod(id)) layout["unused"].push_back(id);
+        if (!data_.styled(id)) layout["unused"].push_back(id);
     layout["adjusted"] = choices_.adjusted();
     layout["asks"] = choices_.asks();
     Json layouts = Json::array();
@@ -206,7 +207,7 @@ Json Catalog::describe() const {
     }
     for (const auto& p : data_.problems) problems.push_back(p);
     for (const auto& [about, what] : warnings_) problems.push_back(what);
-    return {{"mods", mods}, {"functions", functions}, {"layout", layout}, {"layouts", layouts}, {"toolbar", choices_.toolbar()},
+    return {{"mods", mods}, {"controls", {{"parts", data_.styles.at(CatalogData::kControls).parts}}}, {"functions", functions}, {"layout", layout}, {"layouts", layouts}, {"toolbar", choices_.toolbar()},
             {"triggers", data_.triggers}, {"settings", data_.settings}, {"theme", data_.theme}, {"problems", problems}, {"safe", safe_}};
 }
 

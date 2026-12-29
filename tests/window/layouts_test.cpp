@@ -1,11 +1,13 @@
 // 切换 layout：列表，已经打开的工作区跟着换，缺少的 mod 怎样安装。
 #include <QProcess>
 
+#include "look.h"
 #include "window_test.h"
 
 class LayoutsTest : public WindowTest {
     Q_OBJECT
     CerdrApi* api() const { return CerdrApi::of(engine_.get()); }
+    Catalog* catalog() const { return api()->catalog(); }
     QString layout() const { return api()->layout()["id"].toString(); }
     QVariantMap about(const QString& id) const {
         for (const QVariant& l : api()->layouts())
@@ -189,6 +191,113 @@ private slots:
     }
 
     // 请 AI 生成样式：用假的 claude 代替，它给说明中列出的每个 mod 画一个图标
+    // 部件：公用控件的样式用于所有 mod，某个 mod 的只用于它；没有写时与原来相同
+    void parts() {
+        const auto style = [&](const QString& styles) {
+            const QVariantMap before = catalog()->part("mod-menu", "item"), others = catalog()->part("", "item");
+            write("settings.json", QString("{ 'styles': {" + styles + "} }").replace('\'', '"'));
+            QTRY_VERIFY(catalog()->part("mod-menu", "item") != before || catalog()->part("", "item") != others);
+            QTest::qWait(100);
+        };
+        const auto pixel = [&](const QRectF& r, qreal x, qreal y) { return win_->grabWindow().pixelColor((r.topLeft() + QPointF(x, y)).toPoint()); };
+        const auto openMenu = [&] {
+            QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
+            QTRY_VERIFY(shown("modFilter") && shown("mod-review") && item("modFilter")->hasActiveFocus());
+            QTest::mouseMove(win_, {5, 5});
+            QTest::qWait(100);
+        };
+        const auto box = [&] { return item("modFilter")->parentItem()->parentItem(); };
+        const auto boxRect = [&] { return box()->mapRectToScene(box()->boundingRect()); };
+        const Theme* theme = api()->theme();
+        openMenu();
+        shot("parts-plain");
+        QString first, second;  // 选中的（总是第一项）和它下面的
+        for (QQuickItem* row : item("mod-review")->parentItem()->childItems())
+            if (row->objectName().startsWith("mod-") && row->y() < 40) (row->property("selected").toBool() ? first : second) = row->objectName();
+        QVERIFY2(!first.isEmpty() && !second.isEmpty(), qPrintable(first + ' ' + second));
+        QCOMPARE(rectOf(first).height(), 34);
+        QCOMPARE(pixel(rectOf(first), 200, 17), theme->accentBackground());
+        QCOMPARE(pixel(rectOf(second), 200, 17), theme->popup());
+        QCOMPARE(pixel(boxRect(), 100, 0), theme->border());
+        QCOMPARE(pixel(rectOf("modFilter"), 300, 5), theme->input());
+
+        style("'controls': { 'parts': { "
+              "'item': { 'fill': '#102030', 'height': 44, 'spacing': 6, 'text': '#ffee00', 'selected': { 'fill': '#ff00aa' } }, "
+              "'popup': { 'fill': '#203040', 'border': '#00ff88', 'borderWidth': 3, 'radius': 0 }, "
+              "'input': { 'fill': '#302010', 'sides': ['bottom'], 'border': '#00ff88', 'borderWidth': 2 } } }");
+        QCOMPARE(rectOf(first).height(), 44);
+        QCOMPARE(rectOf(second).y() - rectOf(first).y(), 50);
+        QVERIFY(item(first)->property("selected").toBool());
+        QCOMPARE(pixel(rectOf(first), 200, 22), QColor("#ff00aa"));
+        QCOMPARE(pixel(rectOf(second), 200, 22), QColor("#102030"));
+        QCOMPARE(pixel(boxRect(), 100, 2), QColor("#00ff88"));
+        QCOMPARE(pixel(boxRect(), 0, 0), QColor("#00ff88"));  // 没有圆角
+        QCOMPARE(pixel(boxRect(), 100, 4), QColor("#203040"));
+        QCOMPARE(pixel(rectOf("modFilter"), 300, 5), QColor("#302010"));
+        QCOMPARE(pixel(rectOf("modFilter"), 300, rectOf("modFilter").height() - 1), QColor("#00ff88"));  // 只画下边
+        QCOMPARE(pixel(rectOf("modFilter"), 0, 5), QColor("#302010"));
+        const QImage screen = win_->grabWindow();
+        bool yellow = false;  // 图标与这一行的文字同色
+        for (int y = 14; y < 30; ++y)
+            for (int x = 10; x < 26; ++x) {
+                const QColor c = screen.pixelColor((rectOf(first).topLeft() + QPointF(x, y)).toPoint());
+                yellow = yellow || (c.green() > 180 && c.blue() < 80);
+            }
+        QVERIFY(yellow);
+        // 没有写鼠标经过的样子时，比底色亮一点
+        QTest::mouseMove(win_, rectOf(second).center().toPoint());
+        QTRY_VERIFY(pixel(rectOf(second), 200, 22).lightness() > QColor("#102030").lightness());
+        QVERIFY(pixel(rectOf(second), 200, 22) != theme->hover());
+        shot("parts");
+
+        // 只用于一个 mod 的
+        QImage frame(12, 12, QImage::Format_ARGB32);
+        frame.fill(QColor("#ff8800"));
+        for (int y = 4; y < 8; ++y)
+            for (int x = 4; x < 8; ++x) frame.setPixelColor(x, y, Qt::transparent);
+        QVERIFY(frame.save(config() + "/frame.png"));
+        style("'controls': { 'parts': { 'item': { 'fill': '#102030' }, 'popup': { 'shadow': '#00000080', 'shadowSize': 8, 'shadowOffset': 4 } } }, "
+              "'mod-menu': { 'parts': { 'item': { 'image': 'frame.png', 'edges': 4, 'height': 40 }, 'input': { 'fill': '#445566', 'fillTo': '#665544', 'across': true } } }");
+        QTest::mouseMove(win_, {5, 5});
+        QTRY_COMPARE(pixel(rectOf(second), 200, 2), QColor("#ff8800"));
+        QCOMPARE(pixel(rectOf(second), 200, 20), QColor("#102030"));  // 图片画在底色上面，底色来自公用控件的
+        QCOMPARE(pixel(rectOf(second), 2, 20), QColor("#ff8800"));
+        QVERIFY(pixel(rectOf("modFilter"), 2, 5).blue() > pixel(rectOf("modFilter"), 2, 5).red());
+        QVERIFY(pixel(rectOf("modFilter"), rectOf("modFilter").width() - 3, 5).blue() < pixel(rectOf("modFilter"), rectOf("modFilter").width() - 3, 5).red());
+        shot("parts-image");
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("modFilter"));
+        openList();
+        QTest::mouseMove(win_, {5, 5});
+        QTest::qWait(50);
+        QCOMPARE(pixel(rectOf("layoutStyles"), 250, 17), QColor("#102030"));
+        QCOMPARE(rectOf("layoutStyles").height(), 34);
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("layoutList"));
+
+        // 窗口认识的名称与后台检查的一致
+        style("'controls': { 'parts': { 'item': { 'nothing': 1, 'radius': 9 } } }");
+        const auto known = [&] {
+            for (const QString& p : catalog()->problems())
+                if (p.contains("不认识 nothing")) return p.section("可以使用：", 1).split("、");
+            return QStringList();
+        };
+        QTRY_VERIFY(!known().isEmpty());
+        QStringList mine, given = known();
+        const QMetaObject& look = Look::staticMetaObject;
+        for (int i = look.propertyOffset(); i < look.propertyCount(); ++i)
+            if (const QString name = look.property(i).name(); !QStringList{"part", "hovered", "selected", "mark", "family", "boldness", "gaps", "larger"}.contains(name)) mine << name;
+        mine.sort();
+        given.sort();
+        QCOMPARE(mine, given);
+        write("settings.json", "{}");
+        QTRY_VERIFY(catalog()->problems().isEmpty());
+        openMenu();
+        QCOMPARE(rectOf("mod-review").height(), 34);
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("modFilter"));
+    }
+
     void makeStyles() {
         // 与真的一样报告状态，做完以后等下一句话，空行时退出
         write("../silent/claude", "#!/bin/sh\n"

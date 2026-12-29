@@ -1,6 +1,7 @@
 #include "catalog.h"
 
 #include "server_link.h"
+#include "theme.h"
 
 Catalog::Catalog(ServerLink* link, QObject* parent) : QObject(parent), link_(link) {
     connect(link, &ServerLink::message, this, [this](const QJsonObject& m) {
@@ -33,11 +34,29 @@ QVariantMap valuesOf(const QJsonObject& options) {
     return all;
 }
 
+QVariantMap partOf(const QJsonObject& written) {
+    QVariantMap all;
+    for (auto it = written.begin(); it != written.end(); ++it) {
+        if (it->isObject()) all[it.key()] = partOf(it->toObject());
+        else if (it.key() == "image") all[it.key()] = fileUrl(it->toString(), written["imageRevision"].toString());
+        else if (it->isString() && it->toString().startsWith('#')) all[it.key()] = Theme::parse(it->toString());
+        else all[it.key()] = it->toVariant();
+    }
+    return all;
+}
+
+QHash<QString, QVariantMap> partsOf(const QJsonObject& written) {
+    QHash<QString, QVariantMap> all;
+    for (auto it = written.begin(); it != written.end(); ++it) all.insert(it.key(), partOf(it->toObject()));
+    return all;
+}
+
 }  // namespace
 
 void Catalog::apply(const QJsonObject& m) {
     QHash<QString, ModInfo> mods;
     bool replaced = false;
+    parts_ = {{QString(), partsOf(m["controls"].toObject()["parts"].toObject())}};
     openable_.clear();
     styles_.clear();
     for (const auto& v : m["mods"].toArray()) {
@@ -55,6 +74,7 @@ void Catalog::apply(const QJsonObject& m) {
                 earlier.append(QVariantMap{{"version", e["version"].toString()}, {"icon", fileUrl(e["icon"].toString(), {})}});
             styles_.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"icon", i.icon}, {"from", o["style"].toString()}, {"earlier", earlier}});
         }
+        parts_.insert(i.id, partsOf(o["parts"].toObject()));
         const ModInfo* before = mod(i.id);
         replaced |= before && (before->revision != i.revision || before->main != i.main);
         mods.insert(i.id, i);

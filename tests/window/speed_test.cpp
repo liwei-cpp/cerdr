@@ -2,6 +2,8 @@
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTimer>
 
 #include "theme.h"
@@ -100,6 +102,109 @@ private slots:
         QMetaObject::invokeMethod(view_->parentItem(), "close");
         if (onBattery()) QSKIP("正在使用电池，处理器会降低速度，只记录结果，不判断是否合格");
         QVERIFY(fancy < plain * 1.5);
+    }
+
+    // 列表中的一项用部件来画，与直接写出颜色相比慢多少；样式写满时又慢多少
+    void listSpeed() {
+        installMod("bench", "\"area\": \"main\"", R"(Panel {
+            id: root
+            objectName: "bench"
+            property int kind: 0
+            property int count: 0
+            readonly property Component plain: Rectangle {
+                id: row
+                required property int index
+                width: 600; height: 34; radius: 4
+                color: hover.hovered ? Cerdr.theme.hover : "transparent"
+                HoverHandler { id: hover }
+                Text {
+                    x: 10; anchors.verticalCenter: parent.verticalCenter
+                    text: "第 " + row.index + " 项"; textFormat: Text.PlainText; elide: Text.ElideRight
+                    color: Cerdr.theme.textStrong; font.pixelSize: Cerdr.theme.fontSize
+                }
+                Text {
+                    anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                    text: "说明 " + row.index; color: Cerdr.theme.textDim; font.pixelSize: Cerdr.theme.smallFontSize
+                }
+            }
+            readonly property Component parts: ListRow {
+                id: item
+                required property int index
+                width: 600
+                PartText { look: item.look; x: 10; anchors.verticalCenter: parent.verticalCenter; text: "第 " + item.index + " 项"; elide: Text.ElideRight }
+                PartText {
+                    look: item.look; detail: true
+                    anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                    text: "说明 " + item.index
+                }
+            }
+            Column { visible: false; Repeater { model: root.count; delegate: root.kind ? root.parts : root.plain } }
+            ListView { objectName: "benchList"; anchors.fill: parent; model: 20000; delegate: root.kind ? root.parts : root.plain }
+        }
+)");
+        const auto* catalog = CerdrApi::of(engine_.get())->catalog();
+        QTRY_VERIFY(catalog->mod("bench"));
+        CerdrApi::of(engine_.get())->link()->request("panel.open", {{"mod", "bench"}, {"workspace", current()}}, nullptr);
+        QTRY_VERIFY(item("bench") && item("benchList")->height() > 100);
+        QQuickItem *bench = item("bench"), *list = item("benchList");
+        constexpr int kRows = 400, kRounds = 5;
+        struct Case {
+            QString name, item;  // item 是样式为列表中的一项写明的
+            QList<double> create = {}, frame = {};  // 建立一项的微秒，滚动时一帧的毫秒
+        };
+        QImage picture(24, 24, QImage::Format_ARGB32);
+        picture.fill(QColor("#224466"));
+        QVERIFY(picture.save(config() + "/bench.png"));
+        QList<Case> cases{{"直接写颜色", ""}, {"部件，没有样式", ""},
+                          {"颜色和边框", "'fill': '#223344', 'border': 'accent', 'radius': 6, 'text': '#ffeedd'"},
+                          {"渐变", "'fill': '#223344', 'fillTo': '#334455'"},
+                          {"图片边框", "'image': 'bench.png', 'edges': 8"},
+                          {"阴影", "'fill': '#223344', 'shadow': '#00000080', 'shadowSize': 6"}};
+        const auto measure = [&](Case& c) {
+            QElapsedTimer t;
+            t.start();
+            bench->setProperty("count", kRows);
+            c.create << double(t.nsecsElapsed()) / 1e3 / kRows;
+            bench->setProperty("count", 0);
+            QTest::qWait(100);
+            int frames = 0;
+            t.start();
+            while (t.elapsed() < 400) {
+                list->setProperty("contentY", (++frames * 101) % 100000);  // 每帧换掉三项
+                QEventLoop loop;
+                const auto drawn = connect(win_, &QQuickWindow::frameSwapped, &loop, &QEventLoop::quit, Qt::QueuedConnection);
+                QTimer::singleShot(200, &loop, &QEventLoop::quit);
+                win_->update();
+                loop.exec();
+                disconnect(drawn);
+            }
+            c.frame << double(t.nsecsElapsed()) / 1e6 / frames;
+        };
+        for (int round = 0; round < kRounds; ++round)
+            for (Case& c : cases) {
+                const QString item = QString(c.item).replace('\'', '"');
+                write("settings.json", "{ \"styles\": { \"controls\": { \"parts\": { \"item\": { " + item + " } } } } }");
+                const QStringList names = QJsonDocument::fromJson("{" + item.toUtf8() + "}").object().keys();
+                QVERIFY(QTest::qWaitFor([&] {
+                    const QVariantMap now = catalog->part("", "item");
+                    return now.isEmpty() == names.isEmpty() && std::ranges::all_of(names, [&](const QString& n) { return now.contains(n); });
+                }));
+                bench->setProperty("kind", c.name == cases[0].name ? 0 : 1);
+                QTest::qWait(100);
+                measure(c);
+                if (round == 0) shot(qPrintable("list-speed-" + c.name));
+            }
+        const auto middle = [](QList<double> all) {
+            std::ranges::sort(all);
+            return all[all.size() / 2];
+        };
+        qInfo("%d×%d，看得见 %d 项", win_->width(), win_->height(), int(list->height() / 34));
+        for (const Case& c : cases) qInfo("%s：建立一项 %.0f 微秒，滚动一帧 %.2f 毫秒", qPrintable(c.name), middle(c.create), middle(c.frame));
+        write("settings.json", "{}");
+        QMetaObject::invokeMethod(bench, "close");
+        if (onBattery()) QSKIP("正在使用电池，处理器会降低速度，只记录结果，不判断是否合格");
+        QVERIFY(middle(cases[1].create) < 1.5 * middle(cases[0].create));
+        for (const Case& c : cases) QVERIFY2(middle(c.frame) < 16.7, qPrintable(c.name));
     }
 
     void panelSpeed() {

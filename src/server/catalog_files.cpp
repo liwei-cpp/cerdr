@@ -108,6 +108,7 @@ public:
             const Json j = known(ConfigFile::Mod, dir / "mod.json", readJson(dir / "mod.json"));
             m.id = required(j, "id");
             if (m.id != id) throw FormatError("id 应与目录名相同，写作 " + id);
+            if (id == CatalogData::kControls) throw FormatError("controls 是公用控件的名称，mod 不能使用");
             m.title = required(j, "title");
             m.main = required(j, "main");
             m.icon = text(j, "icon");
@@ -126,6 +127,8 @@ public:
             m.multiple = flag(j, "multiple");
             m.options = j.value("options", Json::object());
             if (const std::string wrong = optionsProblem(m.options); !wrong.empty()) throw FormatError("options 中的 " + wrong);
+            m.parts = j.value("parts", Json::object());
+            if (const std::string wrong = partsProblem(m.parts, out_.controls.parts); !wrong.empty()) throw FormatError("parts 中的 " + wrong);
             const Json& least = j["minimum"];
             m.minWidth = real(least, "width", 0);
             m.minHeight = real(least, "height", 0);
@@ -500,6 +503,10 @@ const Mod* CatalogData::mod(const std::string& id) const {
     return it != mods.end() ? &*it : nullptr;
 }
 
+const Mod* CatalogData::styled(const std::string& id) const {
+    return id == kControls ? &controls : mod(id);
+}
+
 std::string CatalogData::besideLayout(const std::string& path) const {
     return (fs::path(layoutFile).parent_path() / expandHome(path)).string();
 }
@@ -523,6 +530,10 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     if (!safe) read.triggers(config / "triggers.json");
     read.functions(bundled / "functions", bundled / "functions");
 
+    const Json controls = readJson(bundled / "controls.json");
+    out.controls.id = CatalogData::kControls;
+    out.controls.title = text(controls, "title");
+    out.controls.parts = controls.value("parts", Json::object());
     // 自带的 mod 占用自己的名称，因此先读取；选择时排在最后
     for (const fs::path& p : read.list(bundled / "mods")) read.mod(p, true);
     out.installed = previous.installed;
@@ -548,7 +559,6 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     }
     read.effects({bundled / "layouts", config / "layouts"});
     for (const char* part : {"window", "workspace"}) read.images(out.layout[part]);
-    readStyles(read, safe ? fs::path() : config / "styles", config / "settings.json");
     if (safe) {
         out.layoutId.clear();
         for (LayoutInfo& l : out.layouts) l.missing.clear();
@@ -584,6 +594,7 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
         read.theme(themes, config / "settings.json", out.settings.value("theme", Json()));
     }
     out.theme = completeTheme(out.theme);
+    readStyles(read, safe ? fs::path() : config / "styles", config / "settings.json");  // 其中可以写主题中颜色的名称
     read.standardSounds(bundled / "sounds");
     read.sounds(out.layoutFile, out.layout.value("sounds", Json()));
     read.sounds(config / "settings.json", out.settings.value("sounds", Json()));

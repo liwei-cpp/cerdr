@@ -135,7 +135,9 @@ Panel {
             id: list
             width: parent.width
             // 筛选时高度不变，菜单不会跳动；放不下时可以滚动
-            height: Math.min((root.more ? root.mods.length : root.rows.length) * 36,
+            spacing: items.spacing ?? 0
+            Look { id: items; part: "item" }
+            height: Math.min((root.more ? root.mods.length : root.rows.length) * ((items.height ?? 36) + spacing),
                              Math.max(108, root.height - (root.editing ? 360 : 180) - (root.offered ? 40 : 0) - (root.worktree ? 70 : 0)))
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -149,16 +151,14 @@ Panel {
                 color: Cerdr.theme.textDim
                 font.pixelSize: Cerdr.theme.fontSize
             }
-            delegate: Rectangle {
+            delegate: ListRow {
                 id: choice
                 required property var modelData
                 required property int index
                 objectName: root.more ? "new-" + modelData.id : "program"
                 width: list.width
-                height: 36
-                radius: 4
-                color: root.selected === index ? Cerdr.theme.accentBackground : hover.hovered ? Cerdr.theme.hover : "transparent"
-                HoverHandler { id: hover }
+                size: 36
+                selected: root.selected === index
                 TapHandler { onTapped: root.run(choice.index) }
                 Item {
                     id: icon
@@ -169,33 +169,32 @@ Panel {
                     Icon {
                         anchors.verticalCenter: parent.verticalCenter
                         source: choice.modelData.icon || ""
+                        color: choice.look.text ?? Cerdr.theme.icon
                     }
-                    Text {
+                    PartText {
+                        look: choice.look
+                        ink: Cerdr.theme.textDim
                         visible: !choice.modelData.icon || choice.modelData.icon.toString() === ""
                         width: 16
                         anchors.verticalCenter: parent.verticalCenter
                         horizontalAlignment: Text.AlignHCenter
                         text: choice.modelData.title.slice(0, 1)
-                        textFormat: Text.PlainText
-                        color: Cerdr.theme.textDim
-                        font.pixelSize: Cerdr.theme.fontSize
                     }
                 }
-                Text {
+                PartText {
+                    look: choice.look
                     anchors { left: icon.right; right: number.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     text: choice.modelData.title
-                    textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    color: choice.modelData.more ? Cerdr.theme.text : Cerdr.theme.textStrong
-                    font.pixelSize: Cerdr.theme.fontSize
+                    ink: choice.modelData.more ? Cerdr.theme.text : Cerdr.theme.textStrong
                 }
-                Text {
+                PartText {
+                    look: choice.look
+                    detail: true
                     id: number
                     visible: !root.more && !choice.modelData.more && choice.index < 9
                     anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                     text: choice.index + 1
-                    color: Cerdr.theme.textDim
-                    font.pixelSize: Cerdr.theme.smallFontSize
                 }
             }
         }
@@ -235,7 +234,8 @@ Panel {
                 id: field
                 objectName: "folder"
                 width: parent.width
-                border { color: Cerdr.theme.accent; width: 1 }
+                line: Cerdr.theme.accent
+                lineWidth: 1
                 Keys.onUpPressed: root.move(-1)
                 Keys.onDownPressed: root.move(1)
                 Keys.onEscapePressed: {  // 放弃修改，回到菜单
@@ -249,23 +249,20 @@ Panel {
             Repeater {
                 model: Array.from(new Set(Cerdr.workspaces.order.map(w => w.project)))
                            .filter(f => f && f !== field.text).slice(0, 6)
-                Rectangle {
+                ListRow {
                     id: other
                     required property string modelData
                     width: parent.width
                     height: 26
-                    radius: 4
-                    color: over.hovered ? Cerdr.theme.hover : "transparent"
-                    HoverHandler { id: over }
                     TapHandler { onTapped: { field.text = other.modelData; field.forceActiveFocus() } }
-                    Text {
+                    PartText {
+                        look: other.look
+                        detail: true
                         anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideMiddle
-                        textFormat: Text.PlainText
                         text: Cerdr.shortPath(other.modelData)
-                        color: Cerdr.theme.text
-                        font.pixelSize: Cerdr.theme.smallFontSize
+                        ink: Cerdr.theme.text
                     }
                 }
             }
@@ -321,7 +318,8 @@ Panel {
                 objectName: "branch"
                 width: parent.width
                 hint: qsTr("分支名，空着时自动取名")
-                border { color: Cerdr.theme.accent; width: activeFocus ? 1 : 0 }
+                line: Cerdr.theme.accent
+                lineWidth: activeFocus ? 1 : 0
                 Keys.onUpPressed: root.move(-1)
                 Keys.onDownPressed: root.move(1)
                 Keys.onTabPressed: root.edit(root.where)

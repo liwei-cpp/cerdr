@@ -98,7 +98,7 @@ Styles::Styles(uv_loop_t* loop, Hub& hub, Catalog& catalog) : loop_(loop), catal
 std::string Styles::modOf(const Json& name) const {
     const std::string id = name.get<std::string>();
     if (catalog_.safe()) throw RequestError("bad_request", "安全模式下不使用样式");
-    const Mod* m = catalog_.data().mod(id);
+    const Mod* m = catalog_.data().styled(id);
     if (!m) throw RequestError("no_mod", "没有安装 " + id);
     // 名称用作文件夹
     if (m->isEffect() || id.starts_with('.') || id.contains('/')) throw RequestError("bad_request", "不能调整 " + id);

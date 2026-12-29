@@ -306,7 +306,7 @@ private slots:
     }
 
     void controlsForMods() {
-        installMod("controls", "\"title\": \"控件\"",
+        installMod("some-controls", "\"title\": \"控件\"",
                    "Panel {\n  id: root\n  objectName: \"controls\"\n  property string log\n  focusItem: field\n"
                    "  TextButton { objectName: \"behind\"; anchors.fill: parent; text: \"后面\"; onClicked: root.log += \"behind \" }\n"
                    "  PopupBox {\n    objectName: \"popup\"; box.objectName: \"box\"\n    anchors.fill: parent\n    boxWidth: 300; spacing: 10\n"
@@ -315,8 +315,8 @@ private slots:
                    "      onAccepted: root.log += text + \" \"; Keys.onUpPressed: root.log += \"up \"; Keys.onEscapePressed: root.log += \"esc \" }\n"
                    "    TextButton { objectName: \"go\"; text: \"确定\"; primary: true; enabled: field.text !== \"\"; onClicked: root.log += \"go \" }\n"
                    "  }\n}\n");
-        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("controls"));
-        CerdrApi::of(engine_.get())->open("controls");
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("some-controls"));
+        CerdrApi::of(engine_.get())->open("some-controls");
         QTRY_VERIFY(item("controls") && item("field")->hasActiveFocus());
         QCOMPARE(problem(), QString());
         const auto log = [&] { return item("controls")->property("log").toString(); };
@@ -353,7 +353,7 @@ private slots:
         item("popup")->setVisible(false);
         click("behind");
         QTRY_COMPARE(log(), "abc up esc go inside inside outside behind ");
-        uninstall("controls");
+        uninstall("some-controls");
     }
 
     // 底部的提示盖住了面板：点击它只关掉提示，不能同时点到下面看不见的东西

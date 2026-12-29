@@ -31,6 +31,7 @@ const std::map<std::string, Fields>& tables() {
           {"scope", "string", "workspace"},
           {"multiple", "bool", false},
           {"options", "object"},
+          {"parts", "object"},
           {"minimum", "minimum", Json::object()}}},
         {"minimum", {{"width", "number", 320}, {"height", "number", 240}, {"columns", "number"}, {"rows", "number"}}},
 
@@ -38,7 +39,8 @@ const std::map<std::string, Fields>& tables() {
         {"layout", {{"title", "string"}, {"window", "place"}, {"workspace", "place"}, {"panel", "cover[]"}, {"toolbar", "button[]"},
                     {"theme", "string|theme"}, {"sounds", "bool|sounds"}, {"mods", "string{}"}, {"styles", "style{}"}}},
         // 一个 mod 的样子。也是用户为一个 layout 选用的样式文件的内容
-        {"style", {{"icon", "string"}, {"options", "object"}}},
+        // options 按 mod 的定义检查，parts 中能写什么见 style_files
+        {"style", {{"icon", "string"}, {"options", "object"}, {"parts", "object"}}},
         {"place",
          {{"row", "place[]"},
           {"column", "place[]"},

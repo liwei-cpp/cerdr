@@ -44,7 +44,7 @@ target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV
 set(bundled ${CMAKE_BINARY_DIR}/share/cerdr)
 file(GLOB_RECURSE bundled_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/mods/* ${CMAKE_SOURCE_DIR}/functions/*
   ${CMAKE_SOURCE_DIR}/layouts/* ${CMAKE_SOURCE_DIR}/themes/* ${CMAKE_SOURCE_DIR}/integrations/*
-  ${CMAKE_SOURCE_DIR}/sounds/* ${CMAKE_SOURCE_DIR}/guides/* ${CMAKE_SOURCE_DIR}/triggers.json)
+  ${CMAKE_SOURCE_DIR}/sounds/* ${CMAKE_SOURCE_DIR}/guides/* ${CMAKE_SOURCE_DIR}/triggers.json ${CMAKE_SOURCE_DIR}/controls.json)
 # 自带的编辑器使用 Monaco，由 scripts/setup.sh 下载。没有下载时不带这个 mod
 set(monaco ${CMAKE_SOURCE_DIR}/third_party/monaco)
 if(EXISTS ${monaco}/version)
@@ -64,7 +64,7 @@ add_custom_command(OUTPUT ${bundled}/.copied
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/integrations ${bundled}.new
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/sounds ${bundled}.new/sounds
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/guides ${bundled}.new/guides
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/triggers.json ${bundled}.new/triggers.json
+  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/triggers.json ${CMAKE_SOURCE_DIR}/controls.json ${bundled}.new
   COMMAND ${CMAKE_COMMAND} -E touch ${bundled}.new/.copied
   COMMAND ${CMAKE_COMMAND} -E rm -rf ${bundled}
   COMMAND ${CMAKE_COMMAND} -E rename ${bundled}.new ${bundled}
@@ -99,11 +99,11 @@ if(CERDR_WINDOW)
 
   # 公开接口：mod 只能使用这个模块
   cerdr_qml_module(cerdr_api Cerdr src/window/api SOURCES
-    cerdr_api.h cerdr_api.cpp theme.h theme.cpp icon.h icon.cpp object_list.h status.h terminals.h terminals.cpp workspaces.h workspaces.cpp
+    cerdr_api.h cerdr_api.cpp theme.h theme.cpp look.h look.cpp icon.h icon.cpp object_list.h status.h terminals.h terminals.cpp workspaces.h workspaces.cpp
     agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp styles.h styles.cpp worktrees.h worktrees.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
     terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
     callback.h callback.cpp links.h links.cpp path_kinds.h path_kinds.cpp file_watch.h file_watch.cpp watchdog.h watchdog.cpp
-    QML TextButton CheckMark InputField PopupBox PopupMenu WorktreeList)
+    QML Part PartLayers PartText ListRow TextButton CheckMark InputField PopupBox PopupMenu WorktreeList)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   # 窗口框架，mod 不能使用
   cerdr_qml_module(cerdr_shell Cerdr.Shell src/window/shell SOURCES

@@ -93,7 +93,9 @@ Panel {
         ListView {
             id: list
             objectName: "foundFiles"
-            readonly property int rowHeight: 30
+            readonly property real rowHeight: (items.height ?? 30) + spacing
+            spacing: items.spacing ?? 0
+            Look { id: items; part: "item" }
             width: parent.width
             // 筛选时高度不变，不会跳动
             height: Math.max(3, Math.min(12, Math.floor((root.height - 120) / rowHeight))) * rowHeight
@@ -111,47 +113,42 @@ Panel {
                 color: Cerdr.theme.textDim
                 font.pixelSize: Cerdr.theme.fontSize
             }
-            delegate: Rectangle {
+            delegate: ListRow {
                 id: row
                 required property var modelData
                 required property int index
                 objectName: "found-" + modelData.path
                 width: list.width
-                height: list.rowHeight
-                radius: 4
-                color: root.selected === index ? Cerdr.theme.accentBackground : mouse.containsMouse ? Cerdr.theme.hover : "transparent"
+                size: 30
+                selected: root.selected === index
                 MouseArea {
-                    id: mouse
                     anchors.fill: parent
-                    hoverEnabled: true
                     onClicked: root.run(row.index)
                 }
-                Text {
+                PartText {
+                    look: row.look
                     id: name
                     x: 12
                     width: Math.min(implicitWidth, change.x - x - 8)
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.modelData.path.slice(row.modelData.name)
-                    textFormat: Text.PlainText
                     elide: Text.ElideMiddle
-                    color: Cerdr.theme.textStrong
-                    font.pixelSize: Cerdr.theme.fontSize
                 }
-                Text {
+                PartText {
+                    look: row.look
+                    detail: true
                     anchors { left: name.right; leftMargin: 10; right: change.left; rightMargin: 10; baseline: name.baseline }
                     text: Cerdr.shortPath(row.modelData.path.slice(0, Math.max(0, row.modelData.name - 1)))
-                    textFormat: Text.PlainText
                     elide: Text.ElideMiddle
-                    color: Cerdr.theme.textDim
-                    font.pixelSize: Cerdr.theme.smallFontSize
                 }
-                Text {
+                PartText {
+                    look: row.look
+                    detail: true
                     id: change
                     x: row.width - width - 12
                     anchors.baseline: name.baseline
                     text: row.modelData.change === "new" ? qsTr("新文件") : row.modelData.change === "changed" ? qsTr("有改动") : ""
-                    color: Cerdr.theme.textNote
-                    font.pixelSize: Cerdr.theme.smallFontSize
+                    meaning: Cerdr.theme.textNote
                 }
             }
         }

@@ -211,7 +211,14 @@ QVariant CerdrApi::variable(const QString& name, const QVariantMap& values) cons
 }
 
 CerdrApi* CerdrApi::of(QQmlEngine* engine) {
-    return engine ? engine->singletonInstance<CerdrApi*>("Cerdr", "Cerdr") : nullptr;
+    // 界面中的每个部件都要用，而按名称查找很慢，因此记住
+    static QPointer<QQmlEngine> known;
+    static QPointer<CerdrApi> api;
+    if (engine && (engine != known || !api)) {
+        known = engine;
+        api = engine->singletonInstance<CerdrApi*>("Cerdr", "Cerdr");
+    }
+    return engine ? api : nullptr;
 }
 
 CerdrApi* CerdrApi::of(const QObject* object) { return of(qmlEngine(object)); }

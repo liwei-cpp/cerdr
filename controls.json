@@ -1,0 +1,13 @@
+{
+  "id": "controls",
+  "title": "公用控件",
+  "parts": {
+    "button": { "description": "带文字的按钮" },
+    "primaryButton": { "description": "最主要的那个按钮。形状与 button 相同，颜色单独写", "like": "button", "except": ["fill", "fillTo", "text", "hover"] },
+    "input": { "description": "单行输入框。selected 是正在输入时" },
+    "check": { "description": "勾选框。selected 是勾上以后" },
+    "popup": { "description": "弹出的列表和对话框的框" },
+    "menu": { "description": "右键菜单的框", "like": "popup" },
+    "item": { "description": "列表和菜单中的一项。selected 是用键盘或鼠标选中的" }
+  }
+}
