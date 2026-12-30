@@ -170,6 +170,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `input` | 打开时传入的内容，总是一个对象。创建时已经就绪；再次打开时变化，用 `onInputChanged` 处理 |
 | `title` | 显示在列表等处的名称，例如文件名。不设置时使用 mod 的名称 |
 | `icon` | 显示在标题栏上、标题前面的图标，例如文件的类型或者 agent 的头像。不设置时没有。路径从 `mod.json` 所在的目录算起。它与 `mod.json` 中的 `icon` 不同：那个代表整个 mod，用在工具栏和菜单里 |
+| `file` | 面板里打开的文件的绝对路径，没有时为空。设置以后，标题栏上有复制完整路径和打开所在位置的按钮，不需要自己做 |
 | `pick(一组)` | 从数组中固定选一项，例如 `icon: pick(options.faces) \|\| ""`。同一个面板总是选同一个位置上的，重启以后也是；数组为空时没有结果。不同的面板可能选到相同的。列表等处可以对其中的面板使用同名的方法 |
 | `options` | 选项现在的值，见上文“选项” |
 | `background` | 整个面板的底色，由 cerdr 画，不设置时是 `Cerdr.theme.background`。不要自己画一个铺满的矩形：底色可能是透明的，叠两层会不一样，也会盖住 layout 的背景图片 |
@@ -225,7 +226,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.confirm` | agent 写入文件之前是否先请用户确认，也由自带的询问界面使用：`agent`、`available`、`on`、`set(on, r => …)`。要在用户同意后才能开启 |
 
 - **回调**：需要等待的操作都用同样的写法 `r => …`。`r.error` 为空表示成功，否则是原因，这时 `r.code` 是错误的种类；成功时 `r` 中是结果。
-- `Workspace`：`id`、`name`（用户起的名字，可能为空）、`label`（用来显示的：用户起的、分支名或者目录名，同一个项目中不会重复）、`projectLabel`（所属项目的名字）、`fullLabel`（项目加上 `label`，用在没有写明项目的地方）、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（用户打开的 mod）、`adjusted`（用户调整过其中面板的摆放）、`panels.items`（打开的面板，每项有 `title`、`icon`、`function`、`mod`、`input`、`status`、`urgency`，`confirms`：正在代替 agent 询问，不是用户打开的，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`status`（其中最需要处理的面板的状态，都不需要时是正在运行的那个）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`agents`（其中的 agent，次序固定）、`terminals`、`terminal`（其中最需要处理的，可能为空）。方法：`select()` 切换到它，`close()` 关闭（需要时先请用户确认），`rename(名字)`。
+- `Workspace`：`id`、`name`（用户起的名字，可能为空）、`label`（用来显示的：用户起的、分支名或者目录名，同一个项目中不会重复）、`projectLabel`（所属项目的名字）、`fullLabel`（项目加上 `label`，用在没有写明项目的地方）、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（用户打开的 mod）、`adjusted`（用户调整过其中面板的摆放）、`panels.items`（打开的面板，每项有 `title`、`icon`、`file`、`function`、`mod`、`input`、`status`、`urgency`，`confirms`：正在代替 agent 询问，不是用户打开的，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`status`（其中最需要处理的面板的状态，都不需要时是正在运行的那个）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`agents`（其中的 agent，次序固定）、`terminals`、`terminal`（其中最需要处理的，可能为空）。方法：`select()` 切换到它，`close()` 关闭（需要时先请用户确认），`rename(名字)`。
 - 其中的面板有四个方法：`show()` 显示它并转到它，例如它在标签页的后面时；`close()` 关闭，需要时先请用户确认；`use(mod)` 换用另一个 mod；`pick(一组)` 与 `Panel` 的相同，从数组中固定选一项。
 - `Agent`：报告自己在做什么的面板，即其中的程序会报告状态的终端，或者设置了 `status` 的没有终端的 mod。`panel`（所在的面板，名字是 `panel.title`）、`workspace`、`terminal`（不在终端里的为空）、`asking`（它请用户处理、正在等结果的面板，例如审阅，没有时为空）、`status`（在等 `asking` 的结果时，是等你处理）、`group`（列表中属于哪一组：`waiting`、`done`、`working`、`idle`）、`model`（使用的模型，例如“Opus 5.6”，不知道时为空）、`contextUsed`（上下文里有多少 token，不知道时为 -1）。方法：`select()` 转到它，在等 `asking` 的结果时显示那个面板。
 - 面板、工作区、终端和 agent 的 `status` 格式相同：`state`（`interrupted` 重启前没有做完，`notice` 有还没看到的通知，`ended` 其中的程序已经结束，`unusable` 没有能用的 mod，只由 cerdr 设置；没有状态时为空）、`kind`（`blocked` 时在等什么：`permission`、`question`、`auth` 或空）、`text`、`progress`（没有时为 -1）、`since`（与 `Date.now()` 相同）、`urgency`。显示状态时用它，不必区分其中是终端还是别的 mod。
@@ -450,8 +451,8 @@ new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); ce
 - `host`：网页可以调用其中的函数，例如 `host.chosen(3)`。
 - `ready`：网页准备好了；`broken`：意外结束超过 3 次，已经不再重新载入。
 - 信号 `restarted()`：释放或者意外结束以后重新载入了；`failed(说明)`：网页用 `cerdr.failed(说明)` 报告的错误。
-- `keep`：为 `true` 时看不见也不释放，例如有没保存的内容；`releaseAfter`：看不见多少毫秒以后释放。
 - `find()`：在网页中查找，右上角出现输入框，`endFind()` 关闭。网页中按 Ctrl+F 时可以调用 `cerdr.find()`。
+- `keep`：为 `true` 时看不见也不释放，例如有没保存的内容；`releaseAfter`：看不见多少毫秒以后释放。
 - `clipboard`：为 `true` 时网页中的脚本可以读写剪贴板。
 - 只显示这一个网页，拖进来的文件和链接不能代替它；在新窗口打开的网址（`target="_blank"`）交给触发规则 `click.url`。
 - `view`：其中 Qt 的 `WebEngineView`，还没有启动时为空。
@@ -465,6 +466,7 @@ new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); ce
 提供 `panel.bar`、`scope` 为 `panel` 的 mod 代替自带的标题栏，每个面板各有一份，例子见 [panel-bar](../mods/panel-bar)。高度由根元素的 `implicitHeight` 决定。
 
 - `target`（`Panel` 的成员）：标题栏所属的面板，有 `title`、`icon`（没有时为空，标题栏应当把它显示在标题前面）、`function`、`mod`、`asks`，`switchable`（可以换用别的 mod）、`active`（用户正在使用它），以及 `maximized`（可以修改，暂时占满整个工作区）。
+- `target.file`：里面打开的文件，没有时为空。不为空时，标题栏应当有按钮调用 `target.copyFile()`（复制完整路径）和 `target.showFile()`（在文件管理器中显示它）。
 - `target.tabs`：排成标签页时，是同一个位置的全部面板，包括 `target` 自己；没有时为空。标题栏负责把它们都列出来，用它们的 `show()` 切换、`close()` 关闭，否则用户看不到后面的面板。`urgency` 大于 0 的应当有标记。
 - 用户抓住标题栏可以把面板拖到别处，由 cerdr 处理。标题栏上有几个标签页时，定义函数 `panelAt(x, y)`，返回这个位置的面板；没有定义时是 `target`。
 - `target.use(mod)`：换用另一个 mod；`target.close()`：关闭。需要时先请用户确认。

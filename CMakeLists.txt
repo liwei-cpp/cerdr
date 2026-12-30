@@ -89,7 +89,7 @@ target_link_libraries(cerdr PRIVATE cerdr_common)
 # 没有图形界面的机器可以关闭，只构建 server 和命令行
 option(CERDR_WINDOW "构建窗口程序" ON)
 if(CERDR_WINDOW)
-  find_package(Qt6 6.7 REQUIRED COMPONENTS Quick Network Test)
+  find_package(Qt6 6.7 REQUIRED COMPONENTS Quick Network Test OPTIONAL_COMPONENTS DBus)
   qt_standard_project_setup(REQUIRES 6.7)
   # 每个 QML 模块是一个库，程序和测试使用同一份。模块划分见 docs/architecture.md 第 1 节
   function(cerdr_qml_module target uri dir)
@@ -113,9 +113,13 @@ if(CERDR_WINDOW)
     cerdr_api.h cerdr_api.cpp theme.h theme.cpp look.h look.cpp icon.h icon.cpp object_list.h status.h terminals.h terminals.cpp workspaces.h workspaces.cpp
     agents.h agents.cpp agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp styles.h styles.cpp worktrees.h worktrees.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
     terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
-    callback.h callback.cpp links.h links.cpp path_kinds.h path_kinds.cpp file_watch.h file_watch.cpp watchdog.h watchdog.cpp
+    callback.h callback.cpp links.h links.cpp path_kinds.h path_kinds.cpp file_watch.h file_watch.cpp show_file.h show_file.cpp watchdog.h watchdog.cpp
     QML Part PartLayers PartText ListRow TextButton IconButton CheckMark InputField PopupBox PopupMenu WorktreeList StateWords NameEdit AgentRow WebPage WebFind)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
+  if(TARGET Qt6::DBus)  # 用来在文件管理器中显示文件
+    target_link_libraries(cerdr_api PRIVATE Qt6::DBus)
+    target_compile_definitions(cerdr_api PRIVATE CERDR_DBUS)
+  endif()
   # 窗口框架，mod 不能使用
   cerdr_qml_module(cerdr_shell Cerdr.Shell src/window/shell SOURCES
     shell.h shell.cpp panel_host.h panel_host.cpp plugins.h plugins.cpp

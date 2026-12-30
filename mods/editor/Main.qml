@@ -22,6 +22,7 @@ Panel {
     readonly property bool comparing: compared !== null
 
     title: current ? (current.dirty ? "● " : "") + shortName(current.path) + (current.readOnly ? qsTr("（只读）") : "") : ""
+    file: current ? current.path : ""
     focusItem: asking ? notice : web
     dirty: changed.length > 0
     dirtyReason: changed.length === 1 ? qsTr("“%1”有还没有保存的修改").arg(changed[0].name)
@@ -102,8 +103,8 @@ Panel {
         note = ""
         asking = null
         compared = null
-        current = file
         web.endFind()
+        current = file
         if (line > 0 && !web.ready) file.at = { line }  // 网页载入以后，打开时转到这里
         reveal(file, line || 0)
         Qt.callLater(remember)

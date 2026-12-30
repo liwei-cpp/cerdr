@@ -306,10 +306,15 @@ QString PanelHost::load(const ModInfo& mod) {
         if (info_) info_->setIcon(panel->icon().isEmpty() ? QUrl() : qmlContext(panel)->resolvedUrl(panel->icon()));
     };
     connect(panel, &Panel::iconChanged, this, redraw);
+    const auto refile = [this, panel] {
+        if (info_) info_->setFile(panel->file());
+    };
+    connect(panel, &Panel::fileOpened, this, refile);
     connect(panel, &Panel::statusChanged, this, &PanelHost::tell);
     connect(panel, &Panel::keepOpenChanged, this, &PanelHost::tellKeep);
     retitle();
     redraw();
+    refile();
     tellKeep();
     emit panelChanged();
     if (focused) takeFocus();

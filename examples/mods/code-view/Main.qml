@@ -8,7 +8,6 @@ Panel {
     id: root
     objectName: "codeView"
 
-    property string file: ""
     property string problem: qsTr("按住 Ctrl 点击终端里的代码文件名打开")
 
     title: file ? file.split("/").pop() : ""

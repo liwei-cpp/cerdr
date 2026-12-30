@@ -363,6 +363,32 @@ private slots:
         write("x");  // 键盘在编辑器里
     }
 
+    // 标题栏上复制文件的完整路径，在文件管理器中显示它
+    void fileButtons() {
+        put("目录/a b.md", "# A\n");
+        QVERIFY(!inBar("editor", "copyFile"));
+        open("目录/a b.md");
+        QTRY_COMPARE_WITH_TIMEOUT(shown(), "# A\n", 10000);
+        QTRY_VERIFY(inBar("editor", "copyFile") && inBar("editor", "copyFile")->isVisible());
+        QQuickItem* const name = inBar("editor", "barTitle");
+        const auto press = [&](const char* button) {
+            QQuickItem* const b = inBar("editor", button);
+            QTest::mouseClick(win_, Qt::LeftButton, Qt::NoModifier, b->mapToScene({b->width() / 2, b->height() / 2}).toPoint());
+        };
+        QVERIFY(inBar("editor", "copyFile")->mapToScene({0, 0}).x() >= name->mapToScene({name->width(), 0}).x());
+        QGuiApplication::clipboard()->setText("别的");
+        press("copyFile");
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), path("目录/a b.md"));
+        QTest::qWait(100);
+        shot("file-buttons");
+        QDesktopServices::setUrlHandler("file", this, "openedUrl");
+        press("showFile");
+        QTRY_COMPARE(opened_, QUrl::fromLocalFile(path("目录")));
+        QDesktopServices::unsetUrlHandler("file");
+        // 终端里没有文件
+        if (QQuickItem* const other = inBar("terminal", "copyFile")) QVERIFY(!other->isVisible());
+    }
+
     // 预览中的文档，网页重新载入或者窗口重新打开以后，仍然是预览，在原来的地方；换主题时颜色跟着变
     void previewComesBack() {
         QByteArray text = "```mermaid\nflowchart LR\n  A --> B\n```\n\n";

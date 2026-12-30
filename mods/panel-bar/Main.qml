@@ -1,7 +1,7 @@
 import QtQuick
 import Cerdr
 
-// 面板的标题栏：标题或标签页，换用能做同一件事的另一个 mod，固定使用，放大，关闭。
+// 面板的标题栏：标题或标签页，复制打开的文件的路径，换用能做同一件事的另一个 mod，固定使用，放大，关闭。
 Panel {
     id: root
     objectName: "panelBar"
@@ -20,7 +20,10 @@ Panel {
     // 有几个做同一件事的面板，要靠标题区分
     readonly property bool several: target !== null && workspace !== null && workspace.panels.items.filter(
         p => target.function ? p.function === target.function : p.mod === target.mod).length > 1
-    readonly property real room: right.x - pin.width - 24  // 左边可以使用的宽度
+    readonly property real room: right.x - pin.width - 24 - (path.visible ? path.width + 4 : 0)  // 左边可以使用的宽度
+    // 标题或标签页到哪里为止，都没有时为 0；taken 再加上后面的两个按钮
+    readonly property real named: tabs.visible ? tabs.x + tabs.width : name.visible ? name.x + name.width : 0
+    readonly property real taken: path.visible ? path.x + path.width : named
     readonly property real iconSize: Math.max(14, height - 10)
     property var pointed: null  // 鼠标所在的按钮
 
@@ -175,11 +178,34 @@ Panel {
             }
         }
     }
+    Row {  // 里面打开的是一个文件
+        id: path
+        visible: root.target !== null && root.target.file !== ""
+        x: root.named > 0 ? root.named + 4 : 6 + icon.taken
+        anchors.verticalCenter: parent.verticalCenter
+        Button {
+            id: copy
+            objectName: "copyFile"
+            icon: copied.running ? "copied.svg" : "copy.svg"
+            hint: copied.running ? qsTr("已经复制") : qsTr("复制完整路径")
+            onClicked: {
+                root.target.copyFile()
+                copied.restart()
+            }
+            Timer { id: copied; interval: 1500 }
+        }
+        Button {
+            objectName: "showFile"
+            icon: "folder.svg"
+            hint: qsTr("打开所在位置")
+            onClicked: root.target.showFile()
+        }
+    }
     ListView {
         id: mods
         visible: root.choices.length > 1
         anchors { top: parent.top; bottom: parent.bottom }
-        x: tabs.visible ? tabs.x + tabs.width + 10 : name.visible ? name.x + name.width + 10 : 6 + icon.taken
+        x: root.taken > 0 ? root.taken + 10 : 6 + icon.taken
         // 与标题或标签页一起显示时，最多占一半
         width: visible ? Math.min(contentWidth, tabs.visible || name.visible ? root.room / 2 : root.room) : 0
         orientation: ListView.Horizontal
@@ -222,7 +248,7 @@ Panel {
         id: pin
         objectName: "pin"
         visible: root.choices.length > 1 || (root.job !== null && root.job.pinned !== "")  // 固定的那个可能已经卸载
-        x: (mods.visible ? mods.x + mods.width : tabs.visible ? tabs.x + tabs.width : name.x + name.width) + 2
+        x: (mods.visible ? mods.x + mods.width : root.taken) + 2
         anchors.verticalCenter: parent.verticalCenter
         icon: root.pinned ? "pinned.svg" : "pin.svg"
         tint: root.pinned ? Cerdr.theme.waiting : undefined

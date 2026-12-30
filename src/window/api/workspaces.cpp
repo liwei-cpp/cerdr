@@ -1,7 +1,9 @@
 #include "workspaces.h"
 
+#include <QClipboard>
 #include <QDateTime>
 #include <QDir>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QMultiHash>
 #include <QSet>
@@ -11,6 +13,7 @@
 #include "agents.h"
 #include "callback.h"
 #include "server_link.h"
+#include "show_file.h"
 #include "worktrees.h"
 
 // ---- 面板 ----
@@ -160,6 +163,14 @@ void PanelInfo::show() {
     if (!workspace_) return;
     reveal();
     emit workspace_->all()->panelWanted(this);
+}
+
+void PanelInfo::copyFile() { QGuiApplication::clipboard()->setText(file_); }
+
+void PanelInfo::showFile() {
+    const QString machine = workspace_ ? workspace_->machine() : QString();
+    if (machine.isEmpty() || machine == "local") return ::showFile(file_);
+    emit workspace_->all()->failed(tr("这个文件在别的机器上"));
 }
 
 // ---- 工作区 ----

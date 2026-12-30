@@ -9,7 +9,6 @@ Panel {
     id: root
     objectName: "pdfReader"
 
-    property string file: ""
     readonly property int page: view.currentPage + 1
     readonly property int pages: document.status === PdfDocument.Ready ? document.pageCount : 0
     property int wanted: 0  // 打开以后要去的页，到达之前不记录位置

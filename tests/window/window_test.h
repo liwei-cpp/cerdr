@@ -89,6 +89,7 @@ private slots:
 // 与 QTEST_MAIN 相同，但使用与窗口程序一样的 Application
 #define CERDR_TEST_MAIN(Test) \
     int main(int argc, char** argv) { \
+        qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent"); /* 不能打开用户桌面上的文件管理器 */ \
         Application app(argc, argv); \
         app.setAttribute(Qt::AA_Use96Dpi, true); \
         Test test; \

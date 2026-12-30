@@ -36,6 +36,8 @@ class Panel : public QQuickItem {
     Q_PROPERTY(QString title MEMBER title_ NOTIFY titleChanged)
     // 显示在标题前面的图标，不设置时没有。相对的路径从 mod 的目录算起
     Q_PROPERTY(QUrl icon MEMBER icon_ NOTIFY iconChanged)
+    // 里面打开的文件（绝对路径），没有时为空。标题栏上可以复制它，或者打开它所在的位置
+    Q_PROPERTY(QString file MEMBER file_ NOTIFY fileOpened)
     // 底色，由 cerdr 画，可以是透明的。不设置时是 Cerdr.theme.background
     Q_PROPERTY(QColor background MEMBER background_ NOTIFY backgroundChanged)
     // 现在关闭会丢失内容，因此先询问用户。dirtyReason 说明会丢失什么，显示在询问中，例如“有 2 条意见还没有提交”
@@ -118,6 +120,7 @@ public:
     QQuickItem* focusItem() const { return focusItem_; }
     QString title() const { return title_; }
     QUrl icon() const { return icon_; }
+    QString file() const { return file_; }
     bool dirty() const { return dirty_; }
     QVariantMap status() const;
     void setStatus(const QVariantMap& s);
@@ -153,6 +156,7 @@ signals:
     void focusItemChanged();
     void titleChanged();
     void iconChanged();
+    void fileOpened();  // 不叫 fileChanged，那是文件的内容变了
     void backgroundChanged();
     void dirtyChanged();
     void dirtyReasonChanged();
@@ -179,6 +183,7 @@ private:
     QPointer<QQuickItem> focusItem_;
     QString title_;
     QUrl icon_;
+    QString file_;
     QColor background_;  // 没有设置时无效
     bool dirty_ = false;
     QString dirtyReason_;

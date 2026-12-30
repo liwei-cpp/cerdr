@@ -26,6 +26,8 @@ class PanelInfo : public QObject {
     Q_PROPERTY(WorkspaceInfo* workspace READ workspace CONSTANT)
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
     Q_PROPERTY(QUrl icon READ icon NOTIFY iconChanged)  // 显示在标题前面，由 mod 决定，没有时为空
+    // 里面打开的文件，由 mod 说明，没有时为空。供标题栏使用：copyFile 复制它的完整路径，showFile 在文件管理器中显示它
+    Q_PROPERTY(QString file READ file NOTIFY fileChanged)
     // 有调用在等这个面板的结果时，是请用户做的事；没有时为空
     Q_PROPERTY(QString asks READ asks NOTIFY asksChanged)
     Q_PROPERTY(QString function READ function NOTIFY modChanged)  // 直接打开的 mod 为空
@@ -70,6 +72,8 @@ public:
     Q_INVOKABLE void close();
     Q_INVOKABLE void use(const QString& mod);  // 换用另一个 mod 显示
     Q_INVOKABLE void show();                   // 使它显示出来并转到它
+    Q_INVOKABLE void copyFile();
+    Q_INVOKABLE void showFile();
     // 从一组中固定选一项，例如选一个头像。同一个面板总是选同一个位置上的，重启以后也是
     Q_INVOKABLE QVariant pick(const QVariantList& from) const;
     PanelInfo* target() const { return target_; }
@@ -100,6 +104,12 @@ public:
         icon_ = icon;
         emit iconChanged();
     }
+    QString file() const { return file_; }
+    void setFile(const QString& file) {
+        if (file == file_) return;
+        file_ = file;
+        emit fileChanged();
+    }
     QVariant state;  // mod 要求保存的内容
     bool keeps = false;  // 后台知道的 Panel::keepOpen
     QSizeF size;
@@ -110,6 +120,7 @@ signals:
     void modChanged();
     void titleChanged();
     void iconChanged();
+    void fileChanged();
     void asksChanged();
     void callChanged();
     void titledChanged();
@@ -137,6 +148,7 @@ private:
     PanelInfo* const target_;
     QString title_;  // 由 mod 决定，没有时为 mod 的名称
     QUrl icon_;
+    QString file_;
     QString id_, function_, mod_, asks_, call_, caller_;
     QPointer<TerminalInfo> terminal_;
     bool titled_ = false, switchable_ = false, maximized_ = false, confirms_ = false;
