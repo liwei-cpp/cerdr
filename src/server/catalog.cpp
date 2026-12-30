@@ -2,6 +2,7 @@
 #include "server/catalog.h"
 
 #include "server/background.h"
+#include "server/catalog_files.h"
 #include "server/layout_files.h"
 #include "server/status.h"
 #include "server/text_file.h"

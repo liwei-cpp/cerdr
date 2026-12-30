@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "server/catalog_files.h"
+#include "server/catalog_data.h"
 #include "server/config_fields.h"
 #include "server/json.h"
 

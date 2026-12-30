@@ -494,23 +494,6 @@ private:
 
 }  // namespace
 
-bool Mod::canProvide(const std::string& function) const {
-    return std::ranges::find(provides, function) != provides.end();
-}
-
-const Mod* CatalogData::mod(const std::string& id) const {
-    const auto it = std::ranges::find(mods, id, &Mod::id);
-    return it != mods.end() ? &*it : nullptr;
-}
-
-const Mod* CatalogData::styled(const std::string& id) const {
-    return id == kControls ? &controls : mod(id);
-}
-
-std::string CatalogData::besideLayout(const std::string& path) const {
-    return (fs::path(layoutFile).parent_path() / expandHome(path)).string();
-}
-
 CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bool safe, const std::string& layout) {
     CatalogData out;
     Reader read(previous, out);

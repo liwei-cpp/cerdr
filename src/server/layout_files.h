@@ -2,7 +2,7 @@
 #pragma once
 #include <string>
 
-#include "server/catalog_files.h"
+#include "server/catalog_data.h"
 #include "server/json.h"
 
 namespace cerdr {

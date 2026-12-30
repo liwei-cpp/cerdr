@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "server/catalog_files.h"
 #include "server/style_files.h"
 #include "server/text_file.h"
 

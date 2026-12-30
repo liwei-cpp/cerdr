@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "server/arrangement.h"
-#include "server/catalog_files.h"
+#include "server/catalog_data.h"
 
 namespace cerdr {
 
