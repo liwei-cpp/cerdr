@@ -30,6 +30,7 @@
 | `term.detach`、`term.close` | `term` | |
 | `term.owns` | `term`；`terminal`：一个程序所在的终端，是内核给出的编号 | `owns`：是不是这个终端 |
 | `term.resume` | `term`；`pid`：报告的程序，它的控制终端必须是这个；`argv`：重启后用来继续的命令；`file`：这个文件不存在时不能继续；`fresh`：这时改用的命令 | 由终端里的程序说明怎样恢复它，再次报告时替换。程序结束后作废。见 [mod-design.md](mod-design.md) 第 5 节“重启后恢复” |
+| `term.agent` | `term`；`pid`：报告的程序，必须是用 `term.resume` 说明过的那个；`model`：使用的模型；`used`：上下文里有多少 token，不知道时省略 | 由终端里的 agent 说明，再次报告时替换。程序结束，或者换成另一个程序报告时作废 |
 | `term.worktree` | `term`；`terminal`：同 `term.owns`；`path`、`project`：git worktree 和它的主仓库的目录 | 由终端里的程序说明它使用了一个 git worktree，而这个终端没有进入，例如交给子 agent 的。不在这个终端里的程序不能报告 |
 | `term.colors` | `terminalText`、`terminalBackground`、`terminalCursor`、`terminalColors`，格式同主题 | 全部终端改用这些颜色，已经显示的内容也一起变化。由后台程序告诉它连接的其它机器：连接时以及主题变化时 |
 | `term.rename` | `term`、`name`（为空时恢复显示标题） | 终端信息 |
@@ -114,6 +115,7 @@
 - `notice`：`{text, age}`，用户还没有看到的通知或响铃（响铃时 `text` 为空）。程序会报告状态时不使用。
 - `age` 是经过的毫秒数。各台机器的时钟可能不同，因此不使用时刻。
 - `resume`：程序说明的恢复方法 `{argv, file, fresh}`，没有时为 `null`。窗口用不到。
+- `agent`：程序用 `term.agent` 说明的 `{model, used}`，`used` 不知道时为 `null`；没有说明时整个为 `null`。
 - `exit`：程序已经结束、只保留画面时的退出代码；仍在运行时没有这一项。
 
 用 `command` 或 `argv` 启动的程序出错退出时，画面保留到 `term.close` 为止，供用户查看原因。正常退出、被 Ctrl+C 结束以及普通 shell 退出时，终端直接消失。

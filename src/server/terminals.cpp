@@ -74,6 +74,15 @@ Terminals::Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir)
         s.setResume(program, resumeFrom(r.params));
         r.ok();
     });
+    hub.onRequest("term.agent", [this](const Request& r) {
+        Json about{{"model", cleanText(text(r.params, "model"), 60)}, {"used", nullptr}};
+        if (const auto it = r.params.find("used"); it != r.params.end() && it->is_number_unsigned()) about["used"] = *it;
+        Session& s = find(r.params);
+        const pid_t program = num(r.params, "pid", 0);
+        if (program <= 0 || s.ended() || !s.setAgent(program, std::move(about)))
+            throw RequestError("bad_request", "这个程序还没有用 term.resume 说明自己在终端 " + text(r.params, "term") + " 里");
+        r.ok();
+    });
     // 其中的程序说明它使用了一个 git worktree，而这个终端没有进入，例如交给子 agent 的。由工作区记录
     hub.onRequest("term.worktree", [this](const Request& r) {
         const std::string path = text(r.params, "path"), project = text(r.params, "project");

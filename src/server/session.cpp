@@ -131,6 +131,7 @@ Json Session::describe() const {
            {"cols", terminal_->size().cols},
            {"rows", terminal_->size().rows},
            {"resume", resume_},
+           {"agent", agent_},
            {"status", nullptr},
            {"notice", nullptr}};
     // 各台机器的时钟可能不同，因此给出经过的毫秒数而不是时刻
@@ -212,16 +213,24 @@ void Session::userTyped() {
 }
 
 void Session::setResume(pid_t program, Json how) {
+    if (program != resumer_) agent_ = nullptr;
     resumer_ = program;
     resume_ = std::move(how);
     publish();
+}
+
+bool Session::setAgent(pid_t program, Json about) {
+    if (program != resumer_) return false;
+    agent_ = std::move(about);
+    publish();
+    return true;
 }
 
 void Session::checkResume() {
     if (resume_.is_null()) return;
     if (resumer_ ? terminalOf(resumer_) == terminalOf(pty_.pid) : now() - createdAt_ < kResumeLimitMs) return;
     resumer_ = 0;
-    resume_ = nullptr;
+    resume_ = agent_ = nullptr;
     interrupted_ = false;
 }
 

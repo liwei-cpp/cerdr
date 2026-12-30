@@ -221,10 +221,10 @@ class OwnServer:
 
 # 充当 Claude Code：报告会话，然后按输入的内容行事
 FAKE_AGENT = r"""#!/bin/sh
-id=new; [ "$1" = --resume ] && id=$2
+id=new; source=startup; [ "$1" = --resume ] && id=$2 && source=resume
 echo "claude $*" >> "$LAB/runs"
 report() {
-    printf '{"hook_event_name":"SessionStart","session_id":"%s","transcript_path":"%s"%s}' "$1" "$LAB/$1.jsonl" "$2" > "$LAB/in.$$"
+    printf '{"hook_event_name":"SessionStart","source":"%s","session_id":"%s","transcript_path":"%s"%s}' "$source" "$1" "$LAB/$1.jsonl" "$2" > "$LAB/in.$$"
 }
 tell() { report "$1" "$2"; "$CERDR_CLI" hook < "$LAB/in.$$"; echo "is $1"; }
 tell "$id"
@@ -236,6 +236,12 @@ while read -r what more; do
     nested) report "$more"; setsid -w sh -c '"$CERDR_CLI" hook < "$0"; exit' "$LAB/in.$$"; echo "nested done" ;;
     sub) printf '{"hook_event_name":"SubagentStart","session_id":"x","agent_id":"a1","cwd":"%s"}' "$more" > "$LAB/in.$$"
          echo "sub [$(cd "$more" && "$CERDR_CLI" hook < "$LAB/in.$$" 2>&1)] $more" ;;
+    used) printf '{"type":"assistant","message":{"model":"m","usage":{"input_tokens":2,"cache_creation_input_tokens":300,"cache_read_input_tokens":%s}}}\n{"type":"assistant","isSidechain":true,"message":{"model":"m","usage":{"input_tokens":1}}}\n{"type":"user","message":{}}\n' "$more" >> "$LAB/log.jsonl"
+          for from in '' ',"agent_id":"a1"'; do
+              printf '{"hook_event_name":"PostToolBatch","model":"claude-opus-5-6","transcript_path":"%s"%s}' "$LAB/log.jsonl" "$from" > "$LAB/in.$$"
+              "$CERDR_CLI" hook < "$LAB/in.$$" > "$LAB/out.$$" 2>&1  # 不能写在 $() 里，否则上级是另一个进程
+              echo "used [$(cat "$LAB/out.$$")] $more"
+          done ;;
     say) printf '\033]7501;state=%s\007' "$more" ;;
     quit) exit ;;
     esac

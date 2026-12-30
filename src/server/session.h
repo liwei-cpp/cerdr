@@ -55,6 +55,8 @@ public:
     void input(Connection& c, const std::string& type, const Json& m);
     void rename(const std::string& name);
     void setResume(pid_t program, Json how);  // 其中的程序说明怎样恢复它
+    // 同一个程序说明它使用的模型和上下文。不是说明了怎样恢复的那个程序时返回 false
+    bool setAgent(pid_t program, Json about);
 
     void close();
     void signal(int number);
@@ -125,6 +127,7 @@ private:
     std::optional<std::string> program_;  // 前台程序的名称，停在命令提示符时没有
     Json resume_;                   // 重启后怎样继续，没有时为空
     pid_t resumer_ = 0;             // 说明的程序，恢复以后还没有再次说明时为 0
+    Json agent_;                    // 它使用的模型和上下文，没有说明时为空
     std::string first_;             // 还没有替用户输入的
     std::uint64_t outputAt_ = 0;    // 程序上一次输出的时间
     Handle<uv_timer_t> firstTimer_;

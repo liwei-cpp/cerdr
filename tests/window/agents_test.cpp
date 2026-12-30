@@ -116,6 +116,43 @@ private slots:
         QTRY_COMPARE(agentLines(), QStringList());
     }
 
+    // 使用的模型，上下文用了多少
+    void about() {
+        const QString shell = current(), in = dir_.path() + "/in.json", log = dir_.path() + "/log.jsonl";
+        write("../log.jsonl", R"({"type":"assistant","message":{"model":"m","usage":{"input_tokens":4,"cache_creation_input_tokens":900,"cache_read_input_tokens":37000}}})" "\n");
+        run(named("分析", "state=working:app=demo", "")
+            + QString("while read event model; do printf '{\"hook_event_name\":\"%s\",\"session_id\":\"abc\",\"transcript_path\":\"%1\",\"model\":\"%s\"}' "
+                      "$event $model > '%2'; \"$CERDR_CLI\" hook < '%2'; done").arg(log, in));
+        const QString id = current();
+        QTRY_COMPARE(workspace(id)->agents().size(), 1);
+        const QString panel = panelOf(workspace(id)->agents().constFirst());
+        QTRY_COMPARE(items("agentAbout").size(), 1);
+        const auto text = [&] { return item("agentAbout")->property("text").toString(); };
+        QCOMPARE(text(), "");
+        const double alone = item("agentPlace")->width();
+        QCOMPARE(agent(panel)->contextUsed(), -1);
+        const QList<QStringList> names{{"claude-opus-4-8[1m]", "Opus 4.8"}, {"claude-sonnet-5", "Sonnet 5"}, {"claude-haiku-4-5-20251001", "Haiku 4.5"},
+                                       {"my-model", "my-model"}, {"claude-opus-5-6", "Opus 5.6"}};
+        for (const QStringList& n : names) {
+            answer(panel, "SessionStart " + n[0] + "\n");
+            QTRY_COMPARE(text(), n[1]);
+        }
+        answer(panel, "Stop claude-opus-5-6\n");
+        QTRY_COMPARE(text(), "Opus 5.6 · 38k");
+        QCOMPARE(agent(panel)->contextUsed(), 37904);
+        // 与工作区的名字在同一行，不重叠
+        QTRY_VERIFY(item("agentPlace")->width() < alone - 60);
+        QVERIFY(item("agentPlace")->mapToScene({item("agentPlace")->width(), 0}).x() < item("agentAbout")->mapToScene({0, 0}).x());
+        QTest::qWait(50);
+        shot("agent-about");
+        answer(panel, "SessionStart " + QString(60, 'm') + "\n");  // 换了会话，还不知道用了多少
+        QTRY_COMPARE(text(), QString(60, 'm'));
+        QVERIFY(item("agentAbout")->width() < item("agent-" + panel)->width() * 0.61);
+        workspaces_->closeNow(workspace(id));
+        QTRY_COMPARE(current(), shell);
+        QTRY_COMPARE(agentLines(), QStringList());
+    }
+
     // agent 在等用户审阅时，它自己报告的仍是工作中
     void asking() {
         const QString shell = current();

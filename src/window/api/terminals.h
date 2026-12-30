@@ -55,6 +55,9 @@ public:
     QString program() const { return program_; }
     bool ended() const { return ended_; }
     int exitCode() const { return exitCode_; }
+    // 其中的 agent 使用的模型，以及上下文用了多少（不知道时为 -1）。由 AgentInfo 提供给 mod
+    QString model() const { return model_; }
+    qint64 contextUsed() const { return contextUsed_; }
 
     Q_INVOKABLE void close();
     Q_INVOKABLE void rename(const QString& name);  // 为空时恢复显示标题
@@ -88,9 +91,10 @@ private:
 
     Terminals* const all_;
     const QString address_;
-    QString name_, label_, title_, command_, cwd_, branch_, project_, repo_, program_;
+    QString name_, label_, title_, command_, cwd_, branch_, project_, repo_, program_, model_;
     Status status_;
     int exitCode_ = 0;
+    qint64 contextUsed_ = -1;
     bool agent_ = false, running_ = false, ended_ = false;
 };
 

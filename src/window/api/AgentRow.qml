@@ -80,10 +80,23 @@ Part {
         objectName: "agentPlace"
         detail: true
         visible: root.placed
-        anchors { left: title.left; right: parent.right; rightMargin: root.rightSide; top: title.bottom }
+        anchors { left: title.left; right: about.left; rightMargin: about.text ? 8 : 0; top: title.bottom }
         height: 18 * root.unit
         text: root.agent.workspace.fullLabel
         elide: Text.ElideRight
+    }
+    // 使用的模型，上下文用了多少
+    PartText {
+        id: about
+        look: root.look
+        objectName: "agentAbout"
+        detail: true
+        visible: root.placed
+        anchors { right: parent.right; rightMargin: root.rightSide; top: title.bottom }
+        width: Math.min(implicitWidth, root.width * 0.6)  // 不认识的模型名字可能很长
+        height: 18 * root.unit
+        elide: Text.ElideRight
+        text: [root.agent.model, root.agent.contextUsed < 0 ? "" : Math.round(root.agent.contextUsed / 1000) + "k"].filter(s => s).join(" · ")
     }
     PartText {
         id: note

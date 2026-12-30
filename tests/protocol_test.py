@@ -1683,7 +1683,10 @@ def test_confirm_switch(_):
         both = variable()
         session, plugin = both.split(":")
         with open(session + "/hooks/hooks.json") as f:
-            assert list(json.load(f)["hooks"]) == ["SessionStart", "SubagentStart"], "关闭以后，修改文件时不能运行任何 hook"
+            hooks = json.load(f)["hooks"]
+        assert list(hooks) == ["SessionStart", "SubagentStart", "PostToolBatch", "Stop"], "关闭以后，修改文件之前不能运行任何 hook"
+        for name_ in ["PostToolBatch", "Stop"]:  # 运行工具以后的，Claude Code 不能等它们
+            assert all(h["async"] for entry in hooks[name_] for h in entry["hooks"]), hooks
         with open(plugin + "/hooks/hooks.json") as f:
             [entry] = json.load(f)["hooks"]["PreToolUse"]
         assert entry["matcher"] == "Edit|Write" and entry["hooks"][0]["timeout"] > 3600, entry
@@ -2026,6 +2029,32 @@ def test_who_can_be_resumed(_):
         s.again()
         [w] = s.spaces()
         soon("参数中有空格", lambda: "agent --in 'a b'" in s.read(w["panels"][0]["input"]["term"]))
+
+
+def test_model_and_context(_):
+    """agent 使用的模型和上下文，只接受说明了会话的那个程序报告的，它结束以后作废。"""
+    with Lab() as s:
+        _, term = s.agent("one")
+        about = lambda: s.terms()[term]["agent"]
+        assert about() == {"model": "", "used": None}, about()
+        s.type(term, "used 5000", "used [] 5000")
+        soon("用量", lambda: about() == {"model": "claude-opus-5-6", "used": 5302})
+        s.type(term, "used 7000", "used [] 7000")
+        soon("新的用量", lambda: about()["used"] == 7302)
+        for bad in [{"pid": os.getpid()}, {"pid": 0}, {}]:
+            assert "code" in s.c.req("term.agent", term=term, model="x", used=1, **bad), bad
+        assert about()["used"] == 7302
+        s.type(term, "now two", "is two")  # 例如 /clear，这时还不知道用了多少
+        soon("新的会话", lambda: about() == {"model": "", "used": None})
+        # 重启后继续以前的会话，从对话记录中得知
+        with open(s.base + "/two.jsonl", "w") as f:
+            f.write(json.dumps({"type": "assistant", "message": {"model": "m", "usage": {"input_tokens": 1, "cache_read_input_tokens": 8000}}}) + "\n")
+        s.again()
+        [w] = s.spaces()
+        term = w["panels"][0]["input"]["term"]
+        soon("恢复以后的用量", lambda: about() == {"model": "m", "used": 8001})
+        s.type(term, "quit", "$")
+        soon("agent 结束", lambda: about() is None)
 
 
 def test_start_another_agent(_):

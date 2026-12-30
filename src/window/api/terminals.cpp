@@ -3,11 +3,21 @@
 #include <QTimer>
 #include <QDateTime>
 #include <QJsonArray>
+#include <QRegularExpression>
 #include <cmath>
 
 #include "server_link.h"
 
 TerminalInfo::TerminalInfo(QString address, Terminals* all) : QObject(all), all_(all), address_(std::move(address)) {}
+
+// claude-opus-5-6 → Opus 5.6，有的后面还有日期或者 [1m]。不是这样写的原样显示
+static QString modelName(const QString& id) {
+    static const QRegularExpression claude("^claude-([a-z]+)-([0-9]+)(?:-([0-9]{1,2}))?(?:-[0-9]{8})?(?:\\[.*\\])?$");
+    const auto m = claude.match(id);
+    if (!m.hasMatch()) return id;
+    const QString family = m.captured(1), minor = m.captured(3);
+    return family[0].toUpper() + family.mid(1) + ' ' + m.captured(2) + (minor.isEmpty() ? "" : "." + minor);
+}
 
 void TerminalInfo::update(const QJsonObject& i) {
     set(name_, i["name"].toString(), &TerminalInfo::nameChanged);
@@ -28,6 +38,9 @@ void TerminalInfo::update(const QJsonObject& i) {
 
     set(program_, i["program"].toString(), &TerminalInfo::programChanged);
     set(running_, i["program"].isString(), &TerminalInfo::runningChanged);
+    const QJsonObject agent = i["agent"].toObject();
+    model_ = modelName(agent["model"].toString());
+    contextUsed_ = agent["used"].toInteger(-1);
     exitCode_ = i["exit"].toInt();
     set(ended_, i.contains("exit"), &TerminalInfo::endedChanged);
     updateStatus(i["status"].toObject(), i["notice"].toObject());
