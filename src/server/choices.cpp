@@ -269,12 +269,32 @@ bool Choices::confirms(const std::string& function) const {
 }
 
 bool Choices::openable(const Mod& mod) const {
-    if (mod.onPanel() || mod.isEffect()) return false;
+    if (mod.onPanel() || mod.isEffect() || !mod.hasInterface()) return false;
     if (!mod.provides.empty() && std::ranges::all_of(mod.provides, [&](const auto& f) { return confirms(f); })) return false;
     return std::ranges::none_of(data_.mods, [&](const Mod& frame) {
         return frame.bundled && !frame.inWorkspace() &&
                std::ranges::any_of(frame.provides, [&](const auto& f) { return mod.canProvide(f); });
     });
+}
+
+// data_.mods 已经按这个次序：用户安装的在前，先安装的在前
+Json Choices::languages() const {
+    Json out = Json::array();
+    std::set<std::string> taken;
+    for (const Mod& m : data_.mods)
+        for (Json l : m.languages) {
+            Json own = Json::array();
+            for (const Json& e : l["extensions"]) {
+                std::string name = e.get<std::string>();
+                std::ranges::transform(name, name.begin(), [](unsigned char c) { return std::tolower(c); });
+                if (taken.insert(name).second) own.push_back(name);
+            }
+            if (own.empty()) continue;
+            l["extensions"] = std::move(own);
+            l["mod"] = m.id;
+            out.push_back(std::move(l));
+        }
+    return out;
 }
 
 bool Choices::hasButton(const Mod& mod) const {

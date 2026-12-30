@@ -75,6 +75,9 @@ public:
     Q_INVOKABLE void trigger(const QString& on, const QVariantMap& values);
     // 用来显示的路径，用户目录写成 ~
     Q_INVOKABLE QString shortPath(const QString& path) const;
+    // 处理这个文件的语言支持，例如 clangd，没有时为 null。各项与 mod.json 中 languages 的相同，另有 mod。
+    // 启动它用 Panel.startLanguage
+    Q_INVOKABLE QVariant language(const QString& path) const;
     // 按行比较两段文字，结果与 git diff 中 @@ 开头的各段格式相同。相同时为空
     Q_INVOKABLE QString compare(const QString& before, const QString& after) const { return compareLines(before, after); }
     // 在窗口底部显示一条提示

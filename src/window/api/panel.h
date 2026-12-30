@@ -10,6 +10,7 @@
 #include <optional>
 
 #include "file_watch.h"
+#include "language_servers.h"
 #include "server_link.h"
 #include "workspaces.h"
 
@@ -88,6 +89,13 @@ public:
     // 这个 mod 存放自己的文件的目录，不在用户的项目里面。每个 worktree 一个，不在 git 仓库中的，每个目录一个；
     // workspace.folder 变化以后要重新取得。结束后调用 done，参数中是 folder。它可能还不存在，writeFile 会建立
     Q_INVOKABLE void ownFolder(const QJSValue& done);
+    // 为一个文件启动语言服务器（Cerdr.language 说明的那一个），在工作区所在的机器上运行。结束后调用 done，参数中是
+    // server（编号）和 root（项目的目录，没有时为空）；同一个项目的同一种语言只启动一份，编号相同。不能启动时 code 是
+    // not_installed（没有安装）、not_built（项目还没有编译过，不能检查）等。面板关闭时自动结束
+    Q_INVOKABLE void startLanguage(const QString& path, const QJSValue& done);
+    // 向它发送一条消息（LSP 的 JSON，不包括前面的长度），以及结束它。它的消息由 languageSaid 交来
+    Q_INVOKABLE void tellLanguage(const QString& server, const QString& message);
+    Q_INVOKABLE void stopLanguage(const QString& server);
     // 从一组中固定选一项，例如为每个面板选一个头像，见 PanelInfo::pick。标题栏和效果选的与所在的面板相同
     Q_INVOKABLE QVariant pick(const QVariantList& from) const { return info_ ? info_->pick(from) : QVariant(); }
     // 重新运行面板中已经结束的终端
@@ -160,6 +168,11 @@ signals:
     // watchedFiles 中的这个文件可能变了，或者已经不在了。开始留意时每个也通知一次。重新读取，再比较版本
     void fileChanged(const QString& path);
     void watchedFilesChanged();
+    // 语言服务器发来的消息，按次序，每条是 JSON
+    void languageSaid(const QString& server, const QStringList& messages);
+    // 语言服务器自己结束了，reason 是原因。为空时是与它断开了，例如后台程序重新启动过，可以再次启动。
+    // 用 stopLanguage 结束的不通知
+    void languageEnded(const QString& server, const QString& reason);
     void inputChanged();
     void optionsChanged();
     void functionChanged();
@@ -185,6 +198,9 @@ private:
     void followTerminal();
     // 与 request 相同，结果交给 mod。面板关闭后不再调用
     void ask(const QString& method, QJsonObject params, const QJSValue& done);
+    ServerLink::Callback answer(const QJSValue& done);
+    // 不用请求就知道不行。与成功时一样，稍后才调用 done
+    void refuse(const QJSValue& done, const QString& problem);
     bool isLocal() const;  // 工作区在这台机器上
 
     QVariantMap input_, options_;
@@ -204,5 +220,6 @@ private:
     QString call_;
     bool keepOpen_ = false;
     FileWatch* watch_ = nullptr;
+    LanguageServers* languages_ = nullptr;
     QVariant savedState_;
 };

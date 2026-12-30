@@ -110,7 +110,8 @@ public:
             if (m.id != id) throw FormatError("id 应与目录名相同，写作 " + id);
             if (id == CatalogData::kControls) throw FormatError("controls 是公用控件的名称，mod 不能使用");
             m.title = required(j, "title");
-            m.main = required(j, "main");
+            m.languages = languages(j.value("languages", Json::array()));
+            m.main = m.languages.empty() ? required(j, "main") : text(j, "main");
             m.icon = text(j, "icon");
             m.plugin = text(j, "plugin");
             // 也是 QML 模块的名称。不能遮住 Qt 和 cerdr 自己的模块
@@ -124,6 +125,7 @@ public:
             check(m.area, kAreas, "area");
             check(m.scope, {"workspace", "window", "panel"}, "scope");
             m.provides = j.value("provides", std::vector<std::string>{});
+            if (!m.hasInterface() && !m.provides.empty()) throw FormatError("没有 main，不能提供功能");
             m.multiple = flag(j, "multiple");
             m.options = j.value("options", Json::object());
             if (const std::string wrong = optionsProblem(m.options); !wrong.empty()) throw FormatError("options 中的 " + wrong);
@@ -136,7 +138,7 @@ public:
             m.minRows = num(least, "rows", 0);
             m.bundled = bundled;
             m.dir = dir.string();
-            if (!fs::exists(dir / m.main)) throw FormatError("找不到 " + m.main);
+            if (m.hasInterface() && !fs::exists(dir / m.main)) throw FormatError("找不到 " + m.main);
         } catch (const std::exception& e) {
             problem(dir / "mod.json", e.what());
             const Mod* before = old_.mod(id);
@@ -152,6 +154,17 @@ public:
         functions(dir / "functions", dir / "functions");
         triggers(dir / "triggers.json");
         out_.mods.push_back(std::move(m));
+    }
+
+    static Json languages(const Json& given) {
+        for (const Json& l : given) {
+            const std::string where = "languages 中的 " + required(l, "id") + "：";
+            const Json extensions = l.value("extensions", Json::array());
+            if (extensions.empty() || std::ranges::any_of(extensions, [](const Json& e) { return !e.get<std::string>().starts_with('.'); }))
+                throw FormatError(where + "extensions 应写明文件名的结尾，例如 .cpp");
+            if (l.value("server", Json::array()).empty()) throw FormatError(where + "缺少 server");
+        }
+        return given;
     }
 
     // 列出一个目录中的 layout。正在使用的以外，写错了只在列表中说明
@@ -373,7 +386,7 @@ public:
             else if (!id.empty() && !m && !safe)
                 problem(file, "newMenu 中的“" + title + "”：没有安装名为 " + id + " 的 mod");
             else if (m && !m->inWorkspace())
-                problem(file, "newMenu 中的“" + title + "”：" + id + " 是窗口框架的一部分，不能作为工作区的主体");
+                problem(file, "newMenu 中的“" + title + "”：" + id + (m->hasInterface() ? " 是窗口框架的一部分" : " 没有界面") + "，不能作为工作区的主体");
             else if (id.empty() || m)
                 menu.push_back(e);
         }

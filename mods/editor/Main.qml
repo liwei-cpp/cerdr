@@ -15,6 +15,7 @@ Panel {
     property bool saved: false    // 这次调用中保存过
     property string finished: ""  // 已经报告完成的调用
     property var compared: null   // 正在与别处改过的内容对比的文件
+    property bool explaining: false  // 正在说明为什么不能检查语法
 
     // agent 在等用户改完的那个文件
     readonly property var wanted: call !== "" && call !== finished ? find(input.file) : null
@@ -65,6 +66,9 @@ Panel {
             property string trouble: ""  // changed（在别处改过）、gone（已经删除）或 failed
             property string message: ""
             property string theirs: ""   // 别处改过以后的版本，已经不在时为空
+            property var check: null     // 语法检查的结果，这一项和下面两项见 Languages.qml
+            property string server: ""   // 正在检查它的语言服务器
+            property bool asking: false
             onTroubleChanged: if (trouble !== "changed" && root.compared === file) root.compared = null
         }
     }
@@ -103,6 +107,7 @@ Panel {
         note = ""
         asking = null
         compared = null
+        explaining = false
         web.endFind()
         current = file
         if (line > 0 && !web.ready) file.at = { line }  // 网页载入以后，打开时转到这里
@@ -241,6 +246,7 @@ Panel {
         asking = null
         files = rest
         web.tell("close", file.path)
+        languages.stopUnused(file.server)
         if (current === file) show(rest[Math.min(i, rest.length - 1)])
         file.destroy()
         Qt.callLater(remember)
@@ -331,6 +337,12 @@ Panel {
                 else web.tell("insert", path, r.paths.map(p => `![图片](images/${p.split("/").pop()})`).join("\n"))
             })
         }
+        // 语法检查
+        function tellLanguage(server, message) { root.tellLanguage(server, message) }
+        function checked(path, errors, warnings, unbuilt) {
+            const file = root.find(path)
+            if (file) languages.checked(file, errors, warnings, unbuilt)
+        }
         // 预览时按了 e
         function edit() { if (root.current && root.current.reading) root.read(root.current, false) }
         // 点击了预览中的链接
@@ -348,15 +360,33 @@ Panel {
         function find() { Cerdr.call("file.open", root.workspace ? { folder: root.workspace.folder } : {}) }
     }
 
+    Languages {
+        id: languages
+        panel: root
+        page: web
+        files: root.files
+        current: root.current
+    }
+
     // ---- 界面 ----
     Tabs {
         id: tabs
         objectName: "editorTabs"
-        anchors { left: parent.left; right: modes.left; top: parent.top; leftMargin: 6; rightMargin: 6 }
+        anchors { left: parent.left; right: check.left; top: parent.top; leftMargin: 6; rightMargin: 6 }
         files: root.files
         current: root.current
         onChosen: file => root.show(file)
         onClosed: file => root.closeFile(file)
+    }
+    Check {
+        id: check
+        anchors { right: modes.left; top: parent.top }
+        check: root.current ? root.current.check : null
+        onNext: {
+            web.forceActiveFocus()
+            web.tell("nextProblem")
+        }
+        onExplain: root.explaining = !root.explaining
     }
     Modes {
         id: modes
@@ -367,12 +397,14 @@ Panel {
     }
     NoticeBar {
         id: notice
-        anchors { left: parent.left; right: parent.right; top: tabs.visible ? tabs.bottom : modes.bottom }
+        anchors { left: parent.left; right: parent.right; top: tabs.visible ? tabs.bottom : check.visible ? check.bottom : modes.bottom }
         readonly property var file: root.current
+        readonly property string help: root.explaining && file && file.check ? file.check.help : ""
         readonly property string trouble: file ? file.trouble : ""
         readonly property var ok: ({ text: qsTr("知道了"), action: () => {
             if (root.note !== "") root.note = ""
-            else file.trouble = ""
+            else if (trouble !== "") file.trouble = ""
+            else root.explaining = false
             root.answered()
         } })
         text: root.asking ? qsTr("“%1”有还没有保存的修改。").arg(root.asking.name)
@@ -380,7 +412,8 @@ Panel {
             : root.comparing ? qsTr("红色只在别处的内容中，绿色只在你的内容中，可以直接修改。")
             : trouble === "changed" ? qsTr("这个文件在别处改过了，你的修改还没有保存。")
             : trouble === "gone" ? qsTr("这个文件已经不在了。")
-            : trouble === "failed" ? file.message : ""
+            : trouble === "failed" ? file.message
+            : help
         choices: root.asking ? [
             { text: qsTr("保存并关闭"), action: () => { const f = root.asking; root.answered(); root.save(f, () => root.drop(f)) } },
             { text: qsTr("不保存"), action: () => { const f = root.asking; root.answered(); root.drop(f) } },
@@ -397,6 +430,9 @@ Panel {
         ] : trouble === "gone" ? [
             { text: qsTr("重新建立"), action: () => root.overwrite(file) },
             { text: qsTr("关闭"), action: () => root.closeFile(file) }
+        ] : trouble === "" && help !== "" ? [
+            { text: qsTr("再试一次"), action: () => { root.explaining = false; languages.again(file); root.answered() } },
+            { text: qsTr("知道了"), action: () => { root.explaining = false; root.answered() } }
         ] : [ok]
     }
     WebPage {

@@ -49,6 +49,8 @@ public:
     // 功能代替 agent 在终端里的询问（"confirm": true），只在有人等待时打开，用户不能自己打开
     bool confirms(const std::string& function) const;
     bool openable(const Mod& mod) const;
+    // 语言支持。每种文件只有一个，由优先的 mod 决定；不再处理任何文件的不在其中
+    Json languages() const;
     Json toolbar() const;
     // layout 已经为它指定了按钮。它的功能都有按钮时也算，换用它在标题栏上进行，不需要第二个按钮
     bool hasButton(const Mod& mod) const;

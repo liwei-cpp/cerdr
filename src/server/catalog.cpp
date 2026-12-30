@@ -213,7 +213,7 @@ Json Catalog::describe() const {
     for (const auto& [about, what] : warnings_) problems.push_back(what);
     const ModStyle& s = data_.styles.at(CatalogData::kControls);
     const Json controls{{"id", CatalogData::kControls}, {"title", data_.controls.title}, {"parts", s.looks}, {"style", s.from}, {"earlier", earlier(s)}};
-    return {{"mods", mods}, {"controls", controls}, {"functions", functions}, {"layout", layout}, {"layouts", layouts},
+    return {{"mods", mods}, {"controls", controls}, {"functions", functions}, {"languages", choices_.languages()}, {"layout", layout}, {"layouts", layouts},
             {"toolbar", choices_.toolbar()}, {"triggers", data_.triggers}, {"settings", data_.settings}, {"theme", data_.theme}, {"problems", problems}, {"safe", safe_}};
 }
 

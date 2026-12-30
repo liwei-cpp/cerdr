@@ -99,6 +99,11 @@ void Catalog::apply(const QJsonObject& m) {
         if (i) toolbar_.append(QVariantMap{{"mod", i->id}, {"function", o["function"]}, {"title", i->title}, {"multiple", i->multiple},
                                            {"icon", icon.isEmpty() ? i->icon : fileUrl(icon, m["layout"]["revision"].toString())}});
     }
+    languages_.clear();
+    for (const auto& v : m["languages"].toArray()) {
+        const QVariantMap language = v.toObject().toVariantMap();
+        for (const QString& ending : language["extensions"].toStringList()) languages_.insert(ending, language);
+    }
     functions_.clear();
     for (const auto& v : m["functions"].toArray()) {
         const QJsonObject o = v.toObject(), input = o["input"].toObject();
@@ -151,6 +156,12 @@ QKeySequence Catalog::keysOf(const QJsonObject& trigger) {
 const FunctionInfo* Catalog::function(const QString& id) const {
     const auto it = functions_.constFind(id);
     return it != functions_.constEnd() ? &*it : nullptr;
+}
+
+QVariantMap Catalog::language(const QString& path) const {
+    const QString name = path.section('/', -1);
+    const qsizetype dot = name.lastIndexOf('.');
+    return dot < 0 ? QVariantMap() : languages_.value(name.mid(dot).toLower());
 }
 
 QStringList Catalog::functionsOf(const QString& mod) const {

@@ -32,7 +32,17 @@ const std::map<std::string, Fields>& tables() {
           {"multiple", "bool", false},
           {"options", "object"},
           {"parts", "object"},
+          {"languages", "language[]"},
           {"minimum", "minimum", Json::object()}}},
+        // 语言支持：哪些文件用哪个语言服务器，见 docs/mod-design.md 第 4 节“代码编辑器与语言支持”
+        {"language",
+         {{"id", "string"},
+          {"extensions", "string[]"},
+          {"server", "string[]"},
+          {"needs", "string[]"},
+          {"unbuilt", "string"},
+          {"unbuiltSign", "string"},
+          {"install", "string"}}},
         {"minimum", {{"width", "number", 320}, {"height", "number", 240}, {"columns", "number"}, {"rows", "number"}}},
 
         // 没有写的部分与自带的 main 相同

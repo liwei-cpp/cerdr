@@ -6,8 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "common/paths.h"
-#include "server/pty.h"
+#include "server/child.h"
 #include "server/uv_handle.h"
 
 namespace cerdr {
@@ -51,41 +50,23 @@ void Commands::run(const Request& r) {
         for (const Json& a : *it)
             if (a.is_string()) argv.push_back(a.get<std::string>());
     if (argv.empty()) throw RequestError("bad_request", "缺少 argv");
-    // 由 sh 进入目录：目录没有响应时，只有这个命令在等，主循环不受影响
-    argv.insert(argv.begin(), {"/bin/sh", "-c", "cd -- \"$1\" && shift && exec \"$@\"", "sh",
-                               expandHome(text(r.params, "cwd", "~"))});
-    std::vector<char*> args, env;
-    for (auto& a : argv) args.push_back(a.data());
-    args.push_back(nullptr);
-    std::vector<std::string> variables = plainEnvironment();
-    for (auto& v : variables) env.push_back(v.data());
-    env.push_back(nullptr);
+    Child child(argv, text(r.params, "cwd", "~"));
 
     auto* c = new Running{this, r, {}, {}, {}, {}, {}, {}, 0, 0, false, false, false, {}};
     c->process.reset(new uv_process_t);
     c->process->data = c;
-    uv_stdio_container_t io[3];
-    io[0].flags = UV_IGNORE;
-    int i = 1;
+    int i = 0;
     for (auto* pipe : {&c->out, &c->err}) {
         pipe->reset(new uv_pipe_t);
         uv_pipe_init(loop_, pipe->get(), 0);
         (*pipe)->data = c;
-        io[i].flags = static_cast<uv_stdio_flags>(UV_CREATE_PIPE | UV_WRITABLE_PIPE);
-        io[i++].data.stream = reinterpret_cast<uv_stream_t*>(pipe->get());
+        child.connect(++i, pipe->get());
     }
     c->timer.reset(new uv_timer_t);
     uv_timer_init(loop_, c->timer.get());
     c->timer->data = c;
 
-    uv_process_options_t o{};
-    o.file = args[0];
-    o.args = args.data();
-    o.env = env.data();
-    o.stdio = io;
-    o.stdio_count = 3;
-    o.flags = UV_PROCESS_DETACHED;
-    o.exit_cb = [](uv_process_t* p, int64_t code, int signal) {
+    child.options.exit_cb = [](uv_process_t* p, int64_t code, int signal) {
         auto* c = static_cast<Running*>(p->data);
         c->exited = true;
         c->code = signal ? 128 + signal : static_cast<int>(code);
@@ -95,7 +76,7 @@ void Commands::run(const Request& r) {
             c->self->finish(c);
         }, kLingerMs, 0);
     };
-    if (const int e = uv_spawn(loop_, c->process.get(), &o); e != 0) {
+    if (const int e = uv_spawn(loop_, c->process.get(), &child.options); e != 0) {
         delete c;
         throw RequestError("failed", std::string("无法运行命令：") + uv_strerror(e));
     }

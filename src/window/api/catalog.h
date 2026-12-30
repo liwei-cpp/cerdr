@@ -52,6 +52,8 @@ public:
     QVariantMap layout() const { return layout_; }
     // 样式为 mod 中的一个部件写明的，见 look.h。mod 为空时是公用控件的。颜色是 QColor，图片是网址
     QVariantMap part(const QString& mod, const QString& name) const { return parts_.value(parts_.contains(mod) ? mod : QString()).value(name); }
+    // 处理这个文件的语言支持，内容见 docs/writing-mods.md“语言支持”。没有时为空
+    QVariantMap language(const QString& path) const;
     QVariantList styles() const { return styles_; }         // 见 styles.h
     QStringList unusedStyles() const { return unusedStyles_; }
     QVariantList layouts() const { return layouts_; }  // 可以选用的全部 layout，供 mod 使用
@@ -75,6 +77,7 @@ private:
     QHash<QString, FunctionInfo> functions_;
     QHash<QString, QHash<QString, QVariantMap>> parts_;  // mod → 部件的名称 → 写明的样子
     QVariantList openable_, toolbar_, layouts_, styles_;
+    QHash<QString, QVariantMap> languages_;  // 文件名的结尾 → 语言支持
     QStringList effects_, unusedStyles_;
     QList<QJsonObject> triggers_;
     QJsonObject window_;

@@ -46,7 +46,7 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 
 | 字段 | 说明 |
 |---|---|
-| `id`、`title`、`main` | 必需。`id` 与目录名相同，不能与自带的 mod 重名 |
+| `id`、`title`、`main` | 必需。`id` 与目录名相同，不能与自带的 mod 重名。只有 `languages` 的 mod 没有界面，不写 `main` |
 | `icon` | 图标文件，显示为 16×16，建议用 SVG，颜色写作 `currentColor`，这样在深色和浅色的主题中都看得清。没有时显示名称的首字 |
 | `plugin` | C++ 部分的模块名，见下文“C++ 部分” |
 | `provides` | 提供的功能，见 [functions](../functions)。可以没有，用户仍能从工具栏和菜单打开 |
@@ -54,6 +54,7 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 | `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份；`panel`：每个面板各有一份，只用于标题栏，见下文 |
 | `multiple` | `true` 表示同一个工作区中可以打开多个 |
 | `options` | layout 和用户能调整哪些地方，见下文“选项” |
+| `languages` | 语言支持，见下文“语言支持” |
 | `minimum` | 至少要多大才好用，同时打开几个时据此决定左右、上下或标签页，例如 `{ "width": 500, "height": 300 }`，默认 320 × 240；显示终端的可以写 `{ "columns": 80, "rows": 12 }` |
 
 ### 选项
@@ -138,6 +139,35 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 - 用户按“同意”的快捷键（Ctrl+Shift+Enter）时，`Panel` 发出信号 `agreed`，用 `onAgreed` 处理，与点击“同意”按钮相同。显示快捷键用 `Cerdr.shortcuts["edit.accept"]`。
 - 用户也可能在终端里取消，这时 `call` 变为空。面板此后还会留着，等待下一处修改，因此 `call` 为空时不要让用户再填写，也不算有没提交的内容；`call` 变化时清除上一次的意见。
 
+### 语言支持
+
+让编辑器能检查一种语言，只要说明哪些文件用哪个语言服务器（LSP，VS Code 也使用），不用写代码。例如 `mods/lang-python/mod.json`：
+
+```json
+{
+  "id": "lang-python",
+  "title": "Python 语言支持",
+  "languages": [{
+    "id": "python",
+    "extensions": [".py", ".pyi"],
+    "server": ["pyright-langserver", "--stdio"],
+    "install": "npm install -g pyright"
+  }]
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 必需。这种语言在 LSP 中的名称 |
+| `extensions` | 必需。文件名的结尾，不分大小写 |
+| `server` | 必需。程序和参数，用标准输入和输出通信。在文件所在的机器上运行，工作目录是项目的根，因此参数中可以写相对的路径。`{needs}` 换成下面找到的那个文件所在的目录 |
+| `needs` | 从文件所在的目录往上直到项目的根，至少要有其中一个文件，否则认为项目还没有编译过，不启动 |
+| `unbuiltSign` | 报告的问题中有这段文字时，也认为还没有编译过，这个文件的问题都不显示 |
+| `unbuilt` | 还没有编译过时，告诉用户缺少什么、怎样得到 |
+| `install` | 没有安装时，告诉用户怎样安装。cerdr 不替用户安装 |
+
+只用于检查，着色由编辑器自己完成。几个 mod 都写了同一种文件时，用户安装的优先，其次是先安装的。自带的见 [mods/lang-cpp](../mods/lang-cpp/mod.json) 和 [mods/lang-qml](../mods/lang-qml/mod.json)。
+
 ## C++ 部分
 
 JS 太慢或者做不到的事，例如解析大文件、给代码着色，可以用 C++ 写成 Qt 标准的 QML 模块，在 `Main.qml` 中 `import` 使用。完整的例子见 [code-view](../examples/mods/code-view)，把它的 [CMakeLists.txt](../examples/mods/code-view/CMakeLists.txt) 复制过来，改掉名称就能用。
@@ -196,6 +226,8 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `pasteImage(folder, r => …)` | 剪贴板里是图片时存到 `folder` 中，没有这个目录时建立，返回 `true`；`r.paths` 是存成的文件，文件名按时间取，不覆盖。不是图片时什么也不做，返回 `false`，这时照常粘贴文字。截图、网页上的图片和文件管理器里复制的图片文件都可以，复制的文件可能有几个，原来的不动。`Cerdr.clipboardImage` 说明剪贴板里现在是不是图片 |
 | `leaving()` | 信号：就要关闭，或者窗口就要退出。可以最后保存一次，但收不到结果。平时就自动保存的 mod 使用它，不用询问用户；会丢失内容、要先询问的用 `dirty` |
 | `watchedFiles` | 要留意的文件（绝对路径的数组，不限于文本文件）。面板看得见时，其中的文件有变化就发出信号 `fileChanged(path)`，最多晚一秒；看不见时不查看，再看见时补上。刚开始留意时每个文件也通知一次。收到后重新读取，再比较 `version`：可能是自己保存的，也可能已经改回来了 |
+| `startLanguage(path, r => …)` | 为一个文件启动语言服务器，由语言支持决定用哪个。`r.server` 是编号，`r.root` 是项目的目录，没有时为空。同一个项目的同一种语言只启动一份，编号相同。`r.code` 是 `not_installed`（没有安装）、`not_built`（项目还没有编译过）时不能启动。面板关闭时自动结束 |
+| `tellLanguage(server, message)`、`stopLanguage(server)` | 发送一条消息（LSP 的 JSON，前面的长度由 cerdr 加上）；结束它。它发来的消息由信号 `languageSaid(server, messages)` 交来，按次序，每条是一段 JSON；自己结束时有信号 `languageEnded(server, reason)`，`reason` 为空表示与它断开了，可以再次启动 |
 | `restart()` | 重新运行面板中已结束的终端 |
 
 ## Cerdr
@@ -222,6 +254,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.notify(文字)` | 在窗口底部显示提示 |
 | `Cerdr.compare(原来的文字, 现在的文字)` | 按行比较，结果与 `git diff` 中 `@@` 开头的各段格式相同，相同时为空 |
 | `Cerdr.clipboardImage` | 剪贴板里是不是图片，是图片时粘贴应当用面板的 `pasteImage` |
+| `Cerdr.language(路径)` | 处理这个文件的语言支持，各项与“语言支持”中的相同，没有时为 `null`。启动它用面板的 `startLanguage` |
 | `Cerdr.shortPath(路径)` | 用来显示的路径，用户目录写成 `~` |
 | `Cerdr.theme` | 现在的主题。颜色 `background`、`canvas`（面板后面的）、`sidebar`、`popup`（菜单等盖在别的内容上面的，不透明）、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`icon`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`addedBackground`、`removedBackground`、`scrollbar`，终端的 `terminalBackground`、`terminalText`、`terminalSelection`；`dark`（背景是深色的，需要自己选择颜色时使用）；`terminalFont`、`terminalFontSize`（点）；`fontSize`、`smallFontSize`（像素）；`gap`、`radius`（面板之间的距离和圆角，像素，由 cerdr 处理，mod 通常不需要）。用户随时可能换主题，写成绑定就会跟着变化 |
 | `Cerdr.settings` | 用户的 `settings.json`，见下文 |

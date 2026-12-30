@@ -314,7 +314,7 @@ void Workspaces::openPanel(const Request& r) {
         d["scope"] = "window";
         return r.ok(std::move(d));
     }
-    if (!mod.inWorkspace()) throw RequestError("bad_request", mod.title + "不能单独打开");
+    if (!mod.inWorkspace()) throw RequestError("bad_request", mod.title + (mod.hasInterface() ? "不能单独打开" : "没有界面，不能打开"));
     Workspace& w = find(r.params);
     // 请用户确认的面板单独一个，不占用用户自己打开的，其中可能有写了一半的内容
     const auto same = std::ranges::find_if(w.panels, [&](const Panel& p) { return p.mod == mod.id && p.confirms == panel.confirms; });

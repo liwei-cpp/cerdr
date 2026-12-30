@@ -11,7 +11,7 @@ Json helloMessage() {
             {"protocol", protocol::kVersion},
             {"role", "server"},
             {"server", "0.1.0"},
-            {"caps", Json::array({"term", "status", "catalog", "workspace", "trigger", "call", "choices", "tree", "layout", "file", "kinds", "stamps", "layouts", "styles", "makeStyles", "modFolder", "images"})}};
+            {"caps", Json::array({"term", "status", "catalog", "workspace", "trigger", "call", "choices", "tree", "layout", "file", "kinds", "stamps", "layouts", "styles", "makeStyles", "modFolder", "images", "languages"})}};
 }
 
 Connection::Connection(uv_loop_t* loop, bool twoPipes, Events events)

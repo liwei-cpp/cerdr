@@ -90,11 +90,7 @@ bool Panel::pasteImage(const QString& folder, const QJSValue& done) {
         : size > qsizetype(cerdr::protocol::kMaxMessage) - 65536 ? tr("剪贴板里的图片太大")
         : files && !isLocal() ? tr("现在不能把图片文件粘贴到别的机器上") : QString();
     if (problem.isEmpty()) ask("image.save", {{"folder", folder}, {"images", images}}, done);
-    // 与成功时一样，稍后才调用
-    else QMetaObject::invokeMethod(this, [this, done, problem] {
-        const Watchdog::Turn turn(this);
-        giveResult(this, done, {}, problem);
-    }, Qt::QueuedConnection);
+    else refuse(done, problem);
     return true;
 }
 
@@ -120,10 +116,48 @@ void Panel::request(const QString& method, QJsonObject p, ServerLink::Callback d
 }
 
 void Panel::ask(const QString& method, QJsonObject p, const QJSValue& done) {
-    request(method, p, [self = QPointer(this), done](const QJsonObject& ok, const QString& error) {
+    request(method, p, answer(done));
+}
+
+ServerLink::Callback Panel::answer(const QJSValue& done) {
+    return [self = QPointer(this), done](const QJsonObject& ok, const QString& error) {
         // 面板关闭后，回调中用到的内容已经失效
         if (!self) return;
         const Watchdog::Turn turn(self);
         giveResult(self, done, ok, error);
-    });
+    };
+}
+
+void Panel::refuse(const QJSValue& done, const QString& problem) {
+    QMetaObject::invokeMethod(this, [answer = answer(done), problem] { answer({}, problem); }, Qt::QueuedConnection);
+}
+
+// ---- 语言服务器 ----
+
+void Panel::startLanguage(const QString& path, const QJSValue& done) {
+    CerdrApi* api = CerdrApi::of(this);
+    if (!api) return;
+    const QVariantMap language = api->catalog()->language(path);
+    if (language.isEmpty()) return refuse(done, tr("没有安装处理这种文件的语言支持"));
+    if (!languages_) {
+        languages_ = new LanguageServers(api->link(), this);
+        connect(languages_, &LanguageServers::said, this, [this](const QString& server, const QStringList& messages) {
+            const Watchdog::Turn turn(this);
+            emit languageSaid(server, messages);
+        });
+        connect(languages_, &LanguageServers::ended, this, [this](const QString& server, const QString& reason) {
+            const Watchdog::Turn turn(this);
+            emit languageEnded(server, reason);
+        });
+    }
+    const WorkspaceInfo* w = workspace_ ? workspace_.data() : api->workspaces()->current();
+    languages_->start(w ? w->machine() : QString(), path, language, answer(done));
+}
+
+void Panel::tellLanguage(const QString& server, const QString& message) {
+    if (languages_) languages_->tell(server, message);
+}
+
+void Panel::stopLanguage(const QString& server) {
+    if (languages_) languages_->stop(server);
 }

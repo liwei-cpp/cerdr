@@ -16,6 +16,7 @@
 #include "server/files.h"
 #include "server/hub.h"
 #include "server/installs.h"
+#include "server/languages.h"
 #include "server/styles.h"
 #include "server/machines.h"
 #include "server/restore.h"
@@ -47,6 +48,7 @@ private:
     Workspaces workspaces_;
     Calls calls_;
     Commands commands_;
+    Languages languages_;
     Documents documents_;
     Worktrees worktrees_;
     Installs installs_;

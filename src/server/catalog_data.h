@@ -19,14 +19,16 @@ struct Mod {
     bool multiple = false, bundled = false;
     Json options = Json::object();  // 能调整的选项：名称 → 定义，都有 default
     Json parts = Json::object();    // 能调整的部件：名称 → 说明，见 style_files.h
+    Json languages = Json::array();  // 语言支持，内容与 mod.json 中的相同
     // 至少要多大才好用，决定同时打开几个时怎样排列。按像素，或者按终端的列数和行数，后者不为 0 时优先
     double minWidth = 0, minHeight = 0;
     int minColumns = 0, minRows = 0;
 
     bool canProvide(const std::string& function) const;
     bool perWindow() const { return scope == "window"; }
+    bool hasInterface() const { return !main.empty(); }  // 语言支持没有界面，不能打开
     // 能作为工作区中的面板。其余的组成窗口框架：整个窗口共用的，以及每个面板的标题栏
-    bool inWorkspace() const { return scope == "workspace"; }
+    bool inWorkspace() const { return scope == "workspace" && hasInterface(); }
     bool onPanel() const { return scope == "panel"; }  // 标题栏，每个面板上各有一份
     // layout 的效果：只影响样子，画在每个面板上层。像 mod 一样加载，但不是用户安装的，只属于正在使用的 layout
     bool isEffect() const { return scope == "effect"; }

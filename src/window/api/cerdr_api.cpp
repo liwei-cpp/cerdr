@@ -38,6 +38,11 @@ QString CerdrApi::shortPath(const QString& path) const {
     return path == home || path.startsWith(home + '/') ? '~' + path.mid(home.size()) : path;
 }
 
+QVariant CerdrApi::language(const QString& path) const {
+    const QVariantMap found = catalog_.language(path);
+    return found.isEmpty() ? QVariant::fromValue(nullptr) : QVariant(found);
+}
+
 void CerdrApi::connectServer(bool safe) {
     safe_ = safe;
     if (!safe) theme_.remember(QString::fromStdString(cerdr::stateDir()) + "/window-theme.json");

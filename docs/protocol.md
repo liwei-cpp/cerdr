@@ -75,6 +75,10 @@
 | `panel.keep` | `panel`、`on` | 调用结束后面板要不要留着，由窗口按 mod 的 `keepOpen` 发出 |
 | `panel.failed` | `panel`、`mod`、`revision`、`message` | 由窗口发出：不能用这个 mod 显示面板。server 换成别的 mod，修好以后再换回来；没有别的可用时，等待结果的调用失败 |
 | `command.run` | `argv`、`cwd`（默认为主目录）、`timeout`（毫秒，默认 30 秒，最多 10 分钟）、`machine` | `code`、`out`、`err`、`truncated`。没有标准输入；`out` 和 `err` 合计最多 4 MB，超过时结束命令，`truncated` 为真。超时返回错误 `timeout`。发起的连接断开时结束命令，在其它机器上运行的除外 |
+| `language.start` | `file`（绝对路径）、`argv`（语言服务器和参数）、`needs`（文件名的数组，相对于文件所在的目录或者它的上级，可以没有）、`owner`（谁在使用，任意文字）、`forget`（毫秒，默认 1 分钟）、`machine` | `server`：编号；`root`：项目的目录，没有时为空。在项目的根运行，不在项目里时是找到 `needs` 的目录，或者文件所在的目录。`argv` 中的 `{needs}` 换成找到的文件所在的目录。同一个连接、`owner`、目录和 `argv` 只运行一份，编号相同。错误：`not_installed`（没有这个程序）、`not_built`（一个 `needs` 也没有）、`failed` |
+| `language.send` | `server`、`message`：一条消息（JSON 的文字，不包括前面的长度）、`machine` | 已经结束时返回错误 `unknown` |
+| `language.read` | `server`、`wait`（毫秒，最多 25 秒，这也是默认值）、`machine` | `messages`：上次以后收到的消息，按次序。没有时一直等到有，或者过了 `wait`，这时是空的。它自己结束以后还有 `ended`：`code` 和 `message`（它输出的错误），之后就没有这个编号了。同时只有一个在等，新的代替旧的 |
+| `language.stop` | `server`、`machine` | 结束它。发起的连接断开时，或者 `forget` 这么久没有人在读取时也结束；在其它机器上运行的，窗口关闭以后由后者结束 |
 | `file.read` | `path`（绝对路径）、`machine` | `text`、`version`、`writable`。错误：`no_file`、`not_text`（不是普通文件，或者不是 UTF-8）、`too_big`（超过 5 MB）、`failed`。文件开头的 BOM 不在 `text` 中，保存时照原来的样子加上 |
 | `file.write` | `path`、`text`、`version`（读取时得到的，新建时为空）、`machine` | `version`。现在的内容不是这个版本时不写入，返回错误 `changed`；文件已经不在时是 `gone` |
 | `file.remove` | `path`、`version`（没有这个文件时为空）、`machine` | 内容还是这个版本时删除，错误与 `file.write` 相同。在 `mod.folder` 中时，因此空了的目录一起删除，别处的不动 |
@@ -211,6 +215,7 @@
 
 - `mods`：`id`、`title`、`icon`（绝对路径，没有时为空，已经是 layout 和用户选用的）、`iconRevision`（图标的内容可能有变化时随之变化）、`options`（能调整的选项，内容与 `mod.json` 中相同，另有 `value`：现在的值；是文件时为绝对路径，并有 `revision`）、`parts`（部件的名称 → 样式写明的样子，包括公用控件的，没有写的不在其中；颜色和图片的路径都已经换成能直接使用的，图片另有 `imageRevision`；`hover` 和 `selected` 是这两种状态下的）、`adjustable`（能不能调整样式：能显示图标，或者有选项或部件）、`style`（现在的样式写在哪里，取最优先的一处：`layout`、`user`（用户为这个 layout 选用的）、`settings`，都没有时为空）、`earlier`（用户为这个 layout 用过、已经收起来的，新的在前，最多 12 个，每项有 `version` 和 `icon`）、`main`、`dir`、`scope`、`provides`、`multiple`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开）、`problem`（打不开或者已经停用的原因，能用时为空，窗口不加载这样的 mod）、`plugin`（C++ 部分所在的子目录，没有时为空），以及 `revision` 和 `pluginRevision`，文件或者 C++ 部分有变化时随之变化。
 - `controls`：公用控件，有 `id`（总是 `controls`）、`title`、`parts`、`style`、`earlier`，与 `mods` 中的相同。它的 `parts` 也用于窗口自己的对话框。
+- `languages`：语言支持，各项与 `mod.json` 中 `languages` 的相同，另有 `mod`。每种文件（`extensions`，小写）只在优先的那个里面。
 - `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前；`pinned`：固定使用的 mod，没有时为空，可能已经卸载。
 - `layout`、`settings`：文件的内容，只包括认识的字段，layout 没有写的部分用自带的 `main` 的。没有工具栏的 layout 会补上；`layout.window` 换成整个窗口共用的面板 `panels`，每一项有 `function`、`mod`（由哪个 mod 显示，没有时为空；layout 指定的 mod 没有安装时仍是它的名称）和 `input`，以及切分树 `tree`，其中的面板用在 `panels` 中的次序表示，例如 `"0"`；`layout.bar` 是显示面板标题栏的 mod，`layout.effects` 是依次画在每个面板上层的效果，都已经去掉不能用的；`layout.unused` 是写了样式、但是没有安装的 mod；`layout.images` 中的 `window` 和 `workspace` 是整个窗口和整个工作区后面的图片，各有 `path`（绝对路径）和 `fit`（`cover`、`contain`、`stretch` 或 `tile`），没有时为空对象；`layout.revision`：它是文件夹时，其中的文件有变化时随之变化；效果也列在 `mods` 中，`scope` 为 `effect`，`id` 是 `<layout>/<文件>`，像 mod 一样加载和报告，但不能打开；`layout.id` 是它的名称，安全模式下为空；`layout.adjusted`：用户调整过，`layout.window` 已经是调整后的；`layout.asks`：它缺少 mod，还没有问过用户要不要安装；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
 - `layouts`：可以选用的全部 layout，自带的在前，安全模式下只有自带的。每项有 `id`、`title`、`problem`（不能使用的原因，能用时为空）和 `missing`：用到但没有安装的 mod，每项有 `mod`、`from`（从哪里取得，layout 没有写时为空）和 `places`：用在哪里，每项有 `part`（`window`、`workspace`、`panel` 或 `toolbar`）和 `instead`（没有安装时由哪个 mod 代替，是它的 `title`，没有时为空）。

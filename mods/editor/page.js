@@ -1,4 +1,4 @@
-// 网页中的部分：只管 Monaco 和 Markdown 的预览。读写文件、标签页和提示由 Main.qml 负责，它调用 page 中的函数；
+// 网页中的部分：只管 Monaco 和 Markdown 的预览，语法检查在 language.js 中。读写文件、标签页和提示由 Main.qml 负责，它调用 page 中的函数；
 // 这里发生的事通过 host 告诉它。
 "use strict";
 
@@ -18,6 +18,7 @@ const page = {
     // 打开一个文件，还不显示。text 是磁盘上的内容，unsaved 是还没有保存的内容，没有时为 null；
     // at 是以前的位置 { line, column, top, read }，没有时为 null
     open(path, text, unsaved, readOnly, at) {
+        uncheck(path);
         files.get(path)?.model.dispose();
         const uri = monaco.Uri.file(path);
         const model = monaco.editor.createModel(text, similar[path.split(".").pop().toLowerCase()], uri);
@@ -64,6 +65,7 @@ const page = {
         const file = files.get(path);
         if (!file) return;
         if (reading === file) endReading();
+        uncheck(path);
         clearTimeout(file.timer);
         files.delete(path);
         file.model.dispose();
@@ -78,6 +80,7 @@ const page = {
         if (!file) return;
         file.saved = id;
         changed(path, file);
+        clientOf(path)?.saved(path);
         host.saved(path);  // 这时已经知道期间有没有新的修改
     },
     // 换成磁盘上的新内容。用户改过时不换，除非 force。可以撤销，因此自己的修改没有丢
@@ -347,6 +350,9 @@ function applyColors() {
         "editor.background": color("background"), "editor.foreground": color("text"),
         "editorGutter.background": color("background"), "editorWidget.background": color("popup"),
         "editorWidget.border": color("border"), "menu.background": color("popup"), "focusBorder": color("accent"),
+        "editorError.foreground": color("error"), "editorWarning.foreground": color("waiting"),
+        "editorMarkerNavigationError.background": color("error"), "editorMarkerNavigationWarning.background": color("waiting"),
+        "editorMarkerNavigation.background": color("popup"),
     } });
 }
 
@@ -370,7 +376,7 @@ function options() {
 }
 
 function start() {
-    // 语法检查以后由 cerdr 的语言支持提供。这里自带的不认识项目的设置，会报告并不存在的错误
+    // 语法检查由语言支持提供，见 language.js。这里自带的不认识项目的设置，会报告并不存在的错误
     const all = monaco.languages, off = {
         completionItems: false, hovers: false, documentSymbols: false, definitions: false, references: false,
         documentHighlights: false, rename: false, diagnostics: false, documentRangeFormattingEdits: false,
@@ -402,6 +408,7 @@ function start() {
         e.preventDefault();
         keys[e.code]();
     });
+    startChecks();
     document.addEventListener("paste", pasteImage, true);  // 在 Monaco 之前
     editor.onDidChangeCursorPosition(reportPlace);
     editor.onDidScrollChange(reportPlace);
