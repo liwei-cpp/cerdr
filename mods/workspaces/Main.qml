@@ -56,12 +56,11 @@ Panel {
         for (let i = 0; i < rows.count; ++i)
             if (rows.itemAt(i).workspace === w) rows.itemAt(i).rename()
     }
-    // 名字下面的一行：在项目中的位置，用户起了名字时还有分支
+    // 名字下面的一行：在项目中的位置，layout 需要时还有分支
     function detail(w) {
-        if (!options.detail) return ""
         const inside = w.folder.startsWith(w.project + "/")
         const place = inside ? w.folder.slice(w.project.length + 1) : w.folder === w.project ? "" : w.folder.split("/").pop()
-        return [place === w.branch ? "" : place, w.name ? w.branch : ""].filter(s => s).join("  ·  ")
+        return [options.detail && place !== w.branch ? place : "", options.branch ? w.branch : ""].filter(s => s).join("  ·  ")
     }
 
     Flickable {
@@ -179,6 +178,7 @@ Panel {
                 }
                 PartText {
                     look: row.look
+                    objectName: "place-" + row.workspace.id
                     detail: true
                     visible: text !== ""
                     anchors { left: title.left; right: parent.right; rightMargin: root.side; top: title.bottom }

@@ -203,6 +203,20 @@ private slots:
         workspace(app)->rename("登录");
         QTRY_COMPARE(workspace(app)->fullLabel(), "web/app · 登录");
         QCOMPARE(workspace(moved)->label(), "main");
+        // 下面只写明在哪个子目录，有没有起名都一样；layout 可以选择总是写明分支
+        const auto place = [&](const QString& id) { return textOf(qPrintable("place-" + id)); };
+        QCOMPARE(place(app), "");
+        QCOMPARE(place(old), "");
+        QCOMPARE(place(moved), "src");
+        QCOMPARE(item("row-" + app)->height(), item("row-" + old)->height());
+        write("settings.json", R"({"styles": {"workspaces": {"options": {"branch": true}}}})");
+        QTRY_COMPARE(place(app), "main");
+        QCOMPARE(place(old), "main");
+        QCOMPARE(place(moved), "src  ·  main");
+        QTest::qWait(150);
+        shot("branches");
+        write("settings.json", "{}");
+        QTRY_COMPARE(place(app), "");
         workspace(app)->rename("main");
         QTRY_COMPARE(workspace(moved)->label(), "main 2");
         workspace(app)->rename("");

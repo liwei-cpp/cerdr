@@ -330,7 +330,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 
 | mod | 选项 | 自己的部件 |
 |---|---|---|
-| `workspaces`（工作区列表） | `detail`、`mark` | `row`（一个工作区）、`agent`（工作区下面的一个 agent）、`group`（各组的标题）、`action`（最下面的两项） |
+| `workspaces`（工作区列表） | `detail`、`branch`、`mark` | `row`（一个工作区）、`agent`（工作区下面的一个 agent）、`group`（各组的标题）、`action`（最下面的两项） |
 | `agents`（agent 列表） | | `row`（一个 agent）、`group`（各组的标题） |
 | `toolbar`（工具栏） | `location`、`iconSize` | 用公用控件的 `bar`、`iconButton` |
 | `panel-bar`（标题栏） | `centered` | 用公用控件的 `bar`（`selected` 是正在使用的面板的）、`tab`、`iconButton` |
