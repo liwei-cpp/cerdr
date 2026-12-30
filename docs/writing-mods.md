@@ -228,7 +228,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 - `Agent`：报告自己在做什么的面板，即其中的程序会报告状态的终端，或者设置了 `status` 的没有终端的 mod。`panel`（所在的面板，名字是 `panel.title`）、`workspace`、`terminal`（不在终端里的为空）、`asking`（它请用户处理、正在等结果的面板，例如审阅，没有时为空）、`status`（在等 `asking` 的结果时，是等你处理）、`group`（列表中属于哪一组：`waiting`、`done`、`working`、`idle`）。方法：`select()` 转到它，在等 `asking` 的结果时显示那个面板。
 - 面板、工作区、终端和 agent 的 `status` 格式相同：`state`（`interrupted` 重启前没有做完，`notice` 有还没看到的通知，`ended` 其中的程序已经结束，`unusable` 没有能用的 mod，只由 cerdr 设置；没有状态时为空）、`kind`（`blocked` 时在等什么：`permission`、`question`、`auth` 或空）、`text`、`progress`（没有时为 -1）、`since`（与 `Date.now()` 相同）、`urgency`。显示状态时用它，不必区分其中是终端还是别的 mod。
 - `Terminal`：`address`、`label`（用来显示的名字）、`name`（用户起的）、`title`（其中的程序设置的）、`command`、`cwd`、`branch`、`project`、`repo`（工作目录的根）、`status`、`agent`（其中的程序会报告自己的状态，也就是 agent）、`running`（前台有程序在运行，停在命令提示符时为 `false`）、`program`（它的名称）、`ended`、`exitCode`。方法：`close()`、`rename(名字)`、`paste(文字)`（与用户粘贴相同，不会按回车）。
-- `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。`background` 是现在的底色，可能是透明的，通常交给面板的 `background`，这时把 `filled` 设为 `false`，自己不再画。鼠标移到网址或文件路径上时显示下划线，单独按住 Ctrl 0.3 秒后全部显示，只包括按触发规则现在有 mod 能打开的，不包括目录；按住 Ctrl 时变成小手，点击后发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。
+- `TerminalView`：显示一个终端的元素，设置 `term` 为终端的地址。`background` 是现在的底色，可能是透明的，通常交给面板的 `background`，这时把 `filled` 设为 `false`，自己不再画。鼠标移到网址或文件路径上时显示下划线，单独按住 Ctrl 0.3 秒后全部显示，只包括按触发规则现在有 mod 能打开的，不包括目录；按住 Ctrl 时变成小手，点击后发出 `linkActivated(on, values)`，可以直接交给 `Cerdr.trigger`。`scrollPosition` 和 `scrollSize`（都是 0 到 1）是现在显示的是历史输出的哪一部分，`scrollTo(position)` 滚动到那里，例如用来画滚动条。
 
 ## 用户的设置
 

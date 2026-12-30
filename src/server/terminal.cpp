@@ -346,6 +346,13 @@ void Terminal::scroll(int lines) {
     ghostty_terminal_scroll_viewport(term_, v);
 }
 
+void Terminal::scrollTo(int row) {
+    GhosttyTerminalScrollViewport v{};
+    v.tag = GHOSTTY_SCROLL_VIEWPORT_ROW;
+    v.value.row = static_cast<std::size_t>(std::max(0, row));
+    ghostty_terminal_scroll_viewport(term_, v);
+}
+
 void Terminal::scrollToBottom() {
     GhosttyTerminalScrollViewport v{};
     v.tag = GHOSTTY_SCROLL_VIEWPORT_BOTTOM;

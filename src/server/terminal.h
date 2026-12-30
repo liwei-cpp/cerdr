@@ -74,6 +74,7 @@ public:
     // 正数向下。根据终端当前的模式，发送给程序或滚动历史输出
     std::string wheel(int lines, int mods, double x, double y);
     void scroll(int lines);
+    void scrollTo(int row);  // 历史输出的第几行显示在最上面
     void scrollToBottom();
 
     enum class SelectKind { Char, Word, Line };

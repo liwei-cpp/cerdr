@@ -558,6 +558,10 @@ void TerminalView::wheelEvent(QWheelEvent* e) {
                        {"x", e->position().x() / painter_.cellWidth()}, {"y", e->position().y() / painter_.cellHeight()}});
 }
 
+void TerminalView::scrollTo(qreal position) {
+    sendTerm("scroll", {{"to", qRound64(qBound(0.0, position, 1.0) * total_)}});
+}
+
 void TerminalView::copy() {
     if (!link_ || term_.isEmpty()) return;
     link_->request("term.copy", QJsonObject{{"term", term_}},

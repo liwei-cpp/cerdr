@@ -32,16 +32,40 @@ Panel {
         }
     }
 
-    // 滚动位置，在底部时不显示
-    Rectangle {
-        visible: view.scrollPosition + view.scrollSize < 0.9999
-        anchors.right: parent.right
-        anchors.rightMargin: 1
-        width: 4
-        radius: 2
-        color: Cerdr.theme.scrollbar
-        height: Math.max(24, view.height * view.scrollSize)
-        y: 6 + (view.height - height) * view.scrollPosition / Math.max(0.0001, 1 - view.scrollSize)
+    // 滚动条，可以拖动。在底部时，鼠标移到右边才显示。全屏程序没有历史输出，不占用它的点击
+    MouseArea {
+        id: strip
+        objectName: "scrollbar"
+        readonly property real room: height - thumb.height
+        property real grip: 0  // 按在滚动条的什么地方
+
+        function follow(y) { view.scrollTo((y - grip) / Math.max(1, room) * (1 - view.scrollSize)) }
+
+        visible: view.scrollSize < 0.9999
+        anchors { right: parent.right; top: view.top; bottom: view.bottom }
+        width: 10
+        hoverEnabled: true
+        preventStealing: true
+        onPressed: e => {
+            // 按在别处时，滚动条的中间移到那里
+            grip = e.y >= thumb.y && e.y <= thumb.y + thumb.height ? e.y - thumb.y : thumb.height / 2
+            follow(e.y)
+        }
+        onPositionChanged: e => { if (pressed) follow(e.y) }
+
+        Rectangle {
+            id: thumb
+            objectName: "scrollthumb"
+            readonly property bool near: strip.containsMouse || strip.pressed
+            visible: near || view.scrollPosition + view.scrollSize < 0.9999
+            anchors.right: parent.right
+            anchors.rightMargin: 1
+            width: near ? 8 : 4
+            radius: width / 2
+            color: Cerdr.theme.scrollbar
+            height: Math.max(24, strip.height * view.scrollSize)
+            y: strip.room * view.scrollPosition / Math.max(0.0001, 1 - view.scrollSize)
+        }
     }
 
     Part {

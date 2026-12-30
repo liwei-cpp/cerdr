@@ -72,6 +72,50 @@ private slots:
         QTRY_VERIFY(shows("\npasted-text"));
     }
 
+    void scrollbar() {
+        auto* bar = items("scrollbar", view_->parentItem()).value(0);
+        QVERIFY(bar);
+        type("clear");
+        QTRY_VERIFY(!bar->isVisible());  // 没有历史输出
+        type("clear; seq -f 'row %g' 1 5000");
+        QTRY_VERIFY(shows("\nrow 5000"));
+        auto* thumb = items("scrollthumb", view_->parentItem()).value(0);
+        QTRY_VERIFY(bar->isVisible());
+        QTest::mouseMove(win_, view_->mapToScene({200, 200}).toPoint());
+        QTRY_VERIFY(!thumb->isVisible());  // 在底部
+        const auto at = [&](qreal y) { return bar->mapToScene({bar->width() / 2, y}).toPoint(); };
+        const auto middle = [&] { return thumb->y() + thumb->height() / 2; };
+        QTest::mouseMove(win_, at(middle()));
+        QTRY_VERIFY(thumb->isVisible());
+
+        // 拖到最上面和中间，再拖回底部
+        QTest::mousePress(win_, Qt::LeftButton, {}, at(middle()));
+        for (const qreal y : {0.7, 0.4, 0.1}) QTest::mouseMove(win_, at(bar->height() * y));
+        QTest::mouseMove(win_, at(-3));
+        QTRY_COMPARE(view_->scrollPosition(), 0.0);
+        QTRY_VERIFY(shows("row 1\nrow 2\n"));
+        QTest::mouseMove(win_, at(bar->height() / 2));
+        QTRY_VERIFY(shows("row 2500\n"));
+        shot("scrollbar");
+        QTest::mouseMove(win_, at(bar->height() + 3));
+        QTRY_VERIFY(shows("\nrow 5000"));
+        QTest::mouseRelease(win_, Qt::LeftButton, {}, at(bar->height() - 2));
+        type("echo after-scrolling");
+        QTRY_VERIFY(shows("\nafter-scrolling"));  // 回到底部以后继续跟随输出
+
+        // 点在滚动条以外的地方
+        QTest::mouseClick(win_, Qt::LeftButton, {}, at(bar->height() / 2));
+        QTRY_VERIFY(shows("row 2500\n"));
+
+        // 全屏程序没有历史输出，右边的格子也归它
+        type("printf '\\033[?1049h'; echo full; sleep 1; printf '\\033[?1049l'");
+        QTRY_VERIFY(shows("full") && !bar->isVisible());
+        QTRY_VERIFY(bar->isVisible());
+        QTest::qWait(200);  // 等提示符出现
+        type("printf '\\033c'");  // 完全重置，见 CLAUDE.md“已知的坑”中用过全屏程序以后
+        QTRY_VERIFY(!bar->isVisible());
+    }
+
     void appearance() {
         type("clear; printf '\\033[1;31mbold red\\033[0m \\033[3;32mitalic\\033[0m \\033[7minverse\\033[0m "
              "\\033[4munder\\033[0m \\033[9mstrike\\033[0m \\033[2mfaint\\033[0m \\033[44m blue \\033[0m\\n'");

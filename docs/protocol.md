@@ -226,7 +226,7 @@
 | `term.paste` | `text` |
 | `term.mouse` | `action`：`press`、`release`、`move`；`button`、`mods`、`x`、`y` |
 | `term.wheel` | `lines`（正数向下）、`mods`、`x`、`y`。由 server 决定是交给程序还是滚动历史输出 |
-| `term.scroll` | `lines` |
+| `term.scroll` | `lines`（正数向下），或者 `to`：第几行显示在最上面，同画面中 `scroll` 的当前位置 |
 | `term.select` | `action`：`start`、`extend`、`all`、`clear`；`kind`：`char`、`word`、`line`；`x`、`y` |
 | `term.resize` | 尺寸 |
 | `term.focus` | `focused`：用户是否正在看这个终端 |

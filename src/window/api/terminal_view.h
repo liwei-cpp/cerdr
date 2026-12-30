@@ -40,6 +40,7 @@ public:
     qreal scrollSize() const { return total_ > 0 ? qreal(shown_) / total_ : 1; }
 
     Q_INVOKABLE void copy();
+    Q_INVOKABLE void scrollTo(qreal position);  // 与 scrollPosition 的含义相同
     Q_INVOKABLE void paste();
     QVariantMap sizeParams() const;
 

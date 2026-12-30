@@ -400,7 +400,10 @@ void Session::input(Connection& c, const std::string& type, const Json& m) {
     } else if (type == "wheel") {
         toProgram(term.wheel(num(m, "lines", 0), num(m, "mods", 0), real(m, "x", 0), real(m, "y", 0)));
     } else if (type == "scroll") {
-        term.scroll(std::clamp(num(m, "lines", 0), -1000000, 1000000));
+        if (m.contains("to"))
+            term.scrollTo(num(m, "to", 0));
+        else
+            term.scroll(std::clamp(num(m, "lines", 0), -1000000, 1000000));
     } else if (type == "select") {
         const std::string action = text(m, "action"), kind = text(m, "kind", "char");
         const int x = num(m, "x", 0), y = num(m, "y", 0);
