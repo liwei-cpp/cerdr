@@ -200,6 +200,38 @@ private slots:
         QVERIFY2(problem().isEmpty(), qPrintable(problem()));
     }
 
+    // 一个工作区也没有时，右边仍然有工作区的背景图片，“新建”菜单后面只盖一层半透明的
+    void emptyWindow() {
+        const auto closeAll = [&] {
+            while (workspaces_->count() > 0) {
+                const int before = workspaces_->count();
+                api()->link()->request("workspace.close", {{"workspace", current()}}, nullptr);
+                QTRY_VERIFY(workspaces_->count() < before);
+            }
+            QTRY_VERIFY(current().isEmpty());
+            QTest::qWait(300);
+        };
+        picture("layouts/empty/work.png", "#ff0000", "#0000ff");
+        writeJson("layouts/empty/layout.json", "{ 'theme': { 'gap': 10 }, 'workspace': { 'row': [{ 'function': 'terminal.open', 'open': true }], 'image': 'work.png', 'fit': 'stretch' } }");
+        use("empty");
+        closeAll();
+        const QRect area = rectOf(item("noWorkspace"));
+        QVERIFY(area.width() > 400);
+        const QColor base = theme()->background();
+        const auto at = [&](double x) { return grab().pixelColor(area.left() + int(area.width() * x), area.bottom() - 30); };
+        const auto veiled = [&](QColor behind) { QColor c = base; c.setAlphaF(0.6f); return over(c, behind); };
+        QTRY_VERIFY2(near(at(0.1), veiled("#ff0000"), 3), qPrintable(at(0.1).name()));
+        QVERIFY2(near(at(0.9), veiled("#0000ff"), 3), qPrintable(at(0.9).name()));
+        shot("empty");
+        // 没有图片时是面板的底色，不是间距中的颜色
+        use("main", "{ 'gap': 10 }");
+        QTRY_VERIFY2(near(at(0.1), base, 1), qPrintable(at(0.1).name()));
+        use("main");
+        workspaces_->create({{"folder", QDir::currentPath()}});
+        QTRY_VERIFY(!current().isEmpty());
+        QTRY_VERIFY(findView());
+    }
+
     // 截图供人查看：设置 CERDR_SHOTS。默认是示例 layout，CERDR_TEST_LAYOUT 可以指定别的文件夹，
     // CERDR_TEST_MODS 是其中有几个 mod 的文件夹，供它使用
     void looks() {

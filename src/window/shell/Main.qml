@@ -290,6 +290,16 @@ Window {
             visible: false
             anchors { fill: parent; margins: 6 }
         }
+        Rectangle {  // 一个工作区也没有时，后面的颜色和图片与有工作区时相同
+            objectName: "noWorkspace"
+            anchors.fill: parent
+            visible: Cerdr.workspaces.count === 0
+            color: Shell.images.window?.path ? "transparent" : Cerdr.theme.background
+            Backdrop {
+                anchors.fill: parent
+                what: Shell.images.workspace || null
+            }
+        }
         Repeater {
             id: views
             model: Cerdr.workspaces

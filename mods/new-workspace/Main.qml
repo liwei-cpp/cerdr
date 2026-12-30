@@ -111,7 +111,6 @@ Panel {
 
     PopupBox {
         anchors.fill: parent
-        shade: root.canClose ? Qt.alpha(Cerdr.theme.background, 0.6) : Cerdr.theme.background
         boxWidth: Math.min(420, width - 48)
         padding: 8
         onPressedOutside: if (root.canClose) root.close()
