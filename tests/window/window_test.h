@@ -37,6 +37,7 @@ protected:
     QTemporaryDir dir_;
     QSize size_{1200, 720};  // 打开时窗口的大小。不显示的窗口以后再改变大小，画面仍然是原来的
     std::unique_ptr<QQmlApplicationEngine> engine_;
+    QStringList notices_;  // 出现过的提示，几秒以后就看不到了
     QQuickWindow* win_ = nullptr;
     QPointer<TerminalView> view_;  // 当前显示的终端，关闭后自动变为空
     Workspaces* workspaces_ = nullptr;
@@ -78,14 +79,16 @@ protected:
     // ---- 打开窗口 ----
     void openWindow(bool safe = false);
     void checkPicture();
+    QImage screenshot() const;  // 截取窗口，用它代替 grabWindow
     void openWindowAt(const QString& id);  // 打开后显示的工作区里没有终端
+    void stopServer();  // 停止后台程序，窗口仍然开着
 
     // ---- 终端 ----
     bool findView();
     QString focused() const;  // 键盘在哪里，失败时用来查找原因  // 更新 view_，返回它是否拿到了键盘焦点
     void type(const QString& s);
     bool shows(const QString& s) const { return view_ && view_->plainText().contains(s); }
-    static bool underlined(TerminalView* v, int x, int y);  // 画面上这一格有没有下划线
+    bool underlined(TerminalView* v, int x, int y);  // 画面上这一格有没有下划线
     void clickLink(int x, int y);      // 等终端里的这一格显示为能点的，然后按住 Ctrl 点击
     void run(const QString& command);  // 在新的工作区中运行一条命令，模拟 agent
     static QString report(const char* fields);  // 报告 agent 状态的命令
@@ -115,6 +118,7 @@ private slots:
 #define CERDR_TEST_MAIN(Test) \
     int main(int argc, char** argv) { \
         qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent"); /* 不能打开用户桌面上的文件管理器 */ \
+        qputenv("CERDR_WINDOW_PROGRAM", "true"); /* 测试结束时还有调用在等，后台程序也不能另开一个窗口 */ \
         Application app(argc, argv); \
         app.setAttribute(Qt::AA_Use96Dpi, true); \
         Test test; \

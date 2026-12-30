@@ -1151,7 +1151,7 @@ private slots:
         };
         int keywords = 0, comments = 0;
         const auto coloured = [&] {  // 刚打开时可能还没有排好
-            const QImage image = win_->grabWindow();
+            const QImage image = screenshot();
             const QRect area = item("codeView")->mapRectToScene(item("codeView")->boundingRect()).toRect() & image.rect();
             keywords = comments = 0;
             for (int y = area.top(); y < area.bottom(); ++y)

@@ -269,7 +269,7 @@ private slots:
         box()->forceActiveFocus();
         write("!");
         QTRY_COMPARE(file(), QString("precious!"));
-        QVERIFY(trouble().isEmpty());
+        QTRY_VERIFY(trouble().isEmpty());  // 写好以后窗口才得知
     }
 
     // 粘贴的图片存在笔记旁边，插入一行；文字照常粘贴

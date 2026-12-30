@@ -117,6 +117,7 @@ private slots:
         type("cd " + folder_ + " && clear && echo docs/a.md");
         QTRY_VERIFY(view_->plainText().startsWith("docs/a.md"));
         clickLink(3, 0);
+        QTRY_VERIFY2(editor(), qPrintable("没有打开编辑器：" + state()));
         QTRY_VERIFY_WITH_TIMEOUT(reading(), 20000);
         QTRY_COMPARE(title(), "docs/a.md");
         QCOMPARE(words("h1"), "标题 One");

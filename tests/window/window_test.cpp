@@ -143,49 +143,65 @@ void WindowTest::clickBar(const QString& mod, const QString& name) {
 QVariant WindowTest::askPage(const QString& page, const QString& code) {
     QQuickItem* const web = item(page);
     if (!web || !web->property("ready").toBool()) return "还没有准备好";
-    Answer answer;
+    // 应答可能在这里返回以后才到，因此由 JS 保管接收它的对象
+    auto* const answer = new Answer;
+    const QJSValue kept = engine_->newQObject(answer);
     QQmlContext context(qmlContext(web));
-    context.setContextProperty("answer", &answer);
     context.setContextProperty("code", code);
-    QQmlExpression run(&context, web, "view.runJavaScript(code, r => answer.set(r))");
+    context.setContextProperty("done", QVariant::fromValue(engine_->evaluate("answer => r => answer.set(r)").call({kept})));
+    QQmlExpression run(&context, web, "view.runJavaScript(code, done)");
     run.evaluate();
     if (run.hasError()) return run.error().toString();
     // 有一次没有应答以后不再久等，否则反复询问时迟迟不结束
-    for (int i = 0; i < (silent_ ? 5 : 300) && !answer.got; ++i) QTest::qWait(10);
-    if (!answer.got && !silent_) {
+    for (int i = 0; i < (silent_ ? 5 : 300) && !answer->got; ++i) QTest::qWait(10);
+    if (!answer->got && !silent_) {
         const QString pid = web->property("view").value<QQuickItem*>()->property("renderProcessPid").toString();
         QProcess p;
         p.start("ps", {"-o", "pid,stat,pcpu,etimes,time,wchan:24", "-p", pid});
         p.waitForFinished();
         qWarning().noquote() << "网页没有应答：" << code.left(60) << pid << p.readAll();
     }
-    silent_ = !answer.got;
-    return answer.got ? answer.value : QVariant("没有应答");
+    silent_ = !answer->got;
+    return answer->got ? answer->value : QVariant("没有应答");
+}
+
+void WindowTest::stopServer() {
+    QCOMPARE(QProcess::execute(QCoreApplication::applicationDirPath() + "/cerdr", {"stop"}), 0);
+    QTRY_VERIFY(item("disconnected")->isVisible());
 }
 
 void WindowTest::shot(const char* name) {
     const QString d = qEnvironmentVariable("CERDR_SHOTS");
-    if (!d.isEmpty()) win_->grabWindow().save(d + "/" + name + ".png");
+    if (!d.isEmpty()) screenshot().save(d + "/" + name + ".png");
 }
 
-// 不显示窗口、用显卡绘制并且电脑很忙时，偶尔整个窗口都截不到画面，得到的是显存里残留的内容，大部分是透明的。
-// 真正的画面没有透明的地方。重新建立窗口的画面以后再试
-void WindowTest::checkPicture() {
-    const auto real = [&] {
-        const QImage image = win_->grabWindow();
-        for (int y = 0; y < image.height(); y += 7)
-            for (int x = 0; x < image.width(); x += 7)
-                if (image.pixelColor(x, y).alpha() != 255) return false;
-        return !image.isNull();
-    };
-    for (int tries = 0; tries < 5 && !real(); ++tries) {
+// 不显示窗口、用显卡绘制并且电脑很忙时，偶尔整个窗口都截不到画面，得到的是显存里残留的内容，大部分是透明的，或者全黑。
+static bool isPicture(const QImage& image) {
+    bool black = true;  // 界面的底色不是纯黑
+    for (int y = 0; y < image.height(); y += 7)
+        for (int x = 0; x < image.width(); x += 7) {
+            const QColor c = image.pixelColor(x, y);
+            if (c.alpha() != 255) return false;
+            black = black && c == QColor(Qt::black);
+        }
+    return !black;
+}
+
+// 从某一刻起一直截不到时，再截多少次也没有用，要重新建立窗口。不这样做时，会当成画面上真的有这些颜色
+QImage WindowTest::screenshot() const {
+    QImage image = win_->grabWindow();
+    for (int tries = 0; tries < 6 && !isPicture(image); ++tries) {
         qWarning("截到的不是窗口的画面，重新建立");
         win_->destroy();
         win_->show();
+        if (!QTest::qWaitForWindowExposed(win_)) continue;  // 还没有准备好时截图，Qt 会崩溃
         win_->requestActivate();
+        image = win_->grabWindow();
     }
-    QVERIFY2(real(), "截不到窗口的画面");
+    return image;
 }
+
+void WindowTest::checkPicture() { QVERIFY2(isPicture(screenshot()), "截不到窗口的画面"); }
 
 void WindowTest::openWindow(bool safe) {
     engine_ = std::make_unique<QQmlApplicationEngine>();
@@ -194,6 +210,7 @@ void WindowTest::openWindow(bool safe) {
     QVERIFY(!engine_->rootObjects().isEmpty());
     win_ = qobject_cast<QQuickWindow*>(engine_->rootObjects().first());
     workspaces_ = CerdrApi::of(engine_.get())->workspaces();
+    connect(CerdrApi::of(engine_.get()), &CerdrApi::notified, this, [this](const QString& text) { notices_.append(text); });
     checkPicture();
     win_->requestActivate();
     QTRY_VERIFY(item("newWorkspace") || findView());
@@ -231,7 +248,7 @@ bool WindowTest::findView() {
 
 // 下半格中有一行像素从头到尾都是同一种颜色，并且不是背景
 bool WindowTest::underlined(TerminalView* v, int x, int y) {
-    const QImage image = v->window()->grabWindow();
+    const QImage image = screenshot();
     const QRect r = v->mapRectToScene(v->cellRect(x, y)).toRect();
     for (int py = r.center().y(); py <= r.bottom(); ++py) {
         const QColor c = image.pixelColor(r.left(), py);
@@ -244,8 +261,11 @@ bool WindowTest::underlined(TerminalView* v, int x, int y) {
 
 void WindowTest::clickLink(int x, int y) {
     const QPoint at = view_->mapToScene(view_->cellRect(x, y).center()).toPoint();
-    QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, {}, at);
-    QTRY_VERIFY(underlined(view_, x, y));
+    const auto ready = [&] {  // 重新建立窗口以后，要再移动一次鼠标
+        QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, {}, at);
+        return underlined(view_, x, y);
+    };
+    QTRY_VERIFY(ready());
     QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, at);
 }
 
@@ -279,12 +299,19 @@ QString WindowTest::state() const {
         p.waitForFinished(3000);
         return QString::fromUtf8(p.readAllStandardOutput() + p.readAllStandardError()).trimmed();
     };
-    if (!view_) return "没有终端\nls: " + run({"ls"});
+    QStringList panels;
+    if (WorkspaceInfo* w = workspaces_->current())
+        for (const QObject* o : w->panels()->items()) {
+            const auto* p = static_cast<const PanelInfo*>(o);
+            panels.append(p->mod() + (p->hidden() ? "（隐藏）" : ""));
+        }
+    const QString shown = "\n面板: " + panels.join(", ") + "\n出现过的提示: " + notices_.join(" | ");
+    if (!view_) return "没有终端\nls: " + run({"ls"}) + shown;
     ServerLink* l = view_->link();
     return QStringLiteral("term=%1 grid=%2x%3 ready=%4 error=%5 problem=%6\nls: %7\nread: %8")
         .arg(view_->term()).arg(view_->columns()).arg(view_->rows()).arg(l && l->ready())
         .arg(l ? l->error() : "", problem(), run({"ls"}),
-             run({"read", view_->term()}));
+             run({"read", view_->term()})) + shown;
 }
 
 void WindowTest::write(const QString& path, const QString& content) const {

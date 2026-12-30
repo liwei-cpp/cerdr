@@ -143,7 +143,7 @@ private slots:
         win_->setProperty("problem", "");
         QTest::qWait(100);
         shot("glyphs");
-        const QImage image = win_->grabWindow();
+        const QImage image = screenshot();
         const qreal scale = image.devicePixelRatio();
         // 一格中的墨迹：各个像素与背景的差别之和
         const auto ink = [&](int x, int y, int cells = 1) {
@@ -183,7 +183,7 @@ private slots:
     void redrawnInPlace() {
         const auto pixel = [&](int x, int y) {
             const QPointF p = view_->mapToScene(view_->cellRect(x, y).topLeft()) * win_->devicePixelRatio();
-            return win_->grabWindow().pixelColor(p.toPoint());
+            return screenshot().pixelColor(p.toPoint());
         };
         // 第一行有底色，第二行是提示符和光标
         type("clear; printf '\\033[48;2;10;200;30m   \\033[0m\\n'");

@@ -146,7 +146,7 @@ private slots:
         QCOMPARE(item("button-badge")->size(), QSizeF(30, 26));
         const QColor accent("#ff00aa");
         const auto pink = [&](const QString& name) {  // 这个元素中有没有用到新的颜色
-            const QImage image = win_->grabWindow();
+            const QImage image = screenshot();
             const QRect r = rectOf(name).toRect().intersected(image.rect());
             for (int y = r.top(); y <= r.bottom(); ++y)
                 for (int x = r.left(); x <= r.right(); ++x)
@@ -198,7 +198,7 @@ private slots:
             QTRY_VERIFY(catalog()->part("mod-menu", "item") != before || catalog()->part("", "item") != others);
             QTest::qWait(100);
         };
-        const auto pixel = [&](const QRectF& r, qreal x, qreal y) { return win_->grabWindow().pixelColor((r.topLeft() + QPointF(x, y)).toPoint()); };
+        const auto pixel = [&](const QRectF& r, qreal x, qreal y) { return screenshot().pixelColor((r.topLeft() + QPointF(x, y)).toPoint()); };
         const auto openMenu = [&] {
             QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
             QTRY_VERIFY(shown("modFilter") && shown("mod-review") && item("modFilter")->hasActiveFocus());
@@ -252,7 +252,7 @@ private slots:
         QCOMPARE(pixel(rectOf("modFilter"), 300, 5), QColor("#302010"));
         QCOMPARE(pixel(rectOf("modFilter"), 300, rectOf("modFilter").height() - 1), QColor("#00ff88"));  // 只画下边
         QCOMPARE(pixel(rectOf("modFilter"), 0, 5), QColor("#302010"));
-        const QImage screen = win_->grabWindow();
+        const QImage screen = screenshot();
         bool yellow = false;  // 图标与这一行的文字同色
         for (int y = 14; y < 30; ++y)
             for (int x = 10; x < 26; ++x) {
@@ -319,7 +319,7 @@ private slots:
     void modParts() {
         const auto pixel = [&](const QString& name, qreal x, qreal y) {
             const QRectF r = rectOf(name);
-            return win_->grabWindow().pixelColor((r.topLeft() + QPointF(x < 0 ? r.width() + x : x, y < 0 ? r.height() + y : y)).toPoint());
+            return screenshot().pixelColor((r.topLeft() + QPointF(x < 0 ? r.width() + x : x, y < 0 ? r.height() + y : y)).toPoint());
         };
         write("../parted/a.txt", "one\n");
         write("../parted/b.txt", "two\n");
@@ -360,7 +360,7 @@ private slots:
         int active = 0;
         for (QQuickItem* bar : bars) {
             QCOMPARE(bar->height(), 40);
-            const QColor c = win_->grabWindow().pixelColor(bar->mapToScene({bar->width() / 2, 5}).toPoint());
+            const QColor c = screenshot().pixelColor(bar->mapToScene({bar->width() / 2, 5}).toPoint());
             QVERIFY(c == QColor("#000080") || c == QColor("#203040"));
             active += c == QColor("#000080");
         }
@@ -407,7 +407,7 @@ private slots:
               "done\n");
         QVERIFY(QFile::setPermissions(dir_.path() + "/silent/claude", QFile::ReadOwner | QFile::ExeOwner));
         const auto pink = [&](const QString& name) {
-            const QImage image = win_->grabWindow();
+            const QImage image = screenshot();
             const QRect r = rectOf(name).toRect().intersected(image.rect());
             for (int y = r.top(); y <= r.bottom(); ++y)
                 for (int x = r.left(); x <= r.right(); ++x)
@@ -758,7 +758,7 @@ private slots:
         const auto picture = [](const QString& color) {
             return "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='" + color + "'/></svg>";
         };
-        const auto colorOf = [&](QQuickItem* i) { return win_->grabWindow().pixelColor(i->mapToScene(i->boundingRect().center()).toPoint()).name(); };
+        const auto colorOf = [&](QQuickItem* i) { return screenshot().pixelColor(i->mapToScene(i->boundingRect().center()).toPoint()).name(); };
         write("mods/flag/flag.svg", picture(colors[0]));
         installMod("flag", "\"area\": \"right\"", "Panel { objectName: \"flag\"; property bool on: true; icon: on ? \"flag.svg\" : \"\" }");
         QString faces;

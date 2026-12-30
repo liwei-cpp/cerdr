@@ -9,7 +9,7 @@ class SpacingTest : public WindowTest {
     CerdrApi* api() const { return CerdrApi::of(engine_.get()); }
     Theme* theme() const { return api()->theme(); }
     bool rounds() const { return win_->rendererInterface()->graphicsApi() != QSGRendererInterface::Software; }
-    QImage grab() const { return win_->grabWindow().convertToFormat(QImage::Format_RGB32); }
+    QImage grab() const { return screenshot().convertToFormat(QImage::Format_RGB32); }
     QRect rectOf(const QQuickItem* i) const { return i->mapRectToScene(i->boundingRect()).toRect(); }
     // 面板的整个范围，包括标题栏
     QQuickItem* slotOf(QQuickItem* inside) const {

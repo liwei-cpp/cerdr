@@ -17,10 +17,10 @@ class AppearanceTest : public WindowTest {
     void setTheme(const QString& json) {  // json 为空时恢复默认的
         write("settings.json", json.isEmpty() ? "{}" : "{ \"theme\": " + json + " }");
     }
-    QColor at(QQuickItem* i, QPointF p) const { return win_->grabWindow().pixelColor(i->mapToScene(p).toPoint()); }
+    QColor at(QQuickItem* i, QPointF p) const { return screenshot().pixelColor(i->mapToScene(p).toPoint()); }
     // 元素所在的范围内，与 color 相同的点有多少
     int count(QQuickItem* i, const QColor& color) const {
-        const QImage image = win_->grabWindow();
+        const QImage image = screenshot();
         const QRect r = i->mapRectToScene(i->boundingRect()).toRect().intersected(image.rect());
         int n = 0;
         for (int y = r.top(); y <= r.bottom(); ++y)

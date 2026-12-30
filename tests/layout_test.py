@@ -175,10 +175,13 @@ def test_workspaces_follow(_):
         c.req("catalog.get", safe=True)
         assert shape(c, w) == {"column": [{"panel": "a", "height": 200}, TERM]}
         c.req("catalog.get", safe=False)
+        # 保存的是几秒以前的，要等到它与现在相同：前面也换用过 two
         def saved():
+            if not os.path.exists(s.base + "/state/workspaces.json"):
+                return None
             with open(s.base + "/state/workspaces.json") as f:
-                return f.read()
-        soon("保存现在的样子", lambda: os.path.exists(s.base + "/state/workspaces.json") and '"two"' in saved(), 20)
+                return next((x for x in json.load(f)["workspaces"] if x["workspace"] == w), None)
+        soon("保存现在的样子", lambda: (saved() or {}).get("layout") == "two" and "200" in json.dumps(saved()["arrangement"]), 20)
         s.stop()
         s.write("settings.json", {"layout": "below"})
         s.start()

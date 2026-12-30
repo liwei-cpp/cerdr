@@ -394,7 +394,7 @@ private slots:
             return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
         };
         const auto lines = [&](const QString& text) {
-            win_->grabWindow();
+            screenshot();
             for (QQuickItem* i : items("line"))
                 if (i->isVisible() && i->property("row").toMap()["text"].toString().contains(text)) return i;
             return static_cast<QQuickItem*>(nullptr);

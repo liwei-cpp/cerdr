@@ -4,12 +4,6 @@
 class WorkspacesTest : public WindowTest {
     Q_OBJECT
 
-    // 停止后台程序，窗口仍然开着
-    void stopServer() {
-        QCOMPARE(QProcess::execute(QCoreApplication::applicationDirPath() + "/cerdr", {"stop"}), 0);
-        QTRY_VERIFY(item("disconnected")->isVisible());
-    }
-
 private slots:
     void agents() {
         const QString shell = current();
@@ -498,7 +492,7 @@ private slots:
         QTest::qWait(30);
         shot("dragging-panel");
         const QRect wanted = shadow();
-        const QImage picture = win_->grabWindow();  // 确实画在面板的上面
+        const QImage picture = screenshot();  // 确实画在面板的上面
         const QColor accent = api->theme()->accent();
         QCOMPARE(picture.pixelColor(wanted.topLeft() + QPoint(1, 1)), accent);
         QCOMPARE(picture.pixelColor(wanted.bottomRight() - QPoint(1, 1)), accent);
@@ -665,7 +659,7 @@ private slots:
     // 后台程序停止以后画面停在原处，因此要让用户看出来，除了重新连接什么也不能做
     void disconnected() {
         const auto brightest = [&] {  // 左边的列表中最亮的颜色，也就是文字
-            const QImage image = win_->grabWindow();
+            const QImage image = screenshot();
             int found = 0;
             for (int y = 0; y < image.height() / 2; ++y)
                 for (int x = 0; x < 200; ++x) found = std::max(found, image.pixelColor(x, y).lightness());
