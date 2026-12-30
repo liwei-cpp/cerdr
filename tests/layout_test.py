@@ -184,7 +184,7 @@ def test_workspaces_follow(_):
         s.start()
         c = s.client()
         soon("恢复", lambda: panels(c, w))
-        assert shape(c, w) == left, "包括在这个 layout 中的调整"
+        assert shape(c, w) == left, ("包括在这个 layout 中的调整", shape(c, w), left, panels(c, w))
 
 
 def test_missing(_):

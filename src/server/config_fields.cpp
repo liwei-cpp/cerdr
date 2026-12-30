@@ -157,7 +157,7 @@ std::size_t distance(const std::string& a, const std::string& b) {
 
 std::string nearName(const std::string& written, const std::vector<std::string>& known) {
     const auto near = std::ranges::min_element(known, {}, [&](const std::string& name) { return distance(name, written); });
-    return near != known.end() && distance(*near, written) <= std::min<std::size_t>(2, written.size() / 2) ? *near : "";
+    return near != known.end() && distance(*near, written) <= std::min<std::size_t>(2, (std::max<std::size_t>(written.size(), 1) - 1) / 2) ? *near : "";
 }
 
 namespace {
