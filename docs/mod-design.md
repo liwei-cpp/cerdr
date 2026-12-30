@@ -463,7 +463,7 @@ cerdr 自己不需要。每种语言需要它的语言服务器，装在**文件
 | macOS（没有核对） | Xcode 的命令行工具里有 | Qt 自带 |
 | Windows（没有核对） | LLVM 的安装程序 | Qt 自带 |
 
-没有核对的在做 Windows 和 macOS 版时检查（路线图第二阶段第 10 步）。另外还需要：
+没有核对的在做 Windows 和 macOS 版时检查（路线图第二阶段第 11 步）。另外还需要：
 
 - C++ 要有 `compile_commands.json`，在那台机器上编译时产生。其中是那台机器上的路径，不能从别处复制。CMake 项目要设置 `CMAKE_EXPORT_COMPILE_COMMANDS ON`（cerdr 自己已经设置），别的项目可以用 `bear`。
 - QML 要有项目自己的模块，编译时产生；只用 Qt 自己的模块时不需要。

@@ -2,7 +2,7 @@
 
 用 C++ 写的桌面工具，用来管理多个编程 agent。自用，优先考虑快和简单。
 
-先读：`docs/roadmap.md`（顺序和进度）、`docs/architecture.md`（程序划分和约束）、`docs/mod-design.md`（功能、mod、layout）、`docs/workspaces.md`（工作区、agent 列表、重启后恢复、worktree）、`docs/protocol.md`（协议）。编写 mod 看 `docs/writing-mods.md`。
+先读：`docs/roadmap.md`（顺序和进度）、`docs/architecture.md`（程序划分和约束）、`docs/mod-design.md`（功能、mod、layout）、`docs/workspaces.md`（工作区、agent 列表、重启后恢复、worktree）、`docs/protocol.md`（协议）。`docs/translation.md`（界面的语言，还没有实现）。编写 mod 看 `docs/writing-mods.md`。
 
 ## 构建和测试
 
@@ -42,6 +42,7 @@ build/bin/cerdr                       # 打开窗口
 - 能打开或者提供功能的是 mod；只影响样子的是 layout 的效果（`effect`），不做成 mod。
 - 由哪个 mod 提供功能只由 server 的 `choices` 决定，面板怎样摆放只由 `arrangement` 决定，窗口和其它模块不重复这些规则。窗口按切分树计算像素。mod 打不开时，窗口只报告，由后台换成别的。
 - `cerdr-server` 和 `cerdr` 不依赖 Qt。
+- 给用户看的文字以后要翻译：QML 中用 `qsTr`，C++ 中写成一整句，变化的部分用 `.arg()` 或 `std::format` 填进去，不用 `+` 拼接。
 - 终端地址总是带机器名（`TermAddr`）。
 - 窗口只通过协议做事，不直接读写项目文件或启动命令；启动本机 server 和读取自己的设置除外。
 - `mod.json`、layout、`settings.json`、触发规则和功能定义增加字段时，在 `config_fields.cpp` 的表中加一项，否则会当成写错的。改名时同时写进 `kRenamed`。mod 使用的异步操作都用 `giveResult` 调用回调，操作某个面板、工作区或终端的写成它自己的方法。
