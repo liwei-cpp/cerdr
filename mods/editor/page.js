@@ -2,7 +2,8 @@
 // 这里发生的事通过 host 告诉它。
 "use strict";
 
-let editor = null, host = null, look = null;
+let editor = null, look = null;
+let host = null, cerdr = null;  // Main.qml 中的 host，和 WebPage 的
 let comparison = null;  // 正在对比时：{ path, editor, original：别处的内容 }
 // 路径 → { model：内容，saved：保存时的编号，at：从哪里开始显示，view：离开时的样子，readOnly，
 //         reported：告诉过 Main.qml 有没有修改，replacing：正在换成磁盘上的内容，timer }
@@ -298,12 +299,12 @@ function start() {
 }
 
 new QWebChannel(qt.webChannelTransport, channel => {
-    host = channel.objects.host;
-    window.addEventListener("error", e => host.failed(e.message));
+    ({ host, cerdr } = channel.objects);
+    window.addEventListener("error", e => cerdr.failed(e.message));
     require.config({ paths: { vs: new URL("monaco/vs", location.href).href } });
     require(["vs/editor/editor.main"], () => host.look(given => {
         look = JSON.parse(given);
         start();
-        host.ready();
-    }), e => host.failed(String(e?.message ?? e)));
+        cerdr.ready();
+    }), e => cerdr.failed(String(e?.message ?? e)));
 });

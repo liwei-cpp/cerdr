@@ -4,6 +4,7 @@
 #include <QPageSize>
 #include <QPainter>
 #include <QPdfWriter>
+#include <csignal>
 #include <ctime>
 
 #include "panel.h"
@@ -259,6 +260,51 @@ private slots:
         uninstall("runner");
         QTRY_COMPARE(shown(), "");
         QCOMPARE(waiting(), QStringList());
+    }
+
+    // mod 里的网页：看见时才启动，准备好以前记下要告诉它的，网址交给 cerdr 打开，意外结束后重新载入，反复几次以后不再载入
+    void webPage() {
+        write("mods/my-page/page.html",
+              "<!DOCTYPE html><a href=\"https://a.cn/x\" target=\"_blank\" style=\"position: fixed; inset: 0\">x</a>"
+              "<script src=\"qrc:///qtwebchannel/qwebchannel.js\"></script><script>"
+              "let host, cerdr; const said = [], page = { add(x) { said.push(x); host.heard(said.join()) } };"
+              "new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); cerdr.ready() })</script>");
+        installMod("my-page", "\"area\": \"right\"",
+                   "Panel {\n  id: root\n  objectName: \"myPanel\"\n  property string heard\n  property bool open: false\n"
+                   "  QtObject { id: backend; function heard(all) { root.heard = all } }\n"
+                   "  WebPage {\n    id: web\n    objectName: \"myPage\"\n    anchors.fill: parent\n    visible: root.open\n"
+                   "    page: Qt.resolvedUrl(\"page.html\")\n    host: backend\n    onRestarted: tell(\"add\", \"again\")\n  }\n"
+                   "  Component.onCompleted: web.tell(\"add\", \"one\")\n}\n");
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("my-page"));
+        openPanel({{"mod", "my-page"}});
+        QTRY_VERIFY(item("myPage"));
+        const auto heard = [&] { return item("myPanel")->property("heard").toString(); };
+        const auto process = [&]() -> qint64 { auto* view = item("myPage")->property("view").value<QQuickItem*>(); return view ? view->property("renderProcessPid").toLongLong() : 0; };
+        QTest::qWait(300);
+        QVERIFY(!item("myPage")->property("view").value<QQuickItem*>());  // 建立了就会启动进程
+        QCOMPARE(heard(), "");
+        item("myPanel")->setProperty("open", true);
+        QTRY_COMPARE_WITH_TIMEOUT(heard(), "one", 10000);
+
+        opened_.clear();
+        QDesktopServices::setUrlHandler("https", this, "openedUrl");
+        QTest::qWait(300);  // 网页还没有画出来时，点击没有作用
+        QTest::mouseClick(win_, Qt::LeftButton, {}, middle("myPage"));
+        QTRY_COMPARE(opened_, QUrl("https://a.cn/x"));
+        QDesktopServices::unsetUrlHandler("https");
+
+        for (int i = 0; i < 4; ++i) {
+            QTRY_VERIFY_WITH_TIMEOUT(item("myPage")->property("ready").toBool() && process() > 0, 10000);
+            QVERIFY(!item("myPage")->property("broken").toBool());
+            item("myPanel")->setProperty("heard", "");
+            ::kill(pid_t(process()), SIGKILL);
+            if (i < 3) QTRY_COMPARE_WITH_TIMEOUT(heard(), "again", 10000);
+        }
+        QTRY_VERIFY(item("myPage")->property("broken").toBool());
+        QTest::qWait(500);
+        QCOMPARE(heard(), "");
+        QCOMPARE(problem(), "");
+        uninstall("my-page");
     }
 
     // 显示终端的 mod 重新加载时，新的已经打开，旧的才离开。终端仍然显示在窗口里，输入、大小和颜色都继续更新

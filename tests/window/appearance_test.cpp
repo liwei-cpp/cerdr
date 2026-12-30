@@ -172,7 +172,7 @@ private slots:
         QTRY_VERIFY(item("changes"));
         api->call("text.edit", {{"file", repo + "/main.py"}, {"line", 3}});
         QTRY_VERIFY(item("editorPage"));
-        QTRY_VERIFY(item("editorPage")->property("loadProgress").toInt() == 100);
+        QTRY_VERIFY(item("editorPage")->property("ready").toBool());
         QTest::qWait(1200);
         save("work");
         QTest::keyClick(win_, Qt::Key_N, kCtrlShift);

@@ -39,18 +39,18 @@ class EditorTest : public WindowTest {
     }
     // 在编辑器的网页中执行，返回结果
     QVariant ask(const QString& code) {
-        if (!editor() || !editor()->property("ready").toBool()) return "还没有准备好";
+        if (!editor() || !item("editorPage")->property("ready").toBool()) return "还没有准备好";
         Answer answer;
         QQmlContext context(qmlContext(editor()));
         context.setContextProperty("answer", &answer);
         context.setContextProperty("code", code);
-        QQmlExpression run(&context, editor(), "web.runJavaScript(code, r => answer.set(r))");
+        QQmlExpression run(&context, editor(), "web.view.runJavaScript(code, r => answer.set(r))");
         run.evaluate();
         if (run.hasError()) return run.error().toString();
         // 有一次没有应答以后不再久等，否则反复询问时迟迟不结束
         for (int i = 0; i < (silent_ ? 5 : 300) && !answer.got; ++i) QTest::qWait(10);
         if (!answer.got && !silent_) {
-            const QString pid = item("editorPage")->property("renderProcessPid").toString();
+            const QString pid = item("editorPage")->property("view").value<QQuickItem*>()->property("renderProcessPid").toString();
             QProcess p;
             p.start("ps", {"-o", "pid,stat,pcpu,etimes,time,wchan:24", "-p", pid});
             p.waitForFinished();
@@ -437,7 +437,7 @@ private slots:
         QTRY_COMPARE(line(), 120);
         QTest::qWait(500);
         const QString here = current();
-        QPointer<QQuickItem> hidden = editor();
+        QPointer<QQuickItem> hidden = item("editorPage");
         const auto ready = [&] { return hidden && hidden->property("ready").toBool(); };
         hidden->setProperty("releaseAfter", 200);
         run("cat");
@@ -818,8 +818,8 @@ private slots:
         const QString kill = "for p in $(pgrep -P %1); do for q in $p $(pgrep -P $p); do for r in $q $(pgrep -P $q); do "
                              "grep -q type=renderer /proc/$r/cmdline && kill -9 $r; done; done; done; true";
         QProcess::execute("sh", {"-c", kill.arg(QCoreApplication::applicationPid())});
-        QTRY_VERIFY(!editor()->property("ready").toBool());
-        QTRY_VERIFY_WITH_TIMEOUT(editor()->property("ready").toBool(), 10000);
+        QTRY_VERIFY(!item("editorPage")->property("ready").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(item("editorPage")->property("ready").toBool(), 10000);
         QTRY_COMPARE(shown(), "mine一\n二\n三\n");
         // 恢复以后可以保存
         QTRY_VERIFY(notice().contains("在别处改过") && item("editorChoice-2"));

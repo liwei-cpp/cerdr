@@ -396,6 +396,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 | `StateWords` | 不显示的元素，把 `status` 变成文字和颜色：`name`（例如“等你许可”）、`elapsed`（例如“2 分钟”，不需要时为空）、`color`（不需要处理也不在工作时是透明的） |
 | `NameEdit` | 改名用的输入框，盖在原来的文字 `over` 上，平时隐藏。`open(现在的名字)` 打开，回车后发出 `renamed(名字)` |
 | `WorktreeList` | 列出几个 worktree 供用户选择：`items`（`Cerdr.worktrees.list` 得到的 `worktrees`）、`chosen`（选中的，默认是删除后不会丢失内容的）、`detailed`（也显示路径和“打开”，点击时发出 `opened(worktree)`）、`maximumHeight`。按键用 `move(±1)` 和 `toggle(current)` 处理 |
+| `WebPage` | 显示 mod 自己的一个网页，见下文 |
 
 ```qml
 PopupBox {
@@ -417,6 +418,41 @@ Rectangle {
 }
 PopupMenu { id: menu; anchors.fill: parent }  // 写在最后，盖住其它内容
 ```
+
+### 网页
+
+QML 不方便做的，例如代码编辑器，可以写成网页，用 `WebPage` 显示，例子见自带的 [editor](../mods/editor)。需要安装 Qt WebEngine 的 QML 模块。每个网页要占用几十到几百 MB 内存，因此第一次看见时才启动，看不见 5 分钟以后释放，再看时重新载入；网页的进程意外结束时窗口不受影响，也会重新载入。
+
+```qml
+WebPage {
+    id: web
+    anchors.fill: parent
+    page: Qt.resolvedUrl("page.html")
+    host: backend
+    onRestarted: tell("show", root.text)  // 网页是空的，重新交给它内容
+    Component.onCompleted: tell("show", root.text)
+}
+QtObject { id: backend; function chosen(line) { root.go(line) } }
+```
+
+```html
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script>
+let host, cerdr
+const page = { show(text) { document.body.textContent = text } }  // 由 tell 调用
+new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); cerdr.ready() })
+</script>
+```
+
+- `tell(名称, 各个值)`：调用网页中 `page` 的函数。网页还没有准备好（`cerdr.ready()`）时先记下，之后依次执行。
+- `host`：网页可以调用其中的函数，例如 `host.chosen(3)`。
+- `ready`：网页准备好了；`broken`：意外结束超过 3 次，已经不再重新载入。
+- 信号 `restarted()`：释放或者意外结束以后重新载入了；`failed(说明)`：网页用 `cerdr.failed(说明)` 报告的错误。
+- `keep`：为 `true` 时看不见也不释放，例如有没保存的内容；`releaseAfter`：看不见多少毫秒以后释放。
+- `clipboard`：为 `true` 时网页中的脚本可以读写剪贴板。
+- 只显示这一个网页，拖进来的文件和链接不能代替它；在新窗口打开的网址（`target="_blank"`）交给触发规则 `click.url`。
+- `view`：其中 Qt 的 `WebEngineView`，还没有启动时为空。
+- 颜色要由 mod 用 `tell` 交给它，主题变化时再交一次。
 
 ## 标题栏
 
@@ -442,6 +478,5 @@ PopupMenu { id: menu; anchors.fill: parent }  // 写在最后，盖住其它内�
 - 由 `workspace.new` 等功能临时打开、盖住工作区的面板，背景是透明的，需要自己画背景并接住点击，通常使用 `PopupBox`。
 - 只引用 `Cerdr` 和 Qt 的模块，不引用 `Cerdr.Shell`。颜色和字体使用 `Cerdr.theme`。加粗写 `font.weight: Font.DemiBold`，写 `font.bold` 时有些字体的汉字会糊成一团。
 - Repeater 或 ListView 直接使用 `Cerdr.workspaces` 时，项目增减不会重建其余的项；使用 `.order` 时顺序变化会重建全部。
-- 要显示网页，可以使用 Qt WebEngine，需要安装它的 QML 模块，写法见自带的 `editor`。每个网页要占用几十到几百 MB 内存，因此有内容时才载入；网页的进程可能意外结束，这时窗口不受影响，由 mod 重新载入。
 - `cerdr --safe` 只加载自带的 mod。
 - 还不能使用：知道文件在别处改过（再次读取，比较 `version`）；取得 `Cerdr.call` 的结果。

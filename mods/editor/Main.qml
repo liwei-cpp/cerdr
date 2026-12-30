@@ -1,6 +1,4 @@
 import QtQuick
-import QtWebChannel
-import QtWebEngine
 import Cerdr
 
 // 编辑文本文件（text.edit）。每个工作区一个，几个文件排成标签页。网页（page.html）中是 VS Code 使用的编辑器
@@ -13,15 +11,10 @@ Panel {
     property var current: null    // 正在显示的
     property var asking: null     // 有没保存的修改，正在问要不要关闭的
     property string note: ""      // 与正在显示的文件无关的说明，例如打不开
-    property bool ready: false    // 网页可以使用了
-    property var waiting: []      // 等网页可以使用以后再交给它的
-    property int crashes: 0
     property int handled: 0       // 处理过的 requests
     property bool saved: false    // 这次调用中保存过
     property string finished: ""  // 已经报告完成的调用
     property var compared: null   // 正在与别处改过的内容对比的文件
-    property int releaseAfter: 5 * 60 * 1000  // 看不见这么多毫秒以后，释放网页占用的内存
-    property var asleep: []       // 释放时打开着的文件，再看见时重新载入
 
     // agent 在等用户改完的那个文件
     readonly property var wanted: call !== "" && call !== finished ? find(input.file) : null
@@ -39,7 +32,7 @@ Panel {
         const file = find(path)
         if (file) refresh(file, 0)
     }
-    onComparingChanged: if (!comparing) tell("endCompare")
+    onComparingChanged: if (!comparing) web.tell("endCompare")
 
     Component.onCompleted: {
         const s = savedState || {}
@@ -97,7 +90,7 @@ Panel {
             }
             const file = fileType.createObject(root, { path, version: r.version, mine: asked === "", readOnly: !r.writable })
             files = files.concat(file)
-            tell("open", path, r.text, null, file.readOnly, null)
+            web.tell("open", path, r.text, null, file.readOnly, null)
             show(file, line)
         })
     }
@@ -106,8 +99,8 @@ Panel {
         asking = null
         compared = null
         current = file
-        if (line > 0 && !ready) file.at = { line }  // 网页载入以后，打开时转到这里
-        tell("show", file.path, line || 0)
+        if (line > 0 && !web.ready) file.at = { line }  // 网页载入以后，打开时转到这里
+        web.tell("show", file.path, line || 0)
         Qt.callLater(remember)
     }
     function step(by) {
@@ -133,9 +126,14 @@ Panel {
                 file.version = r.version
             }
             file.readOnly = r.writable === false
-            tell("open", file.path, r.text || "", file.unsaved, file.readOnly, file.at)
-            if (file === current) tell("show", file.path, 0)
+            web.tell("open", file.path, r.text || "", file.unsaved, file.readOnly, file.at)
+            if (file === current) web.tell("show", file.path, 0)
         })
+    }
+    // 网页重新载入了，正在做的事不会有结果
+    function interrupted() {
+        compared = null
+        files.forEach(f => { f.saving = false; f.then = null })
     }
     // 可能在别处改过。没有自己的修改时换成新的内容，否则由用户决定
     function refresh(file, line) {
@@ -153,13 +151,13 @@ Panel {
     // keep：不能换掉用户的修改。用户可能正在输入，这里还不知道，因此最后由网页判断（host.taken 或 conflict）
     function take(file, r, keep, line) {
         if (keep) return conflict(file, r.version, r.text)
-        tell("replace", file.path, r.text, r.version, r.text === file.unsaved)
-        if (line > 0) tell("show", file.path, line)
+        web.tell("replace", file.path, r.text, r.version, r.text === file.unsaved)
+        if (line > 0) web.tell("show", file.path, line)
     }
     function conflict(file, version, text) {
         file.trouble = "changed"
         file.theirs = version
-        if (file === compared) tell("compare", file.path, text)
+        if (file === compared) web.tell("compare", file.path, text)
     }
 
     // ---- 保存 ----
@@ -168,7 +166,7 @@ Panel {
         if (file.saving) return
         file.saving = true
         file.then = then || null
-        tell("save", file.path)
+        web.tell("save", file.path)
     }
     function write(file, text, id) {
         writeFile({ path: file.path, text, version: file.version }, r => {
@@ -182,7 +180,7 @@ Panel {
             file.version = r.version
             file.trouble = ""
             if (file === wanted) saved = true
-            tell("saved", file.path, id)
+            web.tell("saved", file.path, id)
             Qt.callLater(remember)
         })
     }
@@ -199,7 +197,7 @@ Panel {
             } else if (r.error !== "") {
                 file.trouble = "failed"
                 file.message = r.error
-            } else tell("replace", file.path, r.text, r.version, true)
+            } else web.tell("replace", file.path, r.text, r.version, true)
         })
     }
     // 在同一处显示两份内容的不同
@@ -210,26 +208,6 @@ Panel {
             conflict(file, r.version, r.text)
             if (activeFocus) web.forceActiveFocus()
         })
-    }
-
-    // ---- 释放内存 ----
-    // 有没保存的修改时不释放：内容不会丢，但是不能再撤销
-    Timer {
-        interval: root.releaseAfter
-        running: !root.visible && root.ready && root.changed.length === 0 && root.call === ""
-        onTriggered: {
-            root.ready = false
-            root.compared = null
-            root.asleep = root.files
-            web.lifecycleState = WebEngineView.LifecycleState.Discarded
-        }
-    }
-    onVisibleChanged: {
-        if (!visible || asleep.length === 0) return
-        const before = asleep.filter(f => files.includes(f))
-        asleep = []
-        web.lifecycleState = WebEngineView.LifecycleState.Active  // 重新载入网页
-        before.forEach(load)
     }
 
     // ---- 关闭 ----
@@ -246,7 +224,7 @@ Panel {
         if (rest.length === 0) return close()
         asking = null
         files = rest
-        tell("close", file.path)
+        web.tell("close", file.path)
         if (current === file) show(rest[Math.min(i, rest.length - 1)])
         file.destroy()
         Qt.callLater(remember)
@@ -271,11 +249,6 @@ Panel {
         const base = workspace ? workspace.folder + "/" : "/"
         return path.startsWith(base) ? path.slice(base.length) : Cerdr.shortPath(path)
     }
-    function tell(what, ...values) {
-        const code = "page." + what + "(" + values.map(v => JSON.stringify(v)).join(",") + ")"
-        if (ready) web.runJavaScript(code)
-        else waiting.push(code)
-    }
     function remember() {
         savedState = {
             handled, saved, current: current ? current.path : "",
@@ -285,18 +258,8 @@ Panel {
 
     // 网页中的部分告诉这里发生了什么，见 page.js
     QtObject {
-        id: host
-        WebChannel.id: "host"
+        id: backend
         function look() { return root.look }
-        function ready() {
-            root.ready = true
-            root.waiting.forEach(code => web.runJavaScript(code))
-            root.waiting = []
-        }
-        function failed(message) {
-            if (root.ready) console.warn("编辑器的网页中出错：" + message)
-            else root.note = qsTr("编辑器没有启动：%1").arg(message)
-        }
         function dirtyChanged(path, on) {
             const file = root.find(path)
             if (!file) return
@@ -364,7 +327,7 @@ Panel {
             }
         })
     }
-    onLookChanged: tell("style", look)
+    onLookChanged: web.tell("style", look)
     Text {  // 把“点”换算成像素
         id: measure
         visible: false
@@ -415,36 +378,27 @@ Panel {
             { text: qsTr("关闭"), action: () => root.closeFile(file) }
         ] : [ok]
     }
-    WebEngineView {
+    WebPage {
         id: web
         objectName: "editorPage"
-        readonly property url page: Qt.resolvedUrl("page.html")
-        property bool started: false
+        page: Qt.resolvedUrl("page.html")
+        host: backend
         anchors { left: parent.left; right: parent.right; top: notice.bottom; bottom: request.top }
         visible: root.files.length > 0
-        backgroundColor: Qt.alpha(Cerdr.theme.background, 1)
-        // 有文件时才启动，它要占用不少内存
-        url: started ? page : ""
-        webChannel: WebChannel { registeredObjects: [host] }
-        settings.javascriptCanAccessClipboard: true  // 编辑器自己的菜单中的“粘贴”
-        settings.javascriptCanPaste: true
-        settings.focusOnNavigationEnabled: false
-        onVisibleChanged: if (visible) started = true
-        Component.onCompleted: if (visible) started = true
-        // 只显示这一个网页。拖进来的文件不能代替它，其中的网址交给 cerdr 打开
-        onNavigationRequested: r => { if (String(r.url) !== String(page)) r.reject() }
-        onNewWindowRequested: r => Cerdr.trigger("click.url", { url: String(r.requestedUrl) })
-        onContextMenuRequested: r => r.accepted = true  // 编辑器有自己的菜单
-        onRenderProcessTerminated: {
-            root.ready = false
-            root.waiting = []
-            root.compared = null
-            root.files.forEach(f => { f.saving = false; f.then = null })
-            if (++root.crashes > 3) return root.note = qsTr("编辑器的网页多次意外结束，已经不再重新载入。没有保存的修改还在，重新打开窗口后可以继续")
-            Qt.callLater(() => {
-                reload()
-                root.files.forEach(root.load)
-            })
+        // 有没保存的修改时不释放：内容不会丢，但是不能再撤销
+        keep: root.changed.length > 0 || root.call !== ""
+        clipboard: true  // 编辑器自己的菜单中的“粘贴”
+        onRestarted: {
+            root.interrupted()
+            root.files.forEach(root.load)
+        }
+        onBrokenChanged: {
+            root.interrupted()
+            root.note = qsTr("编辑器的网页多次意外结束，已经不再重新载入。没有保存的修改还在，重新打开窗口后可以继续")
+        }
+        onFailed: message => {
+            if (ready) console.warn("编辑器的网页中出错：" + message)
+            else root.note = qsTr("编辑器没有启动：%1").arg(message)
         }
     }
     Text {
