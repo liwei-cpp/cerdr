@@ -42,6 +42,9 @@ cerdr 是管理编程 agent 的桌面程序，界面由各个 mod 组成，layou
 - 文字要在底色上看得清，`hover` 和 `selected` 时也是。改了底色，就看一下 `text` 和 `detail` 要不要一起改。选中的那一项要一眼就能看出来。
 - 要克制：整套界面反复使用两三种手法，例如直角加细金边，比每个部件都不一样好看。用户整天看着它，不要很大的反差、很粗的边框和很高的行。
 - 列表中的一项会重复几十次，不要用图片和阴影。
+- 整个面板的底色不是部件，由主题决定，不在这里写：一般的面板是 `background`，左边的列表是 `sidebar`，终端是 `terminalBackground`，
+  带透明度时能看见后面 layout 的图片。用户要改底色时，告诉用户可以改，写在 layout 或者 cerdr 的 `settings.json` 的 `theme` 中，
+  例如 `"theme": { "terminalBackground": "#10172ac0" }`，最后两位越小越透明；你不要替用户改那两个文件。
 - 花纹边框用 `image` 和 `edges`：SVG 的 `width`、`height` 与 `viewBox` 相同，四角的花纹不超过 `edges`，四边是直线，中间留空。其中的颜色要写明，`currentColor` 不起作用。
 
 ### 图标
