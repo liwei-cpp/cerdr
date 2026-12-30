@@ -315,7 +315,7 @@ private slots:
             QTRY_VERIFY(v->hasActiveFocus());
             view_ = v;
             type("echo only-" + v->term().section('/', -1) + " 中文");
-            QTRY_VERIFY(shows("\nonly-" + v->term().section('/', -1) + " 中文"));
+            QTRY_VERIFY2(shows("\nonly-" + v->term().section('/', -1) + " 中文"), qPrintable(v->plainText()));
         }
         QVERIFY(!views[0]->plainText().contains("only-" + views[1]->term().section('/', -1) + ' '));
         QVERIFY(!views[1]->plainText().contains("only-" + views[0]->term().section('/', -1) + ' '));

@@ -125,6 +125,25 @@ void WindowTest::shot(const char* name) {
     if (!d.isEmpty()) win_->grabWindow().save(d + "/" + name + ".png");
 }
 
+// 不显示窗口、用显卡绘制并且电脑很忙时，偶尔整个窗口都截不到画面，得到的是显存里残留的内容，大部分是透明的。
+// 真正的画面没有透明的地方。重新建立窗口的画面以后再试
+void WindowTest::checkPicture() {
+    const auto real = [&] {
+        const QImage image = win_->grabWindow();
+        for (int y = 0; y < image.height(); y += 7)
+            for (int x = 0; x < image.width(); x += 7)
+                if (image.pixelColor(x, y).alpha() != 255) return false;
+        return !image.isNull();
+    };
+    for (int tries = 0; tries < 5 && !real(); ++tries) {
+        qWarning("截到的不是窗口的画面，重新建立");
+        win_->destroy();
+        win_->show();
+        win_->requestActivate();
+    }
+    QVERIFY2(real(), "截不到窗口的画面");
+}
+
 void WindowTest::openWindow(bool safe) {
     engine_ = std::make_unique<QQmlApplicationEngine>();
     engine_->setInitialProperties({{"safe", safe}, {"folder", QDir::currentPath()}, {"width", size_.width()}, {"height", size_.height()}});
@@ -132,6 +151,7 @@ void WindowTest::openWindow(bool safe) {
     QVERIFY(!engine_->rootObjects().isEmpty());
     win_ = qobject_cast<QQuickWindow*>(engine_->rootObjects().first());
     workspaces_ = CerdrApi::of(engine_.get())->workspaces();
+    checkPicture();
     win_->requestActivate();
     QTRY_VERIFY(item("newWorkspace") || findView());
     if (current().isEmpty()) {
@@ -147,6 +167,7 @@ void WindowTest::openWindowAt(const QString& id) {
     win_ = qobject_cast<QQuickWindow*>(engine_->rootObjects().value(0));
     QVERIFY(win_);
     workspaces_ = CerdrApi::of(engine_.get())->workspaces();
+    checkPicture();
     win_->requestActivate();
     QTRY_COMPARE(current(), id);
 }

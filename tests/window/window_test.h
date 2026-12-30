@@ -60,6 +60,7 @@ protected:
 
     // ---- 打开窗口 ----
     void openWindow(bool safe = false);
+    void checkPicture();
     void openWindowAt(const QString& id);  // 打开后显示的工作区里没有终端
 
     // ---- 终端 ----
