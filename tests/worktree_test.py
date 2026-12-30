@@ -293,7 +293,7 @@ def test_remove(new):
     r.git("commit", "-q", "-m", "more", cwd=one)
     r.git("reset", "-q", "--hard", "one", cwd=two)
     done = remove(one, two)
-    assert done["removed"] == [one, two] and done["note"] == "分支 two 有 1 个提交还没有合并，已经留下", done
+    assert done["removed"] == [one, two] and done["note"] == "worktree 已删除。分支 two 有 1 个提交还没有合并，所以保留了这个分支", done
     assert branches() == {"main", "old", "two"}
     # 不在分支上的提交，删除以后就找不到了
     r.git("worktree", "add", "-q", "--detach", "../loose", "main")

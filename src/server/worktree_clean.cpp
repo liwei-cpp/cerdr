@@ -220,8 +220,8 @@ std::string removeOne(const Tree& t, const std::vector<Tree>& all, const std::st
 
     if (t.branch.empty() || maker.branch != t.branch) return {};  // 只删除一起新建的分支
     if (const int commits = onlyIn(t.project, "refs/heads/" + t.branch, {t.branch}, others); commits > 0)
-        return "分支 " + t.branch + " 有 " + std::to_string(commits) + " 个提交还没有合并，已经留下";
-    if (const Result r = git(t.project, {"branch", "-D", t.branch}); r.code != 0) return "没有删除分支 " + t.branch + "：" + reason(r);
+        return "worktree 已删除。分支 " + t.branch + " 有 " + std::to_string(commits) + " 个提交还没有合并，所以保留了这个分支";
+    if (const Result r = git(t.project, {"branch", "-D", t.branch}); r.code != 0) return "worktree 已删除，但没有删除分支 " + t.branch + "：" + reason(r);
     return {};
 }
 
