@@ -261,6 +261,41 @@ private slots:
         QCOMPARE(waiting(), QStringList());
     }
 
+    // 显示终端的 mod 重新加载时，新的已经打开，旧的才离开。终端仍然显示在窗口里，输入、大小和颜色都继续更新
+    void reloadedTerminalMod() {
+        const auto install = [&](const char* mark) {
+            installMod("my-term", "\"area\": \"main\", \"provides\": [\"terminal.open\"], \"multiple\": true",
+                       QStringLiteral("Panel {\n  id: root\n  focusItem: view\n  background: view.background\n  Item { objectName: \"%1\" }\n"
+                                      "  TerminalView { id: view; objectName: \"terminal\"; anchors.fill: parent; term: root.input.term; filled: false }\n}\n").arg(mark));
+        };
+        const QString shell = current();
+        install("one");
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("my-term"));
+        run("stty -echo; while read x; do echo \"got $x $(stty size)\"; done");
+        const QString id = current();
+        QTRY_VERIFY(item("one") && findView());
+        type("first");
+        QTRY_VERIFY(shows("got first"));
+        install("two");
+        QTRY_VERIFY(item("two") && !item("one") && findView());
+        type("second");
+        QTRY_VERIFY(shows("got second"));
+        const auto columns = [&] { return view_->property("size").toMap()["cols"].toInt(); };
+        const int wide = columns();
+        openPanel({{"mod", "review"}, {"input", QJsonObject{{"repo", dir_.path()}}}});
+        QTRY_VERIFY(columns() < wide - 20);
+        QTest::qWait(150);  // 大小连续变化时，稍等再通知终端
+        type("third");
+        QTRY_VERIFY(shows("got third"));
+        QVERIFY2(shows(QString(" %1").arg(columns())), qPrintable(view_->plainText()));
+        write("settings.json", "{ \"theme\": { \"terminalBackground\": \"#10203080\" } }");
+        QTRY_COMPARE(view_->background().name(QColor::HexArgb), "#80102030");
+        write("settings.json", "{}");
+        workspaces_->closeNow(workspace(id));
+        QTRY_COMPARE(current(), shell);
+        uninstall("my-term");
+    }
+
     // mod 可以使用的按钮、输入框和弹出的框
     // 显示终端的 mod 与别的 mod 规则相同：用它报告的。从来没有写过 status 时，默认是其中终端的状态
     void statusOfTerminalMods() {

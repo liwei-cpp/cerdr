@@ -108,6 +108,13 @@ void Terminals::received(const QJsonObject& m) {
     }
 }
 
+bool Terminals::leave(const QString& address) {
+    const auto it = viewed_.find(address);
+    if (it == viewed_.end() || --*it > 0) return false;
+    viewed_.erase(it);
+    return true;
+}
+
 TerminalInfo* Terminals::find(const QString& address) const {
     for (QObject* o : items())
         if (auto* t = static_cast<TerminalInfo*>(o); t->address() == address) return t;

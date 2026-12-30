@@ -1,5 +1,6 @@
 // 所有终端及其中 agent 的状态。协议的 JSON 只在这里转换，不提供给 mod。
 #pragma once
+#include <QHash>
 #include <QJsonObject>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
@@ -111,6 +112,11 @@ public:
     void load();
     QVariantMap newSize() const { return newSize_; }
 
+    // 窗口里显示一个终端的界面打开和离开。后台按窗口计算谁在看，而换 mod 时新的已经打开，旧的才离开，
+    // 因此最后一个离开时 leave 才返回 true，这时才告诉后台
+    void enter(const QString& address) { ++viewed_[address]; }
+    bool leave(const QString& address);
+
     // 没有这个终端时返回空
     Q_INVOKABLE TerminalInfo* find(const QString& address) const;
 
@@ -128,4 +134,5 @@ private:
 
     ServerLink* link_;
     QVariantMap newSize_;
+    QHash<QString, int> viewed_;  // 正在显示的终端，各有几个界面
 };

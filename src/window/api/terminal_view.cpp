@@ -10,6 +10,7 @@
 #include <QStyleHints>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "common/protocol.h"
 #include "keys.h"
@@ -94,8 +95,9 @@ void TerminalView::componentComplete() {
     applyColors();
     link_ = api->link();
     connect(link_, &ServerLink::message, this, &TerminalView::onMessage);
+    terminals_ = api->terminals();
     connect(link_, &ServerLink::readyChanged, this, [this] {
-        attached_.clear();
+        leave();  // 连接断开时，后台已经知道
         attach();
     });
     // 能打开的可能变了
@@ -120,6 +122,7 @@ void TerminalView::attach() {
     if (!link_ || !link_->ready() || !isVisible() || term_.isEmpty() || cols_ <= 0 || attached_ == term_)
         return;
     attached_ = term_;
+    terminals_->enter(term_);
     QJsonObject p = QJsonObject::fromVariantMap(sizeParams());
     p["term"] = term_;
     p["focused"] = hasActiveFocus();
@@ -127,9 +130,13 @@ void TerminalView::attach() {
 }
 
 void TerminalView::detach() {
-    if (link_ && !attached_.isEmpty())
-        link_->request("term.detach", QJsonObject{{"term", attached_}}, nullptr);
-    attached_.clear();
+    const QString term = attached_;
+    if (leave()) link_->request("term.detach", QJsonObject{{"term", term}}, nullptr);
+}
+
+// 返回窗口里是不是没有别的界面显示这个终端了
+bool TerminalView::leave() {
+    return !attached_.isEmpty() && terminals_ && terminals_->leave(std::exchange(attached_, {}));
 }
 
 QVariantMap TerminalView::sizeParams() const {

@@ -97,6 +97,7 @@ private:
     void updateGrid();
     void attach();
     void detach();
+    bool leave();
     void restartBlink();
     void extendSelection(QPointF pos);
     QPoint cellAt(QPointF pos) const;
@@ -119,6 +120,7 @@ private:
     void pasteText(const QString& text);
 
     QPointer<ServerLink> link_;
+    QPointer<Terminals> terminals_;
     QPointer<Theme> theme_;
     QString term_, attached_;
     TerminalPainter painter_;
