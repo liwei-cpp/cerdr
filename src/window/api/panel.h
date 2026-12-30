@@ -21,6 +21,8 @@ class Panel : public QQuickItem {
     // mod.json 中 options 的每一项现在的值，由 mod、layout 和用户决定。创建时已经就绪，改变时不重新加载。
     // 类型是 path 的可以直接用作图片的 source，没有时为空
     Q_PROPERTY(QVariantMap options READ options NOTIFY optionsChanged)
+    // 正在做哪个功能，用户直接打开 mod 时为空。提供几个功能的 mod 用它区分，再次打开时可能变化
+    Q_PROPERTY(QString function READ function NOTIFY functionChanged)
     // 第几次被要求打开。再次打开时加一，即使 input 没有变化；重新打开窗口时不变。
     // 把处理过的记在 savedState 中，就能知道有没有还没处理的，例如窗口关着时 agent 要求打开的
     Q_PROPERTY(int requests READ requests NOTIFY requestsChanged)
@@ -69,6 +71,9 @@ public:
     // 读取工作区所在的机器上的一个文本文件（UTF-8，最多 5 MB），path 是绝对路径。结束后调用 done，参数中是 text、
     // version（内容的版本，保存时交回）、writable；不能读取时 error 是原因，code 是种类，例如 no_file、not_text、too_big
     Q_INVOKABLE void readFile(const QString& path, const QJSValue& done);
+    // 工作区所在的机器上的一个文件或目录的网址，用作图片的 source，或者交给 WebPage 中的网页。目录以 / 结尾，
+    // 其中的文件可以写相对的路径。这台机器上的文件现在不能显示时为空
+    Q_INVOKABLE QUrl fileUrl(const QString& path) const;
     // 保存，what 中是 path、text 和 version（读取或上次保存时得到的，新建时为空）。结束后调用 done，参数中是新的 version。
     // 内容已经不是那个版本时不写入，这时 code 是 changed；文件已经不在时是 gone
     Q_INVOKABLE void writeFile(const QVariantMap& what, const QJSValue& done);
@@ -90,6 +95,12 @@ public:
         if (v == input_) return;
         input_ = v;
         emit inputChanged();
+    }
+    QString function() const { return function_; }
+    void setFunction(const QString& f) {
+        if (f == function_) return;
+        function_ = f;
+        emit functionChanged();
     }
     int requests() const { return requests_; }
     void setRequests(int n) {
@@ -137,6 +148,7 @@ signals:
     void watchedFilesChanged();
     void inputChanged();
     void optionsChanged();
+    void functionChanged();
     void requestsChanged();
     void focusItemChanged();
     void titleChanged();
@@ -160,6 +172,7 @@ private:
     void ask(const QString& method, QJsonObject params, const QJSValue& done);
 
     QVariantMap input_, options_;
+    QString function_;
     int requests_ = 0;
     QPointer<WorkspaceInfo> workspace_;
     QPointer<PanelInfo> target_, info_;

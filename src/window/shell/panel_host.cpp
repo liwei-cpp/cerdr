@@ -60,7 +60,9 @@ void PanelHost::componentComplete() {
     });
     connect(info_, &PanelInfo::requestsChanged, this, [this] {
         const Watchdog::Turn turn(panel_);
-        if (panel_) panel_->setRequests(info_->requests());
+        if (!panel_) return;
+        panel_->setFunction(info_->function());
+        panel_->setRequests(info_->requests());
     });
     // 被中断的代码可能还没有完全退出，稍后再处理
     connect(api_->watchdog(), &Watchdog::stopped, this, &PanelHost::stopped, Qt::QueuedConnection);
@@ -258,6 +260,7 @@ QString PanelHost::load(const ModInfo& mod) {
         panel->setWorkspace(info_->workspace());
         panel->setInfo(info_);
         panel->setInput(info_->input());
+        panel->setFunction(info_->function());
         panel->setOptions(mod.options);
         panel->setSavedState(info_->state);
         panel->setCall(info_->call());

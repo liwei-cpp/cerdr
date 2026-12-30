@@ -7,6 +7,7 @@
 /.toolchain/
 /third_party/ghostty/
 /third_party/monaco/
+/third_party/web/
 
 # 仅供参考的 herdr 源码
 /herdr/

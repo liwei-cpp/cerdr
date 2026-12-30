@@ -1,0 +1,57 @@
+/* MarkdownView 的样子。颜色和字体是 WebPage 给出的主题 */
+.markdown {
+    max-width: 880px; margin: 0 auto; padding: 14px 24px 48px;
+    font: var(--fontSize)/1.7 var(--font); color: var(--text); overflow-wrap: break-word;
+}
+.markdown > :first-child { margin-top: 0; }
+.markdown h1, .markdown h2, .markdown h3, .markdown h4, .markdown h5, .markdown h6 {
+    margin: 1.5em 0 0.6em; line-height: 1.35; font-weight: 600; color: var(--textStrong);
+}
+.markdown h1 { font-size: 1.75em; }
+.markdown h2 { font-size: 1.4em; }
+.markdown h3 { font-size: 1.18em; }
+.markdown h4, .markdown h5, .markdown h6 { font-size: 1em; }
+.markdown h1, .markdown h2 { padding-bottom: 0.25em; border-bottom: 1px solid var(--border); }
+.markdown p, .markdown ul, .markdown ol, .markdown pre, .markdown table, .markdown blockquote { margin: 0.75em 0; }
+.markdown ul, .markdown ol { padding-left: 1.8em; }
+.markdown li > ul, .markdown li > ol { margin: 0.2em 0; }
+.markdown li + li { margin-top: 0.2em; }
+.markdown strong { font-weight: 600; color: var(--textStrong); }
+.markdown a { color: var(--accent); text-decoration: none; }
+.markdown a:hover { text-decoration: underline; }
+.markdown hr { height: 0; margin: 1.6em 0; border: 0; border-top: 1px solid var(--border); }
+.markdown blockquote { padding: 0.1em 1em; border-left: 3px solid var(--accent); color: var(--textDim); }
+.markdown img { max-width: 100%; vertical-align: middle; }
+.markdown .noImage { display: inline-block; padding: 0 0.4em; border: 1px dashed var(--border); border-radius: 4px; }
+.markdown span.noImage { color: var(--textDim); }
+
+.markdown li[data-task] { list-style: none; }
+.markdown li[data-task]::before {
+    content: ""; float: left; box-sizing: border-box; width: 1em; height: 1em; margin: 0.35em 0 0 -1.5em;
+    border: 1px solid var(--textDim); border-radius: 3px; font-size: 0.95em; line-height: 0.9; text-align: center;
+}
+.markdown li[data-task="done"]::before { content: "✓"; border-color: var(--accent); background: var(--accentBackground); color: var(--textStrong); }
+
+.markdown table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.markdown th, .markdown td { padding: 0.35em 0.8em; border: 1px solid var(--border); }
+.markdown th { font-weight: 600; background: var(--raised); color: var(--textStrong); }
+
+.markdown code, .markdown kbd { font-family: var(--terminalFont); font-size: 0.93em; }
+.markdown :not(pre) > code, .markdown kbd { padding: 0.12em 0.35em; border-radius: 4px; background: var(--raised); }
+.markdown pre { padding: 0.75em 1em; border: 1px solid var(--border); border-radius: 6px; background: var(--sidebar); overflow-x: auto; line-height: 1.5; }
+.markdown pre.diagram:has(> .diagramPicture) { border: 0; background: none; padding: 0; }
+.markdown .diagramPicture svg { display: block; margin: 0 auto; height: auto; }
+.markdown .diagramError { margin-top: 0.75em; white-space: pre-wrap; color: var(--error); font-family: var(--terminalFont); font-size: 0.93em; }
+
+/* 代码着色 */
+.markdown .hljs-comment, .markdown .hljs-quote, .markdown .hljs-meta { color: var(--textDim); }
+.markdown .hljs-keyword, .markdown .hljs-selector-tag, .markdown .hljs-tag, .markdown .hljs-name { color: var(--working); }
+.markdown .hljs-string, .markdown .hljs-regexp, .markdown .hljs-addition, .markdown .hljs-symbol { color: var(--done); }
+.markdown .hljs-number, .markdown .hljs-literal, .markdown .hljs-variable, .markdown .hljs-template-variable { color: var(--waiting); }
+.markdown .hljs-title, .markdown .hljs-section, .markdown .hljs-built_in, .markdown .hljs-attr, .markdown .hljs-attribute { color: var(--textNote); }
+.markdown .hljs-type, .markdown .hljs-class { color: var(--accent); }
+.markdown .hljs-deletion { color: var(--error); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { border-radius: 5px; background: var(--scrollbar); }
+::-webkit-scrollbar-corner { background: none; }

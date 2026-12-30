@@ -1,8 +1,8 @@
 import QtQuick
 import Cerdr
 
-// 编辑文本文件（text.edit）。每个工作区一个，几个文件排成标签页。网页（page.html）中是 VS Code 使用的编辑器
-// Monaco，只负责显示和修改；读写文件、标签页和提示都在这里。
+// 编辑文本文件（text.edit），预览 Markdown（file.preview）。每个工作区一个，几个文件排成标签页。网页（page.html）中是
+// VS Code 使用的编辑器 Monaco 和预览，只负责显示和修改；读写文件、标签页和提示都在这里。
 Panel {
     id: root
     objectName: "editor"
@@ -54,6 +54,8 @@ Panel {
             property string version      // 修改是从哪个版本开始的，保存时交回
             property var unsaved: null   // 没有保存的内容，没有修改时为 null
             property var at: null        // 光标和滚动的位置
+            readonly property bool markdown: /\.(md|markdown)$/i.test(path)  // 可以预览
+            property bool reading: false // 正在预览，而不是编辑
             property bool mine: true     // 用户自己打开的，不只是 agent 请用户改的
             property bool readOnly: false
             property bool dirty: unsaved !== null
@@ -70,25 +72,27 @@ Panel {
     function follow() {
         handled = requests
         saved = false
-        if (input.file) open(input.file, input.line || 0)
+        if (input.file) open(input.file, input.line || 0, root.function === "file.preview")
         Qt.callLater(remember)
     }
     function find(path) { return files.find(f => f.path === path) || null }
-    function open(path, line) {
+    function open(path, line, reading) {
         const asked = call, known = find(path)
         if (known) {
+            known.reading = reading && known.markdown
             if (asked === "") known.mine = true
             show(known, line)
             return refresh(known, line)
         }
         readFile(path, r => {
-            if (find(path)) return open(path, line)
+            if (find(path)) return open(path, line, reading)
             if (r.error !== "") {
                 if (asked !== "" && asked === call) return fail(r.error)
                 note = r.error
                 return
             }
             const file = fileType.createObject(root, { path, version: r.version, mine: asked === "", readOnly: !r.writable })
+            file.reading = reading && file.markdown
             files = files.concat(file)
             web.tell("open", path, r.text, null, file.readOnly, null)
             show(file, line)
@@ -100,8 +104,17 @@ Panel {
         compared = null
         current = file
         if (line > 0 && !web.ready) file.at = { line }  // 网页载入以后，打开时转到这里
-        web.tell("show", file.path, line || 0)
+        reveal(file, line || 0)
         Qt.callLater(remember)
+    }
+    // 在网页中显示。最后一项是文件所在目录的网址，用来找文档中的图片
+    function reveal(file, line) {
+        web.tell("show", file.path, line, file.reading, String(fileUrl(file.path.replace(/[^/]*$/, ""))))
+    }
+    function read(file, on) {
+        file.reading = on
+        show(file)
+        if (activeFocus) web.forceActiveFocus()
     }
     function step(by) {
         if (files.length > 1) show(files[(files.indexOf(current) + by + files.length) % files.length])
@@ -127,7 +140,7 @@ Panel {
             }
             file.readOnly = r.writable === false
             web.tell("open", file.path, r.text || "", file.unsaved, file.readOnly, file.at)
-            if (file === current) web.tell("show", file.path, 0)
+            if (file === current) reveal(file, 0)
         })
     }
     // 网页重新载入了，正在做的事不会有结果
@@ -152,7 +165,7 @@ Panel {
     function take(file, r, keep, line) {
         if (keep) return conflict(file, r.version, r.text)
         web.tell("replace", file.path, r.text, r.version, r.text === file.unsaved)
-        if (line > 0) web.tell("show", file.path, line)
+        if (line > 0) reveal(file, line)
     }
     function conflict(file, version, text) {
         file.trouble = "changed"
@@ -204,6 +217,7 @@ Panel {
     function compare(file) {
         readFile(file.path, r => {
             if (file !== current || file.trouble !== "changed" || r.error !== "") return
+            if (file.reading) read(file, false)  // 对比时可以修改
             compared = file
             conflict(file, r.version, r.text)
             if (activeFocus) web.forceActiveFocus()
@@ -252,14 +266,13 @@ Panel {
     function remember() {
         savedState = {
             handled, saved, current: current ? current.path : "",
-            files: files.map(f => ({ path: f.path, version: f.version, unsaved: f.unsaved, at: f.at, mine: f.mine }))
+            files: files.map(f => ({ path: f.path, version: f.version, unsaved: f.unsaved, at: f.at, reading: f.reading, mine: f.mine }))
         }
     }
 
     // 网页中的部分告诉这里发生了什么，见 page.js
     QtObject {
         id: backend
-        function look() { return root.look }
         function dirtyChanged(path, on) {
             const file = root.find(path)
             if (!file) return
@@ -272,9 +285,9 @@ Panel {
             if (file && file.dirty) file.unsaved = text
             Qt.callLater(root.remember)
         }
-        function placeChanged(path, line, column, top) {
+        function placeChanged(path, line, column, top, read) {  // read 小于 0 表示不在预览
             const file = root.find(path)
-            if (file) file.at = { line, column, top }
+            if (file) file.at = read < 0 ? { line, column, top } : { line, column, top, read }
             Qt.callLater(root.remember)
         }
         function mixed(path) {
@@ -308,45 +321,41 @@ Panel {
             file.then = null
             then()
         }
+        // 点击了预览中的链接
+        function follow(url, path, line) {
+            if (url !== "") Cerdr.trigger("click.url", { url })
+            else Cerdr.trigger("click.path", { path, line })
+        }
+        function cannotRead(path) {
+            const file = root.find(path)
+            if (file) file.reading = false
+            root.note = qsTr("没有下载预览需要的库，因此不能预览。运行 scripts/setup.sh 以后重新构建")
+        }
         function closeFile() { if (root.current) root.closeFile(root.current) }
         function step(by) { root.step(by) }
         function find() { Cerdr.call("file.open", root.workspace ? { folder: root.workspace.folder } : {}) }
-    }
-
-    readonly property string font: '"' + Cerdr.theme.terminalFont + '", monospace'
-    readonly property real fontSize: measure.fontInfo.pixelSize
-    // 网页中使用的样式，见 page.js
-    readonly property string look: {
-        const t = Cerdr.theme, color = c => String(Qt.rgba(c.r, c.g, c.b, 1))  // 总是不透明，否则代码看不清
-        return JSON.stringify({
-            font: font, size: fontSize, dark: t.dark,
-            colors: {
-                "editor.background": color(t.background), "editor.foreground": color(t.text),
-                "editorGutter.background": color(t.background), "editorWidget.background": color(t.popup),
-                "editorWidget.border": color(t.border), "menu.background": color(t.popup), "focusBorder": color(t.accent)
-            }
-        })
-    }
-    onLookChanged: web.tell("style", look)
-    Text {  // 把“点”换算成像素
-        id: measure
-        visible: false
-        font { family: Cerdr.theme.terminalFont; pointSize: Cerdr.theme.terminalFontSize }
     }
 
     // ---- 界面 ----
     Tabs {
         id: tabs
         objectName: "editorTabs"
-        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 6 }
+        anchors { left: parent.left; right: modes.left; top: parent.top; leftMargin: 6; rightMargin: 6 }
         files: root.files
         current: root.current
         onChosen: file => root.show(file)
         onClosed: file => root.closeFile(file)
     }
+    Modes {
+        id: modes
+        objectName: "editorModes"
+        anchors { right: parent.right; top: parent.top; rightMargin: 6 }
+        file: root.current
+        onChosen: reading => root.read(root.current, reading)
+    }
     Notice {
         id: notice
-        anchors { left: parent.left; right: parent.right; top: tabs.bottom }
+        anchors { left: parent.left; right: parent.right; top: tabs.visible ? tabs.bottom : modes.bottom }
         readonly property var file: root.current
         readonly property string trouble: file ? file.trouble : ""
         readonly property var ok: ({ text: qsTr("知道了"), action: () => {

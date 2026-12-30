@@ -8,6 +8,9 @@ import Cerdr
 //
 // 网页中的脚本用 qwebchannel.js 连接，得到两个对象：host 是 mod 提供的；cerdr 有 ready()（准备好了，
 // 之后 tell 才会执行）和 failed(说明)。
+//
+// 主题的颜色和字体是网页中的 CSS 变量，名称与 Cerdr.theme 相同，例如 var(--text)，另有界面的字体 --font；
+// --dark 是 1 或 0。换主题时它们随之变化，脚本需要知道时用 window 的 cerdrstyle 事件。
 FocusScope {
     id: root
 
@@ -28,6 +31,26 @@ FocusScope {
         const code = "page." + what + "(" + values.map(v => JSON.stringify(v)).join(",") + ")"
         if (ready) view.runJavaScript(code)
         else own.waiting.push(code)
+    }
+
+    // 网页中的 :root 规则
+    readonly property string style: {
+        const t = Cerdr.theme, all = [`--dark: ${t.dark ? 1 : 0}`,
+            `--font: ${JSON.stringify(Qt.application.font.family)}, sans-serif`, `--fontSize: ${t.fontSize}px`,
+            `--terminalFont: ${JSON.stringify(t.terminalFont)}, monospace`, `--terminalFontSize: ${measure.fontInfo.pixelSize}px`]
+        for (const name in t) {
+            const c = t[name]
+            if (c.r === undefined) continue
+            const hex = String(c)  // 有透明度时 Qt 写成 #aarrggbb，网页中是 #rrggbbaa
+            all.push(`--${name}: ${hex.length === 9 ? "#" + hex.slice(3) + hex.slice(1, 3) : hex}`)
+        }
+        return ":root { " + all.join("; ") + " }"
+    }
+    onStyleChanged: if (view) view.runJavaScript(`cerdrStyle.replaceSync(${JSON.stringify(style)}); dispatchEvent(new Event("cerdrstyle"))`)
+    Text {  // 把“点”换算成像素
+        id: measure
+        visible: false
+        font { family: Cerdr.theme.terminalFont; pointSize: Cerdr.theme.terminalFontSize }
     }
 
     Component.onCompleted: own.look()
@@ -84,6 +107,12 @@ FocusScope {
             }
             Component.onCompleted: {
                 channel.registerObjects(root.host ? { cerdr: door, host: root.host } : { cerdr: door })
+                // 在网页自己的内容之前，因此一开始就是主题的颜色
+                userScripts.collection = [{
+                    name: "cerdr", injectionPoint: WebEngineScript.DocumentCreation, worldId: WebEngineScript.MainWorld,
+                    sourceCode: `window.cerdrStyle = new CSSStyleSheet(); cerdrStyle.replaceSync(${JSON.stringify(root.style)});
+                                 document.adoptedStyleSheets = [cerdrStyle];`
+                }]
                 url = root.page
             }
             // 拖进来的文件和其中的链接不能代替这个网页，网址交给 cerdr 打开

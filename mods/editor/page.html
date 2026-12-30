@@ -1,19 +1,28 @@
 <!DOCTYPE html>
-<!-- 在 Qt WebEngine 中显示 Monaco。只用本机的文件，不联网 -->
+<!-- 在 Qt WebEngine 中显示 Monaco 和 Markdown 的预览。只用本机的文件，不联网；预览的文档中不能有自己的脚本 -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="connect-src file: data: blob:; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src file: qrc: data: blob: 'unsafe-inline'; script-src file: qrc: blob:; form-action 'none'">
+<link rel="stylesheet" href="../../web/markdown.css">
 <style>
   html, body, #editor, #comparison { margin: 0; width: 100%; height: 100%; overflow: hidden; }
   #comparison { position: absolute; top: 0; left: 0; }
   #comparison[hidden] { display: none; }
+  #reader { position: absolute; inset: 0; overflow: auto; outline: none; }
+  #reader[hidden] { display: none; }
 </style>
 </head>
 <body>
 <div id="editor"></div>
 <div id="comparison" hidden></div>
+<div id="reader" tabindex="-1" hidden></div>
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<!-- 要在 loader.js 之前，否则它们会当成 Monaco 的模块。没有下载时没有预览 -->
+<script src="../../web/lib/markdown-it.min.js"></script>
+<script src="../../web/lib/purify.min.js"></script>
+<script src="../../web/lib/highlight.min.js"></script>
+<script src="../../web/markdown.js"></script>
 <!-- 语言包要在 loader.js 之前作为普通脚本载入。写在 require 的配置里时不会启动，也不报错 -->
 <script src="monaco/vs/nls/lang/zh-cn.js"></script>
 <script src="monaco/vs/loader.js"></script>

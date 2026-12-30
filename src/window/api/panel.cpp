@@ -55,6 +55,11 @@ void Panel::writeFile(const QVariantMap& what, const QJSValue& done) {
     ask("file.write", QJsonObject::fromVariantMap(what), done);
 }
 
+QUrl Panel::fileUrl(const QString& path) const {
+    const QString machine = workspace_ ? workspace_->machine() : QString();
+    return machine.isEmpty() || machine == "local" ? QUrl::fromLocalFile(path) : QUrl();
+}
+
 void Panel::setWatchedFiles(const QStringList& paths) {
     if (paths == watchedFiles()) return;
     if (!watch_) {

@@ -1,0 +1,11 @@
+{
+  "id": "file.preview",
+  "version": 1,
+  "title": "预览文档",
+  "description": "打开一个 Markdown 文档供用户阅读，包括表格、图片和 mermaid 流程图。只查看，不修改文件，也没有结果。",
+  "agent": true,
+  "input": {
+    "file": { "type": "path", "required": true },
+    "line": { "type": "int", "description": "转到源文件的这一行所在的一段" }
+  }
+}

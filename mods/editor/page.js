@@ -1,12 +1,14 @@
-// 网页中的部分：只管 Monaco。读写文件、标签页和提示由 Main.qml 负责，它调用 page 中的函数；
+// 网页中的部分：只管 Monaco 和 Markdown 的预览。读写文件、标签页和提示由 Main.qml 负责，它调用 page 中的函数；
 // 这里发生的事通过 host 告诉它。
 "use strict";
 
-let editor = null, look = null;
+let editor = null;
 let host = null, cerdr = null;  // Main.qml 中的 host，和 WebPage 的
 let comparison = null;  // 正在对比时：{ path, editor, original：别处的内容 }
+let preview = null;     // 显示预览的 MarkdownView，第一次预览时建立
+let reading = null;     // 正在预览的文件
 // 路径 → { model：内容，saved：保存时的编号，at：从哪里开始显示，view：离开时的样子，readOnly，
-//         reported：告诉过 Main.qml 有没有修改，replacing：正在换成磁盘上的内容，timer }
+//         readAt：预览时最上面是第几行，reported：告诉过 Main.qml 有没有修改，replacing：正在换成磁盘上的内容，timer }
 const files = new Map();
 
 // 没有对应的语言时，借用相近的来着色
@@ -14,12 +16,12 @@ const similar = { qml: "javascript", jsonc: "json", zsh: "shell", bash: "shell",
 
 const page = {
     // 打开一个文件，还不显示。text 是磁盘上的内容，unsaved 是还没有保存的内容，没有时为 null；
-    // at 是以前的位置 { line, column, top }，没有时为 null
+    // at 是以前的位置 { line, column, top, read }，没有时为 null
     open(path, text, unsaved, readOnly, at) {
         files.get(path)?.model.dispose();
         const uri = monaco.Uri.file(path);
         const model = monaco.editor.createModel(text, similar[path.split(".").pop().toLowerCase()], uri);
-        const file = { model, saved: model.getAlternativeVersionId(), view: null, at, readOnly, reported: false, timer: 0 };
+        const file = { path, model, saved: model.getAlternativeVersionId(), view: null, at, readOnly, reported: false, timer: 0 };
         files.set(path, file);
         // 作为一次修改，因此撤销后回到磁盘上的内容
         if (unsaved !== null) replace(model, unsaved);
@@ -28,11 +30,13 @@ const page = {
         // 有的文件混用几种换行符，Monaco 只能用一种
         if (!sameEnds(text)) host.mixed(path);
     },
-    // 显示一个已经打开的文件，line 大于 0 时转到这一行，否则保持原来的位置
-    show(path, line) {
+    // 显示一个已经打开的文件，line 大于 0 时转到这一行，否则保持原来的位置。read 表示预览，
+    // base 是文件所在目录的网址，用来找其中的图片
+    show(path, line, read, base) {
         const file = files.get(path);
         if (!file) return;
         page.endCompare();
+        endReading();
         if (editor.getModel() !== file.model) {
             keepView();
             editor.setModel(file.model);
@@ -42,15 +46,15 @@ const page = {
         editor.updateOptions({ readOnly: file.readOnly });
         const at = line > 0 ? { line } : file.at;
         file.at = null;
-        if (!at) return;
-        const last = Math.min(at.line, file.model.getLineCount());
-        editor.setPosition({ lineNumber: last, column: at.column || file.model.getLineFirstNonWhitespaceColumn(last) || 1 });
-        if (at.top !== undefined) editor.setScrollTop(at.top);
-        else editor.revealLineInCenter(last);
+        if (at) goTo(file, at);
+        if (read) startReading(file, base, line > 0 ? 0 : at?.read ?? file.readAt ?? topLine(), line);
+        else if (file.readAt !== undefined) keepReadingPlace(file, line > 0);
+        reportPlace();
     },
     close(path) {
         const file = files.get(path);
         if (!file) return;
+        if (reading === file) endReading();
         clearTimeout(file.timer);
         files.delete(path);
         file.model.dispose();
@@ -73,7 +77,7 @@ const page = {
         if (!file) return;
         if (!force && isDirty(file)) return host.conflict(path, version);
         file.replacing = true;
-        const back = file.model === editor.getModel() && !comparison ? holdView(editor) : null;
+        const back = reading === file ? holdReading() : file.model === editor.getModel() && !comparison ? holdView(editor) : null;
         replace(file.model, text);
         back?.();
         file.replacing = false;
@@ -110,13 +114,70 @@ const page = {
         if (at) editor.revealPositionInCenterIfOutsideViewport(at);
         if (document.hasFocus()) editor.focus();
     },
-    // given 是 Main.qml 中的 look
-    style(given) {
-        look = JSON.parse(given);
-        applyColors();
-        for (const shown of [editor, comparison?.editor]) shown?.updateOptions({ fontFamily: look.font, fontSize: look.size });
-    },
 };
+
+function goTo(file, at) {
+    const last = Math.min(at.line, file.model.getLineCount());
+    editor.setPosition({ lineNumber: last, column: at.column || file.model.getLineFirstNonWhitespaceColumn(last) || 1 });
+    if (at.top !== undefined) editor.setScrollTop(at.top);
+    else editor.revealLineInCenter(last);
+}
+
+// ---- 预览 ----
+// 编辑器留在下面，因此切换回来时撤销的内容还在
+
+// 编辑器最上面显示的是第几行，可以是小数。没有滚动过时是 0
+function topLine() {
+    const y = editor.getScrollTop(), first = editor.getVisibleRanges()[0]?.startLineNumber ?? 1;
+    return y <= 0 ? 0 : first + (y - editor.getTopForLineNumber(first)) / editor.getOption(monaco.editor.EditorOption.lineHeight);
+}
+
+// top 是最上面显示的行；line 大于 0 时改为转到这一行，留出上面的几行
+function startReading(file, base, top, line) {
+    const place = document.getElementById("reader");
+    if (!MarkdownView.available()) return host.cannotRead(file.path);
+    preview ??= new MarkdownView(place, link => host.follow(link.url ?? "", link.path ?? "", link.line ?? 0));
+    reading = file;
+    file.base = base;
+    place.hidden = false;
+    document.getElementById("editor").style.visibility = "hidden";
+    showReading();
+    if (line > 0) preview.scrollTo(line, place.clientHeight / 5);
+    else preview.scrollTo(top);
+    if (document.hasFocus()) place.focus();
+}
+function showReading() { preview.show(reading.model.getValue(), reading.path.replace(/\/[^/]*$/, ""), reading.base); }
+
+function endReading() {
+    if (!reading) return;
+    reading.readAt = preview.topLine();
+    reading = null;
+    document.getElementById("reader").hidden = true;
+    document.getElementById("editor").style.visibility = "";
+    if (document.hasFocus()) editor.focus();
+}
+
+// 预览过，现在编辑：停在同一处，光标也在看得见的地方。moved 表示已经转到了指定的行
+function keepReadingPlace(file, moved) {
+    const line = Math.min(file.readAt, file.model.getLineCount()), whole = Math.max(1, Math.floor(line));
+    file.readAt = undefined;
+    if (moved) return;
+    editor.setScrollTop(line <= 0 ? 0 : editor.getTopForLineNumber(whole) + (line - whole) * editor.getOption(monaco.editor.EditorOption.lineHeight));
+    const seen = editor.getVisibleRanges()[0], at = editor.getPosition().lineNumber;
+    if (seen && (at < seen.startLineNumber || at > seen.endLineNumber)) editor.setPosition({ lineNumber: Math.ceil(line) || 1, column: 1 });
+}
+
+// 与 holdView 相同，用于预览
+function holdReading() {
+    const { model } = reading, top = preview.topLine(), line = Math.min(Math.max(1, Math.floor(top)), model.getLineCount());
+    const [mark] = model.deltaDecorations([], [{ range: new monaco.Range(line, 1, line, 1), options: { stickiness: 1 } }]);
+    return () => {
+        const now = model.getDecorationRange(mark)?.startLineNumber ?? line;
+        model.deltaDecorations([mark], []);
+        showReading();
+        preview.scrollTo(top <= 0 ? 0 : now + top - line);
+    };
+}
 
 function sameEnds(text) {
     const all = text.match(/\r\n|\r|\n/g) ?? [];
@@ -245,20 +306,39 @@ function reportPlace() {
     moved = setTimeout(() => {
         for (const [path, file] of files) {
             const at = file.model === editor.getModel() && editor.getPosition();
-            if (at) host.placeChanged(path, at.lineNumber, at.column, editor.getScrollTop());
+            if (at) host.placeChanged(path, at.lineNumber, at.column, editor.getScrollTop(), reading === file ? preview.topLine() : -1);
         }
     }, 300);
 }
 
-// 普通的编辑器和对比时相同的
-// 已经在用时，重新定义以后立即生效
-function applyColors() {
-    monaco.editor.defineTheme("cerdr", { base: look.dark ? "vs-dark" : "vs", inherit: true, rules: [], colors: look.colors });
+// cerdr 的主题，见 WebPage
+function look() {
+    const all = getComputedStyle(document.documentElement), value = name => all.getPropertyValue("--" + name).trim();
+    return { font: value("terminalFont"), size: parseFloat(value("terminalFontSize")), dark: value("dark") === "1",
+             color: name => value(name).slice(0, 7) };  // 不要透明度，否则代码看不清
 }
 
+// 已经在用时，重新定义以后立即生效
+function applyColors() {
+    const { dark, color } = look();
+    monaco.editor.defineTheme("cerdr", { base: dark ? "vs-dark" : "vs", inherit: true, rules: [], colors: {
+        "editor.background": color("background"), "editor.foreground": color("text"),
+        "editorGutter.background": color("background"), "editorWidget.background": color("popup"),
+        "editorWidget.border": color("border"), "menu.background": color("popup"), "focusBorder": color("accent"),
+    } });
+}
+
+function restyle() {
+    applyColors();
+    const { font, size } = look();
+    for (const shown of [editor, comparison?.editor]) shown?.updateOptions({ fontFamily: font, fontSize: size });
+}
+
+// 普通的编辑器和对比时相同的
 function options() {
+    const { font, size } = look();
     return {
-        theme: "cerdr", fontFamily: look.font, fontSize: look.size,
+        theme: "cerdr", fontFamily: font, fontSize: size,
         automaticLayout: true, fixedOverflowWidgets: true, scrollBeyondLastLine: false, minimap: { enabled: false },
         readOnlyMessage: { value: "这个文件不能写入" },
         unicodeHighlight: { ambiguousCharacters: false },  // 中文的标点不是可疑字符
@@ -284,17 +364,23 @@ function start() {
     editor = monaco.editor.create(document.getElementById("editor"), { ...options(), model: null });
     // 对比时也有效，因此不只登记在一个编辑器上
     const { KeyMod: mod, KeyCode: key } = monaco;
-    const keys = [[key.KeyS, () => host.saveCurrent()], [key.KeyW, () => host.closeFile()],
-                  [key.KeyP, () => host.find()],
-                  [key.PageDown, () => host.step(1)], [key.PageUp, () => host.step(-1)]];
-    keys.forEach(([code, run], i) => {
-        monaco.editor.registerCommand("cerdr." + i, run);
-        monaco.editor.addKeybindingRule({ keybinding: mod.CtrlCmd | code, command: "cerdr." + i });
+    const keys = { KeyS: () => host.saveCurrent(), KeyW: () => host.closeFile(), KeyP: () => host.find(),
+                   PageDown: () => host.step(1), PageUp: () => host.step(-1) };
+    for (const [name, run] of Object.entries(keys)) {
+        monaco.editor.registerCommand("cerdr." + name, run);
+        monaco.editor.addKeybindingRule({ keybinding: mod.CtrlCmd | key[name], command: "cerdr." + name });
+    }
+    document.addEventListener("keydown", e => {  // 预览时 Monaco 收不到
+        if (!reading || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !keys[e.code]) return;
+        e.preventDefault();
+        keys[e.code]();
     });
     editor.onDidChangeCursorPosition(reportPlace);
     editor.onDidScrollChange(reportPlace);
+    document.getElementById("reader").addEventListener("scroll", reportPlace);
+    window.addEventListener("cerdrstyle", restyle);
     // 面板得到焦点时，由编辑器接收输入
-    window.addEventListener("focus", () => (comparison ? comparison.editor.getModifiedEditor() : editor).focus());
+    window.addEventListener("focus", () => (reading ? preview.place : comparison ? comparison.editor.getModifiedEditor() : editor).focus());
     if (document.hasFocus()) editor.focus();
 }
 
@@ -302,9 +388,8 @@ new QWebChannel(qt.webChannelTransport, channel => {
     ({ host, cerdr } = channel.objects);
     window.addEventListener("error", e => cerdr.failed(e.message));
     require.config({ paths: { vs: new URL("monaco/vs", location.href).href } });
-    require(["vs/editor/editor.main"], () => host.look(given => {
-        look = JSON.parse(given);
+    require(["vs/editor/editor.main"], () => {
         start();
         cerdr.ready();
-    }), e => cerdr.failed(String(e?.message ?? e)));
+    }, e => cerdr.failed(String(e?.message ?? e)));
 });

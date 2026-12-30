@@ -37,6 +37,7 @@ std::string render(const std::string& titles, const std::string& list) {
    不需要关心由哪个 mod 提供，这由用户决定。
 2. 运行 `cerdr call <功能> --<输入> <值> --wait`。第一行输出是调用编号，用户完成后输出 JSON 格式的结果。
    用户可能很久以后才处理，因此要在后台运行这条命令（`run_in_background`），结束时你会得到通知，不要反复检查。
+   没有结果的功能只是展示给用户，不加 `--wait`，运行以后不用等。
 3. 查看结果中的 `status`：
    - `completed`：用户已经完成，按 `output` 中的意见继续工作。其中没有意见时，表示用户没有异议。
    - `cancelled`：用户关闭了面板，没有给出意见。不要重复打开，在对话中询问用户。
@@ -107,7 +108,7 @@ std::vector<AgentGuide::Function> AgentGuide::functions() const {
         std::string example = "cerdr call " + id;
         for (const auto& [name, input] : f["input"].items())
             if (flag(input, "required")) example += " --" + name + " <" + text(input, "type") + ">";
-        out.push_back({id, text(f, "title"), text(f, "description"), providers[0]->title, example + " --wait"});
+        out.push_back({id, text(f, "title"), text(f, "description"), providers[0]->title, example + (f.contains("output") ? " --wait" : "")});
     }
     return out;
 }

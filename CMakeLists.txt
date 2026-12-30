@@ -44,7 +44,7 @@ target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV
 set(bundled ${CMAKE_BINARY_DIR}/share/cerdr)
 file(GLOB_RECURSE bundled_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/mods/* ${CMAKE_SOURCE_DIR}/functions/*
   ${CMAKE_SOURCE_DIR}/layouts/* ${CMAKE_SOURCE_DIR}/themes/* ${CMAKE_SOURCE_DIR}/integrations/*
-  ${CMAKE_SOURCE_DIR}/sounds/* ${CMAKE_SOURCE_DIR}/guides/* ${CMAKE_SOURCE_DIR}/triggers.json ${CMAKE_SOURCE_DIR}/controls.json)
+  ${CMAKE_SOURCE_DIR}/sounds/* ${CMAKE_SOURCE_DIR}/guides/* ${CMAKE_SOURCE_DIR}/web/* ${CMAKE_SOURCE_DIR}/triggers.json ${CMAKE_SOURCE_DIR}/controls.json)
 # 自带的编辑器使用 Monaco，由 scripts/setup.sh 下载。没有下载时不带这个 mod
 set(monaco ${CMAKE_SOURCE_DIR}/third_party/monaco)
 if(EXISTS ${monaco}/version)
@@ -54,10 +54,21 @@ else()
   message(STATUS "没有 Monaco，因此不包括编辑器。运行 scripts/setup.sh 下载")
   set(with_monaco rm -rf ${bundled}.new/mods/editor)
 endif()
+# 预览 Markdown 的库，同样由 scripts/setup.sh 下载。没有时编辑器不能预览
+set(web_libraries ${CMAKE_SOURCE_DIR}/third_party/web)
+if(EXISTS ${web_libraries}/version)
+  set(with_web copy_directory ${web_libraries} ${bundled}.new/web/lib)
+  list(APPEND bundled_files ${web_libraries}/version)
+else()
+  message(STATUS "没有预览 Markdown 的库，因此编辑器不能预览。运行 scripts/setup.sh 下载")
+  set(with_web true)
+endif()
 add_custom_command(OUTPUT ${bundled}/.copied
   COMMAND ${CMAKE_COMMAND} -E rm -rf ${bundled}.new
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/mods ${bundled}.new/mods
   COMMAND ${CMAKE_COMMAND} -E ${with_monaco}
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/web ${bundled}.new/web
+  COMMAND ${CMAKE_COMMAND} -E ${with_web}
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/functions ${bundled}.new/functions
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/layouts ${bundled}.new/layouts
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/themes ${bundled}.new/themes

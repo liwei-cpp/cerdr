@@ -178,6 +178,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `dirty` | 现在关闭会丢失内容时设为 `true`，用户关闭或换用别的 mod 之前会先确认。没有内容会丢失时应为 `false`，否则每次关闭都要多回答一次 |
 | `dirtyReason` | 会丢失什么，显示在确认的对话框里，例如“有 2 条意见还没有提交”。不写时显示通用的文字 |
 | `status` | 正在做什么，显示在列表和标签上，例如 `status: ({ state: "working", text: "正在测试", progress: 40 })`。`state` 是 `idle`、`working`、`blocked`（等用户处理）、`done`（用户看到以后自动变为 `idle`）、`error`、`interrupted`、`notice` 或 `ended`；需要用户处理的使工作区排到列表最上面。`kind`、`text`、`progress`（0 到 100）和 `since` 可以不写。显示终端的 mod 写 `status: terminal ? terminal.status : ({})`；从来没有写过 `status` 时，默认是面板中的终端（`input.term`）的状态，没有终端时为空。窗口关闭后 mod 不运行，也就没有状态 |
+| `function` | 正在做哪个功能，例如 `"file.preview"`；用户直接打开 mod 时为空。提供几个功能的 mod 用它区分，写作 `root.function`。再次打开时可能变化，这时在 `onRequestsChanged` 中读取，它已经是新的 |
 | `requests` | 第几次被要求打开。再次打开时加一，即使 `input` 没有变化，因此要在每次打开时做些什么的，写在 `onRequestsChanged` 中。重新打开窗口时不变：把处理过的记在 `savedState` 中，就能知道有没有还没处理的，例如窗口关着时 agent 要求打开的 |
 | `keepOpen` | 设为 `true` 时，`complete()`、`fail()` 或者取消调用以后面板留着。面板里还有别的内容时使用，例如用户自己打开的文件 |
 | `savedState` | 可以保存为 JSON 的状态，重新打开窗口或 mod 更新后交还。修改时要整个重新赋值，例如 `savedState = { text: "…" }`。用户换用别的 mod 再换回来时也会交还；不会收到别的 mod 保存的内容 |
@@ -187,6 +188,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `fail(原因)` | 无法完成，把原因告诉等待的一方。没有人在等时不起作用 |
 | `exec({ argv, cwd, timeout }, r => …)` | 在工作区所在的机器上运行命令。`cwd` 默认为工作区的目录，`timeout` 默认 30000 毫秒。结束后 `r` 中有 `code`、`out`、`err`、`truncated`（输出超过 4 MB）；没有运行成功时 `r.error` 是原因。面板关闭后不再回调 |
 | `readFile(path, r => …)` | 读取工作区所在的机器上的文本文件，`path` 是绝对路径。`r` 中有 `text`、`version`（内容的版本，保存时交回）和 `writable`。不能读取时 `r.error` 是原因，`r.code` 是种类：`no_file`（没有）、`not_text`（不是 UTF-8 的文字）、`too_big`（超过 5 MB）或 `failed` |
+| `fileUrl(path)` | 工作区所在的机器上的一个文件的网址，用作 `Image` 的 `source`，或者交给 `WebPage` 中的网页。目录以 `/` 结尾，其中的文件可以写相对的路径。不要自己拼 `file://`，否则以后在远程机器上不能用；现在不能显示时为空 |
 | `writeFile({ path, text, version }, r => …)` | 保存。`version` 是读取或上次保存时得到的，新建文件时不写。成功后 `r.version` 是新的版本。这期间别人改过时不写入，`r.code` 是 `changed`，文件已经不在时是 `gone`：先告诉用户，要覆盖时重新读取，再用得到的版本保存 |
 | `watchedFiles` | 要留意的文件（绝对路径的数组，不限于文本文件）。面板看得见时，其中的文件有变化就发出信号 `fileChanged(path)`，最多晚一秒；看不见时不查看，再看见时补上。刚开始留意时每个文件也通知一次。收到后重新读取，再比较 `version`：可能是自己保存的，也可能已经改回来了 |
 | `restart()` | 重新运行面板中已结束的终端 |
@@ -452,7 +454,8 @@ new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); ce
 - `clipboard`：为 `true` 时网页中的脚本可以读写剪贴板。
 - 只显示这一个网页，拖进来的文件和链接不能代替它；在新窗口打开的网址（`target="_blank"`）交给触发规则 `click.url`。
 - `view`：其中 Qt 的 `WebEngineView`，还没有启动时为空。
-- 颜色要由 mod 用 `tell` 交给它，主题变化时再交一次。
+- 主题是网页中的 CSS 变量，名称与 `Cerdr.theme` 相同，从一开始就有，换主题时随之变化：`color: var(--text)`、`font: var(--fontSize) var(--font)`、`var(--terminalFont)`、`var(--terminalFontSize)`；`--dark` 是 1 或 0。颜色写作 `#rrggbb` 或 `#rrggbbaa`。脚本需要知道换了主题时，用 `window` 的 `cerdrstyle` 事件。
+- 只写了一部分内容的网页，没有画到的地方是 `background` 的颜色，总是不透明。
 
 ## 标题栏
 

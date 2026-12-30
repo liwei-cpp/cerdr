@@ -1,10 +1,12 @@
 // 自带的代码编辑器：打开、修改、保存，几个文件的标签页，文件在别处改过，没有保存的内容，agent 请用户修改。
 // 网页中的内容用 ask 执行 JS 取得，用户的操作用鼠标和键盘。
 #include <QClipboard>
+#include <QDesktopServices>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QQmlContext>
 #include <QQmlExpression>
+#include <csignal>
 
 #include "window_test.h"
 
@@ -24,6 +26,7 @@ class EditorTest : public WindowTest {
     Q_OBJECT
     QString folder_;
     bool silent_ = false;  // 网页上一次没有应答
+    QUrl opened_;          // 最近一次交给浏览器的网址
 
     QQuickItem* editor() const { return item("editor"); }
     QString title() const { return editor() ? editor()->property("title").toString() : "没有编辑器"; }
@@ -95,6 +98,28 @@ class EditorTest : public WindowTest {
     }
     void save() { QTest::keyClick(win_, Qt::Key_S, Qt::ControlModifier); }
 
+    // ---- 预览 ----
+    bool reading() { return ask("!document.getElementById('reader').hidden").toString() == "true"; }
+    int count(const QString& what) { return ask("document.querySelectorAll('#reader " + what + "').length").toInt(); }
+    QString words(const QString& what) { return ask("document.querySelector('#reader " + what + "')?.textContent ?? '没有'").toString().trimmed(); }
+    // 用鼠标点击预览中的一处
+    void clickIn(const QString& what) {
+        const QVariantList at = ask("(() => { const r = document.querySelector('#reader " + what +
+                                    "').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()").toList();
+        QCOMPARE(at.size(), 2);
+        QTest::mouseClick(win_, Qt::LeftButton, Qt::NoModifier,
+                          item("editorPage")->mapToScene({at[0].toDouble(), at[1].toDouble()}).toPoint());
+    }
+    // 源文件的这一行现在离预览的上边多少像素
+    int offset(int line) {
+        return ask(QStringLiteral("(() => { const n = document.querySelector('#reader [data-line=\"%1\"]');"
+                                  "return n ? n.getBoundingClientRect().top - document.getElementById('reader').getBoundingClientRect().top : -9999 })()")
+                       .arg(line)).toInt();
+    }
+
+public slots:
+    void openedUrl(const QUrl& url) { opened_ = url; }
+
 private slots:
     void init() {
         folder_ = QFileInfo(dir_.path()).canonicalFilePath() + "/files-" + QTest::currentTestFunction();
@@ -106,6 +131,240 @@ private slots:
         if (!editor()) return;
         QMetaObject::invokeMethod(editor(), "close");
         QTRY_VERIFY(!editor());
+    }
+
+    // 点击 .md 时显示排好的文档。其中的脚本不运行，网上的图片不下载
+    void previewMarkdown() {
+        QImage picture(80, 40, QImage::Format_RGB32);
+        picture.fill(QColor("#e53935"));
+        QVERIFY(QDir().mkpath(path("docs/images")) && picture.save(path("docs/images/红 1.png")));
+        put("docs/b.md", "# 另一个\n");
+        put("docs/a.md",
+            "---\nname: 示例\n---\n# 标题 One\n\n正文有 **重点**、`code` 和 [别的文档](b.md)，还有 [网址](https://example.com/x)、[跳转](#标题-one)。README.md\n\n"
+            "| 名称 | 数量 |\n|---|--:|\n| 苹果 | 3 |\n\n- [ ] 没做\n- [x] 做完\n\n> 引用一句\n\n"
+            "```cpp\nint main() { return 42; }  // 注释\n```\n\n"
+            "```mermaid\nflowchart LR\n  A[开始] --> B{成功?}\n  B -->|是| C[结束]\n  B -->|否| A\n```\n\n"
+            "```mermaid\nflowchart LR\n  A[ --> \n```\n\n"
+            "![红色](<images/红 1.png>) ![没有](none.png) ![徽章](https://example.com/badge.svg)\n\n"
+            "<script>window.hacked = 1</script><img src=x onerror=\"window.hacked = 2\"><b id=\"editor\" style=\"position:fixed\" onclick=\"window.hacked=3\">粗</b>\n");
+        type("cd " + folder_ + " && clear && echo docs/a.md");
+        QTRY_VERIFY(view_->plainText().startsWith("docs/a.md"));
+        clickLink(3, 0);
+        QTRY_VERIFY_WITH_TIMEOUT(reading(), 10000);
+        QTRY_COMPARE(title(), "docs/a.md");
+        QCOMPARE(words("h1"), "标题 One");
+        QCOMPARE(words("pre"), "name: 示例");
+        QCOMPARE(words("strong"), "重点");
+        QCOMPARE(count("table td"), 2);
+        QVERIFY(ask("getComputedStyle(document.querySelectorAll('#reader td')[1]).textAlign").toString().endsWith("right"));
+        QCOMPARE(count("li[data-task=todo]"), 1);
+        QCOMPARE(count("li[data-task=done]"), 1);
+        QCOMPARE(words("li[data-task=done]"), "做完");
+        QVERIFY(count("code .hljs-comment") > 0);
+        QCOMPARE(count("p:first-of-type a"), 3);  // README.md 不是网址
+        // 流程图画好了，写错的那个说明原因
+        QTRY_COMPARE_WITH_TIMEOUT(count(".diagramPicture svg"), 1, 10000);
+        QTRY_COMPARE(count(".diagramError"), 1);
+        QVERIFY(words(".diagramPicture").contains("开始"));
+        // 本机的图片显示，其余的说明
+        QTRY_COMPARE(ask("document.querySelector('#reader img[alt=\"红色\"]').naturalWidth").toInt(), 80);
+        QTRY_COMPARE(count("span.noImage"), 2);
+        QCOMPARE(words("a.noImage"), "图片：徽章");
+        QCOMPARE(ask("String(window.hacked)").toString(), "undefined");
+        QCOMPARE(count(":is(script, [onerror], [onclick], [style*=fixed], #editor)"), 0);
+        QTest::qWait(300);
+        shot("preview");
+        ask("document.getElementById('reader').scrollTop = 1e6; 1");
+        QTest::qWait(300);
+        shot("preview-end");
+        QCOMPARE(content("docs/b.md"), "# 另一个\n");
+    }
+
+    // 在编辑和预览之间切换：没保存的修改也能预览，停在同一处；别处改过文件时预览跟着变
+    void switchPreview() {
+        QByteArray text;
+        for (int i = 1; i <= 120; ++i) text += "第 " + QByteArray::number(i) + " 段\n\n";  // 第 n 段在第 2n-1 行
+        put("a.md", text);
+        put("b.cpp", "int x;\n");
+        open("a.md", 101);
+        QTRY_COMPARE_WITH_TIMEOUT(line(), 101, 10000);
+        QVERIFY(!reading());
+        QVERIFY(item("editorModes")->isVisible());
+        const int top = ask("editor.getVisibleRanges()[0].startLineNumber").toInt();
+        QVERIFY(top > 60 && top < 101);
+        click("editorMode-1");
+        QTRY_VERIFY(reading());
+        QTRY_VERIFY2(qAbs(offset(top | 1)) < 60, qPrintable(QString::number(offset(top | 1))));
+        // 键盘可以滚动，也可以保存
+        const int before = ask("document.getElementById('reader').scrollTop").toInt();
+        QTest::keyClick(win_, Qt::Key_PageDown);
+        QTRY_VERIFY(ask("document.getElementById('reader').scrollTop").toInt() > before + 100);
+        QTest::qWait(300);
+        const int seen = ask("Math.ceil(preview.topLine())").toInt();
+        click("editorMode-0");
+        QTRY_VERIFY(!reading());
+        QTRY_VERIFY(qAbs(ask("editor.getVisibleRanges()[0].startLineNumber").toInt() - seen) <= 2);
+        QVERIFY(line() >= seen - 2);  // 光标在看得见的地方
+        // 没有保存的也能预览
+        write("# New ");
+        QTRY_VERIFY(title().startsWith("●"));
+        click("editorMode-1");
+        QTRY_COMPARE(words("h1"), "New 第 1 段");
+        save();
+        QTRY_COMPARE(content("a.md"), "# New " + text);
+        QTRY_VERIFY(!title().startsWith("●"));
+
+        // 在别处改过：停在原来的地方，没有变的部分不重画
+        ask("preview.scrollTo(151); document.querySelector('#reader [data-line=\"151\"]').mark = 1; 1");
+        QTRY_VERIFY(qAbs(offset(151)) < 3);
+        QTest::qWait(400);
+        put("a.md", "# Other\n\n多了一段\n\n" + text + "最后\n");
+        QTRY_COMPARE_WITH_TIMEOUT(words("h1"), "Other", 5000);
+        QVERIFY2(qAbs(offset(155)) < 3, qPrintable(QString::number(offset(155))));
+        QCOMPARE(ask("document.querySelector('#reader [data-line=\"155\"]').mark").toInt(), 1);
+        QCOMPARE(words("p:last-of-type"), "最后");
+
+        // 其它文件没有预览。切换标签页以后还在原来的地方
+        open("b.cpp");
+        QTRY_COMPARE(shown(), "int x;\n");
+        QVERIFY(!reading());
+        QVERIFY(!item("editorModes")->isVisible());
+        QTest::keyClick(win_, Qt::Key_PageDown, Qt::ControlModifier);
+        QTRY_VERIFY(reading());
+        QTRY_VERIFY(qAbs(offset(155)) < 3);
+        QVERIFY(item("editorModes")->isVisible());
+        QTest::keyClick(win_, Qt::Key_PageDown, Qt::ControlModifier);  // 预览时也可以用
+        QTRY_VERIFY(!reading());
+    }
+
+    // 预览中的链接：别的文档、代码的某一行、网址和文档里的标题
+    void previewLinks() {
+        QByteArray more;
+        for (int i = 0; i < 80; ++i) more += "一段\n\n";
+        put("说明/a b.md", "[文档](../c.md) [代码](../src/x.cpp#L3) [网址](https://example.com/?q=1&r=2) [下面](#2-结尾-ok) [没有](no.md)\n\n" +
+                               more + "## 2. 结尾 (OK)\n\n" + more);
+        put("c.md", "# C\n");
+        put("src/x.cpp", "1\n2\n3\n4\n");
+        CerdrApi::of(engine_.get())->call("file.preview", {{"file", path("说明/a b.md")}});
+        QTRY_COMPARE_WITH_TIMEOUT(words("a"), "文档", 10000);
+        QTest::qWait(200);
+        clickIn("a:nth-of-type(4)");
+        QTRY_VERIFY(ask("document.getElementById('reader').scrollTop").toInt() > 1000);
+        QTRY_COMPARE(offset(163), 8);
+        ask("document.getElementById('reader').scrollTop = 0; 1");
+        QTest::qWait(200);
+        QDesktopServices::setUrlHandler("https", this, "openedUrl");
+        clickIn("a:nth-of-type(3)");
+        QTRY_COMPARE(opened_, QUrl("https://example.com/?q=1&r=2"));
+        clickIn("a:nth-of-type(5)");
+        QTRY_VERIFY(notice().contains("no.md"));
+        click("editorChoice-0");
+        QTRY_COMPARE(notice(), "");
+        QTest::qWait(200);
+        clickIn("a:nth-of-type(2)");
+        QTRY_COMPARE(line(), 3);
+        QVERIFY(!reading());
+        QCOMPARE(tabs().size(), 2);
+        click("editorTab-a b.md");
+        QTRY_VERIFY(reading());
+        QTest::qWait(200);
+        clickIn("a:nth-of-type(1)");
+        QTRY_COMPARE(words("h1"), "C");
+        QCOMPARE(tabs().size(), 3);
+        // 请用户修改时是编辑
+        open("c.md");
+        QTRY_VERIFY(!reading());
+        QCOMPARE(tabs().size(), 3);
+    }
+
+    // agent 请用户看文档，不等结果；已经在编辑时换成预览，没保存的修改还在。没有下载预览的库时仍然可以编辑
+    void previewForAgent() {
+        put("a.md", "# A\n");
+        open("a.md");
+        QTRY_COMPARE_WITH_TIMEOUT(shown(), "# A\n", 10000);
+        write("x");
+        resume();
+        type("cd " + folder_ + " && clear && \"$CERDR_CLI\" call file.preview --file a.md && echo done-$?");
+        QTRY_VERIFY2(view_->plainText().contains("done-0"), qPrintable(view_->plainText()));
+        QTRY_VERIFY(reading());
+        QCOMPARE(words("p"), "x# A");
+        QCOMPARE(editor()->property("call").toString(), "");
+        QVERIFY(editor()->property("dirty").toBool());
+        click("editorMode-0");
+        QTRY_VERIFY(!reading());
+        ask("window.markdownit = undefined; 1");
+        click("editorMode-1");
+        QTRY_VERIFY2(notice().contains("setup.sh"), qPrintable(notice()));
+        QVERIFY(!reading());
+        write("y");
+        QCOMPARE(shown(), "yx# A\n");
+        save();
+        QTRY_COMPARE(content("a.md"), "yx# A\n");
+    }
+
+    // 查看任何一个文档的样子和速度：CERDR_TEST_DOCUMENT=<文件> CERDR_SHOTS=<目录>，CERDR_TEST_LINE 转到某一行
+    void otherDocument() {
+        const QString file = qEnvironmentVariable("CERDR_TEST_DOCUMENT");
+        if (file.isEmpty()) QSKIP("没有指定 CERDR_TEST_DOCUMENT");
+        const QString theme = qEnvironmentVariable("CERDR_TEST_THEME", "dark");
+        WindowTest::write("settings.json", "{ \"theme\": \"" + theme + "\" }");
+        CerdrApi::of(engine_.get())->call("file.preview", {{"file", file}, {"line", qEnvironmentVariableIntValue("CERDR_TEST_LINE")}});
+        QTRY_VERIFY_WITH_TIMEOUT(reading(), 10000);
+        QTest::keyClick(win_, Qt::Key_M, kCtrlShift);
+        QTest::qWait(1500);
+        shot("document");
+        qInfo().noquote() << ask("(() => { const text = reading.model.getValue(), show = t => preview.show(t, '/', 'file:///');"
+            "const time = run => { const at = performance.now(); run(); document.body.offsetHeight; return Math.round(performance.now() - at) + ' 毫秒' };"
+            "const again = time(() => show(text)), added = time(() => show('多一段\\n\\n' + text)); preview.body.replaceChildren();"
+            "return text.length + ' 字，第一次 ' + time(() => show(text)) + '，没有变 ' + again + '，多一段 ' + added + '，找位置 ' + time(() => preview.topLine()) })()").toString();
+        WindowTest::write("settings.json", "{}");
+    }
+
+    // 预览中的文档，网页重新载入或者窗口重新打开以后，仍然是预览，在原来的地方；换主题时颜色跟着变
+    void previewComesBack() {
+        QByteArray text = "```mermaid\nflowchart LR\n  A --> B\n```\n\n";
+        for (int i = 1; i <= 120; ++i) text += "第 " + QByteArray::number(i) + " 段\n\n";
+        put("a.md", text);
+        CerdrApi::of(engine_.get())->call("file.preview", {{"file", path("a.md")}, {"line", 102}});
+        QTRY_VERIFY_WITH_TIMEOUT(reading(), 10000);
+        QTRY_VERIFY(offset(102) > 20 && offset(102) < 300);  // 上面留出几行
+        QTRY_COMPARE_WITH_TIMEOUT(count(".diagramPicture svg"), 1, 10000);
+        QTRY_VERIFY(offset(102) > 20 && offset(102) < 300);  // 流程图画好以后仍在原来的地方
+        const int at = offset(102);
+        QTest::qWait(500);
+        ::kill(item("editorPage")->property("view").value<QQuickItem*>()->property("renderProcessPid").toInt(), SIGKILL);
+        QTest::qWait(500);
+        QTRY_VERIFY_WITH_TIMEOUT(reading(), 10000);
+        QTRY_VERIFY2(qAbs(offset(102) - at) < 4, qPrintable(QString("%1 %2").arg(at).arg(offset(102))));
+        QTRY_COMPARE_WITH_TIMEOUT(count(".diagramPicture svg"), 1, 10000);
+        QTRY_VERIFY(qAbs(offset(102) - at) < 4);
+
+        // 换主题：文字、流程图和下面的编辑器
+        const auto color = [&](const QString& of) { return ask("getComputedStyle(" + of + ").color").toString(); };
+        const QString text1 = color("preview.body"), drawn = ask("document.querySelector('.diagramPicture').innerHTML").toString();
+        WindowTest::write("settings.json", R"({ "theme": "light" })");
+        QTRY_VERIFY(color("preview.body") != text1);
+        QTRY_VERIFY(count(".diagramPicture svg") == 1 && ask("document.querySelector('.diagramPicture').innerHTML").toString() != drawn);
+        QTest::qWait(300);
+        shot("preview-light");
+        click("editorMode-0");
+        QTRY_VERIFY(!reading());
+        QTest::qWait(300);
+        shot("editor-light");
+        QCOMPARE(ask("getComputedStyle(document.querySelector('.monaco-editor')).backgroundColor").toString(),
+                 [](QColor c) { return QString("rgb(%1, %2, %3)").arg(c.red()).arg(c.green()).arg(c.blue()); }(CerdrApi::of(engine_.get())->theme()->background()));
+        WindowTest::write("settings.json", "{}");
+        click("editorMode-1");
+        QTRY_VERIFY(reading());
+        QTRY_VERIFY2(qAbs(offset(102) - at) < 30, qPrintable(QString("%1 %2").arg(at).arg(offset(102))));
+        const int now = offset(102);
+        QTest::qWait(700);
+
+        engine_.reset();
+        openWindow();
+        QTRY_VERIFY(editor());
+        QTRY_VERIFY_WITH_TIMEOUT(reading(), 10000);
+        QTRY_VERIFY2(qAbs(offset(102) - now) < 4, qPrintable(QString("%1 %2").arg(now).arg(offset(102))));
     }
 
     // 按住 Ctrl 点击终端里的文件名，转到那一行；修改以后按 Ctrl+S 保存
@@ -353,7 +612,7 @@ private slots:
         WindowTest::write("settings.json", "{ \"theme\": { \"base\": \"light\", \"background\": \"#fdf6e3\", \"text\": \"#433422\", \"terminalFontSize\": 15 } }");
         QTRY_COMPARE(ask(back).toString(), "rgb(253, 246, 227)");
         QTRY_COMPARE(ask(text).toString(), "rgb(67, 52, 34)");
-        QTRY_COMPARE(ask("editor.getOption(monaco.editor.EditorOption.fontSize)").toDouble(), editor()->property("fontSize").toDouble());
+        QTRY_COMPARE(ask("editor.getOption(monaco.editor.EditorOption.fontSize)").toDouble(), ask("parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--terminalFontSize'))").toDouble());
         QCOMPARE(shown(), "one\ntwo\n");
         WindowTest::write("settings.json", "{}");
         QTRY_COMPARE(ask(back).toString(), "rgb(30, 30, 30)");

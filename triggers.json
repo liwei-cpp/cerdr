@@ -20,5 +20,6 @@
   { "on": "button", "call": "terminal.open", "input": { "cwd": "$pane.cwd" } },
   { "on": "button", "call": "diff.view", "input": { "repo": "$pane.repo" } },
   { "on": "click.url", "call": "url.open", "input": { "url": "$url" } },
+  { "on": "click.path", "match": "*.md", "call": "file.preview", "input": { "file": "$path", "line": "$line" } },
   { "on": "click.path", "call": "text.edit", "input": { "file": "$path", "line": "$line" } }
 ]

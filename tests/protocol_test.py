@@ -947,7 +947,7 @@ def test_triggers(_):
             {"on": "key:x", "call": "mod.menu"}, {"on": "key:ctrl+oops", "call": "mod.menu"}, {"on": "key:f5"}])
         r = settled(c, lambda e: rule(e, "key:ctrl+shift+y") and rule(e, "key:ctrl+shift+t") == ["mod.menu"])
         assert rule(r, "key:ctrl+shift+n") == ["workspace.new"] and rule(r, "key:ctrl+shift+w") == [], r["triggers"]
-        assert rule(r, "click.path") == ["mine", "view", "text.edit"], r["triggers"]
+        assert rule(r, "click.path") == ["mine", "view", "file.preview", "text.edit"], r["triggers"]
         assert rule(r, "click.folder") == ["view"], "自带的规则没有这一项"
         text = "\n".join(r["problems"])
         for part in ("ctrl+shift+n 已经用于", "ctrl+shift+c 已经用于", "第 4 条：快捷键 x 需要", "第 5 条：不认识", "第 6 条：缺少 call"):
@@ -1551,7 +1551,7 @@ def test_agent_guide(_):
 
         def titles(g):
             # 自带的编辑器不一定有
-            return {f["id"]: f["approved"] for f in g["functions"] if f["id"] != "text.edit"}
+            return {f["id"]: f["approved"] for f in g["functions"] if f["id"] not in ("text.edit", "file.preview")}
 
         def guide(check, what):
             soon(what, lambda: check(c.req("guide.get")))
@@ -1573,7 +1573,8 @@ def test_agent_guide(_):
         assert not g["ask"] and g["installed"] and not g["edited"], g
         text = read()
         assert text.startswith("---\nname: cerdr\ndescription: \"") and "审阅代码改动（`diff.view`）" in text, text
-        assert "cerdr call diff.view --repo <path> --wait" in text and "review" not in text, "不提到具体的 mod"
+        assert "cerdr call diff.view --repo <path> --wait" in text and "review" not in text.replace("file.preview", ""), "不提到具体的 mod"
+        assert not EDITOR or "`cerdr call file.preview --file <path>`" in text, "没有结果的功能不用等"
         description = json.loads(text.split("\n")[2].removeprefix("description: "))
         assert "审阅代码改动" in description and len(description) < 1536
         assert sorted(os.listdir(claude)) == ["settings.json", "skills"] and os.listdir(claude + "/skills/cerdr") == ["SKILL.md"]
