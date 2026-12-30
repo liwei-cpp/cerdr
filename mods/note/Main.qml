@@ -17,6 +17,7 @@ Panel {
     property bool saving: false
     property string trouble: ""    // changed（在别处改过）或 failed
     property string message: ""
+    property string note: ""       // 与保存无关的说明，例如图片不能粘贴
 
     readonly property string path: folder ? folder + "/note.md" : ""
     readonly property bool empty: box.text.trim() === ""
@@ -157,10 +158,29 @@ Panel {
     function draw(line) {
         if (reading) web.tell("show", box.text, folder, String(fileUrl(folder + "/")), line)
     }
-    function apply(change) {
-        box.select(change.from, change.to)
-        box.cursorSelection.text = change.put  // 撤销时算一步
+    // 剪贴板里是图片时存在笔记旁边，插入一行；不是图片时返回 false
+    function paste() {
+        const at = path
+        return pasteImage(folder + "/images", r => {
+            note = r.error
+            if (r.error !== "" || at !== path) return
+            const put = r.paths.map(p => `![图片](images/${p.split("/").pop()})`).join("\n")
+            swap({ from: box.selectionStart, to: box.selectionEnd, put, select: [put.length, put.length] })
+            if (editing) return
+            save()  // 期间已经回到预览
+            draw(-1)
+        })
+    }
+    // 撤销时单独算一步。只插入时会与刚输入的字合在一起，因此连同前一个字一起换掉
+    function swap(change) {
+        const text = box.text, before = text[change.from - 1]
+        const from = change.from - (change.from < change.to || !before || before === "\n" ? 0 : /[\udc00-\udfff]/.test(before) ? 2 : 1)
+        box.select(from, change.to)
+        box.cursorSelection.text = text.slice(from, change.from) + change.put
         box.select(change.from + change.select[0], change.from + change.select[1])
+    }
+    function apply(change) {
+        swap(change)
         box.forceActiveFocus()
     }
 
@@ -225,11 +245,11 @@ Panel {
     NoticeBar {
         id: notice
         anchors { left: parent.left; right: parent.right; top: tools.bottom }
-        text: root.trouble === "changed" ? qsTr("笔记在别处改过了，你的修改还没有保存。") : root.trouble === "failed" ? root.message : ""
+        text: root.trouble === "changed" ? qsTr("笔记在别处改过了，你的修改还没有保存。") : root.trouble === "failed" ? root.message : root.note
         choices: root.trouble === "changed" ? [
             { text: qsTr("使用别处的"), action: () => root.settle(false) },
             { text: qsTr("用我的覆盖"), action: () => root.settle(true) }
-        ] : [{ text: qsTr("知道了"), action: () => root.trouble = "" }]
+        ] : [{ text: qsTr("知道了"), action: () => root.trouble = root.note = "" }]
     }
     WebPage {
         id: web
@@ -267,7 +287,11 @@ Panel {
             font { family: Cerdr.theme.terminalFont; pointSize: Cerdr.theme.terminalFontSize }
             onTextChanged: if (root.editing) delay.restart()
             onCursorRectangleChanged: if (root.editing) scroll.follow(cursorRectangle)
-            Keys.onEscapePressed: root.read()
+            Keys.onPressed: e => {
+                if (e.key === Qt.Key_Escape) root.read()
+                else if (!e.matches(StandardKey.Paste) || !root.paste()) return
+                e.accepted = true
+            }
         }
     }
     Rectangle {  // 现在在哪一部分

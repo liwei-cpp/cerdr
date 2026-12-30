@@ -1,11 +1,29 @@
 #include "window_test.h"
 
+#include <QClipboard>
 #include <QDirIterator>
 #include <QInputMethodEvent>
+#include <QMimeData>
 #include <QQmlContext>
 #include <QQmlExpression>
 #include <algorithm>
 #include <cmath>
+
+void copyImage(const QImage& image, const QString& text) {
+    auto* data = new QMimeData;
+    data->setImageData(image);
+    if (!text.isEmpty()) data->setText(text);
+    QGuiApplication::clipboard()->setMimeData(data);
+}
+
+void copyFiles(const QStringList& files) {
+    auto* data = new QMimeData;
+    QList<QUrl> urls;
+    for (const QString& file : files) urls << QUrl::fromLocalFile(file);
+    data->setUrls(urls);
+    data->setText(files.join('\n'));
+    QGuiApplication::clipboard()->setMimeData(data);
+}
 
 QStringList WindowTest::idsOf(const QList<WorkspaceInfo*>& list) {
     QStringList out;
@@ -195,6 +213,13 @@ void WindowTest::openWindowAt(const QString& id) {
     checkPicture();
     win_->requestActivate();
     QTRY_COMPARE(current(), id);
+}
+
+QString WindowTest::focused() const {
+    QStringList path;
+    for (const QQuickItem* i = win_->activeFocusItem(); i; i = i->parentItem())
+        path << QString::fromLatin1(i->metaObject()->className()) + (i->objectName().isEmpty() ? "" : ":" + i->objectName());
+    return QStringLiteral("窗口%1，键盘在 %2").arg(win_->isActive() ? "在使用" : "没有在使用", path.mid(0, 6).join(" < "));
 }
 
 bool WindowTest::findView() {

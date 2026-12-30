@@ -79,6 +79,7 @@
 | `file.write` | `path`、`text`、`version`（读取时得到的，新建时为空）、`machine` | `version`。现在的内容不是这个版本时不写入，返回错误 `changed`；文件已经不在时是 `gone` |
 | `file.remove` | `path`、`version`（没有这个文件时为空）、`machine` | 内容还是这个版本时删除，错误与 `file.write` 相同。在 `mod.folder` 中时，因此空了的目录一起删除，别处的不动 |
 | `mod.folder` | `mod`、`folder`（工作区的目录）、`machine` | `folder`：这个 mod 在这个 worktree 中存放自己文件的目录，可能还不存在。不在 git 仓库中时，每个目录一个 |
+| `image.save` | `folder`（绝对路径，没有时建立）、`images`：每项有 `type`（扩展名，小写），以及 `data`（内容，base64）或者 `from`（要复制的文件的绝对路径）、`machine` | `paths`：存成的文件，与 `images` 次序相同。文件名是现在的时间，例如 `20261230-101530.png`，已经有同名的加编号，不覆盖。有一个不能保存时全部不留下，错误是 `failed` |
 | `file.kinds` | `paths`（绝对路径的数组）、`machine` | `kinds`：依次说明每个路径是 `file`、`folder`，还是空（不存在，或者是管道等别的东西）。符号链接看它指向的 |
 | `file.stamps` | `paths`（绝对路径的数组）、`machine` | `stamps`：每个文件一段文字，文件有变化时随之变化，不存在时为空。只看时间、大小和编号，不读取内容。窗口每秒查看一次正在显示的文件 |
 | `call.start` | `function`、`input`、`with`（指定 mod）、`term`（发起的终端）、`folder`（没有任何工作区时使用） | `call`：调用编号 |

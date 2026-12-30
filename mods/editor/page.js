@@ -51,6 +51,15 @@ const page = {
         else if (file.readAt !== undefined) keepReadingPlace(file, line > 0);
         reportPlace();
     },
+    // 在光标处插入，例如粘贴的图片。期间换到了别的文件时，插入到原来的地方
+    insert(path, text) {
+        const file = files.get(path), shown = shownEditor();
+        if (!file) return;
+        if (shown.getModel() !== file.model) return void file.model.pushEditOperations([], [{ range: file.pasteAt, text }], () => null);
+        shown.pushUndoStop();
+        shown.executeEdits("cerdr", [{ range: shown.getSelection(), text, forceMoveMarkers: true }]);
+        shown.pushUndoStop();
+    },
     close(path) {
         const file = files.get(path);
         if (!file) return;
@@ -115,6 +124,19 @@ const page = {
         if (document.hasFocus()) editor.focus();
     },
 };
+
+// 用户正在用的编辑器，对比时是右边的
+function shownEditor() { return comparison?.editor.getModifiedEditor() ?? editor; }
+
+// 剪贴板里是图片时，不由 Monaco 粘贴。host.image 说明现在能不能粘贴图片
+function pasteImage(e) {
+    const shown = shownEditor(), file = [...files.values()].find(f => f.model === shown.getModel());
+    if (reading || !file || !host.image || !shown.hasTextFocus()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    file.pasteAt = shown.getSelection();
+    host.pasteImage(file.path);
+}
 
 function goTo(file, at) {
     const last = Math.min(at.line, file.model.getLineCount());
@@ -375,12 +397,13 @@ function start() {
         e.preventDefault();
         keys[e.code]();
     });
+    document.addEventListener("paste", pasteImage, true);  // 在 Monaco 之前
     editor.onDidChangeCursorPosition(reportPlace);
     editor.onDidScrollChange(reportPlace);
     document.getElementById("reader").addEventListener("scroll", reportPlace);
     window.addEventListener("cerdrstyle", restyle);
     // 面板得到焦点时，由编辑器接收输入
-    window.addEventListener("focus", () => (reading ? preview.place : comparison ? comparison.editor.getModifiedEditor() : editor).focus());
+    window.addEventListener("focus", () => (reading ? preview.place : shownEditor()).focus());
     if (document.hasFocus()) editor.focus();
 }
 

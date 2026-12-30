@@ -193,6 +193,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `writeFile({ path, text, version }, r => …)` | 保存。`version` 是读取或上次保存时得到的，新建文件时不写。成功后 `r.version` 是新的版本。这期间别人改过时不写入，`r.code` 是 `changed`，文件已经不在时是 `gone`：先告诉用户，要覆盖时重新读取，再用得到的版本保存 |
 | `removeFile({ path, version }, r => …)` | 删除，其余与 `writeFile` 相同。本来就没有这个文件时不写 `version`，也算成功。在 `ownFolder` 中时，因此空了的目录一起删除 |
 | `ownFolder(r => …)` | 这个 mod 存放自己的文件的目录 `r.folder`，在 cerdr 的数据目录里，不在用户的项目里面，例如自带的笔记。每个 worktree 一个（不在 git 仓库中的，每个目录一个），卸载 mod 或者删除 worktree 以后还在。它可能还不存在，`writeFile` 会建立。`workspace.folder` 变化时，例如用户在终端里进入了别的目录，要重新取得 |
+| `pasteImage(folder, r => …)` | 剪贴板里是图片时存到 `folder` 中，没有这个目录时建立，返回 `true`；`r.paths` 是存成的文件，文件名按时间取，不覆盖。不是图片时什么也不做，返回 `false`，这时照常粘贴文字。截图、网页上的图片和文件管理器里复制的图片文件都可以，复制的文件可能有几个，原来的不动。`Cerdr.clipboardImage` 说明剪贴板里现在是不是图片 |
 | `leaving()` | 信号：就要关闭，或者窗口就要退出。可以最后保存一次，但收不到结果。平时就自动保存的 mod 使用它，不用询问用户；会丢失内容、要先询问的用 `dirty` |
 | `watchedFiles` | 要留意的文件（绝对路径的数组，不限于文本文件）。面板看得见时，其中的文件有变化就发出信号 `fileChanged(path)`，最多晚一秒；看不见时不查看，再看见时补上。刚开始留意时每个文件也通知一次。收到后重新读取，再比较 `version`：可能是自己保存的，也可能已经改回来了 |
 | `restart()` | 重新运行面板中已结束的终端 |
@@ -220,6 +221,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.trigger(on, 值)` | 按触发规则处理一次点击：`("click.path", { path, line })`（文件）、`("click.folder", { path })`（目录）或 `("click.url", { url })` |
 | `Cerdr.notify(文字)` | 在窗口底部显示提示 |
 | `Cerdr.compare(原来的文字, 现在的文字)` | 按行比较，结果与 `git diff` 中 `@@` 开头的各段格式相同，相同时为空 |
+| `Cerdr.clipboardImage` | 剪贴板里是不是图片，是图片时粘贴应当用面板的 `pasteImage` |
 | `Cerdr.shortPath(路径)` | 用来显示的路径，用户目录写成 `~` |
 | `Cerdr.theme` | 现在的主题。颜色 `background`、`canvas`（面板后面的）、`sidebar`、`popup`（菜单等盖在别的内容上面的，不透明）、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`icon`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`addedBackground`、`removedBackground`、`scrollbar`，终端的 `terminalBackground`、`terminalText`、`terminalSelection`；`dark`（背景是深色的，需要自己选择颜色时使用）；`terminalFont`、`terminalFontSize`（点）；`fontSize`、`smallFontSize`（像素）；`gap`、`radius`（面板之间的距离和圆角，像素，由 cerdr 处理，mod 通常不需要）。用户随时可能换主题，写成绑定就会跟着变化 |
 | `Cerdr.settings` | 用户的 `settings.json`，见下文 |

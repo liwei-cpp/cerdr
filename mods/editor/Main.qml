@@ -275,6 +275,7 @@ Panel {
     // 网页中的部分告诉这里发生了什么，见 page.js
     QtObject {
         id: backend
+        readonly property bool image: Cerdr.clipboardImage && root.current !== null && root.current.markdown && !root.current.readOnly
         function dirtyChanged(path, on) {
             const file = root.find(path)
             if (!file) return
@@ -322,6 +323,13 @@ Panel {
             if (!then) return
             file.then = null
             then()
+        }
+        // 存在文档旁边的 images 目录里，插入的是相对的路径
+        function pasteImage(path) {
+            root.pasteImage(path.replace(/[^/]*$/, "images"), r => {
+                if (r.error !== "") root.note = r.error
+                else web.tell("insert", path, r.paths.map(p => `![图片](images/${p.split("/").pop()})`).join("\n"))
+            })
         }
         // 点击了预览中的链接
         function follow(url, path, line) {

@@ -1,7 +1,9 @@
 #include "cerdr_api.h"
 
+#include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
+#include <QGuiApplication>
 #include <QQmlEngine>
 #include <QRegularExpression>
 
@@ -19,6 +21,7 @@ CerdrApi::CerdrApi(QObject* parent)
         workspaces_.load();
         guide_.load([this] { confirm_.load(); });  // 两件事都要询问时，先问前一件
     });
+    connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &CerdrApi::clipboardChanged);
     connect(&terminals_, &Terminals::failed, this, &CerdrApi::notified);
     connect(&workspaces_, &Workspaces::failed, this, &CerdrApi::notified);
     connect(&catalog_, &Catalog::changed, this, [this] {

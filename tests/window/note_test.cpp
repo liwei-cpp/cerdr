@@ -2,6 +2,7 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDirIterator>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
 
@@ -102,6 +103,14 @@ private slots:
         QTRY_VERIFY(textOf("barTitle") != "");
         QTest::qWait(200);
         shot("note-preview");
+        // 在终端里按 e，再点击预览，仍然是预览
+        findView();
+        view_->forceActiveFocus();
+        QTest::keyClick(win_, 'e');
+        QTest::keyClick(win_, Qt::Key_Backspace);
+        click("notePage");
+        QTest::qWait(500);
+        QVERIFY(shown("notePage") && !shown("noteText"));
         // 键盘在网页里，按 e 仍然能编辑；写完马上关闭，不询问，也不会丢
         edit();
         key(Qt::Key_End, Qt::ControlModifier);
@@ -183,6 +192,8 @@ private slots:
         QCOMPARE(place(), QUrl::fromLocalFile(folder));
         put("x\n");
         QTRY_COMPARE(text(), QString("x\n"));
+        put("y\n");  // 不到一秒就建立又删除时发现不了：每秒只查看一次，两次都没有这个文件
+        QTRY_COMPARE(text(), QString("y\n"));
         QFile::remove(path());
         QTRY_VERIFY(shown("noteHint"));
         QVERIFY(trouble().isEmpty());
@@ -259,6 +270,79 @@ private slots:
         write("!");
         QTRY_COMPARE(file(), QString("precious!"));
         QVERIFY(trouble().isEmpty());
+    }
+
+    // 粘贴的图片存在笔记旁边，插入一行；文字照常粘贴
+    void pastesImages() {
+        QImage red(80, 40, QImage::Format_RGB32), blue(30, 30, QImage::Format_RGB32);
+        red.fill(QColor("#e53935"));
+        blue.fill(QColor("#1e88e5"));
+        open();
+        edit();
+        write("a\n");
+        copyImage(red);
+        key(Qt::Key_V, Qt::ControlModifier);
+        static const QRegularExpression one("^a\n!\\[图片\\]\\((images/\\d{8}-\\d{6}\\.png)\\)$");
+        QTRY_VERIFY2(one.match(text()).hasMatch(), qPrintable(text()));
+        const QString folder = QFileInfo(path()).path(), first = folder + "/" + one.match(text()).captured(1);
+        QCOMPARE(QImage(first).convertToFormat(red.format()), red);
+        const QString before = text();
+        QTRY_COMPARE(file(), before);  // 自动保存
+        key(Qt::Key_Escape);
+        QTRY_COMPARE_WITH_TIMEOUT(page("document.querySelector('#reader img')?.naturalWidth"), QString("80"), 10000);
+        shot("note-image");
+        // 撤销只去掉那一行，图片留下
+        edit();
+        key(Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(text(), QString("a\n"));
+        QVERIFY(QFileInfo::exists(first));
+        // 文件管理器里复制的两个文件，原来的不动
+        const QString from = dir_.path() + "/图 片.PNG", other = dir_.path() + "/b.png";
+        QVERIFY(red.save(from, "PNG") && blue.save(other));
+        copyFiles({from, other});
+        key(Qt::Key_End, Qt::ControlModifier);
+        key(Qt::Key_V, Qt::ControlModifier);
+        QTRY_COMPARE(text().count("![图片](images/"), 2);
+        QCOMPARE(text().count('\n'), 2);
+        QCOMPARE(QDir(folder + "/images").entryList(QDir::Files).size(), 3);
+        QVERIFY(QFileInfo::exists(from) && QFileInfo::exists(other));
+        // 文字，以及表格软件复制的文字，它同时带有画出来的图片
+        key(Qt::Key_A, Qt::ControlModifier);
+        QGuiApplication::clipboard()->setText("words");
+        key(Qt::Key_V, Qt::ControlModifier);
+        QTRY_COMPARE(text(), QString("words"));
+        copyImage(red, "1\t2");
+        key(Qt::Key_V, Qt::ControlModifier);
+        QTRY_COMPARE(text(), QString("words1\t2"));
+        // 粘贴以后马上回到预览，图片还没有存完，也不会丢
+        copyImage(red);
+        QMetaObject::invokeMethod(note(), "paste");  // 按键之间会处理别的事，图片就存完了
+        QMetaObject::invokeMethod(note(), "read");
+        QVERIFY(!text().contains("![") && !shown("noteText"));
+        QTRY_VERIFY(file().startsWith("words1\t2![图片](images/"));
+        QTRY_COMPARE_WITH_TIMEOUT(page("document.querySelector('#reader img')?.naturalWidth"), QString("80"), 10000);
+        edit();
+        key(Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(text(), QString("words1\t2"));
+        // 按钮也一样，不会连刚输入的字一起撤销
+        write("z");
+        click("noteTool-0");
+        QTRY_COMPARE(text(), QString("words1\t2z****"));
+        key(Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(text(), QString("words1\t2z"));
+        key(Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(text(), QString("words1\t2"));
+        // 不能保存时说明原因，不插入
+        QVERIFY(QDir(folder + "/images").removeRecursively());
+        QFile block(folder + "/images");
+        QVERIFY(block.open(QIODevice::WriteOnly));
+        copyImage(blue);
+        key(Qt::Key_V, Qt::ControlModifier);
+        QTRY_VERIFY2(trouble().contains("无法保存图片"), qPrintable(trouble()));
+        QCOMPARE(text(), QString("words1\t2"));
+        shot("note-image-failed");
+        click("noticeChoice-0");
+        QTRY_VERIFY(trouble().isEmpty());
     }
 
     // 同一个 worktree 的工作区是同一份，别的目录是另一份；终端进入别的 worktree 时跟着换

@@ -82,6 +82,9 @@ public:
     // 删除，what 中是 path 和 version，其余与 writeFile 相同。本来就没有这个文件时 version 为空，也算成功。
     // 在 ownFolder 中时，因此空了的目录一起删除
     Q_INVOKABLE void removeFile(const QVariantMap& what, const QJSValue& done);
+    // 剪贴板里是图片时（Cerdr.clipboardImage）存到 folder 中，没有这个目录时建立。文件名按时间取，不覆盖。
+    // 结束后调用 done，参数中是 paths。不是图片时什么也不做，返回 false，这时应当照常粘贴文字
+    Q_INVOKABLE bool pasteImage(const QString& folder, const QJSValue& done);
     // 这个 mod 存放自己的文件的目录，不在用户的项目里面。每个 worktree 一个，不在 git 仓库中的，每个目录一个；
     // workspace.folder 变化以后要重新取得。结束后调用 done，参数中是 folder。它可能还不存在，writeFile 会建立
     Q_INVOKABLE void ownFolder(const QJSValue& done);
@@ -182,6 +185,7 @@ private:
     void followTerminal();
     // 与 request 相同，结果交给 mod。面板关闭后不再调用
     void ask(const QString& method, QJsonObject params, const QJSValue& done);
+    bool isLocal() const;  // 工作区在这台机器上
 
     QVariantMap input_, options_;
     QString function_;

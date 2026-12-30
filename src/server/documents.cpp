@@ -15,6 +15,7 @@
 #include "common/git_place.h"
 #include "common/paths.h"
 #include "server/background.h"
+#include "server/image_files.h"
 #include "server/text_file.h"
 
 namespace cerdr {
@@ -175,6 +176,7 @@ Documents::Documents(uv_loop_t* loop, Hub& hub) : loop_(loop) {
     hub.onRequest("file.write", [this](const Request& r) { run(r, write); });
     hub.onRequest("file.remove", [this](const Request& r) { run(r, remove); });
     hub.onRequest("mod.folder", [this](const Request& r) { run(r, modFolder); });
+    hub.onRequest("image.save", [this](const Request& r) { run(r, saveImages); });
     hub.onRequest("file.kinds", [this](const Request& r) { run(r, kinds); });
     hub.onRequest("file.stamps", [this](const Request& r) { run(r, stamps); });
 }

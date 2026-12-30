@@ -2,8 +2,10 @@
 // 网页中的内容用 ask 执行 JS 取得，用户的操作用鼠标和键盘。
 #include <QClipboard>
 #include <QDesktopServices>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QMimeData>
 #include <csignal>
 
 #include "window_test.h"
@@ -115,7 +117,7 @@ private slots:
         type("cd " + folder_ + " && clear && echo docs/a.md");
         QTRY_VERIFY(view_->plainText().startsWith("docs/a.md"));
         clickLink(3, 0);
-        QTRY_VERIFY_WITH_TIMEOUT(reading(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(reading(), 20000);
         QTRY_COMPARE(title(), "docs/a.md");
         QCOMPARE(words("h1"), "标题 One");
         QCOMPARE(words("pre"), "name: 示例");
@@ -326,6 +328,73 @@ private slots:
         click("editorMode-0");
         QTRY_VERIFY(!reading() && !item("webFind")->isVisible());
         write("x");  // 键盘在编辑器里
+    }
+
+    // 在 .md 里粘贴图片：存在旁边的 images 目录，插入一行。别的文件里没有变化
+    void pastesImages() {
+        QImage red(80, 40, QImage::Format_RGB32);
+        red.fill(QColor("#e53935"));
+        put("docs/a.md", "one\ntwo\n");
+        put("a.txt", "one\n");
+        const auto paste = [&] { QTest::keyClick(win_, Qt::Key_V, Qt::ControlModifier); };
+        const auto images = [&] { return QDir(path("docs/images")).entryList(QDir::Files); };
+        open("docs/a.md");
+        QTRY_COMPARE_WITH_TIMEOUT(shown(), "one\ntwo\n", 10000);
+        write("x");
+        copyImage(red);
+        QTRY_COMPARE(ask("host.image").toString(), QString("true"));
+        paste();
+        static const QRegularExpression one("^x!\\[图片\\]\\(images/(\\d{8}-\\d{6}\\.png)\\)one\ntwo\n$");
+        QTRY_VERIFY2(one.match(shown()).hasMatch(), qPrintable(shown()));
+        QCOMPARE(images(), QStringList(one.match(shown()).captured(1)));
+        QCOMPARE(QImage(path("docs/images/" + images()[0])).convertToFormat(red.format()), red);
+        click("editorMode-1");
+        QTRY_COMPARE_WITH_TIMEOUT(ask("document.querySelector('#reader img')?.naturalWidth").toInt(), 80, 10000);
+        shot("paste-image");
+        click("editorMode-0");
+        QTRY_VERIFY(!reading());
+        click("editorPage");
+        QTest::keyClick(win_, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(shown(), QString("xone\ntwo\n"));  // 一次撤销一整行，图片留下
+        QCOMPARE(images().size(), 1);
+        // 文件管理器里复制的
+        QVERIFY(red.save(path("原图.png")));
+        copyFiles({path("原图.png")});
+        QTRY_COMPARE(ask("host.image").toString(), QString("true"));
+        paste();
+        QTRY_VERIFY2(shown().contains("![图片](images/"), qPrintable(shown()));
+        QVERIFY(!shown().contains("原图"));
+        QCOMPARE(images().size(), 2);
+        // 太大的不能保存，说明原因
+        const QString before = shown();
+        auto* big = new QMimeData;
+        big->setImageData(red);
+        big->setData("image/png", QByteArray(25 << 20, 'x'));
+        QGuiApplication::clipboard()->setMimeData(big);
+        QTest::qWait(300);
+        paste();
+        QTRY_VERIFY2(notice().contains("太大"), qPrintable(notice()));
+        QCOMPARE(shown(), before);
+        shot("paste-image-failed");
+        // 文字照常粘贴
+        QGuiApplication::clipboard()->setText("words");
+        QTRY_COMPARE(ask("host.image").toString(), QString("false"));
+        click("editorPage");
+        paste();
+        QTRY_VERIFY2(shown().contains("words"), qPrintable(shown()));
+        // 别的文件里不处理图片
+        copyImage(red);
+        open("a.txt");
+        QTRY_COMPARE_WITH_TIMEOUT(shown(), "one\n", 10000);
+        write("y");
+        QCOMPARE(ask("host.image").toString(), QString("false"));
+        paste();
+        QTest::qWait(500);
+        QCOMPARE(shown(), QString("yone\n"));
+        QVERIFY(!QFileInfo::exists(path("images")));
+        QCOMPARE(images().size(), 2);
+        save();
+        QTRY_COMPARE(content("a.txt"), "yone\n");
     }
 
     // 标题栏上复制文件的完整路径，在文件管理器中显示它

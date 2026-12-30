@@ -4,6 +4,8 @@
 
 #include "callback.h"
 #include "cerdr_api.h"
+#include "clipboard_image.h"
+#include "common/protocol.h"
 
 // ---- 状态 ----
 
@@ -67,8 +69,33 @@ void Panel::ownFolder(const QJSValue& done) {
 }
 
 QUrl Panel::fileUrl(const QString& path) const {
+    return isLocal() ? QUrl::fromLocalFile(path) : QUrl();
+}
+
+bool Panel::isLocal() const {
     const QString machine = workspace_ ? workspace_->machine() : QString();
-    return machine.isEmpty() || machine == "local" ? QUrl::fromLocalFile(path) : QUrl();
+    return machine.isEmpty() || machine == "local";
+}
+
+bool Panel::pasteImage(const QString& folder, const QJSValue& done) {
+    if (!clipboardHasImage()) return false;
+    const QJsonArray images = clipboardImages();
+    qsizetype size = 0;
+    bool files = false;
+    for (const QJsonValue& image : images) {
+        size += image["data"].toString().size();
+        files |= image["from"].isString();
+    }
+    const QString problem = images.isEmpty() ? tr("读不出剪贴板里的图片")
+        : size > qsizetype(cerdr::protocol::kMaxMessage) - 65536 ? tr("剪贴板里的图片太大")
+        : files && !isLocal() ? tr("现在不能把图片文件粘贴到别的机器上") : QString();
+    if (problem.isEmpty()) ask("image.save", {{"folder", folder}, {"images", images}}, done);
+    // 与成功时一样，稍后才调用
+    else QMetaObject::invokeMethod(this, [this, done, problem] {
+        const Watchdog::Turn turn(this);
+        giveResult(this, done, {}, problem);
+    }, Qt::QueuedConnection);
+    return true;
 }
 
 void Panel::setWatchedFiles(const QStringList& paths) {

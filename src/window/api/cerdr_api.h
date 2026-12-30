@@ -11,6 +11,7 @@
 #include "agent_guide.h"
 #include "agents.h"
 #include "catalog.h"
+#include "clipboard_image.h"
 #include "compare.h"
 #include "edit_confirm.h"
 #include "styles.h"
@@ -50,6 +51,8 @@ class CerdrApi : public QObject {
     Q_PROPERTY(QVariantList layouts READ layouts NOTIFY modsChanged)
     // 功能 → 使用它的快捷键，例如 "Ctrl+Shift+N"。没有快捷键的功能不在其中
     Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY modsChanged)
+    // 剪贴板里是图片，这时粘贴应当用 Panel.pasteImage，而不是粘贴文字
+    Q_PROPERTY(bool clipboardImage READ clipboardImage NOTIFY clipboardChanged)
 public:
     explicit CerdrApi(QObject* parent = nullptr);
     // 与 object 属于同一个 QML 引擎的实例
@@ -90,6 +93,7 @@ public:
     QVariantList toolbar() const { return catalog_.toolbar(); }
     QVariantMap functions() const { return catalog_.functions(); }
     QVariantMap shortcuts() const;
+    bool clipboardImage() const { return clipboardHasImage(); }
     QVariantMap layout() const { return catalog_.layout(); }
     QVariantList layouts() const { return catalog_.layouts(); }
 
@@ -110,6 +114,7 @@ public:
     QString startFolder;              // 启动时所在的目录
 
 signals:
+    void clipboardChanged();
     void settingsChanged();
     void modsChanged();
     void notified(const QString& message);

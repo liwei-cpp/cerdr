@@ -34,7 +34,7 @@ add_executable(cerdr-server
   src/server/main.cpp src/server/server.cpp src/server/connection.cpp
   src/server/terminal.cpp src/server/pty.cpp src/server/status.cpp
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
-  src/server/files.cpp src/server/documents.cpp src/server/catalog.cpp src/server/catalog_data.cpp src/server/catalog_files.cpp src/server/config_reader.cpp src/server/style_files.cpp src/server/layout_files.cpp src/server/config_fields.cpp src/server/themes.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspace.cpp src/server/workspaces.cpp
+  src/server/files.cpp src/server/documents.cpp src/server/image_files.cpp src/server/catalog.cpp src/server/catalog_data.cpp src/server/catalog_files.cpp src/server/config_reader.cpp src/server/style_files.cpp src/server/layout_files.cpp src/server/config_fields.cpp src/server/themes.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspace.cpp src/server/workspaces.cpp
   src/server/calls.cpp src/server/commands.cpp src/server/worktrees.cpp src/server/worktree_job.cpp src/server/worktree_clean.cpp src/server/job.cpp src/server/installs.cpp src/server/styles.cpp src/server/mod_install.cpp src/server/git_run.cpp src/server/fields.cpp
   src/server/agent_guide.cpp src/server/claude_hook.cpp src/server/crashes.cpp src/server/sounds.cpp src/server/resume.cpp src/server/restore.cpp src/server/background.cpp src/server/text_file.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)
@@ -113,7 +113,7 @@ if(CERDR_WINDOW)
     cerdr_api.h cerdr_api.cpp theme.h theme.cpp look.h look.cpp icon.h icon.cpp object_list.h status.h terminals.h terminals.cpp workspaces.h workspaces.cpp
     agents.h agents.cpp agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp styles.h styles.cpp worktrees.h worktrees.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
     terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
-    callback.h callback.cpp links.h links.cpp path_kinds.h path_kinds.cpp file_watch.h file_watch.cpp show_file.h show_file.cpp watchdog.h watchdog.cpp
+    callback.h callback.cpp clipboard_image.h clipboard_image.cpp links.h links.cpp path_kinds.h path_kinds.cpp file_watch.h file_watch.cpp show_file.h show_file.cpp watchdog.h watchdog.cpp
     QML Part PartLayers PartText ListRow TextButton IconButton CheckMark InputField PopupBox PopupMenu WorktreeList StateWords NameEdit AgentRow NoticeBar WebPage WebFind)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   if(TARGET Qt6::DBus)  # 用来在文件管理器中显示文件

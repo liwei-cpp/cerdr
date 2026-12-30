@@ -1,5 +1,5 @@
 """读取和保存文本文件的测试。用法见 protocol_lab.py。"""
-import os, stat, subprocess, sys, tempfile
+import base64, os, re, stat, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I 不会加入这个目录
 from protocol_lab import CLEANUP, MACHINE, main
@@ -190,6 +190,36 @@ def test_mod_folder(new):
     assert "folder" in ask("/") and ask("~")["folder"] == ask(os.path.expanduser("~"))["folder"]
     for folder, mod in (("src", "note"), (p.path("项目"), ""), (p.path("项目"), ".."), (p.path("项目"), "a/b")):
         assert ask(folder, mod)["code"] == "bad_request", (folder, mod)
+
+
+def test_images(new):
+    """保存图片：按时间取名，不覆盖；有一个不能保存时全部不留下"""
+    p = Place(new())
+    save = lambda *images, folder="docs/images": p.c.req("image.save", machine=MACHINE, folder=p.path(folder), images=list(images))
+    data = lambda content, type="png": {"type": type, "data": base64.b64encode(content).decode()}
+    contents = [b"\x89PNG\0\xff", b"ab", b"abc", bytes(range(256)) * 40000]
+    paths = [save(data(c))["paths"][0] for c in contents]
+    names = [os.path.relpath(path, p.path("docs/images")) for path in paths]
+    assert all(re.fullmatch(r"\d{8}-\d{6}(-\d+)?\.png", n) for n in names) and len(set(names)) == 4, names
+    for path, c in zip(paths, contents):
+        with open(path, "rb") as f:
+            assert f.read() == c, (path, len(c))
+    # 复制文件，原来的还在；一次几个
+    p.put("原图.JPG", b"jpg")
+    got = save({"type": "jpg", "from": p.path("原图.JPG")}, data(b"x", "jpg"), folder="two")["paths"]
+    assert [open(g, "rb").read() for g in got] == [b"jpg", b"x"] and p.content("原图.JPG") == b"jpg", got
+    assert got[0].endswith(".jpg") and got[1] == got[0].replace(".jpg", "-2.jpg"), got
+    # 不能保存时
+    os.mkfifo(p.path("pipe"))
+    for bad, code in (({"type": "png", "from": p.path("none")}, "failed"), ({"type": "png", "from": p.path("pipe")}, "failed"),
+                      ({"type": "png", "from": "a.png"}, "bad_request"), ({"type": "png", "data": "?"}, "bad_request"),
+                      ({"type": "png", "data": ""}, "bad_request"), ({"type": "../x", "data": "eA=="}, "bad_request"), ({"data": "eA=="}, "bad_request")):
+        assert save(data(b"first"), bad, folder="bad")["code"] == code, bad
+        assert os.listdir(p.path("bad")) == [], bad
+    p.put("file", "x")
+    assert save(data(b"x"), folder="file")["code"] == "failed" and save(data(b"x"), folder="file/below")["code"] == "failed"
+    assert save()["code"] == "bad_request"
+    assert p.c.req("image.save", machine=MACHINE, folder="images", images=[data(b"x")])["code"] == "bad_request"
 
 
 def test_kinds(new):

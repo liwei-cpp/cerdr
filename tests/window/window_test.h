@@ -2,6 +2,7 @@
 // 设置 CERDR_SHOTS=<目录> 时保存截图。
 #pragma once
 #include <QDir>
+#include <QImage>
 #include <QPointer>
 #include <QProcess>
 #include <QQmlApplicationEngine>
@@ -23,6 +24,10 @@ public:
         got = true;
     }
 };
+
+// 剪贴板里是图片。files 不为空时是文件管理器里复制的文件，它们同时带有路径的文字
+void copyImage(const QImage& image, const QString& text = {});
+void copyFiles(const QStringList& files);
 
 class WindowTest : public QObject {
     Q_OBJECT
@@ -76,7 +81,8 @@ protected:
     void openWindowAt(const QString& id);  // 打开后显示的工作区里没有终端
 
     // ---- 终端 ----
-    bool findView();  // 更新 view_，返回它是否拿到了键盘焦点
+    bool findView();
+    QString focused() const;  // 键盘在哪里，失败时用来查找原因  // 更新 view_，返回它是否拿到了键盘焦点
     void type(const QString& s);
     bool shows(const QString& s) const { return view_ && view_->plainText().contains(s); }
     static bool underlined(TerminalView* v, int x, int y);  // 画面上这一格有没有下划线
