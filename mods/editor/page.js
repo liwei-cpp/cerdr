@@ -393,7 +393,12 @@ function start() {
         monaco.editor.addKeybindingRule({ keybinding: mod.CtrlCmd | key[name], command: "cerdr." + name });
     }
     document.addEventListener("keydown", e => {  // 预览时 Monaco 收不到
-        if (!reading || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !keys[e.code]) return;
+        if (!reading || e.shiftKey || e.altKey) return;
+        if (e.code === "KeyE" && !e.ctrlKey && !e.metaKey) {
+            e.preventDefault();  // 不写进编辑器
+            return host.edit();
+        }
+        if (!(e.ctrlKey || e.metaKey) || !keys[e.code]) return;
         e.preventDefault();
         keys[e.code]();
     });

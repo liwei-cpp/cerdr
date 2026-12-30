@@ -168,9 +168,16 @@ private slots:
         QTRY_VERIFY(ask("document.getElementById('reader').scrollTop").toInt() > before + 100);
         QTest::qWait(300);
         const int seen = ask("Math.ceil(preview.topLine())").toInt();
-        click("editorMode-0");
+        shot("preview-key");
+        QTest::keyClick(win_, Qt::Key_E);  // 与点击“编辑”相同，不写进文件
         QTRY_VERIFY(!reading());
         QTRY_VERIFY(qAbs(ask("editor.getVisibleRanges()[0].startLineNumber").toInt() - seen) <= 2);
+        QCOMPARE(shown(), QString::fromUtf8(text));
+        QTest::keyClick(win_, Qt::Key_E);  // 键盘已经在编辑器里，这一次是输入
+        QTRY_COMPARE(shown().size(), QString::fromUtf8(text).size() + 1);
+        QVERIFY(!reading());
+        QTest::keyClick(win_, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(shown(), QString::fromUtf8(text));
         QVERIFY(line() >= seen - 2);  // 光标在看得见的地方
         // 没有保存的也能预览
         write("# New ");

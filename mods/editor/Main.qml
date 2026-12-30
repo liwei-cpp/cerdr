@@ -331,6 +331,8 @@ Panel {
                 else web.tell("insert", path, r.paths.map(p => `![图片](images/${p.split("/").pop()})`).join("\n"))
             })
         }
+        // 预览时按了 e
+        function edit() { if (root.current && root.current.reading) root.read(root.current, false) }
         // 点击了预览中的链接
         function follow(url, path, line) {
             if (url !== "") Cerdr.trigger("click.url", { url })
