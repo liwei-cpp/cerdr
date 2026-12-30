@@ -1,5 +1,5 @@
 // cerdr agent：另开一个 Claude Code，把一件事交给它。主要由别的 agent 在用户要求时运行，规则见
-// docs/mod-design.md 第 5 节“另开一个 agent”。
+// docs/workspaces.md“另开一个 agent”。
 #pragma once
 #include <string>
 #include <vector>

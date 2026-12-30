@@ -29,7 +29,7 @@
 | `term.attach` | `term`、尺寸、`focused` | 终端信息，随后发送完整画面 |
 | `term.detach`、`term.close` | `term` | |
 | `term.owns` | `term`；`terminal`：一个程序所在的终端，是内核给出的编号 | `owns`：是不是这个终端 |
-| `term.resume` | `term`；`pid`：报告的程序，它的控制终端必须是这个；`argv`：重启后用来继续的命令；`file`：这个文件不存在时不能继续；`fresh`：这时改用的命令 | 由终端里的程序说明怎样恢复它，再次报告时替换。程序结束后作废。见 [mod-design.md](mod-design.md) 第 5 节“重启后恢复” |
+| `term.resume` | `term`；`pid`：报告的程序，它的控制终端必须是这个；`argv`：重启后用来继续的命令；`file`：这个文件不存在时不能继续；`fresh`：这时改用的命令 | 由终端里的程序说明怎样恢复它，再次报告时替换。程序结束后作废。见 [workspaces.md](workspaces.md)“重启后恢复” |
 | `term.agent` | `term`；`pid`：报告的程序，必须是用 `term.resume` 说明过的那个；`model`：使用的模型；`used`：上下文里有多少 token，不知道时省略 | 由终端里的 agent 说明，再次报告时替换。程序结束，或者换成另一个程序报告时作废 |
 | `term.worktree` | `term`；`terminal`：同 `term.owns`；`path`、`project`：git worktree 和它的主仓库的目录 | 由终端里的程序说明它使用了一个 git worktree，而这个终端没有进入，例如交给子 agent 的。不在这个终端里的程序不能报告 |
 | `term.colors` | `terminalText`、`terminalBackground`、`terminalCursor`、`terminalColors`，格式同主题 | 全部终端改用这些颜色，已经显示的内容也一起变化。由后台程序告诉它连接的其它机器：连接时以及主题变化时 |
@@ -49,7 +49,7 @@
 | `worktree.list` | `folder`、`machine`；或者 `worktrees`：只查看这几个，每一项是 `{path, project}`；`terms`：即将关闭的终端的编号，不包括机器名，其中的程序不算正在使用 | `project`；`worktrees`：项目的全部 worktree，不包括主目录，见下文 |
 | `worktree.remove` | `worktrees`：每一项是 `{path, project, discard}`，`discard` 表示用户已经同意丢掉其中的内容；`machine`；`terms` 同上，先等其中的程序结束 | `removed`：已经删除的路径；`note`：需要告诉用户的，例如哪个没有删除、哪个分支留下了，没有时为空 |
 | `worktree.missing` | `paths`、`machine` | `missing`：其中已经不在的 worktree |
-| `worktree.create` | `folder`、`machine`；`branch`：可以为空，这时自动取名 | 从 `folder` 现在的提交新建一个 git worktree，见 [mod-design.md](mod-design.md) 第 5 节“独立的 worktree”。`path`、`branch`、`project`；`folder`：原来在子目录中时是其中的同一个子目录，否则与 `path` 相同；`note`：已经新建，但 `.worktreeinclude` 中的文件没有全部复制的原因，没有时为空。错误：`no_repo`、`no_commit`、`bad_branch`、`branch_in_use`、`no_folder`、`no_git`、`failed` |
+| `worktree.create` | `folder`、`machine`；`branch`：可以为空，这时自动取名 | 从 `folder` 现在的提交新建一个 git worktree，见 [workspaces.md](workspaces.md)“独立的 worktree”。`path`、`branch`、`project`；`folder`：原来在子目录中时是其中的同一个子目录，否则与 `path` 相同；`note`：已经新建，但 `.worktreeinclude` 中的文件没有全部复制的原因，没有时为空。错误：`no_repo`、`no_commit`、`bad_branch`、`branch_in_use`、`no_folder`、`no_git`、`failed` |
 | `workspace.list` | | `workspaces`：工作区信息的数组；`current`：用户最近查看的工作区 |
 | `workspace.select` | `workspace` | |
 | `workspace.close` | `workspace`；`remove`：一起删除的 worktree，格式同 `worktree.remove` 的 `worktrees`，每一项还有 `machine` | 有 `remove` 时，等其中的程序结束、删除以后才应答，结果同 `worktree.remove` |
@@ -130,7 +130,7 @@
  "worktrees":[{"machine":"local","path":"/home/me/.local/share/cerdr/worktrees/app/login","project":"/home/me/app"}]}
 ```
 
-- 工作区和面板属于本机，不转发给其它机器；其中的终端可以在其它机器上。规则见 [mod-design.md](mod-design.md) 第 5 节。
+- 工作区和面板属于本机，不转发给其它机器；其中的终端可以在其它机器上。规则见 [workspaces.md](workspaces.md)。
 - 终端面板的 `input.term` 是它的终端。终端结束时面板关闭，最后一个面板关闭时工作区关闭。
 - 不是由工作区打开的终端，自动得到一个工作区。
 - `folder` 是新建时的目录；其中的终端都结束后，`folder`、`project` 和 `repo` 是最后一个终端所在的位置。

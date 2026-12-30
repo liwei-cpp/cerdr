@@ -1,4 +1,4 @@
-// 新建的终端里加载哪些 Claude Code 的插件，以及“写入之前确认”的开关。规则见 docs/mod-design.md 第 5 节“重启后恢复”和第 8 节。
+// 新建的终端里加载哪些 Claude Code 的插件，以及“写入之前确认”的开关。规则见 docs/workspaces.md“重启后恢复”和 docs/mod-design.md 第 8 节。
 //
 // 插件随程序提供（integrations），其中的 hook 运行 cerdr hook（src/cli/hook.cpp）：claude-code-session 报告会话编号，
 // 总是加载；claude-code 在修改文件之前由 cerdr 代替它询问用户，由用户决定。它们通过环境变量告诉 Claude Code，

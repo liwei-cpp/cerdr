@@ -1,7 +1,7 @@
 // 全部工作区：新建、打开和关闭面板、移动、换用别的 mod，以及跟随终端的变化。一个工作区的内容见 workspace。
 //
 // 只通过 hub 与终端配合，因此工作区里的终端可以在其它机器上。
-// 规则见 docs/mod-design.md 第 5 节“工作区”。
+// 规则见 docs/workspaces.md“工作区”。
 #pragma once
 #include <functional>
 #include <list>

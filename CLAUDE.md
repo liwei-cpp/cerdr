@@ -2,7 +2,7 @@
 
 用 C++ 写的桌面工具，用来管理多个编程 agent。自用，优先考虑快和简单。
 
-先读：`docs/roadmap.md`（顺序和进度）、`docs/architecture.md`（程序划分和约束）、`docs/mod-design.md`（功能、mod、layout）、`docs/protocol.md`（协议）。编写 mod 看 `docs/writing-mods.md`。
+先读：`docs/roadmap.md`（顺序和进度）、`docs/architecture.md`（程序划分和约束）、`docs/mod-design.md`（功能、mod、layout）、`docs/workspaces.md`（工作区、agent 列表、重启后恢复、worktree）、`docs/protocol.md`（协议）。编写 mod 看 `docs/writing-mods.md`。
 
 ## 构建和测试
 

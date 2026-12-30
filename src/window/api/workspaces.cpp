@@ -455,7 +455,7 @@ void Workspaces::arrange() {
     emit arranged();
 }
 
-// 规则见 docs/mod-design.md 第 5 节“工作区”中的“名字”
+// 规则见 docs/workspaces.md“工作区”中的“名字”
 void Workspaces::nameAll() {
     QMultiHash<QString, QString> projects;  // 目录名 → 全部同名的项目
     QSet<std::pair<QString, QString>> used;  // 项目和其中已经用过的名字

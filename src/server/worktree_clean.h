@@ -1,5 +1,5 @@
 // 列出和删除 git worktree，不论由谁新建。能不能删除、默认删除哪些，都在这里决定。
-// 规则见 docs/mod-design.md 第 5 节“独立的 worktree”。只用在单独的进程中。
+// 规则见 docs/workspaces.md“独立的 worktree”。只用在单独的进程中。
 #pragma once
 #include <string>
 

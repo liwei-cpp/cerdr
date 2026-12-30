@@ -1,4 +1,4 @@
-// git worktree：让每个 agent 有自己的工作目录。规则见 docs/mod-design.md 第 5 节“独立的 worktree”。
+// git worktree：让每个 agent 有自己的工作目录。规则见 docs/workspaces.md“独立的 worktree”。
 // 实际的工作在单独的进程中进行（job、worktree_job）。每个工作区用过哪些，记在 workspaces 中。
 #pragma once
 #include <uv.h>

@@ -1,5 +1,5 @@
 // 重启后恢复：什么时候把工作区写入文件，启动时读取，并检查目录和对话记录还在不在。
-// 规则见 docs/mod-design.md 第 5 节“重启后恢复”。
+// 规则见 docs/workspaces.md“重启后恢复”。
 #pragma once
 #include <uv.h>
 

@@ -1,4 +1,4 @@
-// 全部工作区里的 agent，见 docs/mod-design.md 第 5 节“agent 列表”。
+// 全部工作区里的 agent，见 docs/workspaces.md“agent 列表”。
 // 哪些面板算 agent、在做什么、怎样排列只在这里决定，各个列表只负责显示。
 #pragma once
 #include <QPointer>
