@@ -36,7 +36,6 @@ Panel {
         code.cursorPosition = at
         // 目标放在上方三分之一处
         view.contentY = Math.max(0, Math.min(code.height - view.height, code.positionToRectangle(at).y - view.height / 3))
-        code.forceActiveFocus()
     }
 
     Rectangle { anchors.fill: parent; color: Cerdr.theme.background }

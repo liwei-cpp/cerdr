@@ -121,6 +121,15 @@ private slots:
         workspace(agent)->select();
         QTRY_VERIFY(item("notes")->hasActiveFocus());  // 焦点也与离开时一致
         QCOMPARE(textOf("notes"), "draft");
+        // 转到一个面板时它得到键盘，即使键盘在同一刻刚刚移到终端，窗口还没有来得及处理
+        findView();
+        for (QObject* p : workspace(agent)->panels()->items())
+            if (auto* one = static_cast<PanelInfo*>(p); one->mod() == "my-notes") {
+                view_->forceActiveFocus();
+                one->show();
+            }
+        QTest::qWait(200);
+        QVERIFY2(item("notes")->hasActiveFocus(), qPrintable(focused()));
 
         QTest::qWait(400);  // 等状态保存
         engine_.reset();
@@ -1137,25 +1146,38 @@ private slots:
         QCOMPARE(problem(), QString());
         // 定位到第 120 行，关键字和注释有不同的颜色
         QTRY_VERIFY(item("codeView")->property("title") == "sample.cpp");
-        const QImage image = win_->grabWindow();
-        shot("plugin");
-        const QRect area = item("codeView")->mapRectToScene(item("codeView")->boundingRect()).toRect();
         const auto close = [](const QColor& a, const QColor& b) {  // 显卡绘制的细笔画没有完全相同的颜色
             return std::abs(a.red() - b.red()) <= 30 && std::abs(a.green() - b.green()) <= 30 && std::abs(a.blue() - b.blue()) <= 30;
         };
         int keywords = 0, comments = 0;
-        for (int y = area.top(); y < area.bottom(); ++y)
-            for (int x = area.left(); x < area.right(); ++x) {
-                keywords += close(image.pixelColor(x, y), QColor("#c792ea"));
-                comments += close(image.pixelColor(x, y), QColor("#f0a868"));
-            }
-        QVERIFY2(keywords > 20 && comments > 20, qPrintable(QStringLiteral("%1 %2").arg(keywords).arg(comments)));
+        const auto coloured = [&] {  // 刚打开时可能还没有排好
+            const QImage image = win_->grabWindow();
+            const QRect area = item("codeView")->mapRectToScene(item("codeView")->boundingRect()).toRect() & image.rect();
+            keywords = comments = 0;
+            for (int y = area.top(); y < area.bottom(); ++y)
+                for (int x = area.left(); x < area.right(); ++x) {
+                    keywords += close(image.pixelColor(x, y), QColor("#c792ea"));
+                    comments += close(image.pixelColor(x, y), QColor("#f0a868"));
+                }
+            return keywords > 20 && comments > 20;
+        };
+        QTRY_VERIFY2(coloured(), qPrintable(QStringLiteral("%1 %2").arg(keywords).arg(comments)));
+        shot("plugin");
+
+        // 用户在终端里时，它重新加载、再次载入文件，也不拿走键盘
+        view_->forceActiveFocus();
+        QPointer<QQuickItem> old = item("codeView");
+        QFile again(config() + "/mods/code-view/Main.qml");
+        QVERIFY(again.open(QIODevice::Append) && again.write("\n") == 1);
+        again.close();
+        QTRY_VERIFY(!old && item("code") && textOf("code").contains("value200"));
+        QTest::qWait(100);
+        QVERIFY2(view_->hasActiveFocus(), qPrintable(focused()));
 
         // 按住 Ctrl 点击终端里的文件名和行号
-        view_->forceActiveFocus();
         type("cd " + QFileInfo(code).path() + " && clear && echo sample.cpp:7");
         QTRY_COMPARE(info(shell)->cwd(), QFileInfo(code).path());
-        QTRY_VERIFY(view_->plainText().startsWith("sample.cpp:7"));
+        QTRY_VERIFY2(view_->plainText().startsWith("sample.cpp:7"), qPrintable(focused() + "\n" + view_->plainText().trimmed()));
         clickLink(3, 0);
         QTRY_COMPARE(textOf("code").left(item("code")->property("cursorPosition").toInt()).count('\n'), 6);
         QCOMPARE(problem(), QString());

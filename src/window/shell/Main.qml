@@ -144,6 +144,7 @@ Window {
         const host = view && view.hosts().find(h => h.info.id === id)
         if (host) host.info.reveal()
         if (host && host.panel && host.panel.focusItem) view.use(host)
+        giveFocus()  // 立即给它：之前排队的 checkFocus 看到键盘还在别处，会以为用户又回到了那里
         Qt.callLater(giveFocus)
     }
     // 面板中已经说明了这个原因，底部不再重复

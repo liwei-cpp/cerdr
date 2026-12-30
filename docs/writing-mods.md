@@ -175,7 +175,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `options` | 选项现在的值，见上文“选项” |
 | `background` | 整个面板的底色，由 cerdr 画，不设置时是 `Cerdr.theme.background`。不要自己画一个铺满的矩形：底色可能是透明的，叠两层会不一样，也会盖住 layout 的背景图片 |
 | `workspace` | 所属的工作区。`scope` 为 `window` 时为空，应使用 `Cerdr.workspaces.current` |
-| `focusItem` | 得到键盘焦点时由哪个元素接收输入。不设置表示不需要键盘，点击后焦点回到原处 |
+| `focusItem` | 得到键盘焦点时由哪个元素接收输入。不设置表示不需要键盘，点击后焦点回到原处。用户打开面板时 cerdr 会把键盘交给它，载入内容以后不要自己再调用 `forceActiveFocus()`：agent 打开的或者重新加载时，用户可能正在终端里输入 |
 | `dirty` | 现在关闭会丢失内容时设为 `true`，用户关闭或换用别的 mod 之前会先确认。没有内容会丢失时应为 `false`，否则每次关闭都要多回答一次 |
 | `dirtyReason` | 会丢失什么，显示在确认的对话框里，例如“有 2 条意见还没有提交”。不写时显示通用的文字 |
 | `status` | 正在做什么，显示在列表和标签上，例如 `status: ({ state: "working", text: "正在测试", progress: 40 })`。`state` 是 `idle`、`working`、`blocked`（等用户处理）、`done`（用户看到以后自动变为 `idle`）、`error`、`interrupted`、`notice` 或 `ended`；需要用户处理的使工作区排到列表最上面。`kind`、`text`、`progress`（0 到 100）和 `since` 可以不写。显示终端的 mod 写 `status: terminal ? terminal.status : ({})`；从来没有写过 `status` 时，默认是面板中的终端（`input.term`）的状态，没有终端时为空。窗口关闭后 mod 不运行，也就没有状态 |
