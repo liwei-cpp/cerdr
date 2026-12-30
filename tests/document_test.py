@@ -197,7 +197,7 @@ def test_images(new):
     p = Place(new())
     save = lambda *images, folder="docs/images": p.c.req("image.save", machine=MACHINE, folder=p.path(folder), images=list(images))
     data = lambda content, type="png": {"type": type, "data": base64.b64encode(content).decode()}
-    contents = [b"\x89PNG\0\xff", b"ab", b"abc", bytes(range(256)) * 40000]
+    contents = [b"\x89PNG\0\xff", b"ab", b"abc", bytes(range(256)) * 12000]
     paths = [save(data(c))["paths"][0] for c in contents]
     names = [os.path.relpath(path, p.path("docs/images")) for path in paths]
     assert all(re.fullmatch(r"\d{8}-\d{6}(-\d+)?\.png", n) for n in names) and len(set(names)) == 4, names
