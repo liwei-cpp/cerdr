@@ -17,7 +17,7 @@ constexpr std::size_t kMaxTitles = 900;
 std::string render(const std::string& titles, const std::string& list) {
     const std::string description =
         "在 cerdr 的终端里请用户查看内容或给出意见，并取得结果。用户要求查看、审阅或确认时使用，例如“改完让我看一下”。"
-        "可以做的事：" + titles + "。只在环境变量 CERDR_TERM 有值时可用。";
+        "可以做的事：" + titles + "。用户要求另开一个 Claude 或 agent 做一件事时也使用。只在环境变量 CERDR_TERM 有值时可用。";
     return "---\nname: cerdr\ndescription: " + Json(description).dump(-1, ' ', false, Json::error_handler_t::replace) +
            R"(
 ---
@@ -43,6 +43,19 @@ std::string render(const std::string& titles, const std::string& list) {
    - `failed`：没有成功，`message` 是原因。
 
 等待的命令被中断后，用 `cerdr wait <调用编号>` 继续等。找不到 `cerdr` 命令时使用 `"$CERDR_CLI"`。
+
+## 另开一个 Claude
+
+只在用户要求时使用，例如“另开一个 Claude，在新的 worktree 里修登录页”。用户没有要求时，用你自己的子 agent。
+
+`cerdr agent <名字> "<任务>"` 在当前目录启动它，用户在窗口里能看到它，也可以直接和它说话。
+
+- 名字简短，说明它做什么。它同时是会话的名字，你用 `SendMessage` 给它发消息时使用。
+- 加上 `--worktree <新分支>`，它在单独的 git worktree 里工作，不会和别人互相改动文件；加上 `--folder <目录>`，在别的目录启动。
+- 它看不到你和用户的对话，因此任务里要写清楚做什么、做到什么程度、涉及哪些文件。
+- 需要它的结果时，先用 `ListAgents` 查到你自己的会话名，在任务的最后写明“做完后用 SendMessage 把结果发给 <你的会话名>”。
+  启动以后告诉用户，然后结束这一轮。收到它的消息时你会继续，不要反复查看。
+- 它需要的许可由用户在它的终端里决定，你不能代替。
 
 ## 可以使用的功能
 )" + list;

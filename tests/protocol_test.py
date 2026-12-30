@@ -2028,6 +2028,38 @@ def test_who_can_be_resumed(_):
         soon("参数中有空格", lambda: "agent --in 'a b'" in s.read(w["panels"][0]["input"]["term"]))
 
 
+def test_start_another_agent(_):
+    """cerdr agent：在新的工作区里运行 Claude Code，把任务交给它。"""
+    with Lab() as s:
+        def cli(*args, cwd=None):
+            r = subprocess.run([os.path.dirname(SERVER) + "/cerdr", "agent", *args], capture_output=True, text=True, timeout=30,
+                               env={**ENV, "CERDR_DIR": s.base + "/run"}, cwd=cwd or s.base)
+            return r.returncode, r.stdout, r.stderr
+        for bad in [(), ("a",), ("a", "b", "c"), ("a", ""), ("a", "b", "--worktree"), ("a", "b", "--other", "x"), ("a", "b", "--folder", "--worktree")]:
+            assert cli(*bad)[0] == 2 and "用法" in cli(*bad)[2], bad
+        assert s.spaces() == []
+        project = s.base + "/project"
+        os.makedirs(project + "/sub")
+        git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=project, check=True, capture_output=True)
+        git("init", "-qb", "main")
+        git("commit", "-q", "--allow-empty", "-m", "x")
+        code, out, err = cli("修登录页", "it's \"$HOME\" `x`\n第二行", "--worktree", "login", cwd=project)
+        assert code == 0 and "修登录页：已经开始" in out, (code, out, err)
+        [w] = s.spaces()
+        assert w["folder"] == s.base + "/state/worktrees/project/login" and w["worktrees"][0]["path"] == w["folder"], w
+        assert "\n".join(s.runs()) == "claude --name 修登录页 -- it's \"$HOME\" `x`\n第二行", s.runs()
+        code, out, _ = cli("别的", "做事", "--folder", "project/sub")
+        assert code == 0 and s.spaces()[1]["folder"] == project + "/sub", out
+        # 分支已经在用、Claude Code 不能启动时说明原因
+        code, out, err = cli("再来", "做事", "--worktree", "login", cwd=project)
+        assert code == 1 and out == "" and "login" in err, (code, out, err)
+        assert len(s.spaces()) == 2
+        with open(s.base + "/bin/claude", "w") as f:  # 不能删掉它，否则会运行用户真正的 Claude Code
+            f.write("#!/bin/sh\necho 设置有错误\nexit 1\n")
+        code, out, err = cli("没有", "做事")
+        assert code == 1 and "没有启动成功：" in err and "设置有错误" in err, (code, out, err)
+
+
 def test_restore_after_shutdown(_):
     """关机时程序先后结束，不能因此少恢复；断电也一样。"""
     with Lab() as s:

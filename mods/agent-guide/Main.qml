@@ -70,7 +70,7 @@ Panel {
             width: parent.width
             text: root.confirm
                   ? qsTr("它准备修改文件时，旁边会显示修改前后的对比，代替终端里的询问。你可以同意，也可以在某一行写下意见，让它改好再来。\n\n只在 cerdr 的终端里起作用，在其它地方使用 %1 时与原来完全一样。自动模式下它不需要你同意，也就不会显示。").arg(Cerdr.confirm.agent)
-                  : qsTr("安装一份说明后，它就知道可以使用下面的功能。例如你说“改完让我看一下”，它会打开相应的面板，等你处理完再继续。")
+                  : qsTr("安装一份说明后，它就知道可以使用下面的功能。例如你说“改完让我看一下”，它会打开相应的面板，等你处理完再继续；你说“另开一个来做这件事”，它会在新的工作区里再启动一个。")
             wrapMode: Text.Wrap
             color: Cerdr.theme.text
             font.pixelSize: Cerdr.theme.fontSize

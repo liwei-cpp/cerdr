@@ -72,7 +72,7 @@ add_custom_command(OUTPUT ${bundled}/.copied
 add_custom_target(bundled ALL DEPENDS ${bundled}/.copied)
 add_dependencies(cerdr-server bundled)
 
-add_executable(cerdr src/cli/main.cpp src/cli/functions.cpp src/cli/hook.cpp)
+add_executable(cerdr src/cli/main.cpp src/cli/agent.cpp src/cli/functions.cpp src/cli/hook.cpp)
 target_link_libraries(cerdr PRIVATE cerdr_common)
 
 # 没有图形界面的机器可以关闭，只构建 server 和命令行

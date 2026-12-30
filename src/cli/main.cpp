@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "cli/agent.h"
 #include "cli/functions.h"
 #include "cli/hook.h"
 #include "common/launch.h"
@@ -34,6 +35,8 @@ constexpr const char* kUsage =
     "  call <功能> [--输入 值]... [--with mod] [--wait]  使用一个功能，--wait 等待用户完成并输出结果\n"
     "  wait <调用编号>                                 等待已经发起的调用\n"
     "  cancel <调用编号>                               取消调用\n"
+    "  agent <名字> <任务> [--worktree <新分支>] [--folder <目录>]\n"
+    "                                                 另开一个 Claude Code 做这件事，在窗口里能看到它\n"
     "  skill [install|remove]                         供 Claude Code 阅读的说明：查看、安装或删除\n"
     "  confirm [on|off]                               Claude Code 修改文件之前，先在窗口中显示对比，由你决定\n"
     "  styles [<layout>]                              检查各个 mod 的样式，默认是正在使用的 layout\n"
@@ -112,7 +115,8 @@ int main(int argc, char** argv) {
         const bool function = cmd == "functions" || cmd == "call" || cmd == "wait" || cmd == "cancel" || cmd == "skill" ||
                               cmd == "confirm" || cmd == "styles";
         const bool needsTerm = cmd == "read" || cmd == "close";
-        if (!function && ((cmd != "ls" && cmd != "stop" && !needsTerm) || argc != (needsTerm ? 3 : 2))) {
+        const bool agent = cmd == "agent";
+        if (!function && !agent && ((cmd != "ls" && cmd != "stop" && !needsTerm) || argc != (needsTerm ? 3 : 2))) {
             const bool help = cmd == "--help" || cmd == "help";
             std::fputs(kUsage, help ? stdout : stderr);
             return help ? 0 : 2;
@@ -123,10 +127,9 @@ int main(int argc, char** argv) {
             return 1;
         }
         Client client(fd);
-        if (function)
-            return cerdr::functionCommand(cmd, {argv + 2, argv + argc}, [&](const std::string& method, cerdr::Json p) {
-                return client.request(method, std::move(p));
-            });
+        const cerdr::SendRequest send = [&](const std::string& method, cerdr::Json p) { return client.request(method, std::move(p)); };
+        if (function) return cerdr::functionCommand(cmd, {argv + 2, argv + argc}, send);
+        if (agent) return cerdr::agentCommand({argv + 2, argv + argc}, send);
         if (cmd == "ls") {
             const Json r = client.request("term.list"), all = client.request("workspace.list");
             std::map<std::string, std::string> names;  // 终端 → 所在工作区的名字
