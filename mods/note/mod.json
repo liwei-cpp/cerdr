@@ -1,0 +1,7 @@
+{
+  "id": "note",
+  "title": "笔记",
+  "main": "Main.qml",
+  "icon": "note.svg",
+  "area": "right"
+}

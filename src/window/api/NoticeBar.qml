@@ -1,7 +1,7 @@
 import QtQuick
 import Cerdr
 
-// 显示在文件上方的一条说明，以及可以选择的做法。文字为空时不占地方
+// 显示在内容上方的一条说明，以及用户可以选择的做法。文字为空时不占地方。得到键盘焦点时用左右键和回车选择
 FocusScope {
     id: root
     property string text
@@ -24,14 +24,14 @@ FocusScope {
 
     Part {
         id: box
-        name: "notice"
+        name: "noticeBar"
         anchors.fill: parent
         fill: Cerdr.theme.warningBackground
     }
     PartText {
         id: label
         look: box.look
-        objectName: "editorNotice"
+        objectName: "noticeText"
         x: 12
         y: root.narrow ? 6 : (root.height - height) / 2
         width: root.width - 24 - (root.narrow ? 0 : buttons.width + 8)
@@ -48,7 +48,7 @@ FocusScope {
             delegate: TextButton {
                 required property var modelData
                 required property int index
-                objectName: "editorChoice-" + index
+                objectName: "noticeChoice-" + index
                 text: modelData.text
                 primary: index === 0
                 chosen: root.activeFocus && index === root.chosen

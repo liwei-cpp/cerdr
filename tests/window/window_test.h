@@ -12,6 +12,18 @@
 
 #include "terminal_view.h"
 
+// 接收网页中 JS 的结果
+class Answer : public QObject {
+    Q_OBJECT
+public:
+    QVariant value;
+    bool got = false;
+    Q_INVOKABLE void set(const QVariant& v) {
+        value = v;
+        got = true;
+    }
+};
+
 class WindowTest : public QObject {
     Q_OBJECT
 protected:
@@ -73,6 +85,10 @@ protected:
     static QString report(const char* fields);  // 报告 agent 状态的命令
     QString state() const;  // 失败时说明窗口和后台程序各自的情况
 
+    // ---- 网页 ----
+    // 在 WebPage（page 是它的 objectName）中执行，返回结果；还没有准备好时是一句说明
+    QVariant askPage(const QString& page, const QString& code);
+
     // ---- 用户的文件和 mod ----
     QString config() const { return dir_.path() + "/config"; }
     void write(const QString& path, const QString& content) const;
@@ -80,6 +96,9 @@ protected:
     void copyTree(const QString& from, const QString& to) const;
     void installMod(const QString& id, const QString& fields, const QString& qml) const;
     void openPanel(const QJsonObject& what);  // 在当前工作区中打开面板
+
+private:
+    bool silent_ = false;  // 网页上一次没有应答
 
 private slots:
     void initTestCase();

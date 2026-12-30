@@ -191,6 +191,9 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `readFile(path, r => …)` | 读取工作区所在的机器上的文本文件，`path` 是绝对路径。`r` 中有 `text`、`version`（内容的版本，保存时交回）和 `writable`。不能读取时 `r.error` 是原因，`r.code` 是种类：`no_file`（没有）、`not_text`（不是 UTF-8 的文字）、`too_big`（超过 5 MB）或 `failed` |
 | `fileUrl(path)` | 工作区所在的机器上的一个文件的网址，用作 `Image` 的 `source`，或者交给 `WebPage` 中的网页。目录以 `/` 结尾，其中的文件可以写相对的路径。不要自己拼 `file://`，否则以后在远程机器上不能用；现在不能显示时为空 |
 | `writeFile({ path, text, version }, r => …)` | 保存。`version` 是读取或上次保存时得到的，新建文件时不写。成功后 `r.version` 是新的版本。这期间别人改过时不写入，`r.code` 是 `changed`，文件已经不在时是 `gone`：先告诉用户，要覆盖时重新读取，再用得到的版本保存 |
+| `removeFile({ path, version }, r => …)` | 删除，其余与 `writeFile` 相同。本来就没有这个文件时不写 `version`，也算成功。在 `ownFolder` 中时，因此空了的目录一起删除 |
+| `ownFolder(r => …)` | 这个 mod 存放自己的文件的目录 `r.folder`，在 cerdr 的数据目录里，不在用户的项目里面，例如自带的笔记。每个 worktree 一个（不在 git 仓库中的，每个目录一个），卸载 mod 或者删除 worktree 以后还在。它可能还不存在，`writeFile` 会建立。`workspace.folder` 变化时，例如用户在终端里进入了别的目录，要重新取得 |
+| `leaving()` | 信号：就要关闭，或者窗口就要退出。可以最后保存一次，但收不到结果。平时就自动保存的 mod 使用它，不用询问用户；会丢失内容、要先询问的用 `dirty` |
 | `watchedFiles` | 要留意的文件（绝对路径的数组，不限于文本文件）。面板看得见时，其中的文件有变化就发出信号 `fileChanged(path)`，最多晚一秒；看不见时不查看，再看见时补上。刚开始留意时每个文件也通知一次。收到后重新读取，再比较 `version`：可能是自己保存的，也可能已经改回来了 |
 | `restart()` | 重新运行面板中已结束的终端 |
 
@@ -310,7 +313,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 }
 ```
 
-- 公用控件有 `button`、`primaryButton`（最主要的按钮，除了颜色都与 `button` 相同）、`iconButton`（工具栏和标题栏上的图标按钮，圆角、字体、鼠标经过和选中时与 `button` 相同）、`tab`（标签页，与 `iconButton` 相同）、`bar`（工具栏、标题栏等横条）、`input`、`check`、`popup`、`menu`（右键菜单，与 `popup` 相同）和 `item`（列表和菜单中的一项）。写在某个 mod 的 `parts` 中时只用于它里面的，先于 `controls` 中的。
+- 公用控件有 `button`、`primaryButton`（最主要的按钮，除了颜色都与 `button` 相同）、`iconButton`（工具栏和标题栏上的图标按钮，圆角、字体、鼠标经过和选中时与 `button` 相同）、`tab`（标签页，与 `iconButton` 相同）、`bar`（工具栏、标题栏等横条）、`input`、`check`、`popup`、`menu`（右键菜单，与 `popup` 相同）、`noticeBar`（内容上方的一条说明）和 `item`（列表和菜单中的一项）。写在某个 mod 的 `parts` 中时只用于它里面的，先于 `controls` 中的。
 - 部件能写的内容：
 
 | 名称 | 说明 |
@@ -338,7 +341,6 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 | `toolbar`（工具栏） | `location`、`iconSize` | 用公用控件的 `bar`、`iconButton` |
 | `panel-bar`（标题栏） | `centered` | 用公用控件的 `bar`（`selected` 是正在使用的面板的）、`tab`、`iconButton` |
 | `review`（审阅） | `files`（文件列表在左边还是上面） | `fileList`、`file`（其中的一项）、`fileRow`（文件的标题行）、`note`（写好的意见） |
-| `editor`（编辑器） | | `notice`（文件上方的说明） |
 | `terminal`（终端） | `agentIcons`（agent 的头像，一组图片，显示在标题栏上） | `notice`（程序结束以后的说明） |
 
 用户也能填写，格式相同。写在 `settings.json` 的 `styles` 中时用于所有的 layout；只用于某一个 layout 时，写在 `~/.config/cerdr/styles/<layout>/<mod>/style.json`，内容只有这个 mod 的部分，图片放在旁边，删除这个文件夹就恢复：
@@ -399,6 +401,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 | `StateWords` | 不显示的元素，把 `status` 变成文字和颜色：`name`（例如“等你许可”）、`elapsed`（例如“2 分钟”，不需要时为空）、`color`（不需要处理也不在工作时是透明的） |
 | `NameEdit` | 改名用的输入框，盖在原来的文字 `over` 上，平时隐藏。`open(现在的名字)` 打开，回车后发出 `renamed(名字)` |
 | `WorktreeList` | 列出几个 worktree 供用户选择：`items`（`Cerdr.worktrees.list` 得到的 `worktrees`）、`chosen`（选中的，默认是删除后不会丢失内容的）、`detailed`（也显示路径和“打开”，点击时发出 `opened(worktree)`）、`maximumHeight`。按键用 `move(±1)` 和 `toggle(current)` 处理 |
+| `NoticeBar` | 显示在内容上方的一条说明，文字为空时不占地方：`text`，`choices`（用户可以选择的做法，每项有 `text` 和 `action`，第一个是默认的，最后一个是什么也不做）。面板窄时按钮在文字下面；得到键盘焦点时用左右键和回车选择 |
 | `WebPage` | 显示 mod 自己的一个网页，见下文 |
 
 ```qml

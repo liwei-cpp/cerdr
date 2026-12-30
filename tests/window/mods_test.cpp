@@ -15,7 +15,7 @@ class ModsTest : public WindowTest {
     QUrl opened_;  // 最近一次交给浏览器的网址
 
     // 自带的 mod 中能单独打开的：终端、审阅，以及编辑器，它在没有下载 Monaco 时没有
-    int bundled() const { return CerdrApi::of(engine_.get())->catalog()->mod("editor") ? 3 : 2; }
+    int bundled() const { return CerdrApi::of(engine_.get())->catalog()->mod("editor") ? 4 : 3; }
 
     // 关闭它的面板并删除，键盘回到终端
     void uninstall(const QString& mod) {

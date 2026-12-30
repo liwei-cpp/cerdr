@@ -1,5 +1,5 @@
 """读取和保存文本文件的测试。用法见 protocol_lab.py。"""
-import os, stat, sys, tempfile
+import os, stat, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I 不会加入这个目录
 from protocol_lab import CLEANUP, MACHINE, main
@@ -132,6 +132,64 @@ def test_keeps_attributes(new):
     assert got["writable"] is False and p.write("run.sh", "x", got["version"])["code"] == "failed"
     assert p.content("run.sh").decode() == "从链接\n"
     assert set(os.listdir(p.folder)) == {"run.sh", "link", "one", "two", "note", "closed"}, os.listdir(p.folder)
+
+
+def test_remove(new):
+    """内容还是读取时的才删除"""
+    p = Place(new())
+    remove = lambda name, version="": p.c.req("file.remove", machine=MACHINE, path=p.path(name), version=version)
+    p.put("a.txt", "1\n")
+    version = p.read("a.txt")["version"]
+    p.put("a.txt", "别人写的\n")
+    for given in (version, ""):
+        assert remove("a.txt", given)["code"] == "changed" and p.content("a.txt").decode() == "别人写的\n"
+    assert "code" not in remove("a.txt", p.read("a.txt")["version"]) and not os.path.exists(p.path("a.txt"))
+    assert remove("a.txt", version)["code"] == "gone"
+    assert "code" not in remove("a.txt"), "本来就没有"
+    os.mkdir(p.path("folder"))
+    assert remove("folder")["code"] == "not_text" and os.path.isdir(p.path("folder"))
+    p.put("folder/b.txt", "b")
+    assert "code" not in remove("folder/b.txt", p.read("folder/b.txt")["version"])
+    assert os.listdir(p.path("folder")) == [], "用户的目录空了也留着"
+    # mod 自己的目录空了就一起删除，还有别的东西时留着
+    own = p.c.req("mod.folder", machine=MACHINE, mod="note", folder=p.folder)["folder"]
+    write = lambda name: p.c.req("file.write", machine=MACHINE, path=f"{own}/{name}", text="x", version="")["version"]
+    drop = lambda name, version: p.c.req("file.remove", machine=MACHINE, path=f"{own}/{name}", version=version)
+    first, second = write("note.md"), write("images/a.txt")
+    assert "code" not in drop("note.md", first) and os.listdir(own) == ["images"]
+    assert "code" not in drop("images/a.txt", second) and not os.path.exists(own)
+    assert os.path.isdir(os.path.dirname(own)), "只删除这个 worktree 的"
+    assert p.c.req("file.remove", machine=MACHINE, path="a.txt", version="")["code"] == "bad_request"
+
+
+def test_mod_folder(new):
+    """mod 自己的文件放在哪里：每个 worktree 一个目录，与分支、从哪个子目录查看无关"""
+    p = Place(new())
+    ask = lambda folder, mod="note": p.c.req("mod.folder", machine=MACHINE, mod=mod, folder=folder)
+    git = lambda *a: subprocess.run(["git", "-C", p.path("项目"), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
+    os.makedirs(p.path("项目/src/deep"))
+    os.makedirs(p.path("别处/项目"))
+    plain = ask(p.path("项目/src"))["folder"]
+    assert plain != ask(p.path("项目"))["folder"], "不在仓库中时，每个目录一个"
+    git("init", "-b", "main")
+    git("commit", "--allow-empty", "-m", "1")
+    main = ask(p.path("项目"))["folder"]
+    assert os.path.basename(main).startswith("项目-") and main.endswith(os.path.join("mod-data", "note", os.path.basename(main))), main
+    assert os.path.isabs(main) and not os.path.exists(main), "只有写入时才建立"
+    assert ask(p.path("项目/src/deep"))["folder"] == main
+    git("switch", "-c", "other")
+    assert ask(p.path("项目/"))["folder"] == main
+    git("worktree", "add", p.path("另一个"), "main")
+    other = ask(p.path("另一个"))["folder"]
+    assert other != main and os.path.basename(other).startswith("另一个-")
+    assert ask(p.path("别处/项目"))["folder"] not in (main, plain), "名字相同，不在同一个地方"
+    os.symlink(p.path("项目"), p.path("link"))
+    assert ask(p.path("link/src"))["folder"] == main, "经过链接也是同一个"
+    assert ask(p.path("项目"), "pdf-reader")["folder"] == main.replace("/note/", "/pdf-reader/")
+    assert ask(p.path("已经删除"))["folder"].startswith(os.path.dirname(main)), "目录不在了也有"
+    assert "folder" in ask("/") and ask("~")["folder"] == ask(os.path.expanduser("~"))["folder"]
+    for folder, mod in (("src", "note"), (p.path("项目"), ""), (p.path("项目"), ".."), (p.path("项目"), "a/b")):
+        assert ask(folder, mod)["code"] == "bad_request", (folder, mod)
 
 
 def test_kinds(new):

@@ -974,7 +974,7 @@ def test_toolbar(_):
         names = {*"abcde", "list"}
         r = settled(c, lambda e: names <= {m["id"] for m in e["mods"]} and e["settings"].get("layout") == "mine")
         assert r["toolbar"] == [{"mod": "e", "function": "x/view", "icon": s.config + "/layouts/eye.svg"}], r["toolbar"]
-        assert {m["id"] for m in r["mods"] if m["openable"]} == set("abcde") | {"terminal", "review"} | EDITOR, r["mods"]
+        assert {m["id"] for m in r["mods"] if m["openable"]} == set("abcde") | {"terminal", "review", "note"} | EDITOR, r["mods"]
         assert [e["function"] for e in r["layout"]["window"]["panels"]] == ["mod.bar"], "自动补上工具栏"
         assert r["layout"]["window"]["tree"] == {"column": [{"panel": "0", "height": 34}, {"content": True}]}
         assert (r["layout"]["bar"], r["layout"]["effects"]) == ("panel-bar", []), r["layout"]

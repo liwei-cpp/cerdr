@@ -355,7 +355,7 @@ Panel {
         file: root.current
         onChosen: reading => root.read(root.current, reading)
     }
-    Notice {
+    NoticeBar {
         id: notice
         anchors { left: parent.left; right: parent.right; top: tabs.visible ? tabs.bottom : modes.bottom }
         readonly property var file: root.current

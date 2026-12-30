@@ -4,8 +4,5 @@
   "main": "Main.qml",
   "icon": "editor.svg",
   "provides": ["text.edit", "file.preview"],
-  "area": "right",
-  "parts": {
-    "notice": { "description": "文件上方的一条说明，例如文件已经被别的程序修改" }
-  }
+  "area": "right"
 }

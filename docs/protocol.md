@@ -77,6 +77,8 @@
 | `command.run` | `argv`、`cwd`（默认为主目录）、`timeout`（毫秒，默认 30 秒，最多 10 分钟）、`machine` | `code`、`out`、`err`、`truncated`。没有标准输入；`out` 和 `err` 合计最多 4 MB，超过时结束命令，`truncated` 为真。超时返回错误 `timeout`。发起的连接断开时结束命令，在其它机器上运行的除外 |
 | `file.read` | `path`（绝对路径）、`machine` | `text`、`version`、`writable`。错误：`no_file`、`not_text`（不是普通文件，或者不是 UTF-8）、`too_big`（超过 5 MB）、`failed`。文件开头的 BOM 不在 `text` 中，保存时照原来的样子加上 |
 | `file.write` | `path`、`text`、`version`（读取时得到的，新建时为空）、`machine` | `version`。现在的内容不是这个版本时不写入，返回错误 `changed`；文件已经不在时是 `gone` |
+| `file.remove` | `path`、`version`（没有这个文件时为空）、`machine` | 内容还是这个版本时删除，错误与 `file.write` 相同。在 `mod.folder` 中时，因此空了的目录一起删除，别处的不动 |
+| `mod.folder` | `mod`、`folder`（工作区的目录）、`machine` | `folder`：这个 mod 在这个 worktree 中存放自己文件的目录，可能还不存在。不在 git 仓库中时，每个目录一个 |
 | `file.kinds` | `paths`（绝对路径的数组）、`machine` | `kinds`：依次说明每个路径是 `file`、`folder`，还是空（不存在，或者是管道等别的东西）。符号链接看它指向的 |
 | `file.stamps` | `paths`（绝对路径的数组）、`machine` | `stamps`：每个文件一段文字，文件有变化时随之变化，不存在时为空。只看时间、大小和编号，不读取内容。窗口每秒查看一次正在显示的文件 |
 | `call.start` | `function`、`input`、`with`（指定 mod）、`term`（发起的终端）、`folder`（没有任何工作区时使用） | `call`：调用编号 |

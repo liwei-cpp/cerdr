@@ -79,6 +79,12 @@ public:
     // 保存，what 中是 path、text 和 version（读取或上次保存时得到的，新建时为空）。结束后调用 done，参数中是新的 version。
     // 内容已经不是那个版本时不写入，这时 code 是 changed；文件已经不在时是 gone
     Q_INVOKABLE void writeFile(const QVariantMap& what, const QJSValue& done);
+    // 删除，what 中是 path 和 version，其余与 writeFile 相同。本来就没有这个文件时 version 为空，也算成功。
+    // 在 ownFolder 中时，因此空了的目录一起删除
+    Q_INVOKABLE void removeFile(const QVariantMap& what, const QJSValue& done);
+    // 这个 mod 存放自己的文件的目录，不在用户的项目里面。每个 worktree 一个，不在 git 仓库中的，每个目录一个；
+    // workspace.folder 变化以后要重新取得。结束后调用 done，参数中是 folder。它可能还不存在，writeFile 会建立
+    Q_INVOKABLE void ownFolder(const QJSValue& done);
     // 从一组中固定选一项，例如为每个面板选一个头像，见 PanelInfo::pick。标题栏和效果选的与所在的面板相同
     Q_INVOKABLE QVariant pick(const QVariantList& from) const { return info_ ? info_->pick(from) : QVariant(); }
     // 重新运行面板中已经结束的终端
@@ -146,6 +152,8 @@ public:
 signals:
     // 用户按了“同意”的快捷键。只发给正在请用户确认（edit.confirm）的面板，与点击其中的“同意”按钮相同
     void agreed();
+    // 就要关闭，或者窗口就要退出。可以最后保存一次，但收不到结果；关闭前要询问用户的用 dirty
+    void leaving();
     // watchedFiles 中的这个文件可能变了，或者已经不在了。开始留意时每个也通知一次。重新读取，再比较版本
     void fileChanged(const QString& path);
     void watchedFilesChanged();

@@ -55,6 +55,17 @@ void Panel::writeFile(const QVariantMap& what, const QJSValue& done) {
     ask("file.write", QJsonObject::fromVariantMap(what), done);
 }
 
+void Panel::removeFile(const QVariantMap& what, const QJSValue& done) {
+    ask("file.remove", QJsonObject::fromVariantMap(what), done);
+}
+
+void Panel::ownFolder(const QJSValue& done) {
+    CerdrApi* api = CerdrApi::of(this);
+    if (!api) return;
+    const WorkspaceInfo* w = workspace_ ? workspace_.data() : api->workspaces()->current();
+    ask("mod.folder", {{"mod", mod}, {"folder", w ? w->folder() : QString()}}, done);
+}
+
 QUrl Panel::fileUrl(const QString& path) const {
     const QString machine = workspace_ ? workspace_->machine() : QString();
     return machine.isEmpty() || machine == "local" ? QUrl::fromLocalFile(path) : QUrl();

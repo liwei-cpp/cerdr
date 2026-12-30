@@ -19,6 +19,10 @@ PanelHost::~PanelHost() {
 // 先使上下文失效，删除过程中其中的属性绑定就不会再计算，mod 不需要为此处理空值
 void PanelHost::discard() {
     if (!panel_) return;
+    {
+        const Watchdog::Turn turn(panel_);
+        emit panel_->leaving();
+    }
     if (saveDelay_.isActive()) save();
     panel_->disconnect(this);
     panel_->setVisible(false);

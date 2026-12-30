@@ -2,6 +2,8 @@
 
 #include <QDirIterator>
 #include <QInputMethodEvent>
+#include <QQmlContext>
+#include <QQmlExpression>
 #include <algorithm>
 #include <cmath>
 
@@ -118,6 +120,29 @@ void WindowTest::clickBar(const QString& mod, const QString& name) {
     const QQuickItem* i = inBar(mod, name);
     QVERIFY2(i && i->isVisible(), qPrintable(mod + " 的标题栏上没有 " + name));
     QTest::mouseClick(win_, Qt::LeftButton, {}, i->mapToScene({i->width() / 2, i->height() / 2}).toPoint());
+}
+
+QVariant WindowTest::askPage(const QString& page, const QString& code) {
+    QQuickItem* const web = item(page);
+    if (!web || !web->property("ready").toBool()) return "还没有准备好";
+    Answer answer;
+    QQmlContext context(qmlContext(web));
+    context.setContextProperty("answer", &answer);
+    context.setContextProperty("code", code);
+    QQmlExpression run(&context, web, "view.runJavaScript(code, r => answer.set(r))");
+    run.evaluate();
+    if (run.hasError()) return run.error().toString();
+    // 有一次没有应答以后不再久等，否则反复询问时迟迟不结束
+    for (int i = 0; i < (silent_ ? 5 : 300) && !answer.got; ++i) QTest::qWait(10);
+    if (!answer.got && !silent_) {
+        const QString pid = web->property("view").value<QQuickItem*>()->property("renderProcessPid").toString();
+        QProcess p;
+        p.start("ps", {"-o", "pid,stat,pcpu,etimes,time,wchan:24", "-p", pid});
+        p.waitForFinished();
+        qWarning().noquote() << "网页没有应答：" << code.left(60) << pid << p.readAll();
+    }
+    silent_ = !answer.got;
+    return answer.got ? answer.value : QVariant("没有应答");
 }
 
 void WindowTest::shot(const char* name) {

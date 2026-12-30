@@ -5,11 +5,15 @@
 
 #include <cerrno>
 #include <cstring>
+#include <filesystem>
+#include <format>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string_view>
 
+#include "common/git_place.h"
+#include "common/paths.h"
 #include "server/background.h"
 #include "server/text_file.h"
 
@@ -89,6 +93,44 @@ Json write(const Json& p) {
     return {{"version", versionOf(content)}};
 }
 
+// path 在某个 mod 自己的目录（modFolder）中时，删除因此空了的目录。用户的目录不动
+void removeEmptyFolders(const std::string& path) {
+    const std::filesystem::path root = modDataDir();
+    for (auto folder = std::filesystem::path(path).lexically_normal().parent_path();; folder = folder.parent_path()) {
+        const auto inside = folder.lexically_relative(root);  // <mod>/<worktree>/…
+        if (inside.empty() || *inside.begin() == ".." || std::distance(inside.begin(), inside.end()) < 2) return;
+        if (::rmdir(folder.c_str()) != 0) return;  // 里面还有东西
+    }
+}
+
+// 内容还是 version 时删除。已经没有这个文件时，version 应当为空
+Json remove(const Json& p) {
+    const std::string path = pathOf(p), given = text(p, "version");
+    const std::optional<std::string> now = contentOf(path);
+    if (!now && !given.empty()) throw RequestError("gone", path + " 已经不在了");
+    if (now && given != versionOf(*now)) throw RequestError("changed", path + " 已经被改过");
+    if (now && ::unlink(path.c_str()) != 0) throw RequestError("failed", "无法删除 " + path + "：" + std::strerror(errno));
+    if (now) removeEmptyFolders(path);
+    return Json::object();
+}
+
+// 一个 mod 在 folder 所属的 worktree 中存放自己文件的目录，不在 git 仓库中的，每个目录一个。它可能还不存在，写入时建立。
+// 用目录的名字加上整个路径的 FNV-1a 编号：用户看得懂，也不会相同
+Json modFolder(const Json& p) {
+    const std::string mod = text(p, "mod");
+    if (mod.empty() || mod.starts_with('.') || mod.contains('/')) throw RequestError("bad_request", "mod 不正确");
+    std::filesystem::path folder = expandHome(text(p, "folder"));
+    if (!folder.is_absolute()) throw RequestError("bad_request", "folder 应为绝对路径");
+    std::error_code ec;
+    if (std::filesystem::path real = std::filesystem::weakly_canonical(folder, ec); !ec) folder = std::move(real);
+    if (!folder.has_filename()) folder = folder.parent_path();  // 不存在时，末尾的 / 还在
+    if (const GitPlace git = gitPlace(folder.string()); !git.repo.empty()) folder = git.repo;
+    std::uint32_t number = 2166136261u;
+    for (const unsigned char c : folder.string()) number = (number ^ c) * 16777619u;
+    const std::string name = folder.filename().string();
+    return {{"folder", std::format("{}/{}/{}{:08x}", modDataDir(), mod, name.empty() || name.size() > 200 ? "" : name + "-", number)}};
+}
+
 // 每个路径是文件、目录，还是都不是（包括不存在）
 Json kinds(const Json& p) {
     const Json& paths = p.at("paths");
@@ -131,6 +173,8 @@ Json stamps(const Json& p) {
 Documents::Documents(uv_loop_t* loop, Hub& hub) : loop_(loop) {
     hub.onRequest("file.read", [this](const Request& r) { run(r, read); });
     hub.onRequest("file.write", [this](const Request& r) { run(r, write); });
+    hub.onRequest("file.remove", [this](const Request& r) { run(r, remove); });
+    hub.onRequest("mod.folder", [this](const Request& r) { run(r, modFolder); });
     hub.onRequest("file.kinds", [this](const Request& r) { run(r, kinds); });
     hub.onRequest("file.stamps", [this](const Request& r) { run(r, stamps); });
 }

@@ -4,35 +4,20 @@
 #include <QDesktopServices>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QQmlContext>
-#include <QQmlExpression>
 #include <csignal>
 
 #include "window_test.h"
 
-// 接收网页中 JS 的结果
-class Answer : public QObject {
-    Q_OBJECT
-public:
-    QVariant value;
-    bool got = false;
-    Q_INVOKABLE void set(const QVariant& v) {
-        value = v;
-        got = true;
-    }
-};
-
 class EditorTest : public WindowTest {
     Q_OBJECT
     QString folder_;
-    bool silent_ = false;  // 网页上一次没有应答
     QUrl opened_;          // 最近一次交给浏览器的网址
 
     QQuickItem* editor() const { return item("editor"); }
     QString title() const { return editor() ? editor()->property("title").toString() : "没有编辑器"; }
     QString notice() const {
-        QQuickItem* n = editor() ? item("editorNotice") : nullptr;
-        return n && n->isVisible() ? textOf("editorNotice") : QString();
+        QQuickItem* n = editor() ? item("noticeText") : nullptr;
+        return n && n->isVisible() ? textOf("noticeText") : QString();
     }
     QStringList tabs() const {
         QStringList names;
@@ -41,27 +26,7 @@ class EditorTest : public WindowTest {
         return names;
     }
     // 在编辑器的网页中执行，返回结果
-    QVariant ask(const QString& code) {
-        if (!editor() || !item("editorPage")->property("ready").toBool()) return "还没有准备好";
-        Answer answer;
-        QQmlContext context(qmlContext(editor()));
-        context.setContextProperty("answer", &answer);
-        context.setContextProperty("code", code);
-        QQmlExpression run(&context, editor(), "web.view.runJavaScript(code, r => answer.set(r))");
-        run.evaluate();
-        if (run.hasError()) return run.error().toString();
-        // 有一次没有应答以后不再久等，否则反复询问时迟迟不结束
-        for (int i = 0; i < (silent_ ? 5 : 300) && !answer.got; ++i) QTest::qWait(10);
-        if (!answer.got && !silent_) {
-            const QString pid = item("editorPage")->property("view").value<QQuickItem*>()->property("renderProcessPid").toString();
-            QProcess p;
-            p.start("ps", {"-o", "pid,stat,pcpu,etimes,time,wchan:24", "-p", pid});
-            p.waitForFinished();
-            qWarning().noquote() << "网页没有应答：" << code.left(60) << pid << p.readAll();
-        }
-        silent_ = !answer.got;
-        return answer.got ? answer.value : QVariant("没有应答");
-    }
+    QVariant ask(const QString& code) { return editor() ? askPage("editorPage", code) : "没有编辑器"; }
     QString shown() { return ask("editor && editor.getModel() ? editor.getValue() : ''").toString(); }
     int line() { return ask("editor && editor.getModel() ? editor.getPosition().lineNumber : 0").toInt(); }
 
@@ -258,7 +223,7 @@ private slots:
         QTRY_COMPARE(opened_, QUrl("https://example.com/?q=1&r=2"));
         clickIn("a:nth-of-type(5)");
         QTRY_VERIFY(notice().contains("no.md"));
-        click("editorChoice-0");
+        click("noticeChoice-0");
         QTRY_COMPARE(notice(), "");
         QTest::qWait(200);
         clickIn("a:nth-of-type(2)");
@@ -498,7 +463,7 @@ private slots:
         put("mixed.txt", "a\r\nb\n");
         open("mixed.txt");
         QTRY_VERIFY2(notice().contains("几种换行符"), qPrintable(notice()));
-        click("editorChoice-0");
+        click("noticeChoice-0");
         QTRY_COMPARE(notice(), QString());
         // 很大的文件
         const QByteArray big = QByteArray("中文和 ascii\n").repeated(230000);
@@ -550,11 +515,11 @@ private slots:
         put("a.txt", "一\n二\n三\n别人的\n");
         save();
         QTRY_VERIFY2(notice().contains("在别处改过"), qPrintable(notice()));
-        QTRY_VERIFY(item("editorChoice-2"));
+        QTRY_VERIFY(item("noticeChoice-2"));
         shot("editor-changed");
         QCOMPARE(content("a.txt"), "一\n二\n三\n别人的\n");
         // 使用新的内容，撤销后回到自己的
-        click("editorChoice-1");
+        click("noticeChoice-1");
         QTRY_COMPARE(shown(), "一\n二\n三\n别人的\n");
         QTRY_COMPARE(notice(), QString());
         QTRY_VERIFY(!title().startsWith("●"));
@@ -570,8 +535,8 @@ private slots:
         QTRY_VERIFY(title().startsWith("●"));
         put("a.txt", "又改了\n");
         save();
-        QTRY_VERIFY(notice().contains("在别处改过") && item("editorChoice-2"));
-        click("editorChoice-2");
+        QTRY_VERIFY(notice().contains("在别处改过") && item("noticeChoice-2"));
+        click("noticeChoice-2");
         QTRY_COMPARE(content("a.txt"), "2mine一\n二\n三\n");
         QTRY_COMPARE(notice(), QString());
 
@@ -582,7 +547,7 @@ private slots:
         save();
         QTRY_VERIFY2(notice().contains("已经不在了"), qPrintable(notice()));
         QVERIFY(!QFile::exists(path("a.txt")));
-        click("editorChoice-0");
+        click("noticeChoice-0");
         QTRY_COMPARE(content("a.txt"), "32mine一\n二\n三\n");
         QTRY_VERIFY(!title().startsWith("●"));
 
@@ -691,8 +656,8 @@ private slots:
         const QString theirs = "comparison ? comparison.original.getValue() : ''", mine = "comparison ? comparison.editor.getModifiedEditor().getValue() : ''";
         const auto start = [&](const QByteArray& other) {
             put("a.txt", other);
-            QTRY_VERIFY2(notice().contains("在别处改过") && item("editorChoice-2"), qPrintable(notice()));
-            click("editorChoice-0");
+            QTRY_VERIFY2(notice().contains("在别处改过") && item("noticeChoice-2"), qPrintable(notice()));
+            click("noticeChoice-0");
             QTRY_COMPARE(ask(theirs).toString(), QString(other));
             QTRY_VERIFY(notice().contains("红色只在别处"));
         };
@@ -729,12 +694,12 @@ private slots:
 
         // 退出对比，什么都不改变；切换到别的标签页也会退出
         start("别人的\n");
-        click("editorChoice-2");
+        click("noticeChoice-2");
         QTRY_COMPARE(ask("comparison === null").toBool(), true);
         QVERIFY(notice().contains("在别处改过"));
         QCOMPARE(content("a.txt"), "别人的\n");
         QVERIFY(title().startsWith("●"));
-        click("editorChoice-0");
+        click("noticeChoice-0");
         QTRY_COMPARE(ask(theirs).toString(), "别人的\n");
         put("b.txt", "b\n");
         open("b.txt");
@@ -745,7 +710,7 @@ private slots:
 
         // 使用别处的
         start("别人的 2\n");
-        click("editorChoice-1");
+        click("noticeChoice-1");
         QTRY_COMPARE(shown(), "别人的 2\n");
         QTRY_COMPARE(notice(), QString());
         QTRY_COMPARE(title(), path("a.txt"));
@@ -1081,7 +1046,7 @@ private slots:
         QTRY_COMPARE(shown(), "m3\n4\n5\n");
         QTest::keyClick(win_, Qt::Key_W, Qt::ControlModifier);
         QTRY_VERIFY2(notice().contains("还没有保存"), qPrintable(notice()));
-        QTRY_VERIFY(item("editorChoice-2"));
+        QTRY_VERIFY(item("noticeChoice-2"));
         shot("editor-closing");
         QTest::keyClick(win_, Qt::Key_Escape);
         QTRY_COMPARE(notice(), QString());
@@ -1150,8 +1115,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(item("editorPage")->property("ready").toBool(), 10000);
         QTRY_COMPARE(shown(), "mine一\n二\n三\n");
         // 恢复以后可以保存
-        QTRY_VERIFY(notice().contains("在别处改过") && item("editorChoice-2"));
-        click("editorChoice-2");
+        QTRY_VERIFY(notice().contains("在别处改过") && item("noticeChoice-2"));
+        click("noticeChoice-2");
         QTRY_COMPARE(content("a.txt"), "mine一\n二\n三\n");
         QTRY_COMPARE(title().left(1) == "●", false);
         QCOMPARE(problem(), QString());
