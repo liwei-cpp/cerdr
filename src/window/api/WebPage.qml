@@ -7,7 +7,7 @@ import Cerdr
 // （只要建立了，没有内容也会启动进程），看不见一段时间以后删除；意外结束后重新建立。
 //
 // 网页中的脚本用 qwebchannel.js 连接，得到两个对象：host 是 mod 提供的；cerdr 有 ready()（准备好了，
-// 之后 tell 才会执行）和 failed(说明)。
+// 之后 tell 才会执行）、failed(说明) 和 find()（在网页中查找，与 mod 调用 find 相同）。
 //
 // 主题的颜色和字体是网页中的 CSS 变量，名称与 Cerdr.theme 相同，例如 var(--text)，另有界面的字体 --font；
 // --dark 是 1 或 0。换主题时它们随之变化，脚本需要知道时用 window 的 cerdrstyle 事件。
@@ -53,6 +53,10 @@ FocusScope {
         font { family: Cerdr.theme.terminalFont; pointSize: Cerdr.theme.terminalFontSize }
     }
 
+    // 在网页中查找文字。输入框在右上角，Esc 或者 endFind 关闭
+    function find() { if (ready) finder.open() }
+    function endFind() { finder.close() }
+
     Component.onCompleted: own.look()
     onVisibleChanged: own.look()
 
@@ -72,6 +76,7 @@ FocusScope {
         }
         function stop() {
             root.ready = false
+            root.endFind()
             waiting = []
             loader.active = false
         }
@@ -90,6 +95,7 @@ FocusScope {
             all.forEach(code => root.view.runJavaScript(code))
         }
         function failed(message) { root.failed(message) }
+        function find() { root.find() }
     }
     Loader {
         id: loader
@@ -125,5 +131,11 @@ FocusScope {
                 else Qt.callLater(own.look)
             }
         }
+    }
+    WebFind {
+        id: finder
+        anchors { top: parent.top; right: parent.right; margins: 12 }
+        view: root.view
+        onClosed: if (root.activeFocus && root.view) root.view.forceActiveFocus()
     }
 }

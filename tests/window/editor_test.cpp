@@ -320,6 +320,49 @@ private slots:
         WindowTest::write("settings.json", "{}");
     }
 
+    // 预览中按 Ctrl+F 查找，用键盘在各处之间移动，Esc 关闭
+    void findInPreview() {
+        QByteArray text = "# 标题\n\n有 **苹**果和 apple\n\n";
+        for (int i = 0; i < 80; ++i) text += "一段\n\n";
+        put("a.md", text + "第二个苹果，Apple\n");
+        CerdrApi::of(engine_.get())->call("file.preview", {{"file", path("a.md")}});
+        QTRY_VERIFY_WITH_TIMEOUT(reading(), 10000);
+        QTest::qWait(200);
+        click("editorPage");
+        const auto scrolled = [&] { return ask("document.getElementById('reader').scrollTop").toInt(); };
+        const auto count = [&] { return textOf("webFindCount"); };
+        QTest::keyClick(win_, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(item("webFind") && item("webFind")->isVisible() && item("webFind")->hasActiveFocus());
+        for (QChar c : QString("apple")) QTest::keyClick(win_, c.toLatin1());
+        QTRY_COMPARE(count(), "1 / 2");
+        QTRY_COMPARE(scrolled(), 0);
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(count(), "2 / 2");
+        QTRY_VERIFY(scrolled() > 1000);
+        QTest::qWait(200);
+        shot("find");
+        QTest::keyClick(win_, Qt::Key_Return, Qt::ShiftModifier);
+        QTRY_COMPARE(count(), "1 / 2");
+        click("webFindBack");
+        QTRY_COMPARE(count(), "2 / 2");
+        item("webFind")->setProperty("text", "苹果");  // 一部分是粗体，也能找到
+        QTRY_COMPARE(count(), "1 / 2");
+        item("webFind")->setProperty("text", "香蕉");
+        QTRY_COMPARE(count(), "没有");
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(!item("webFind")->isVisible());
+        // 键盘回到文档，切换到编辑时也关闭
+        ask("document.getElementById('reader').scrollTop = 0; 1");
+        QTest::keyClick(win_, Qt::Key_PageDown);
+        QTRY_VERIFY(scrolled() > 100);
+        QTest::keyClick(win_, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(item("webFind")->isVisible());
+        QCOMPARE(item("webFind")->property("text").toString(), "香蕉");
+        click("editorMode-0");
+        QTRY_VERIFY(!reading() && !item("webFind")->isVisible());
+        write("x");  // 键盘在编辑器里
+    }
+
     // 预览中的文档，网页重新载入或者窗口重新打开以后，仍然是预览，在原来的地方；换主题时颜色跟着变
     void previewComesBack() {
         QByteArray text = "```mermaid\nflowchart LR\n  A --> B\n```\n\n";

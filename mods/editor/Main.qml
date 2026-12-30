@@ -103,6 +103,7 @@ Panel {
         asking = null
         compared = null
         current = file
+        web.endFind()
         if (line > 0 && !web.ready) file.at = { line }  // 网页载入以后，打开时转到这里
         reveal(file, line || 0)
         Qt.callLater(remember)

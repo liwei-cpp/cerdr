@@ -76,6 +76,7 @@ build/bin/cerdr                       # 打开窗口
 - Qt 从 JSON 取得文字时会丢掉开头的 BOM，因此由后台的 `documents` 去掉和补上。
 - 只要建立了 `WebEngineView`，没有内容也会启动网页进程，占用一百多 MB。mod 用 `WebPage`，它在看见时才建立。
 - 编辑器的网页里有 Monaco 的 `loader.js`，它定义了 `define`，之后载入的库会当成它的模块，因此其它的库写在它前面。
+- 网页中的查找（`findText`）从选中的地方往后找，而找到的就是选中的；边输入边找时要先取消选中，否则每输入一个字就跳到下一处。
 - 网页中写了 `color-scheme: dark` 时，浏览器自己铺一层近黑的底色，盖住 `WebEngineView` 的 `backgroundColor`。
 - 看一个文档预览的样子和速度：设置 `CERDR_TEST_DOCUMENT=<文件>`，运行 `editor_test otherDocument`。
 - 网页（Qt WebEngine）里的内容只能异步取得。测试中先等 mod 的 `ready`，再执行 JS；按键和 JS 走不同的路，先发的按键可能后生效，要等文字出现；网页的 `onNavigationRequested` 也会收到第一次载入。

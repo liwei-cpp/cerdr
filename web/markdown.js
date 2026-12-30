@@ -7,8 +7,8 @@
 class MarkdownView {
     static available() { return Boolean(window.markdownit && window.DOMPurify && window.hljs); }
 
-    // 在 place 中显示，它自己滚动。用户点击链接时调用 open({ url }) 或 open({ path, line })
-    constructor(place, open) {
+    // 在 place 中显示，它自己滚动。用户点击链接时调用 open({ url }) 或 open({ path, line })，按 Ctrl+F 时调用 find()
+    constructor(place, open, find) {
         this.place = place;
         this.open = open;
         this.body = place.appendChild(document.createElement("article"));
@@ -24,6 +24,11 @@ class MarkdownView {
         };
         place.addEventListener("click", follow);
         place.addEventListener("auxclick", follow);
+        place.addEventListener("keydown", e => {
+            if (e.code !== "KeyF" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            find();
+        });
         window.addEventListener("cerdrstyle", () => this.redraw());
     }
 

@@ -114,7 +114,7 @@ if(CERDR_WINDOW)
     agents.h agents.cpp agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp styles.h styles.cpp worktrees.h worktrees.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
     terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
     callback.h callback.cpp links.h links.cpp path_kinds.h path_kinds.cpp file_watch.h file_watch.cpp watchdog.h watchdog.cpp
-    QML Part PartLayers PartText ListRow TextButton IconButton CheckMark InputField PopupBox PopupMenu WorktreeList StateWords NameEdit AgentRow WebPage)
+    QML Part PartLayers PartText ListRow TextButton IconButton CheckMark InputField PopupBox PopupMenu WorktreeList StateWords NameEdit AgentRow WebPage WebFind)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   # 窗口框架，mod 不能使用
   cerdr_qml_module(cerdr_shell Cerdr.Shell src/window/shell SOURCES

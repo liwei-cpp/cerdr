@@ -451,6 +451,7 @@ new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); ce
 - `ready`：网页准备好了；`broken`：意外结束超过 3 次，已经不再重新载入。
 - 信号 `restarted()`：释放或者意外结束以后重新载入了；`failed(说明)`：网页用 `cerdr.failed(说明)` 报告的错误。
 - `keep`：为 `true` 时看不见也不释放，例如有没保存的内容；`releaseAfter`：看不见多少毫秒以后释放。
+- `find()`：在网页中查找，右上角出现输入框，`endFind()` 关闭。网页中按 Ctrl+F 时可以调用 `cerdr.find()`。
 - `clipboard`：为 `true` 时网页中的脚本可以读写剪贴板。
 - 只显示这一个网页，拖进来的文件和链接不能代替它；在新窗口打开的网址（`target="_blank"`）交给触发规则 `click.url`。
 - `view`：其中 Qt 的 `WebEngineView`，还没有启动时为空。

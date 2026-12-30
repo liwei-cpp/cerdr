@@ -136,7 +136,7 @@ function topLine() {
 function startReading(file, base, top, line) {
     const place = document.getElementById("reader");
     if (!MarkdownView.available()) return host.cannotRead(file.path);
-    preview ??= new MarkdownView(place, link => host.follow(link.url ?? "", link.path ?? "", link.line ?? 0));
+    preview ??= new MarkdownView(place, link => host.follow(link.url ?? "", link.path ?? "", link.line ?? 0), () => cerdr.find());
     reading = file;
     file.base = base;
     place.hidden = false;
