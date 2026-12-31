@@ -46,7 +46,7 @@
 | `background`、`text_file` | 在工作线程中运行，依次运行；读写整个文件。供其它模块使用 |
 
 - 每个模块向 `hub` 登记自己处理的请求和发出的事件，并说明事件发给谁。`hub` 不认识具体的请求。
-- 依赖只有一个方向：`calls` 使用 `catalog` 和 `workspaces`，`restore` 使用 `workspaces`，`workspaces`、`worktrees`、`installs`、`agent_guide`、`claude_hook`、`crashes` 和 `sounds` 使用 `catalog`（`sounds` 还使用 `terminals`），`terminals` 和 `workspaces` 通过 `files` 得到所属的项目和 git 分支，所有模块使用 `hub`。其余模块互不依赖，需要配合时由 `server` 连接。
+- 依赖只有一个方向：`calls` 使用 `catalog` 和 `workspaces`，`restore` 使用 `workspaces`，`workspaces`、`worktrees`、`installs`、`agent_guide`、`claude_hook`、`styles`、`crashes` 和 `sounds` 使用 `catalog`（`sounds` 还使用 `terminals`），`terminals` 和 `workspaces` 通过 `files` 得到所属的项目和 git 分支，所有模块使用 `hub`。其余模块互不依赖，需要配合时由 `server` 连接。
 - `workspaces` 只通过 `hub` 向终端发请求、收事件，不直接引用 `terminals`，因此工作区里的终端可以在其它机器上。
 - `workspaces` 新建 worktree、`worktrees` 开始单独的进程也是通过 `hub`，因此它们也可以在其它机器上。
 - 终端内容（`Terminal`）、状态（`StatusBook`）、`catalog_files`、`style_files`、`config_fields`、`choices`、`arrangement` 和 `workspace` 只有逻辑，不涉及网络和进程，可以单独测试。

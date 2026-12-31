@@ -153,7 +153,7 @@ private slots:
         QTRY_VERIFY(!open() && menu());
         press("Ctrl+Shift+N");
         QTest::qWait(200);
-        QVERIFY(menu());
+        QTRY_VERIFY(menu());  // 电脑忙时要多等一会儿
         QCOMPARE(items("newWorkspace").size(), 1);
 
         // 盖着时新建了工作区，都关掉

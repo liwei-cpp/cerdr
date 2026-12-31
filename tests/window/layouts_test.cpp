@@ -60,6 +60,19 @@ private slots:
         QTRY_VERIFY(findView());
     }
 
+    // 右上角的几个列表：在外面点左键或右键都关闭，下面的界面收不到
+    void besideLists() {
+        for (const auto& [function, inside] : {std::pair{"mod.menu", "modFilter"}, {"layout.choose", "layoutKeys"}, {"style.adjust", "styleKeys"}})
+            for (const Qt::MouseButton button : {Qt::LeftButton, Qt::RightButton}) {
+                api()->call(function);
+                QTRY_VERIFY(item(inside) && item(inside)->hasActiveFocus());
+                QTest::qWait(50);
+                QTest::mouseClick(win_, button, {}, view_->mapToScene({60, 300}).toPoint());
+                QTRY_VERIFY2(!item(inside), qPrintable(QString("%1 %2").arg(function).arg(button)));
+                QTRY_VERIFY(view_->hasActiveFocus());
+            }
+    }
+
     void list() {
         write("layouts/below.json", "{ \"title\": \"下方\", \"workspace\": { \"column\": [{ \"function\": \"terminal.open\", \"open\": true }, { \"other\": true, \"size\": 300 }] } }");
         write("layouts/bad.json", "{ 1 }");

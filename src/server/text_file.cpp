@@ -29,6 +29,16 @@ std::optional<std::string> readText(const std::string& path) {
     return out.str();
 }
 
+bool writeAll(int fd, std::string_view content) {
+    while (!content.empty()) {
+        const ssize_t n = ::write(fd, content.data(), content.size());
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return false;
+        content.remove_prefix(static_cast<std::size_t>(n));
+    }
+    return true;
+}
+
 namespace {
 
 // 关闭文件，除非已经关闭
@@ -36,15 +46,7 @@ struct Descriptor {
     int fd = -1;
     ~Descriptor() { close(); }
     bool close() { return fd < 0 || ::close(std::exchange(fd, -1)) == 0; }
-    bool write(std::string_view content) const {
-        while (!content.empty()) {
-            const ssize_t n = ::write(fd, content.data(), content.size());
-            if (n < 0 && errno == EINTR) continue;
-            if (n <= 0) return false;
-            content.remove_prefix(static_cast<std::size_t>(n));
-        }
-        return true;
-    }
+    bool write(std::string_view content) const { return writeAll(fd, content); }
 };
 
 // 换成另一个文件以后，会丢掉原来的一些属性：别的名字（硬链接）、所有者、单独设置的权限

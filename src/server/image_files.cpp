@@ -16,6 +16,7 @@
 
 #include "common/say.h"
 #include "server/hub.h"
+#include "server/text_file.h"
 
 namespace fs = std::filesystem;
 
@@ -49,16 +50,6 @@ std::string claim(const fs::path& folder, const std::string& name, const std::st
         if (fd >= 0) return path;
         if (errno != EEXIST || n > 9999) fail(path, errno);
     }
-}
-
-bool writeAll(int fd, std::string_view content) {
-    while (!content.empty()) {
-        const ssize_t n = ::write(fd, content.data(), content.size());
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return false;
-        content.remove_prefix(static_cast<std::size_t>(n));
-    }
-    return true;
 }
 
 void saveOne(const fs::path& folder, const std::string& name, const Json& image, std::vector<std::string>& made) {

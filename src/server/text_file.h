@@ -2,6 +2,7 @@
 #pragma once
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace cerdr {
 
@@ -11,5 +12,7 @@ std::optional<std::string> readText(const std::string& path);
 // 换过去会丢掉原来的属性时（硬链接、别人的文件、单独设置的权限），或者不能在旁边建立文件时，直接写入。
 // 返回错误说明，成功时为空
 std::string writeText(const std::string& path, const std::string& content);
+// 全部写进已经打开的文件。不成功时原因在 errno 中
+bool writeAll(int fd, std::string_view content);
 
 }  // namespace cerdr

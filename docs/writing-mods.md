@@ -451,7 +451,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 | `Icon` | 图标，填满自己的大小，默认 16×16：`source`、`color`（代替 SVG 中的 `currentColor`，默认是 `Cerdr.theme.icon`）、`relativeTo`（自己写控件时用：`source` 是相对的路径时，从这个元素写在哪个文件里算起）、`ready`（读到了图片）。其它图片照原样显示 |
 | `ChoiceRow` | 几项里选一个，排成一行：`options`（每项有 `value` 和 `text`）、`value`（现在的）；用户选了另一个时发出 `chosen(value)`，由 mod 修改 `value` |
 | `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`line` 和 `lineWidth`（边框，默认没有）、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
-| `PopupBox` | 弹出的框：后面变暗，框在中间，写在里面的元素从上到下排列，高度随内容变化。`boxWidth`、`padding`、`verticalPadding`、`spacing`，`shade`（后面的颜色）；点击时发出 `pressedInside()`（框里的空白处）或 `pressedOutside()`。后面的界面收不到鼠标，不用时设 `visible: false` |
+| `PopupBox` | 弹出的框：后面变暗，框在中间，写在里面的元素从上到下排列，高度随内容变化。`boxWidth`、`padding`、`verticalPadding`、`spacing`，`shade`（后面的颜色）；`inCorner: true` 时在右上角，后面不变暗，用于列表；点击时发出 `pressedInside()`（框里的空白处）或 `pressedOutside()`。后面的界面收不到鼠标，不用时设 `visible: false` |
 | `PopupMenu` | 右键菜单和下拉列表，放在 mod 的最上层并充满它。右键菜单用 `open(元素, 位置, 各项)` 打开，位置相对于这个元素，每项有 `text` 和 `run`；下拉列表用 `openBelow(按钮, 各项)`，在按钮下面展开，每项另有 `checked`：是不是正在用的。放不下时可以滚动；选了一项、点击别处、按 Esc 或者转到别的面板时关闭 |
 | `AgentRow` | agent 列表中的一项，`agent` 是要显示的。名字、在等什么和多久了，点击后转到它，✕ 关闭它所在的面板。`name` 是 mod 给它起的部件名；`placed` 写明在哪个工作区、使用的模型和上下文用了多少（默认写明）；`grouped` 上方的标题已经写明状态；`pictures` 前面的图片，直接写 mod 的 `options`，其中有 `resting`、`working`、`blocked`（各一组图片，见 `workspaces` 的 `mod.json`）和 `figureSize`（高度）；`lit` 所在的工作区正在显示，不需要变亮时设为 `false`。用户点右键时发出 `menuRequested(位置, 各项)`，交给 `PopupMenu` |
 | `StateWords` | 不显示的元素，把 `status` 变成文字和颜色：`name`（例如“等你许可”）、`elapsed`（例如“2 分钟”，不需要时为空）、`color`（不需要处理也不在工作时是透明的） |
