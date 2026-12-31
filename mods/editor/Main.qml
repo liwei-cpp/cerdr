@@ -32,6 +32,7 @@ Panel {
                                       : qsTr("%1 个文件有还没有保存的修改").arg(changed.length)
     keepOpen: files.some(f => f.mine || f.dirty)
     watchedFiles: files.map(f => f.path)
+    shortcuts: keys.list
     onFileChanged: path => {
         const file = find(path)
         if (file) refresh(file)
@@ -310,6 +311,15 @@ Panel {
             handled, saved, current: current ? current.path : "",
             files: files.map(f => ({ path: f.path, version: f.version, unsaved: f.unsaved, at: f.at, reading: f.reading, mine: f.mine, via: f.via, passing: f.passing }))
         }
+    }
+
+    Shortcuts {
+        id: keys
+        file: root.current
+        count: root.files.length
+        comparing: root.comparing
+        back: root.trailAt > 0
+        forward: root.trailAt < root.trail.length - 1
     }
 
     // 网页中的部分告诉这里发生了什么，见 page.js

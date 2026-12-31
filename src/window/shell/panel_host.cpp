@@ -314,11 +314,16 @@ QString PanelHost::load(const ModInfo& mod) {
         if (info_) info_->setFile(panel->file());
     };
     connect(panel, &Panel::fileOpened, this, refile);
+    const auto relist = [this, panel] {
+        if (info_) info_->setShortcuts(panel->shortcuts());
+    };
+    connect(panel, &Panel::shortcutsChanged, this, relist);
     connect(panel, &Panel::statusChanged, this, &PanelHost::tell);
     connect(panel, &Panel::keepOpenChanged, this, &PanelHost::tellKeep);
     retitle();
     redraw();
     refile();
+    relist();
     tellKeep();
     emit panelChanged();
     if (focused) takeFocus();

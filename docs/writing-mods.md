@@ -47,6 +47,7 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 | 字段 | 说明 |
 |---|---|
 | `id`、`title`、`main` | 必需。`id` 与目录名相同，不能与自带的 mod 重名。只有 `languages` 的 mod 没有界面，不写 `main` |
+| `description` | 能干什么，一两句话。用户在它的面板里按 Ctrl+F1 时显示 |
 | `icon` | 图标文件，显示为 16×16，建议用 SVG，颜色写作 `currentColor`，这样在深色和浅色的主题中都看得清。没有时显示名称的首字 |
 | `plugin` | C++ 部分的模块名，见下文“C++ 部分” |
 | `provides` | 提供的功能，见 [functions](../functions)。可以没有，用户仍能从工具栏和菜单打开 |
@@ -201,6 +202,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `title` | 显示在列表等处的名称，例如文件名。不设置时使用 mod 的名称 |
 | `icon` | 显示在标题栏上、标题前面的图标，例如文件的类型或者 agent 的头像。不设置时没有。路径从 `mod.json` 所在的目录算起。它与 `mod.json` 中的 `icon` 不同：那个代表整个 mod，用在工具栏和菜单里 |
 | `file` | 面板里打开的文件的绝对路径，没有时为空。设置以后，标题栏上有复制完整路径和打开所在位置的按钮，不需要自己做 |
+| `shortcuts` | 现在能用的快捷键，用户按 Ctrl+F1 时列出，例如 `shortcuts: [{ keys: "F12", text: qsTr("转到定义") }, { keys: ["PgUp", "PgDown"], text: qsTr("翻页") }]`。只用来显示，按键仍由你自己处理。按键写作 `Ctrl+Shift+C`、`Alt+Left`、`Ctrl+Click` 这样，箭头和“点击”会换成好看的写法。随状态变化时写成绑定，用不了的不要列 |
 | `pick(一组)` | 从数组中固定选一项，例如 `icon: pick(options.faces) \|\| ""`。同一个面板总是选同一个位置上的，重启以后也是；数组为空时没有结果。不同的面板可能选到相同的。列表等处可以对其中的面板使用同名的方法 |
 | `options` | 选项现在的值，见上文“选项” |
 | `background` | 整个面板的底色，由 cerdr 画，不设置时是 `Cerdr.theme.background`。不要自己画一个铺满的矩形：底色可能是透明的，叠两层会不一样，也会盖住 layout 的背景图片 |
@@ -241,7 +243,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.agents` | 全部工作区里的 agent，可以作为模型，每项的 `agent` 是一个 `Agent`；`.items`、`.count`。已经按显示的顺序排列：等你处理、已完成、工作中、空闲 |
 | `Cerdr.terminals` | 所有终端，可以作为模型，每项的 `terminal` 是一个 `Terminal`；`.find(address)` |
 | `Cerdr.call(功能, 输入)` | 使用一个功能，由 cerdr 选择 mod 并打开面板 |
-| `Cerdr.mods` | 用户能打开的全部 mod，每项有 `id`、`title`、`icon`、`multiple`、`scope` |
+| `Cerdr.mods` | 用户能打开的全部 mod，每项有 `id`、`title`、`description`（可能为空）、`icon`、`multiple`、`scope` |
 | `Cerdr.toolbar` | 工具栏上的按钮，每项有 `mod`、`function`、`title`、`icon`、`multiple` |
 | `Cerdr.functions` | 全部功能，例如 `Cerdr.functions["diff.view"]`，其中有 `title`、`providers`（能提供它的 mod，下次会使用的在前）和 `pinned`（固定使用的，没有时为空） |
 | `Cerdr.shortcuts` | 功能对应的快捷键，用来显示，例如 `Cerdr.shortcuts["workspace.new"]` 为 `Ctrl+Shift+N`；没有时为空 |
@@ -264,7 +266,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.confirm` | agent 写入文件之前是否先请用户确认，也由自带的询问界面使用：`agent`、`available`、`on`、`set(on, r => …)`。要在用户同意后才能开启 |
 
 - **回调**：需要等待的操作都用同样的写法 `r => …`。`r.error` 为空表示成功，否则是原因，这时 `r.code` 是错误的种类；成功时 `r` 中是结果。
-- `Workspace`：`id`、`name`（用户起的名字，可能为空）、`label`（用来显示的：用户起的、分支名或者目录名，同一个项目中不会重复）、`projectLabel`（所属项目的名字）、`fullLabel`（项目加上 `label`，用在没有写明项目的地方）、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（用户打开的 mod）、`adjusted`（用户调整过其中面板的摆放）、`panels.items`（打开的面板，每项有 `title`、`icon`、`file`、`function`、`mod`、`input`、`status`、`urgency`，`confirms`：正在代替 agent 询问，不是用户打开的，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`status`（其中最需要处理的面板的状态，都不需要时是正在运行的那个）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`agents`（其中的 agent，次序固定）、`terminals`、`terminal`（其中最需要处理的，可能为空）。方法：`select()` 切换到它，`close()` 关闭（需要时先请用户确认），`rename(名字)`。
+- `Workspace`：`id`、`name`（用户起的名字，可能为空）、`label`（用来显示的：用户起的、分支名或者目录名，同一个项目中不会重复）、`projectLabel`（所属项目的名字）、`fullLabel`（项目加上 `label`，用在没有写明项目的地方）、`folder`、`branch`、`project`（git 仓库的目录，各个 worktree 都算主仓库；不在仓库中时与 `folder` 相同）、`machine`、`openMods`（用户打开的 mod）、`adjusted`（用户调整过其中面板的摆放）、`panels.items`（打开的面板，每项有 `title`、`icon`、`file`、`shortcuts`、`function`、`mod`、`input`、`status`、`urgency`，`active`：用户正在使用的那个，`confirms`：正在代替 agent 询问，不是用户打开的，以及 `hidden`：在标签页的后面，或者被放大的面板挡住）、`status`（其中最需要处理的面板的状态，都不需要时是正在运行的那个）、`urgency`（大于 0 表示需要处理）、`asks`（agent 请用户做的事，例如“审阅代码改动”，没有时为空）、`agents`（其中的 agent，次序固定）、`terminals`、`terminal`（其中最需要处理的，可能为空）。方法：`select()` 切换到它，`close()` 关闭（需要时先请用户确认），`rename(名字)`。
 - 其中的面板有四个方法：`show()` 显示它并转到它，例如它在标签页的后面时；`close()` 关闭，需要时先请用户确认；`use(mod)` 换用另一个 mod；`pick(一组)` 与 `Panel` 的相同，从数组中固定选一项。
 - `Agent`：报告自己在做什么的面板，即其中的程序会报告状态的终端，或者设置了 `status` 的没有终端的 mod。`panel`（所在的面板，名字是 `panel.title`）、`workspace`、`terminal`（不在终端里的为空）、`asking`（它请用户处理、正在等结果的面板，例如审阅，没有时为空）、`status`（在等 `asking` 的结果时，是等你处理）、`group`（列表中属于哪一组：`waiting`、`done`、`working`、`idle`）、`model`（使用的模型，例如“Opus 5.6”，不知道时为空）、`contextUsed`（上下文里有多少 token，不知道时为 -1）。方法：`select()` 转到它，在等 `asking` 的结果时显示那个面板。
 - 面板、工作区、终端和 agent 的 `status` 格式相同：`state`（`interrupted` 重启前没有做完，`notice` 有还没看到的通知，`ended` 其中的程序已经结束，`unusable` 没有能用的 mod，只由 cerdr 设置；没有状态时为空）、`kind`（`blocked` 时在等什么：`permission`、`question`、`auth` 或空）、`text`、`progress`（没有时为 -1）、`since`（与 `Date.now()` 相同）、`urgency`。显示状态时用它，不必区分其中是终端还是别的 mod。

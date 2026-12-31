@@ -213,7 +213,7 @@
 
 `catalog.get` 的结果和 `catalog.changed` 事件内容相同：
 
-- `mods`：`id`、`title`、`icon`（绝对路径，没有时为空，已经是 layout 和用户选用的）、`iconRevision`（图标的内容可能有变化时随之变化）、`options`（能调整的选项，内容与 `mod.json` 中相同，另有 `value`：现在的值；是文件时为绝对路径，并有 `revision`）、`parts`（部件的名称 → 样式写明的样子，包括公用控件的，没有写的不在其中；颜色和图片的路径都已经换成能直接使用的，图片另有 `imageRevision`；`hover` 和 `selected` 是这两种状态下的）、`adjustable`（能不能调整样式：能显示图标，或者有选项或部件）、`style`（现在的样式写在哪里，取最优先的一处：`layout`、`user`（用户为这个 layout 选用的）、`settings`，都没有时为空）、`earlier`（用户为这个 layout 用过、已经收起来的，新的在前，最多 12 个，每项有 `version` 和 `icon`）、`main`、`dir`、`scope`、`provides`、`multiple`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开）、`problem`（打不开或者已经停用的原因，能用时为空，窗口不加载这样的 mod）、`plugin`（C++ 部分所在的子目录，没有时为空），以及 `revision` 和 `pluginRevision`，文件或者 C++ 部分有变化时随之变化。
+- `mods`：`id`、`title`、`description`（没有时为空）、`icon`（绝对路径，没有时为空，已经是 layout 和用户选用的）、`iconRevision`（图标的内容可能有变化时随之变化）、`options`（能调整的选项，内容与 `mod.json` 中相同，另有 `value`：现在的值；是文件时为绝对路径，并有 `revision`）、`parts`（部件的名称 → 样式写明的样子，包括公用控件的，没有写的不在其中；颜色和图片的路径都已经换成能直接使用的，图片另有 `imageRevision`；`hover` 和 `selected` 是这两种状态下的）、`adjustable`（能不能调整样式：能显示图标，或者有选项或部件）、`style`（现在的样式写在哪里，取最优先的一处：`layout`、`user`（用户为这个 layout 选用的）、`settings`，都没有时为空）、`earlier`（用户为这个 layout 用过、已经收起来的，新的在前，最多 12 个，每项有 `version` 和 `icon`）、`main`、`dir`、`scope`、`provides`、`multiple`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开）、`problem`（打不开或者已经停用的原因，能用时为空，窗口不加载这样的 mod）、`plugin`（C++ 部分所在的子目录，没有时为空），以及 `revision` 和 `pluginRevision`，文件或者 C++ 部分有变化时随之变化。
 - `controls`：公用控件，有 `id`（总是 `controls`）、`title`、`parts`、`style`、`earlier`，与 `mods` 中的相同。它的 `parts` 也用于窗口自己的对话框。
 - `languages`：语言支持，各项与 `mod.json` 中 `languages` 的相同，另有 `mod`。每种文件（`extensions`，小写）只在优先的那个里面。
 - `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前；`pinned`：固定使用的 mod，没有时为空，可能已经卸载。

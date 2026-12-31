@@ -15,6 +15,12 @@ Panel {
 
     title: file ? file.split("/").pop() : ""
     focusItem: keys
+    shortcuts: [
+        { keys: ["PgUp", "PgDown"], text: qsTr("上一页和下一页") },
+        { keys: ["Home", "End"], text: qsTr("第一页和最后一页") },
+        { keys: ["+", "-"], text: qsTr("放大和缩小") },
+        { keys: "o", text: qsTr("打开另一个文件") }
+    ]
 
     // 重新打开窗口后回到原来的位置，否则按调用者的要求打开
     Component.onCompleted: {

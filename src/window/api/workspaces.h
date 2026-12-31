@@ -28,6 +28,7 @@ class PanelInfo : public QObject {
     Q_PROPERTY(QUrl icon READ icon NOTIFY iconChanged)  // 显示在标题前面，由 mod 决定，没有时为空
     // 里面打开的文件，由 mod 说明，没有时为空。供标题栏使用：copyFile 复制它的完整路径，showFile 在文件管理器中显示它
     Q_PROPERTY(QString file READ file NOTIFY fileChanged)
+    Q_PROPERTY(QVariantList shortcuts READ shortcuts NOTIFY shortcutsChanged)  // 现在能用的快捷键，由 mod 说明，见 Panel
     // 有调用在等这个面板的结果时，是请用户做的事；没有时为空
     Q_PROPERTY(QString asks READ asks NOTIFY asksChanged)
     Q_PROPERTY(QString function READ function NOTIFY modChanged)  // 直接打开的 mod 为空
@@ -105,6 +106,12 @@ public:
         emit iconChanged();
     }
     QString file() const { return file_; }
+    QVariantList shortcuts() const { return shortcuts_; }
+    void setShortcuts(const QVariantList& list) {
+        if (list == shortcuts_) return;
+        shortcuts_ = list;
+        emit shortcutsChanged();
+    }
     void setFile(const QString& file) {
         if (file == file_) return;
         file_ = file;
@@ -120,6 +127,7 @@ signals:
     void modChanged();
     void titleChanged();
     void iconChanged();
+    void shortcutsChanged();
     void fileChanged();
     void asksChanged();
     void callChanged();
@@ -149,6 +157,7 @@ private:
     QString title_;  // 由 mod 决定，没有时为 mod 的名称
     QUrl icon_;
     QString file_;
+    QVariantList shortcuts_;
     QString id_, function_, mod_, asks_, call_, caller_;
     QPointer<TerminalInfo> terminal_;
     bool titled_ = false, switchable_ = false, maximized_ = false, confirms_ = false;

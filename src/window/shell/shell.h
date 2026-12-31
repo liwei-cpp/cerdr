@@ -19,7 +19,7 @@ class Shell : public QObject {
     Q_PROPERTY(QVariantList shortcuts READ shortcuts NOTIFY catalogChanged)  // 触发规则中的快捷键
     Q_PROPERTY(PanelInfo* activePanel READ activePanel WRITE setActivePanel NOTIFY activePanelChanged)
     Q_PROPERTY(QStringList effects READ effects NOTIFY effectsChanged)  // layout 的效果，依次画在每个面板上层
-    Q_PROPERTY(ObjectList* overlays READ overlays CONSTANT)  // 临时打开的，盖住工作区，例如新建界面
+    Q_PROPERTY(ObjectList* overlays READ overlays CONSTANT)  // 临时打开的，盖住工作区，例如新建界面。只显示最后一个
 public:
     static Shell* create(QQmlEngine* engine, QJSEngine*);
     Shell(QQmlEngine* engine, CerdrApi* api);
@@ -98,7 +98,7 @@ private:
     QStringList effects_;
     void placePanels();
     void updateBars();
-    static void clear(ObjectList& list);
+    static void clear(ObjectList& list, qsizetype keep = 0);  // 留下前面的几个
 
     QQmlEngine* engine_;
     CerdrApi* api_;

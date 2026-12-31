@@ -12,6 +12,7 @@ namespace cerdr {
 
 struct Mod {
     std::string id, title, icon, main, area, scope;  // area 是建议的位置
+    std::string description;  // 能干什么，可能为空
     std::string dir;       // 所在目录的绝对路径
     std::string revision;  // 目录中的文件有变化时随之变化
     std::string plugin, pluginRevision;  // C++ 部分所在的子目录，没有时为空；其中的文件有变化时随之变化

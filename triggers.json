@@ -9,6 +9,7 @@
   { "on": "key:ctrl+shift+m", "call": "panel.maximize" },
   { "on": "key:ctrl+shift+p", "call": "mod.menu" },
   { "on": "key:ctrl+shift+l", "call": "layout.choose" },
+  { "on": "key:ctrl+f1", "call": "help.show" },
   { "on": "key:ctrl+shift+o", "call": "file.open", "input": { "folder": "$pane.cwd" } },
   { "on": "key:ctrl+shift+return", "call": "edit.accept" },
 

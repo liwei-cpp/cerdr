@@ -1,6 +1,7 @@
 {
   "id": "terminal",
   "title": "终端",
+  "description": "运行命令行程序，agent 也在其中运行。关掉窗口以后，其中的程序继续运行。",
   "main": "Main.qml",
   "icon": "terminal.svg",
   "provides": ["terminal.open"],

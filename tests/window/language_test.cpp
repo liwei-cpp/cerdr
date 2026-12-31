@@ -480,6 +480,122 @@ private slots:
         QTRY_VERIFY(!editor()->property("dirty").toBool());
     }
 
+    // 编辑器列出的快捷键（Ctrl+F1），每一个都按一遍
+    void everyKey() {
+        put("a.fake", "use near\nbad\ndef near\n");
+        put("b.fake", "def far\n");
+        put("c.js", "one two\none\nlast\n");
+        put("d.md", "# 标题\n\nsome words\n");
+        QSet<QString> listed, used{"Ctrl+Click"};  // 点击在 jumps 中
+        const auto use = [&](const QString& keys) {
+            for (const QString& k : offered()) listed.insert(k);
+            QVERIFY2(offered().contains(keys), qPrintable(keys + " 不在 " + offered().join(" ")));
+            used.insert(keys);
+            press(keys);
+        };
+        const auto visible = [&](const QString& what) { return ask("(e => !!e && e.getBoundingClientRect().height > 0 && getComputedStyle(e).visibility !== 'hidden')(document.querySelector('" + what + "'))").toBool(); };
+        open("b.fake");
+        QTRY_COMPARE_WITH_TIMEOUT(check(), "没有错误", 20000);
+        QVERIFY(!offered().contains("Ctrl+PgUp") && !offered().contains("Alt+Left"));  // 用不了的不列
+        open("a.fake");
+        QTRY_COMPARE(check(), "1 个错误");
+        use("Ctrl+PgUp");
+        QTRY_VERIFY(place().startsWith("b.fake"));
+        use("Ctrl+PgDown");
+        QTRY_VERIFY(place().startsWith("a.fake"));
+
+        moveTo(1, 6);
+        use("F12");
+        QTRY_COMPARE(place(), "a.fake 3:5");
+        use("Alt+Left");
+        QTRY_COMPARE(place(), "a.fake 1:6");
+        use("Alt+Right");
+        QTRY_COMPARE(place(), "a.fake 3:5");
+        use("Shift+F12");
+        QTRY_VERIFY(visible(".reference-zone-widget"));
+        press("Esc");
+        QTRY_VERIFY(!visible(".reference-zone-widget"));
+        moveTo(1, 1);
+        use("F8");
+        QTRY_COMPARE(place(), "a.fake 2:1");
+        QTRY_VERIFY(visible(".marker-widget"));
+        press("Esc");
+        QTRY_VERIFY(!visible(".marker-widget"));
+        moveTo(4, 1);
+        use("Ctrl+I");
+        QTRY_VERIFY(!candidates().isEmpty());
+        press("Esc");
+        QTRY_VERIFY(candidates().isEmpty());
+
+        // 没有语言服务器的
+        open("c.js");
+        QTRY_VERIFY(place().startsWith("c.js"));
+        QTRY_VERIFY(!offered().contains("F12") && !offered().contains("F8"));
+        moveTo(1, 2);
+        use("Ctrl+D");
+        QTRY_COMPARE(ask("editor.getSelections().length + editor.getModel().getValueInRange(editor.getSelection())").toString(), "1one");
+        press("Ctrl+D");
+        QTRY_COMPARE(ask("editor.getSelections().length").toInt(), 2);
+        press("Esc");
+        moveTo(1, 2);
+        use("Alt+Down");
+        QTRY_COMPARE(shown(), "one\none two\nlast\n");
+        use("Alt+Up");
+        QTRY_COMPARE(shown(), "one two\none\nlast\n");
+        moveTo(2, 1);
+        use("Ctrl+/");
+        QTRY_COMPARE(shown(), "one two\n// one\nlast\n");
+        use("Ctrl+S");
+        QTRY_VERIFY(!editor()->property("dirty").toBool());
+        use("Ctrl+F");
+        QTRY_VERIFY(visible(".find-widget.visible") && !visible(".find-widget.replaceToggled"));
+        press("Esc");
+        QTRY_VERIFY(!visible(".find-widget.visible"));
+        use("Ctrl+H");
+        QTRY_VERIFY(visible(".find-widget.visible.replaceToggled"));
+        press("Esc");
+        QTRY_VERIFY(!visible(".find-widget.visible"));
+        const auto rows = [&] { return ask("[...document.querySelectorAll('.quick-input-widget .monaco-list-row')].length").toInt(); };
+        use("Ctrl+G");
+        QTRY_VERIFY(visible(".quick-input-widget"));
+        typeKeys("3\n");
+        QTRY_COMPARE(line(), 3);
+        QTRY_VERIFY(!visible(".quick-input-widget"));
+        use("F1");
+        QTRY_VERIFY(visible(".quick-input-widget") && rows() > 5);
+        QTest::qWait(200);
+        shot("language-commands");
+        press("Esc");
+        QTRY_VERIFY(!visible(".quick-input-widget"));
+        use("Ctrl+P");
+        QTRY_VERIFY(item("fileFinder"));
+        press("Ctrl+F1");  // 换成说明，说的仍然是编辑器
+        QTRY_VERIFY(item("help") && !item("fileFinder"));
+        QCOMPARE(textOf("helpTitle"), "编辑器");
+        QTest::qWait(150);
+        shot("help-editor");
+        press("Esc");
+        QTRY_VERIFY(!item("help"));
+
+        // 预览
+        CerdrApi::of(engine_.get())->call("file.preview", {{"file", path("d.md")}});
+        QTRY_VERIFY(offered().contains("e"));
+        QVERIFY(!offered().contains("Ctrl+S") && !offered().contains("Ctrl+H"));
+        QTRY_VERIFY(ask("document.getElementById('reader').textContent").toString().contains("some words"));
+        use("Ctrl+F");
+        QTRY_VERIFY(item("webFind") && item("webFind")->isVisible());
+        press("Esc");
+        QTRY_VERIFY(!item("webFind") || !item("webFind")->isVisible());
+        QTest::qWait(100);
+        use("e");
+        QTRY_VERIFY(offered().contains("Ctrl+S") && !offered().contains("e"));
+        QTRY_VERIFY(ask("editor.hasTextFocus()").toBool());
+        use("Ctrl+W");
+        QTRY_VERIFY(!tabs().contains("d.md"));
+        QCOMPARE(QSet<QString>(listed - used), QSet<QString>());
+        QCOMPARE(problem(), QString());
+    }
+
     // 不能检查时说明原因，不显示错误；准备好以后再看就开始检查
     void cannotCheck() {
         install("missing", ".missing", R"("install": "sudo dnf install 某个包")", "cerdr-no-such-program");

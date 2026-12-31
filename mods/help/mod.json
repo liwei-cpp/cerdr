@@ -1,0 +1,8 @@
+{
+  "id": "help",
+  "title": "说明和快捷键",
+  "main": "Main.qml",
+  "provides": ["help.show"],
+  "area": "main",
+  "scope": "window"
+}

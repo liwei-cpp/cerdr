@@ -82,7 +82,7 @@ void Catalog::apply(const QJsonObject& m) {
                   o["openable"].toBool(), o["multiple"].toBool(), o["bundled"].toBool(), o["problem"].toString(),
                   o["plugin"].toString(), o["pluginRevision"].toString(), valuesOf(o["options"].toObject())};
         if (i.openable) openable_.append(QVariantMap{{"id", i.id}, {"title", i.title}, {"icon", i.icon}, {"multiple", i.multiple},
-                                                  {"scope", o["scope"].toString()}});
+                                                  {"scope", o["scope"].toString()}, {"description", o["description"].toString()}});
         if (o["adjustable"].toBool()) addStyle(o, i.icon);
         parts_.insert(i.id, partsOf(o["parts"].toObject()));
         const ModInfo* before = mod(i.id);

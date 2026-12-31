@@ -453,6 +453,7 @@ private slots:
         clickItem(lines("compute(40)"));
         QTRY_VERIFY(item("commentEdit") && item("commentEdit")->hasActiveFocus());
         compose("这里为什么要计算？");
+        QCOMPARE(offered(), QStringList({"Ctrl+Enter", "Esc"}));
         QTest::qWait(50);
         const QQuickItem* keep = item("keepComment");  // 按钮没有被挡住
         QVERIFY(keep && keep->mapToScene({0, keep->height()}).y() <= item("summary")->mapToScene({0, 0}).y());

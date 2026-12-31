@@ -39,6 +39,9 @@ class Panel : public QQuickItem {
     Q_PROPERTY(QUrl icon MEMBER icon_ NOTIFY iconChanged)
     // 里面打开的文件（绝对路径），没有时为空。标题栏上可以复制它，或者打开它所在的位置
     Q_PROPERTY(QString file MEMBER file_ NOTIFY fileOpened)
+    // 现在能用的快捷键，由提供 help.show 的 mod 列出，例如 [{ keys: "F12", text: "转到定义" }]。
+    // 几个键做相近的事时，keys 是一组。只用来显示，按键仍由 mod 自己处理
+    Q_PROPERTY(QVariantList shortcuts MEMBER shortcuts_ NOTIFY shortcutsChanged)
     // 底色，由 cerdr 画，可以是透明的。不设置时是 Cerdr.theme.background
     Q_PROPERTY(QColor background MEMBER background_ NOTIFY backgroundChanged)
     // 现在关闭会丢失内容，因此先询问用户。dirtyReason 说明会丢失什么，显示在询问中，例如“有 2 条意见还没有提交”
@@ -138,6 +141,7 @@ public:
     QString title() const { return title_; }
     QUrl icon() const { return icon_; }
     QString file() const { return file_; }
+    QVariantList shortcuts() const { return shortcuts_; }
     bool dirty() const { return dirty_; }
     QVariantMap status() const;
     void setStatus(const QVariantMap& s);
@@ -181,6 +185,7 @@ signals:
     void titleChanged();
     void iconChanged();
     void fileOpened();  // 不叫 fileChanged，那是文件的内容变了
+    void shortcutsChanged();
     void backgroundChanged();
     void dirtyChanged();
     void dirtyReasonChanged();
@@ -212,6 +217,7 @@ private:
     QString title_;
     QUrl icon_;
     QString file_;
+    QVariantList shortcuts_;
     QColor background_;  // 没有设置时无效
     bool dirty_ = false;
     QString dirtyReason_;

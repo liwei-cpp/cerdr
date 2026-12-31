@@ -168,7 +168,7 @@ Json Catalog::describe() const {
     for (const Mod& m : data_.mods) {
         const ModStyle& s = data_.styles.at(m.id);
         const bool openable = choices_.openable(m);
-        mods.push_back({{"id", m.id}, {"title", m.title}, {"icon", s.icon}, {"iconRevision", s.iconRevision},
+        mods.push_back({{"id", m.id}, {"title", m.title}, {"description", m.description}, {"icon", s.icon}, {"iconRevision", s.iconRevision},
                         {"options", s.options}, {"parts", s.looks},
                         {"adjustable", openable || !m.options.empty() || !m.parts.empty()}, {"style", s.from},
                         {"earlier", earlier(s)}, {"main", m.main}, {"dir", m.dir},

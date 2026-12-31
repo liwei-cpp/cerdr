@@ -288,6 +288,20 @@ void WindowTest::run(const QString& command) {
     QTRY_VERIFY(current() != before && findView());
 }
 
+void WindowTest::press(const QString& keys) {
+    const QKeySequence all = QKeySequence::fromString(keys, QKeySequence::PortableText);
+    QVERIFY2(all.count() == 1 && all[0].key() != Qt::Key_unknown, qPrintable(keys));
+    const Qt::Key key = all[0].key();
+    QTest::keyClick(win_, key == Qt::Key_Enter ? Qt::Key_Return : key, all[0].keyboardModifiers());  // 说的是主键盘上的
+}
+
+QStringList WindowTest::offered() const {
+    QStringList all;
+    const PanelInfo* p = CerdrApi::of(engine_.get())->activePanel;
+    for (const QVariant& s : p ? p->shortcuts() : QVariantList()) all += s.toMap()["keys"].toStringList();
+    return all;
+}
+
 QString WindowTest::report(const char* fields) {
     return QStringLiteral("printf '\\033]7501;%1\\007'; ").arg(fields);
 }

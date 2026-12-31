@@ -47,6 +47,8 @@ Panel {
     readonly property var agent: workspace ? workspace.terminals.find(t => t.agent) || null : null
 
     title: confirming ? qsTr("确认文件修改") : qsTr("审阅")
+    shortcuts: editing !== "" ? [{ keys: "Ctrl+Enter", text: qsTr("写好这一条意见") }, { keys: "Esc", text: qsTr("放弃这一条意见") }]
+             : idle ? [] : [{ keys: "Ctrl+Enter", text: qsTr("在最下面写好总体意见以后，提交全部意见") }]
     dirty: !empty && !idle
     dirtyReason: count > 0 ? qsTr("有 %1 条意见还没有提交").arg(count) : qsTr("总体意见还没有提交")
 

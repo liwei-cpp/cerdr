@@ -1,6 +1,7 @@
 {
   "id": "review",
   "title": "审阅",
+  "description": "查看 git 仓库中的改动，点击一行可以写意见，提交后交给 agent。agent 写入文件之前，也在这里请你确认。",
   "main": "Main.qml",
   "icon": "review.svg",
   "provides": ["diff.view", "edit.confirm"],

@@ -94,6 +94,10 @@ protected:
     static QString report(const char* fields);  // 报告 agent 状态的命令
     QString state() const;  // 失败时说明窗口和后台程序各自的情况
 
+    // ---- 快捷键，写法与 Panel.shortcuts 的相同 ----
+    void press(const QString& keys);
+    QStringList offered() const;  // 当前的面板列出的，几个写在一起的分开
+
     // ---- 网页 ----
     // 在 WebPage（page 是它的 objectName）中执行，返回结果；还没有准备好时是一句说明
     QVariant askPage(const QString& page, const QString& code);

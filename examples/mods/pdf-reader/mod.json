@@ -1,6 +1,7 @@
 {
   "id": "pdf-reader",
   "title": "PDF",
+  "description": "阅读 PDF 文件，记住上次看到第几页。",
   "main": "Main.qml",
   "icon": "pdf.svg",
   "provides": ["pdf.view"],

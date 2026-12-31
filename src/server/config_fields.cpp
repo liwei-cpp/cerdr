@@ -23,6 +23,7 @@ const std::map<std::string, Fields>& tables() {
         {"mod",
          {{"id", "string"},
           {"title", "string"},
+          {"description", "string"},
           {"main", "string"},
           {"icon", "string"},
           {"plugin", "string"},

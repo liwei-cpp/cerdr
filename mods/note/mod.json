@@ -1,6 +1,7 @@
 {
   "id": "note",
   "title": "笔记",
+  "description": "每个 worktree 一份的笔记，自动保存，不放在项目里面。",
   "main": "Main.qml",
   "icon": "note.svg",
   "area": "right"

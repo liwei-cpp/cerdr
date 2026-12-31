@@ -27,6 +27,8 @@ Panel {
     file: path
     background: Qt.alpha(Cerdr.theme.background, 1)  // 预览的网页也不透明
     focusItem: editing ? box : reading && web.ready ? web : keys
+    shortcuts: editing ? [{ keys: "Esc", text: qsTr("回到预览") }]
+             : [{ keys: "e", text: qsTr("编辑") }].concat(reading ? [{ keys: "Ctrl+F", text: qsTr("查找") }] : [])
     dirty: pending && trouble !== ""  // 平时关闭前会保存，不用询问
     dirtyReason: qsTr("笔记还没有保存")
     watchedFiles: path ? [path] : []

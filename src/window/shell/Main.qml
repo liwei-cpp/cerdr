@@ -58,7 +58,7 @@ Window {
     }
     function openNew() { Cerdr.call("workspace.new", { folder: folder }) }
     function closeOverlay() {
-        if (Shell.overlays.count > 0) Shell.closePanel(Shell.overlays.items[0])
+        while (Shell.overlays.count > 0) Shell.closePanel(Shell.overlays.items[0])
     }
     function viewOf(workspace) {
         for (let i = 0; i < views.count; ++i)
@@ -163,7 +163,7 @@ Window {
         return item
     }
     function giveFocus() {
-        const view = viewOf(Cerdr.workspaces.current), overlay = overlays.itemAt(0)
+        const view = viewOf(Cerdr.workspaces.current), overlay = overlays.itemAt(overlays.count - 1)
         const host = overlay ? overlay.host : view ? view.activeHost() : null
         if (disconnected.shown) disconnected.forceActiveFocus()
         else if (missing.shown) missing.forceActiveFocus()
@@ -313,7 +313,9 @@ Window {
             id: overlays
             model: Shell.overlays
             PanelSlot {
+                required property int index
                 anchors.fill: parent
+                visible: index === overlays.count - 1
                 bare: true  // 是否遮住后面的内容由 mod 决定
             }
         }

@@ -504,11 +504,12 @@ def test_arrangement(_):
     """面板怎样摆放：位置记在切分树中，关闭后再打开仍回到原处。"""
     with OwnServer() as s:
         for id_, more in {"a": {}, "b": {}, "low": {"area": "bottom"}, "files": {"area": "left"},
-                          "again": {"multiple": True}, "one": {"provides": ["x/view"]}, "two": {"provides": ["x/view"]}}.items():
+                          "again": {"multiple": True}, "one": {"provides": ["x/view"]}, "two": {"provides": ["x/view"], "description": "只看"}}.items():
             s.mod(id_, **more)
         s.write("functions/x/view.json", {"id": "x/view", "version": 1, "title": "看", "description": "看", "input": {}})
         c = s.client()
         settled(c, lambda e: len([m for m in e["mods"] if not m["bundled"]]) == 7 and not e["problems"])
+        assert [m["description"] for m in c.req("catalog.get")["mods"] if m["id"] in ("one", "two")] == ["", "只看"]
         assert c.req("catalog.get")["layout"]["window"]["tree"] == {
             "row": [{"column": [{"panel": "0"}, {"panel": "1"}], "width": 250, "line": False},
                     {"column": [{"panel": "2", "height": 34}, {"content": True}]}]}

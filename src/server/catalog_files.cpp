@@ -110,6 +110,7 @@ public:
             if (m.id != id) throw FormatError("id 应与目录名相同，写作 " + id);
             if (id == CatalogData::kControls) throw FormatError("controls 是公用控件的名称，mod 不能使用");
             m.title = required(j, "title");
+            m.description = text(j, "description");
             m.languages = languages(j.value("languages", Json::array()));
             m.main = m.languages.empty() ? required(j, "main") : text(j, "main");
             m.icon = text(j, "icon");

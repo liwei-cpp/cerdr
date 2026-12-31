@@ -1,0 +1,7 @@
+{
+  "id": "help.show",
+  "version": 1,
+  "title": "说明和快捷键",
+  "description": "显示正在使用的 mod 能做什么、有哪些快捷键，以及 cerdr 自己的快捷键。",
+  "input": {}
+}

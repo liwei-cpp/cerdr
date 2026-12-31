@@ -15,6 +15,15 @@ Panel {
            : terminal.program || Cerdr.shortPath(terminal.cwd)
     icon: terminal && terminal.agent ? pick(options.agentIcons) || "" : ""
     status: terminal ? terminal.status : ({})
+    shortcuts: ended ? [{ keys: "Enter", text: qsTr("重新运行") }] : [
+        { keys: "Ctrl+Click", text: qsTr("打开网址或文件") },
+        { keys: "Ctrl+Shift+C", text: qsTr("复制选中的文字") },
+        { keys: "Ctrl+Shift+V", text: qsTr("粘贴") },
+        { keys: "Shift+Ins", text: qsTr("粘贴刚才选中的文字，不需要先复制") },
+        { keys: "Ctrl+Shift+A", text: qsTr("全选") },
+        { keys: ["Shift+PgUp", "Shift+PgDown"], text: qsTr("翻看以前的输出") },
+        { keys: ["Ctrl++", "Ctrl+-"], text: qsTr("放大和缩小文字") }
+    ]
     // 关闭终端会结束其中的程序，不论它是否在忙
     dirty: terminal !== null && terminal.running
     dirtyReason: dirty ? qsTr("%1 正在运行，关闭后会结束").arg(terminal.program || qsTr("程序")) : ""

@@ -1,7 +1,7 @@
 {
   "id": "workspace.create",
   "version": 1,
-  "title": "打开新工作区",
+  "title": "直接新建工作区",
   "description": "立即新建一个工作区，不询问用户。都不指定时打开 shell。",
   "builtin": true,
   "input": {

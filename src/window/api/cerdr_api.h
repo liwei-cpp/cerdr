@@ -38,7 +38,7 @@ class CerdrApi : public QObject {
     Q_PROPERTY(EditConfirm* confirm READ confirm CONSTANT)
     Q_PROPERTY(Styles* styles READ styles CONSTANT)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)  // 用户的 settings.json
-    // 用户能打开的全部 mod，每项有 id、title、icon（可能为空）、multiple（能同时打开几个）和 scope
+    // 用户能打开的全部 mod，每项有 id、title、description（可能为空）、icon（可能为空）、multiple（能同时打开几个）和 scope
     Q_PROPERTY(QVariantList mods READ mods NOTIFY modsChanged)
     // 工具栏上的按钮：layout 指定的，然后是最近使用的。每项有 mod、function、title、icon、multiple
     Q_PROPERTY(QVariantList toolbar READ toolbar NOTIFY modsChanged)

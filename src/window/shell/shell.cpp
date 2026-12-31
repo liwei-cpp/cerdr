@@ -28,10 +28,15 @@ Shell::Shell(QQmlEngine* engine, CerdrApi* api) : engine_(engine), api_(api) {
         if (mod.isEmpty()) emit api->notified(tr("有 mod 一直没有响应，已经中断它正在做的事"));
     });
     connect(api, &CerdrApi::windowPanelOpened, this, [this](const QJsonObject& info) {
+        const auto at = [this](qsizetype n) { return static_cast<PanelInfo*>(overlays_.items().value(n)); };
+        const auto creates = [](const QString& function) { return function == "workspace.new"; };
+        // 没有工作区时，新建的界面一直留着，别的盖在它的上面，关掉以后回到它
+        const bool home = !api_->workspaces()->current() && at(0) && creates(at(0)->function());
+        const bool renew = home && creates(info["function"].toString());
         // 再按一次同样的快捷键或按钮就关闭
-        const auto* shown = overlays_.count() ? static_cast<PanelInfo*>(overlays_.items().constFirst()) : nullptr;
-        const bool again = shown && shown->mod() == info["mod"].toString() && api_->workspaces()->current();
-        clear(overlays_);
+        const PanelInfo* shown = at(overlays_.count() - 1);
+        const bool again = shown && shown->mod() == info["mod"].toString() && !renew;
+        clear(overlays_, home && !renew ? 1 : 0);
         if (again) return;
         overlays_.append(new PanelInfo(info, nullptr, this));
     });
@@ -96,8 +101,8 @@ void Shell::closePanel(PanelInfo* p) {
     p->deleteLater();
 }
 
-void Shell::clear(ObjectList& list) {
-    const auto items = list.items();
+void Shell::clear(ObjectList& list, qsizetype keep) {
+    const auto items = list.items().mid(keep);
     for (QObject* o : items) {
         list.take(o);
         o->deleteLater();

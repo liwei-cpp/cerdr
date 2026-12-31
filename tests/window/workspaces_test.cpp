@@ -637,7 +637,8 @@ private slots:
         QTRY_VERIFY(api->layout()["adjusted"].toBool());
         QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
         QTRY_VERIFY(shown("layout-save") && item("modFilter")->hasActiveFocus());
-        for (int k = 0; k < 20; ++k) QTest::keyClick(win_, Qt::Key_Down);  // 用键盘选最后一项
+        for (int k = 0; k < 20; ++k) QTest::keyClick(win_, Qt::Key_Down);  // 用键盘选“说明和快捷键”的前一项
+        QTest::keyClick(win_, Qt::Key_Up);
         QTest::keyClick(win_, Qt::Key_Return);
         QTRY_VERIFY(!item("layout-save"));
         QVERIFY(shown("modFilter"));
