@@ -1,5 +1,5 @@
 // 与语言服务器交谈（LSP）。告诉它打开和修改了什么，把它报告的问题画成波浪线，鼠标停下时请它说明，
-// 问它一个名字在哪里定义、在哪里使用。怎样跳过去见 jump.js。
+// 问它一个名字在哪里定义、在哪里使用。怎样跳过去见 jump.js，补全见 complete.js。
 // 语言服务器什么时候启动和结束由 Languages.qml 决定，消息由它转交。没有用 Monaco 自带的客户端，
 // 原因见 docs/mod-design.md 第 4 节“代码编辑器与语言支持”。
 "use strict";
@@ -33,6 +33,7 @@ class Client {
                     publishDiagnostics: { versionSupport: true },  // 不写 relatedInformation，有关的说明就会写在问题里
                     hover: { contentFormat: ["markdown", "plaintext"] },
                     definition: { linkSupport: true },
+                    ...completionAbilities,
                 },
             },
         }).then(r => {
@@ -95,6 +96,7 @@ class Client {
             able.definitionProvider && all.registerDefinitionProvider(only, { provideDefinition: (_, at, token) => this.places("definition", path, at, {}, token) }),
             able.referencesProvider && all.registerReferenceProvider(only, {
                 provideReferences: (_, at, context, token) => this.places("references", path, at, { context: { includeDeclaration: context.includeDeclaration } }, token) }),
+            ...offerCompletion(this, path),
         ].filter(Boolean);
     }
     remove(path) {

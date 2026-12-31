@@ -1,5 +1,5 @@
 // 编辑器里的语法检查：波浪线、原因、说明和错误的数量，语言服务器什么时候启动和结束，不能检查时怎样说明；
-// 跳转：转到定义和返回，列出引用。
+// 跳转：转到定义和返回，列出引用；补全和参数提示。
 // 用一个假的语言服务器，最后用真正的 clangd 和 qmlls 各检查一遍，没有安装时跳过。
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -80,6 +80,16 @@ class LanguageTest : public WindowTest {
         QVERIFY(f.open(QIODevice::WriteOnly) && f.write(content) == content.size());
     }
 
+    // ---- 补全 ----
+    void typeKeys(const char* text) { for (; *text; ++text) *text == '\n' ? key(Qt::Key_Return) : QTest::keyClick(win_, *text); }
+    void setText(const QString& text) { ask("editor.setValue(" + QString::fromUtf8(QJsonDocument(QJsonArray{text}).toJson(QJsonDocument::Compact)) + "[0]); 1"); }
+    QStringList candidates() { return ask("[...document.querySelectorAll('.suggest-widget.visible .monaco-list-row')].map(r => r.textContent)").toStringList(); }
+    // 参数的提示，正在写的参数用【】括起来
+    QString hint() {
+        return ask("(w => w ? [...w.querySelectorAll('.signature .code span')].map(s => s.classList.contains('active') ? '【' + s.textContent + '】' : s.textContent).join('') : '')"
+                   "(document.querySelector('.parameter-hints-widget.visible'))").toString();
+    }
+
     // ---- 假的语言服务器 ----
     QString readBeside(const QString& name) const {
         QFile f(dir_.path() + "/fake/" + name);
@@ -128,7 +138,7 @@ private slots:
         const int running = pid();
         QMetaObject::invokeMethod(editor(), "close");
         QTRY_VERIFY(!editor());
-        QTRY_VERIFY(!alive(running));  // 关闭编辑器以后没有留下
+        QTRY_VERIFY_WITH_TIMEOUT(!alive(running), 15000);  // 关闭编辑器以后没有留下。很忙时超过过 5 秒
     }
 
     // 波浪线、数量、原因和说明
@@ -400,6 +410,76 @@ private slots:
         QCOMPARE(problem(), QString());
     }
 
+    // 输入时列出候选，采用以后补上文字，缺少的 include 和括号；提示正在写哪个参数
+    void completes() {
+        put("a.fake", "first\n\n\n");
+        put("c.txt", "wonderful\n\n");
+        open("a.fake");
+        QTRY_COMPARE_WITH_TIMEOUT(check(), "没有错误", 20000);
+        moveTo(2, 1);
+        typeKeys("v");
+        QTRY_COMPARE(candidates(), QStringList({" value", "•vector"}));
+        QTRY_VERIFY(ask("document.querySelector('.suggest-details')?.textContent ?? ''").toString().contains("说明") || count("completionItem/resolve") > 0);
+        QTest::qWait(200);
+        shot("language-complete");
+        const QColor selected = CerdrApi::of(engine_.get())->theme()->property("accentBackground").value<QColor>();
+        QCOMPARE(ask("getComputedStyle(document.querySelector('.suggest-widget .monaco-list-row.focused')).backgroundColor").toString(),
+                 QString("rgb(%1, %2, %3)").arg(selected.red()).arg(selected.green()).arg(selected.blue()));
+        typeKeys("ec");
+        QTRY_COMPARE(candidates(), QStringList("•vector"));
+        QVERIFY(count("asked 3") > 0);  // 候选不完整，每次输入都重新问
+        key(Qt::Key_Return);
+        QTRY_COMPARE(shown(), "include vector\nfirst\nstd::vector\n\n");
+        QCOMPARE(candidates(), QStringList());
+        QTRY_COMPARE(readBeside("text"), shown());
+        key(Qt::Key_Z, Qt::ControlModifier);  // 一次撤销，两处都去掉
+        QTRY_COMPARE(shown(), "first\nvec\n\n");
+        setText("first\n\n\n");
+
+        // 成员：输入“.”就列出。采用函数以后光标在括号里，提示参数
+        moveTo(2, 1);
+        typeKeys("x.");
+        QTRY_COMPARE(candidates().size(), 2);
+        QCOMPARE(count("asked 2 ."), 1);
+        typeKeys("pu");
+        QTRY_COMPARE(candidates(), QStringList("push(int x, int y)"));
+        key(Qt::Key_Tab);
+        QTRY_COMPARE(shown(), "first\nx.push()\n\n");
+        QTRY_COMPARE(hint(), "push(【int x】, int y)");
+        typeKeys("1, ");
+        QTRY_COMPARE(hint(), "push(int x, 【int y】)");
+        QTest::qWait(200);
+        shot("language-hint");
+        typeKeys("2)");  // 括号已经有了，越过它
+        QTRY_COMPARE(shown(), "first\nx.push(1, 2)\n\n");
+        QTRY_COMPARE(hint(), "");
+
+        // Esc 收起，Ctrl+I 再列出；没有候选时列出文件里的单词
+        moveTo(3, 1);
+        typeKeys("v");
+        QTRY_COMPARE(candidates().size(), 2);
+        key(Qt::Key_Escape);
+        QTRY_COMPARE(candidates(), QStringList());
+        key(Qt::Key_I, Qt::ControlModifier);
+        QTRY_COMPARE(candidates().size(), 2);
+        key(Qt::Key_Escape);
+        key(Qt::Key_Backspace);
+        typeKeys("fi");
+        QTRY_COMPARE(candidates(), QStringList("first"));
+        key(Qt::Key_Escape);
+
+        // 没有语言服务器的文件，与以前相同
+        open("c.txt");
+        QTRY_VERIFY(place().startsWith("c.txt"));
+        moveTo(2, 1);
+        typeKeys("won");
+        QTRY_COMPARE(candidates(), QStringList("wonderful"));
+        key(Qt::Key_Escape);
+        QCOMPARE(problem(), QString());
+        for (QObject* f : files()) if (f->property("dirty").toBool()) QMetaObject::invokeMethod(editor(), "useTheirs", Q_ARG(QVariant, QVariant::fromValue(f)));
+        QTRY_VERIFY(!editor()->property("dirty").toBool());
+    }
+
     // 不能检查时说明原因，不显示错误；准备好以后再看就开始检查
     void cannotCheck() {
         install("missing", ".missing", R"("install": "sudo dnf install 某个包")", "cerdr-no-such-program");
@@ -592,6 +672,29 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(check(), "没有错误", 10000);
         shot("language-clangd");
 
+        // 补全，参数提示和缺少的 #include。先打开一次用到 Square 的文件，clangd 才认识它。不用标准库：它只在空闲时读，很忙时要等很久
+        put("src/Square.h", "#pragma once\nstruct Square { int side; };\n");
+        put("src/Use.cpp", "#include \"Square.h\"\nSquare one;\n");
+        open("src/Use.cpp");
+        QTRY_VERIFY(place().startsWith("src/Use.cpp"));
+        QTRY_COMPARE_WITH_TIMEOUT(check(), "没有错误", 10000);
+        open("src/Main 1.cpp");
+        QTRY_VERIFY(place().startsWith("src/Main 1.cpp"));
+        setText("#include \"Add.h\"\n\nint main() {\n\n}\n");
+        moveTo(4, 1);
+        typeKeys("su");
+        QTRY_VERIFY2_WITH_TIMEOUT(candidates().value(0).startsWith(" sub"), qPrintable(candidates().join(" | ")), 10000);
+        shot("language-clangd-complete");
+        key(Qt::Key_Return);
+        QTRY_VERIFY2(shown().contains("\nsub()\n"), qPrintable(shown()));
+        QTRY_COMPARE_WITH_TIMEOUT(hint(), "sub(【int a】, int b) -> int", 5000);
+        typeKeys("1, 2);\nSquar");
+        QTRY_VERIFY2_WITH_TIMEOUT(candidates().value(0).startsWith("•Square"), qPrintable(candidates().join(" | ")), 10000);
+        key(Qt::Key_Return);
+        QTRY_VERIFY2(shown().contains("#include \"Square.h\"\n") && shown().contains("sub(1, 2);\nSquare\n"), qPrintable(shown()));
+        setText("#include \"Add.h\"\nint main() { return sub(1, 2); }\n");
+        QTRY_COMPARE_WITH_TIMEOUT(check(), "没有错误", 10000);
+
         // 转到头文件，再转到标准库的头文件：它没有扩展名，着色和跳转照样可以
         moveTo(2, 22);
         key(Qt::Key_F12);
@@ -634,6 +737,13 @@ private slots:
         moveTo(4, 17);
         key(Qt::Key_F12);
         QTRY_VERIFY2_WITH_TIMEOUT(place().startsWith("Small.qml 3:"), qPrintable(place()), 10000);
+        key(Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(place(), "Main.qml 4:17");
+        ask("editor.setPosition({ lineNumber: 4, column: 100 }); 1");
+        typeKeys("\nanchors.fi");
+        QTRY_VERIFY2_WITH_TIMEOUT(candidates().value(0).startsWith("fill"), qPrintable(candidates().join(" | ")), 10000);
+        key(Qt::Key_Return);
+        QTRY_VERIFY(shown().contains("anchors.fill\n"));
         open("Other.qml");
         QTRY_COMPARE_WITH_TIMEOUT(check(), "编译一次以后才能检查", 10000);
         QCOMPARE(marks(), QStringList());

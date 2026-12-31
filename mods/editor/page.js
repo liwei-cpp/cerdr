@@ -1,4 +1,4 @@
-// 网页中的部分：只管 Monaco 和 Markdown 的预览，语法检查在 language.js 中，跳转在 jump.js 中。读写文件、标签页和提示由 Main.qml 负责，它调用 page 中的函数；
+// 网页中的部分：只管 Monaco 和 Markdown 的预览，语法检查在 language.js 中，跳转在 jump.js 中，补全在 complete.js 中。读写文件、标签页和提示由 Main.qml 负责，它调用 page 中的函数；
 // 这里发生的事通过 host 告诉它。
 "use strict";
 
@@ -362,6 +362,11 @@ function applyColors() {
         "editorMarkerNavigation.background": color("popup"),
         "peekView.border": color("accent"), "peekViewTitle.background": color("popup"), "peekViewResult.background": color("popup"),
         "peekViewEditor.background": color("background"), "peekViewEditorGutter.background": color("background"),
+        ...Object.fromEntries(["list.activeSelection", "list.inactiveSelection", "editorSuggestWidget.selected"].flatMap(name =>
+            [[name + "Background", color("accentBackground")], [name + "Foreground", color("textStrong")]])),
+        "list.hoverBackground": color("raised"), "list.focusOutline": color("accent"),
+        "list.highlightForeground": color("accent"), "editorHoverWidget.highlightForeground": color("accent"),
+        "editorSuggestWidget.highlightForeground": color("accent"), "editorSuggestWidget.focusHighlightForeground": color("accent"),
     } });
 }
 
@@ -381,6 +386,7 @@ function options() {
         unicodeHighlight: { ambiguousCharacters: false },  // 中文的标点不是可疑字符
         unusualLineTerminators: "off",  // 不改动，也不询问
         dropIntoEditor: { enabled: false },
+        autoClosingOvertype: "always",  // 补全加上的“)”也能直接输入“)”越过，否则会多出一个
     };
 }
 
