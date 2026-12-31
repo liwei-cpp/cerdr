@@ -15,6 +15,7 @@
 #include "server/arrangement.h"
 #include "server/config_reader.h"
 #include "server/fields.h"
+#include "server/interface_version.h"
 #include "server/layout_options.h"
 #include "server/style_files.h"
 #include "server/text_file.h"
@@ -128,7 +129,14 @@ public:
         Mod m;
         const std::string id = dir.filename().string();
         try {
-            Json j = known(ConfigFile::Mod, dir / "mod.json", readJson(dir / "mod.json"));
+            const Json given = readJson(dir / "mod.json");
+            // 其中的文件已经换成不能用的，因此也不继续使用原来的
+            if (const std::string wrong = interfaceProblem(given); !wrong.empty()) {
+                problem(dir / "mod.json", wrong);
+                watchTree(dir);
+                return;
+            }
+            Json j = known(ConfigFile::Mod, dir / "mod.json", given);
             m.texts = texts(dir);
             translate(j, m.texts);
             m.id = required(j, "id");
@@ -224,6 +232,7 @@ public:
     // 按用户选的参数，得到一份普通的 layout。其余的组合也检查，这样改变参数时不会突然不能用
     Json chosenOne(const fs::path& file, const fs::path& chosen, const Json& texts, Layout& out) {
         const Json given = readJson(file);
+        if (const std::string wrong = interfaceProblem(given); !wrong.empty()) throw FormatError(wrong);
         const Json options = given.is_object() ? given.value("options", Json::object()) : Json::object();
         if (const std::string wrong = layoutOptionsProblem(options); !wrong.empty()) throw FormatError(say("options 中的 {}", wrong));
         Json written = Json::object();

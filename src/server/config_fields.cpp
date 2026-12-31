@@ -23,6 +23,7 @@ const std::map<std::string, Fields>& tables() {
     static const std::map<std::string, Fields> kTables = {
         {"mod",
          {{"id", "string"},
+          {"cerdr", "string"},  // 按哪一版接口编写，见 interface_version
           {"title", "string"},
           {"description", "string"},
           {"main", "string"},
@@ -48,7 +49,7 @@ const std::map<std::string, Fields>& tables() {
         {"minimum", {{"width", "number", 320}, {"height", "number", 240}, {"columns", "number"}, {"rows", "number"}}},
 
         // 没有写的部分与自带的 main 相同
-        {"layout", {{"title", "string"}, {"window", "place"}, {"workspace", "place"}, {"panel", "cover[]"}, {"toolbar", "button[]"},
+        {"layout", {{"cerdr", "string"}, {"title", "string"}, {"window", "place"}, {"workspace", "place"}, {"panel", "cover[]"}, {"toolbar", "button[]"},
                     {"theme", "string|theme"}, {"sounds", "bool|sounds"}, {"mods", "string{}"}, {"styles", "style{}"},
                     {"options", "object"}}},  // 参数，见 layout_options
         // 一个 mod 的样子。也是用户为一个 layout 选用的样式文件的内容

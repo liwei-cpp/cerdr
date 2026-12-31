@@ -1,5 +1,6 @@
 {
   "id": "code-view",
+  "cerdr": "1.0",
   "title": "代码",
   "main": "Main.qml",
   "icon": "code.svg",

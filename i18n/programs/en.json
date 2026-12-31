@@ -375,5 +375,8 @@
   "{} 的 min 应小于 max": "min of {} should be less than max",
   "{} 不是开关，也不是几选一，要写明改成多少": "{} is neither a switch nor a choice, so the new value is needed",
   "参数的组合太多，最多 {} 种": "Too many combinations of parameters; at most {} are allowed",
-  "{} 为 {}": "{} is {}"
+  "{} 为 {}": "{} is {}",
+  "cerdr 应写明接口的版本，例如 \"{}\"": "cerdr should give the version of the interface, such as \"{}\"",
+  "它按接口 {} 编写，不能用于这里的 cerdr（接口 {}），请更新它": "It is written for interface {} and does not work with this cerdr (interface {}). Update it",
+  "它需要接口 {}，这里的 cerdr 只有 {}，请更新 cerdr": "It needs interface {}, but this cerdr only has {}. Update cerdr"
 }

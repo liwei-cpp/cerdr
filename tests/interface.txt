@@ -1,0 +1,514 @@
+接口 1.0
+公用控件 bar
+公用控件 button
+公用控件 check
+公用控件 iconButton
+公用控件 input
+公用控件 item
+公用控件 menu
+公用控件 noticeBar
+公用控件 popup
+公用控件 primaryButton
+公用控件 tab
+功能 agent.guide
+功能 agent.guide 输入 about string 可以不写
+功能 agent.list
+功能 diff.view
+功能 diff.view 结果 comments object[]
+功能 diff.view 结果 summary string
+功能 diff.view 输入 base string 可以不写
+功能 diff.view 输入 repo path 必须写
+功能 edit.accept
+功能 edit.confirm
+功能 edit.confirm 结果 accept bool
+功能 edit.confirm 结果 comments object[]
+功能 edit.confirm 结果 summary string
+功能 edit.confirm 输入 after string 必须写
+功能 edit.confirm 输入 agent string 可以不写
+功能 edit.confirm 输入 before string 必须写
+功能 edit.confirm 输入 create bool 可以不写
+功能 edit.confirm 输入 file path 必须写
+功能 edit.confirm 输入 folder path 可以不写
+功能 file.open
+功能 file.open 输入 folder path 可以不写
+功能 file.preview
+功能 file.preview 输入 file path 必须写
+功能 file.preview 输入 line int 可以不写
+功能 help.show
+功能 layout.choose
+功能 layout.fold
+功能 layout.install
+功能 layout.install 输入 name string 必须写
+功能 layout.reset
+功能 layout.restore
+功能 layout.save
+功能 layout.save 输入 name string 必须写
+功能 layout.set
+功能 layout.set 输入 name string 必须写
+功能 layout.set 输入 value string 可以不写
+功能 layout.use
+功能 layout.use 输入 name string 必须写
+功能 mod.bar
+功能 mod.menu
+功能 panel.bar
+功能 panel.close
+功能 panel.maximize
+功能 settings.show
+功能 style.adjust
+功能 terminal.open
+功能 terminal.open 输入 command string 可以不写
+功能 terminal.open 输入 cwd path 可以不写
+功能 terminal.open 输入 term string 可以不写
+功能 text.edit
+功能 text.edit 结果 saved bool
+功能 text.edit 输入 file path 必须写
+功能 text.edit 输入 line int 可以不写
+功能 url.open
+功能 url.open 输入 url string 必须写
+功能 workspace.create
+功能 workspace.create 输入 command string 可以不写
+功能 workspace.create 输入 folder path 可以不写
+功能 workspace.create 输入 mod string 可以不写
+功能 workspace.create 输入 name string 可以不写
+功能 workspace.list
+功能 workspace.list 输入 agents bool 可以不写
+功能 workspace.new
+功能 workspace.new 输入 folder path 可以不写
+功能 workspace.new 输入 worktree bool 可以不写
+功能 workspace.next
+功能 workspace.previous
+功能 workspace.waiting
+功能 worktree.manage
+功能 worktree.manage 输入 folder path 必须写
+字段 button.function string
+字段 button.icon string
+字段 button.mod string
+字段 choice.command string
+字段 choice.input object
+字段 choice.mod string
+字段 choice.title string
+字段 cover.effect string
+字段 cover.function string
+字段 cover.mod string
+字段 cover.options object
+字段 function.agent bool
+字段 function.builtin bool
+字段 function.confirm bool
+字段 function.description string
+字段 function.id string
+字段 function.input object
+字段 function.output object
+字段 function.title string
+字段 function.version number
+字段 language.extensions string[]
+字段 language.id string
+字段 language.install string
+字段 language.needs string[]
+字段 language.server string[]
+字段 language.unbuilt string
+字段 language.unbuiltSign string
+字段 layout.cerdr string
+字段 layout.mods string{}
+字段 layout.options object
+字段 layout.panel cover[]
+字段 layout.sounds bool
+字段 layout.sounds sounds
+字段 layout.styles style{}
+字段 layout.theme string
+字段 layout.theme theme
+字段 layout.title string
+字段 layout.toolbar button[]
+字段 layout.window place
+字段 layout.workspace place
+字段 minimum.columns number
+字段 minimum.height number
+字段 minimum.rows number
+字段 minimum.width number
+字段 mod.area string
+字段 mod.cerdr string
+字段 mod.description string
+字段 mod.icon string
+字段 mod.id string
+字段 mod.languages language[]
+字段 mod.main string
+字段 mod.minimum minimum
+字段 mod.multiple bool
+字段 mod.options object
+字段 mod.parts object
+字段 mod.plugin string
+字段 mod.provides string[]
+字段 mod.scope string
+字段 mod.title string
+字段 place.column place[]
+字段 place.content bool
+字段 place.fit string
+字段 place.function string
+字段 place.height number
+字段 place.image string
+字段 place.input object
+字段 place.line bool
+字段 place.mod string
+字段 place.open bool
+字段 place.open number
+字段 place.other bool
+字段 place.other string
+字段 place.row place[]
+字段 place.size number
+字段 place.together string
+字段 place.width number
+字段 settings.focus =click
+字段 settings.focus =hover
+字段 settings.language string
+字段 settings.layout string
+字段 settings.newMenu choice[]
+字段 settings.sounds bool
+字段 settings.sounds sounds
+字段 settings.styles style{}
+字段 settings.theme string
+字段 settings.theme theme
+字段 settings.worktreeFolder string
+字段 sounds.blocked bool
+字段 sounds.blocked string
+字段 sounds.done bool
+字段 sounds.done string
+字段 sounds.error bool
+字段 sounds.error string
+字段 sounds.notice bool
+字段 sounds.notice string
+字段 style.icon string
+字段 style.options object
+字段 style.parts object
+字段 theme.accent color
+字段 theme.accentBackground color
+字段 theme.addedBackground color
+字段 theme.background color
+字段 theme.base string
+字段 theme.border color
+字段 theme.canvas color
+字段 theme.done color
+字段 theme.error color
+字段 theme.fontSize number
+字段 theme.gap number
+字段 theme.hover color
+字段 theme.icon color
+字段 theme.input color
+字段 theme.noticeBackground color
+字段 theme.popup color
+字段 theme.radius number
+字段 theme.raised color
+字段 theme.removedBackground color
+字段 theme.scrollbar color
+字段 theme.selected color
+字段 theme.sidebar color
+字段 theme.terminalBackground color
+字段 theme.terminalColors color[]
+字段 theme.terminalCursor color
+字段 theme.terminalFont string
+字段 theme.terminalFontSize number
+字段 theme.terminalSelection color
+字段 theme.terminalText color
+字段 theme.text color
+字段 theme.textDim color
+字段 theme.textNote color
+字段 theme.textStrong color
+字段 theme.waiting color
+字段 theme.warningBackground color
+字段 theme.working color
+字段 trigger.call null
+字段 trigger.call string
+字段 trigger.input object
+字段 trigger.match string
+字段 trigger.on string
+样子 across bool
+样子 border color 能随状态变化
+样子 borderWidth int 能随状态变化
+样子 detail color 能随状态变化
+样子 edges int
+样子 fill color 能随状态变化
+样子 fillTo color 能随状态变化
+样子 font string
+样子 fontSize int
+样子 height int
+样子 image path 能随状态变化
+样子 letterSpacing number
+样子 padding int
+样子 radius int
+样子 shadow color
+样子 shadowOffset int
+样子 shadowSize int
+样子 sides string[]
+样子 spacing int
+样子 text color 能随状态变化
+样子 tile bool
+样子 weight int
+类型 Agent
+类型 Agent.asking PanelInfo
+类型 Agent.contextUsed qlonglong
+类型 Agent.effort QString
+类型 Agent.group QString
+类型 Agent.model QString
+类型 Agent.panel PanelInfo
+类型 Agent.select()
+类型 Agent.status QVariantMap
+类型 Agent.terminal Terminal
+类型 Agent.workspace Workspace
+类型 AgentRow
+类型 AgentRow.agent Agent
+类型 AgentRow.grouped bool
+类型 AgentRow.lit bool
+类型 AgentRow.menuRequested()
+类型 AgentRow.note SideNote
+类型 AgentRow.pictures var
+类型 AgentRow.placed bool
+类型 AgentRow.rename()
+类型 AgentRow.says var
+类型 AgentRow.side real
+类型 AgentRow.waiting bool
+类型 Cerdr
+类型 Cerdr.agents Agents
+类型 Cerdr.call(QString)
+类型 Cerdr.call(QString, QVariantMap)
+类型 Cerdr.changeSetting(QString, QVariant)
+类型 Cerdr.clipboardImage bool
+类型 Cerdr.compare(QString, QString)
+类型 Cerdr.confirm EditConfirm
+类型 Cerdr.fonts()
+类型 Cerdr.fonts(bool)
+类型 Cerdr.functions QVariantMap
+类型 Cerdr.guide AgentGuide
+类型 Cerdr.interfaceLanguages QVariantList
+类型 Cerdr.language(QString)
+类型 Cerdr.layout QVariantMap
+类型 Cerdr.layouts QVariantList
+类型 Cerdr.mods QVariantList
+类型 Cerdr.notify(QString)
+类型 Cerdr.open(QString)
+类型 Cerdr.panelFor(QString)
+类型 Cerdr.pin(QString, QString)
+类型 Cerdr.settings QVariantMap
+类型 Cerdr.shortPath(QString)
+类型 Cerdr.shortcuts QVariantMap
+类型 Cerdr.styles Styles
+类型 Cerdr.terminals Terminals
+类型 Cerdr.theme Theme
+类型 Cerdr.toggle(QString)
+类型 Cerdr.toggle(QString, QString)
+类型 Cerdr.toolbar QVariantList
+类型 Cerdr.trigger(QString, QVariantMap)
+类型 Cerdr.workspaces Workspaces
+类型 Cerdr.worktrees Worktrees
+类型 CheckMark
+类型 CheckMark.checked bool
+类型 ChoiceRow
+类型 ChoiceRow.chosen()
+类型 ChoiceRow.options var
+类型 ChoiceRow.value var
+类型 Icon
+类型 Icon.color QColor
+类型 Icon.ready bool
+类型 Icon.relativeTo QQuickItem
+类型 Icon.source QUrl
+类型 IconButton
+类型 IconButton.around Look
+类型 IconButton.clicked()
+类型 IconButton.icon url
+类型 IconButton.iconSize real
+类型 IconButton.label string
+类型 IconButton.mouseOver alias
+类型 IconButton.tint var
+类型 InputField
+类型 InputField.accepted()
+类型 InputField.hint string
+类型 InputField.input alias
+类型 InputField.line alias
+类型 InputField.lineWidth alias
+类型 InputField.padding int
+类型 InputField.selectAll()
+类型 InputField.text alias
+类型 ListRow
+类型 ListRow.mouseOver alias
+类型 ListRow.size real
+类型 NameEdit
+类型 NameEdit.open()
+类型 NameEdit.over Text
+类型 NameEdit.renamed()
+类型 NoticeBar
+类型 NoticeBar.choices var
+类型 NoticeBar.chosen int
+类型 NoticeBar.text string
+类型 Panel
+类型 Panel.agreed()
+类型 Panel.background QColor
+类型 Panel.call QString
+类型 Panel.close()
+类型 Panel.complete()
+类型 Panel.complete(QVariantMap)
+类型 Panel.dirty bool
+类型 Panel.dirtyReason QString
+类型 Panel.exec(QVariantMap, QJSValue)
+类型 Panel.fail(QString)
+类型 Panel.file QString
+类型 Panel.fileChanged(QString)
+类型 Panel.fileUrl(QString)
+类型 Panel.focusItem QQuickItem
+类型 Panel.function QString
+类型 Panel.icon QUrl
+类型 Panel.input QVariantMap
+类型 Panel.keepOpen bool
+类型 Panel.languageEnded(QString, QString)
+类型 Panel.languageSaid(QString, QStringList)
+类型 Panel.leaving()
+类型 Panel.openAbove(QString)
+类型 Panel.openAbove(QString, QVariantMap)
+类型 Panel.options QVariantMap
+类型 Panel.ownFolder(QJSValue)
+类型 Panel.pasteImage(QString, QJSValue)
+类型 Panel.pick(QVariantList)
+类型 Panel.readFile(QString, QJSValue)
+类型 Panel.removeFile(QVariantMap, QJSValue)
+类型 Panel.requests int
+类型 Panel.restart()
+类型 Panel.savedState QVariant
+类型 Panel.shortcuts QVariantList
+类型 Panel.startLanguage(QString, QJSValue)
+类型 Panel.status QVariantMap
+类型 Panel.stopLanguage(QString)
+类型 Panel.target PanelInfo
+类型 Panel.tellLanguage(QString, QString)
+类型 Panel.title QString
+类型 Panel.watchedFiles QStringList
+类型 Panel.workspace Workspace
+类型 Panel.writeFile(QVariantMap, QJSValue)
+类型 Part
+类型 Part.corner alias
+类型 Part.fill alias
+类型 Part.hovered alias
+类型 Part.line alias
+类型 Part.lineWidth alias
+类型 Part.look Look
+类型 Part.mark alias
+类型 Part.name alias
+类型 Part.selected alias
+类型 PartText
+类型 PartText.detail bool
+类型 PartText.ink color
+类型 PartText.look Look
+类型 PartText.meaning var
+类型 PartText.size real
+类型 PopupBox
+类型 PopupBox.area rect
+类型 PopupBox.boxWidth real
+类型 PopupBox.content alias
+类型 PopupBox.inCorner bool
+类型 PopupBox.padding int
+类型 PopupBox.pressedInside()
+类型 PopupBox.pressedOutside()
+类型 PopupBox.shade color
+类型 PopupBox.spacing alias
+类型 PopupBox.verticalPadding int
+类型 PopupMenu
+类型 PopupMenu.boxWidth real
+类型 PopupMenu.close()
+类型 PopupMenu.items var
+类型 PopupMenu.move()
+类型 PopupMenu.open()
+类型 PopupMenu.openBelow()
+类型 PopupMenu.run()
+类型 PopupMenu.selected int
+类型 ScrollMark
+类型 ScrollMark.area Flickable
+类型 SideNote
+类型 SideNote.below bool
+类型 SideNote.close()
+类型 SideNote.point()
+类型 SideNote.rename()
+类型 SideNote.renamed var
+类型 SideNote.says var
+类型 SideNote.target Item
+类型 StateWords
+类型 StateWords.color color
+类型 StateWords.elapsed string
+类型 StateWords.name string
+类型 StateWords.now real
+类型 StateWords.status var
+类型 Terminal
+类型 Terminal.address QString
+类型 Terminal.agent bool
+类型 Terminal.branch QString
+类型 Terminal.close()
+类型 Terminal.command QString
+类型 Terminal.cwd QString
+类型 Terminal.ended bool
+类型 Terminal.exitCode int
+类型 Terminal.label QString
+类型 Terminal.name QString
+类型 Terminal.paste(QString)
+类型 Terminal.program QString
+类型 Terminal.project QString
+类型 Terminal.rename(QString)
+类型 Terminal.repo QString
+类型 Terminal.running bool
+类型 Terminal.status QVariantMap
+类型 Terminal.title QString
+类型 TerminalView
+类型 TerminalView.background QColor
+类型 TerminalView.filled bool
+类型 TerminalView.linkActivated(QString, QVariantMap)
+类型 TerminalView.paste()
+类型 TerminalView.scrollPosition double
+类型 TerminalView.scrollSize double
+类型 TerminalView.scrollTo(double)
+类型 TerminalView.size QVariantMap
+类型 TerminalView.term QString
+类型 TextButton
+类型 TextButton.chosen bool
+类型 TextButton.clicked()
+类型 TextButton.padding int
+类型 TextButton.primary bool
+类型 TextButton.text string
+类型 WebPage
+类型 WebPage.broken bool
+类型 WebPage.clipboard bool
+类型 WebPage.endFind()
+类型 WebPage.failed()
+类型 WebPage.find()
+类型 WebPage.host QtObject
+类型 WebPage.keep bool
+类型 WebPage.page url
+类型 WebPage.ready bool
+类型 WebPage.releaseAfter int
+类型 WebPage.restarted()
+类型 WebPage.style string
+类型 WebPage.tell()
+类型 WebPage.view Item
+类型 Workspace
+类型 Workspace.adjusted bool
+类型 Workspace.agents QList<Agent>
+类型 Workspace.asks QString
+类型 Workspace.branch QString
+类型 Workspace.close()
+类型 Workspace.folder QString
+类型 Workspace.fullLabel QString
+类型 Workspace.id QString
+类型 Workspace.label QString
+类型 Workspace.machine QString
+类型 Workspace.name QString
+类型 Workspace.openMods QStringList
+类型 Workspace.panels ObjectList
+类型 Workspace.project QString
+类型 Workspace.projectLabel QString
+类型 Workspace.rename(QString)
+类型 Workspace.select()
+类型 Workspace.status QVariantMap
+类型 Workspace.terminal Terminal
+类型 Workspace.terminals QList<Terminal>
+类型 Workspace.urgency int
+类型 WorktreeList
+类型 WorktreeList.chosen var
+类型 WorktreeList.current int
+类型 WorktreeList.detailed bool
+类型 WorktreeList.items var
+类型 WorktreeList.maximumHeight real
+类型 WorktreeList.move()
+类型 WorktreeList.opened()
+类型 WorktreeList.toggle()

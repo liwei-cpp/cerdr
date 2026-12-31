@@ -13,6 +13,7 @@ A mod is a folder in `~/.config/cerdr/mods/<id>/` with at least two files. Chang
 ```json
 {
   "id": "compact-list",
+  "cerdr": "1.0",
   "title": "Compact list",
   "main": "Main.qml",
   "provides": ["workspace.list"],
@@ -49,6 +50,7 @@ Fields with mistakes are reported at the bottom of the window. The rest still wo
 | Field | Description |
 |---|---|
 | `id`, `title`, `main` | Required. `id` is the same as the folder name and must not be the name of a bundled mod. A mod with only `languages` has no interface and leaves out `main` |
+| `cerdr` | The version of the interface it is written for, now `"cerdr": "1.0"`, see "Interface version" below |
 | `description` | What it can do, in a sentence or two. Shown when the user presses Ctrl+F1 in its panel |
 | `icon` | Icon file, shown at 16×16. SVG is recommended, with colors written as `currentColor`, so that it is clear in both dark and light themes. Without one, the first letter of the title is shown |
 | `plugin` | Module name of the C++ part, see "The C++ part" below |
@@ -362,6 +364,7 @@ A layout decides where panels go and how they look. For examples see the bundled
 
 | Field | Description |
 |---|---|
+| `cerdr` | The version of the interface it is written for, see "Interface version" below |
 | `title` | The name shown in the list; the file name if not written |
 | `window` | Where the panels shared by the whole window go, such as the lists on the left and the toolbar, see "Arrangement" below |
 | `workspace` | Where the panels in a workspace go |
@@ -689,6 +692,17 @@ A mod that provides `panel.bar` with the `scope` `panel` replaces the bundled ti
 - JS that runs for more than 2 seconds without a break is interrupted, and the bottom of the window says which mod it was. If it happens again within a minute, the mod is disabled. Put slow work in C++, or do it in steps with `Qt.callLater`.
 - If the window quits unexpectedly within 10 seconds after a mod was loaded, twice in a row, the mod is disabled and the window opens as usual.
 - If no other mod can take over, the panel says why. Changing any file of the mod loads it again; if there is nothing to change, click "Reload" there.
+
+## Interface version
+
+Mods and layouts depend on what this guide describes: the fields you can write, the `Cerdr` module, the controls, the look of the parts and the bundled functions. Together they are the interface. It has its own version, now `1.0`, which has nothing to do with the version of cerdr:
+
+- When something is only added, the second number goes up. What is written for `1.0` keeps working in `1.1`.
+- When something is removed or changed, the first number goes up. What is written for `1.x` does not work in `2.0` until it is changed.
+
+In `cerdr`, give the version you write for, which is also the lowest one needed. If you only use what is in `1.0`, write `"1.0"`, so that it also works in older versions of cerdr. If it is left out, it counts as `1.0`.
+
+If the versions do not match, cerdr does not use the mod or layout, and says at the bottom of the window which side to update. The next mod that provides the same function takes over; for a layout, the previous one stays in use, or the default one is used. Mods that do not match are not installed from a git repository.
 
 ## Notes
 

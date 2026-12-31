@@ -6,6 +6,7 @@
 #include "common/paths.h"
 #include "common/say.h"
 #include "server/git_run.h"
+#include "server/interface_version.h"
 #include "server/text_file.h"
 
 namespace fs = std::filesystem;
@@ -36,6 +37,7 @@ void install(const std::string& id, const std::string& from, const fs::path& int
     if (!found) throw Failure("failed", say("{} 中没有 mod.json", from));
     const Json j = Json::parse(*found, nullptr, false, true);
     if (!j.is_object() || text(j, "id") != id) throw Failure("failed", say("{} 中的 mod 不是 {}", from, id));
+    if (const std::string wrong = interfaceProblem(j); !wrong.empty()) throw Failure("failed", wrong);
     fs::rename(mod, place);
 }
 

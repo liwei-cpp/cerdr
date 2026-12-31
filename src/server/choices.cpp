@@ -5,6 +5,7 @@
 #include <set>
 
 #include "common/say.h"
+#include "server/interface_version.h"
 
 namespace cerdr {
 namespace {
@@ -205,7 +206,7 @@ Json Choices::layout() const {
     Json toolbar = data_.layout.value("toolbar", Json::array());
     for (Json& e : toolbar)  // 图标相对于原来的 layout 文件
         if (const std::string icon = text(e, "icon"); !icon.empty()) e["icon"] = data_.besideLayout(icon);
-    Json all = {{"window", arrangement("window").save()}, {"workspace", arrangement("workspace").save()}, {"toolbar", toolbar}};
+    Json all = {{"cerdr", interfaceName()}, {"window", arrangement("window").save()}, {"workspace", arrangement("workspace").save()}, {"toolbar", toolbar}};
     for (const char* part : {"window", "workspace"})
         for (const char* name : {"image", "fit"})  // 最外层的不在切分树的规则中
             if (const auto it = data_.layout[part].find(name); it != data_.layout[part].end()) all[part][name] = *it;

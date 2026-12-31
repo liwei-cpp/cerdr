@@ -1,5 +1,6 @@
 {
   "id": "compact-list",
+  "cerdr": "1.0",
   "title": "紧凑列表",
   "main": "Main.qml",
   "provides": ["workspace.list"],
