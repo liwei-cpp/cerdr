@@ -356,7 +356,10 @@ Window {
     Disconnected {
         id: disconnected
         anchors.fill: parent
-        onShownChanged: Qt.callLater(win.giveFocus)
+        onShownChanged: {
+            if (shown) win.giveFocus()  // 立即拿到，否则这时按下的键还会送到旧画面里
+            Qt.callLater(win.giveFocus)
+        }
         onReconnect: Shell.open(win.safe, win.folder)
     }
 
