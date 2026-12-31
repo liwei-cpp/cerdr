@@ -477,6 +477,40 @@ Json Arrangement::describe(const Node& n) {
     });
 }
 
+// ---- 图片 ----
+
+Json withoutPictures(Json tree) {
+    if (tree.is_object())
+        for (const char* name : {"image", "fit"}) tree.erase(name);
+    for (const char* layer : {"row", "column"})
+        if (const auto it = tree.find(layer); it != tree.end())
+            for (Json& child : *it) child = withoutPictures(std::move(child));
+    return tree;
+}
+
+bool Arrangement::takePictures(Arrangement layout, const std::string& except) {
+    bool changed = false;
+    const auto from = layout.slots();
+    for (Slot* s : slots()) {
+        if (!except.empty() && std::ranges::contains(s->panels, except)) continue;
+        // 依次是：同一个位置；同一个功能；layout 没有提到的，放在 other 中
+        std::vector<const Slot*> same;
+        const auto find = [&](const auto& fits) {
+            if (same.empty()) std::ranges::copy_if(from, std::back_inserter(same), fits);
+        };
+        find([&](const Slot* one) { return one->function == s->function && one->mod == s->mod && one->other == s->other && one->content == s->content; });
+        if (s->other.empty() && !s->content) {
+            find([&](const Slot* one) { return !s->function.empty() && one->function == s->function; });
+            find([](const Slot* one) { return !one->other.empty(); });
+        }
+        if (same.empty() || std::ranges::any_of(same, [&](const Slot* one) { return one->image == s->image && one->fit == s->fit; })) continue;
+        s->image = same.front()->image;
+        s->fit = same.front()->fit;
+        changed = true;
+    }
+    return changed;
+}
+
 // ---- 供保存 ----
 
 void Arrangement::clean(Node& n) {

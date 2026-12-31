@@ -292,7 +292,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.toolbar` | 工具栏上的按钮，每项有 `mod`、`function`、`title`、`icon`、`multiple` |
 | `Cerdr.functions` | 全部功能，例如 `Cerdr.functions["diff.view"]`，其中有 `title`、`providers`（能提供它的 mod，下次会使用的在前）和 `pinned`（固定使用的，没有时为空） |
 | `Cerdr.shortcuts` | 功能对应的快捷键，用来显示，例如 `Cerdr.shortcuts["workspace.new"]` 为 `Ctrl+Shift+N`；没有时为空 |
-| `Cerdr.layout` | 正在使用的 layout：`id` 是名称，安全模式下为空；`adjusted` 表示用户调整过面板的摆放，可以用 `Cerdr.call("layout.restore")` 恢复，用 `Cerdr.call("layout.save", { name })` 另存 |
+| `Cerdr.layout` | 正在使用的 layout：`id` 是名称，安全模式下为空；`adjusted` 表示用户调整过面板的摆放，可以用 `Cerdr.call("layout.restore")` 恢复，用 `Cerdr.call("layout.save", { name })` 另存；`options` 是它的参数，每项有 `id`、`value`（现在的）和 `texts`（`values` 怎样显示），其余的与 layout 文件中的相同，用 `Cerdr.call("layout.set", { name: id, value })` 改变，用 `Cerdr.call("layout.reset")` 全部恢复默认 |
 | `Cerdr.layouts` | 可以选用的全部 layout，每项有 `id`、`title`、`current`（正在使用）、`problem`（不能使用的原因，能用时为空）和 `missing`（用到但没有安装的 mod，每项有 `mod` 和 `from`）。用 `Cerdr.call("layout.use", { name: id })` 切换，用 `Cerdr.call("layout.install", { name: id })` 请用户决定要不要安装缺少的 |
 | `Cerdr.open(mod)` | 在当前工作区中打开。只能打开一个的，已经打开时转到它；它能做的事已经有另一个 mod 在做时，换成它 |
 | `Cerdr.toggle(mod, 功能)` | 与按下工具栏按钮相同：没有显示时打开，已经显示时关闭 |
@@ -302,6 +302,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.compare(原来的文字, 现在的文字)` | 按行比较，结果与 `git diff` 中 `@@` 开头的各段格式相同，相同时为空 |
 | `Cerdr.clipboardImage` | 剪贴板里是不是图片，是图片时粘贴应当用面板的 `pasteImage` |
 | `Cerdr.language(路径)` | 处理这个文件的语言支持，各项与“语言支持”中的相同，没有时为 `null`。启动它用面板的 `startLanguage` |
+| `Cerdr.fonts(只要等宽的)` | 这台电脑安装的字体的名称，参数可以不写 |
 | `Cerdr.shortPath(路径)` | 用来显示的路径，用户目录写成 `~` |
 | `Cerdr.theme` | 现在的主题。颜色 `background`、`canvas`（面板后面的）、`sidebar`、`popup`（菜单等盖在别的内容上面的，不透明）、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`icon`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`addedBackground`、`removedBackground`、`scrollbar`，终端的 `terminalBackground`、`terminalText`、`terminalSelection`；`dark`（背景是深色的，需要自己选择颜色时使用）；`terminalFont`、`terminalFontSize`（点）；`fontSize`、`smallFontSize`（像素）；`gap`、`radius`（面板之间的距离和圆角，像素，由 cerdr 处理，mod 通常不需要）。用户随时可能换主题，写成绑定就会跟着变化 |
 | `Cerdr.settings` | 用户的 `settings.json`，见下文 |
@@ -368,6 +369,7 @@ layout 决定面板怎样摆放、什么样子，例子见自带的 [main.json](
 | `panel` | 每个面板上的标题栏和效果，见下文“效果” |
 | `theme`、`sounds`、`styles` | 主题和声音，写法与用户的设置相同；各个 mod 的图标、选项和部件 |
 | `mods` | 用到的 mod 从哪里取得 |
+| `options` | 使用者可以选的参数，见下文“参数” |
 
 都可以不写，这时与自带的 `main` 相同。
 
@@ -419,6 +421,50 @@ layout 决定面板怎样摆放、什么样子，例子见自带的 [main.json](
 ```
 
 地址是 git 仓库，可以是 `https://`、`ssh://`、`git@` 或本机的目录；`#` 后面是仓库中的子目录，一个仓库可以放几个 mod。其中应当有 `mod.json`，`id` 与这里的名称相同。
+
+### 参数
+
+一个 layout 可以是一整套：列出几个参数，使用者在 layout 列表（Ctrl+Shift+L）里按“调整…”来选，layout 按它们决定样子，改了立即生效。风格相同的用参数，风格不同的另写一个 layout。
+
+```json
+{
+  "title": "我的",
+  "options": {
+    "time": { "type": "string", "values": ["黑夜", "白天"], "default": "黑夜", "description": "背景" },
+    "agents": { "type": "bool", "default": true, "description": "agent 单独列成一个表" },
+    "size": { "type": "int", "default": 14, "min": 10, "max": 18, "description": "字号" }
+  },
+  "theme": { "base": { "$time": { "黑夜": "night", "白天": "light" } }, "fontSize": "$size" },
+  "window": {
+    "row": [
+      { "column": [
+          { "function": "workspace.list", "input": { "agents": { "$agents": { "true": false, "false": true } } } },
+          { "$agents": { "true": { "function": "agent.list" } } }
+        ], "size": 250 },
+      { "column": [{ "function": "mod.bar", "size": 34 }, { "content": true }] }
+    ]
+  }
+}
+```
+
+- `options` 中每一项都要有 `type`、`default` 和 `description`，后者是界面上显示的名称，要短。次序与文件中的相同。
+- 例如 `"$size"` 换成参数 `size` 的值，可以写在 `options` 和 `title` 以外的任何地方。
+- `{ "$名称": { 值: 内容 } }` 按参数的值选用一段，只用于 `bool` 和写了 `values` 的 `string`。内容可以是任何东西，里面还可以再选；没有写的值，就没有这一项。不能与别的字段写在同一个对象里，要分别选几个字段时，把各个字段的值写成这样，或者选用整个对象。
+- 没有比较、计算和“并且、或者”。cerdr 检查全部组合，最多 256 种，有一种不能用时，列表中说明是哪一种。
+
+| `type` | 怎样选 | 另外要写的 |
+|---|---|---|
+| `bool` | 开关 | |
+| `string` | 几选一 | `values`，也就是给人看的文字，译文放在 `i18n` 中 |
+| `int`、`number` | 滑杆，也可以直接写数字 | `min` 和 `max` |
+| `color` | 颜色，写作 `#rrggbb` 或 `#rrggbbaa` | |
+| `font` | 这台电脑安装的字体 | `"fixed": true` 时只列出等宽的，用于终端 |
+
+用户选的写在 `~/.config/cerdr/styles/<layout>/options.json`，例如 `{ "time": "白天" }`，也可以直接修改。用一条触发规则可以改变一个参数，不写 `value` 时换成下一个：
+
+```json
+{ "on": "key:ctrl+shift+b", "call": "layout.set", "input": { "name": "time" } }
+```
 
 ### 图标、选项和部件
 
@@ -517,6 +563,7 @@ layout 决定面板怎样摆放、什么样子，例子见自带的 [main.json](
 - 与 mod 一样，根元素是 `Panel`，可以使用 `Cerdr` 中的内容。`target` 是所在的面板，`target.status` 是它的状态，成员与上面的 `status` 相同；`target.active` 表示用户正在使用它，可以用来画出不同的边框。
 - 大小与面板相同，包括标题栏。背景是透明的，不要画满，否则会挡住内容。
 - 只用来看：鼠标和键盘都由下面的面板处理，这里的 `MouseArea`、`HoverHandler`、`focusItem` 不起作用。
+- 需要调整的地方用 `options` 传给它：`{ "effect": "Glow.qml", "options": { "speed": "$speed" } }`，值是文字、数字、`true` 或 `false`，在其中用 `root.options.speed` 读取。改变时不重新加载。
 - 每次重画都要重画整个窗口，动画只在需要时运行，`visible` 为 `false` 时停止。用 `Timer` 控制每秒重画的次数，20 次通常足够。
 
 ## 控件

@@ -1,12 +1,20 @@
 // 示例 layout：列表在右边，审阅等在终端下面，深蓝加金色，面板分开、四角是圆的，运行时边框发光。
-// 把整个文件夹复制到 ~/.config/cerdr/layouts/ 后，按 Ctrl+Shift+L 选用。
+// 把整个文件夹复制到 ~/.config/cerdr/layouts/ 后，按 Ctrl+Shift+L 选用，再在同一个列表里按“调整…”改变它的参数。
 {
   "title": "夜",
 
+  // 参数：由使用者选。用 "$名称" 填进去，或者用 { "$名称": { 值: 内容 } } 选用一段，没有写的值就没有这一段
+  "options": {
+    "side": { "type": "string", "values": ["右边", "左边"], "default": "右边", "description": "列表在哪一边" },
+    "glow": { "type": "bool", "default": true, "description": "运行时边框发光" },
+    "speed": { "type": "int", "default": 16, "min": 4, "max": 40, "description": "发光转动的快慢" }
+  },
+
   "window": {
     "row": [
+      { "$side": { "左边": { "function": "workspace.list", "size": 230 } } },
       { "column": [{ "function": "mod.bar", "size": 34 }, { "content": true }] },
-      { "function": "workspace.list", "size": 230 }
+      { "$side": { "右边": { "function": "workspace.list", "size": 230 } } }
     ]
   },
   "workspace": {
@@ -15,5 +23,8 @@
   "theme": { "base": "night", "border": "#cfae6680", "gap": 8, "radius": 8 },
 
   // 标题栏，以及画在面板上层的效果，文件就在这个文件夹里
-  "panel": [{ "function": "panel.bar" }, { "effect": "Glow.qml" }]
+  "panel": [
+    { "function": "panel.bar" },
+    { "$glow": { "true": { "effect": "Glow.qml", "options": { "speed": "$speed" } } } }
+  ]
 }

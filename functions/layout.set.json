@@ -1,0 +1,18 @@
+{
+  "id": "layout.set",
+  "version": 1,
+  "title": "改变 layout 的一个参数",
+  "description": "改变正在使用的 layout 的一个参数，例如白天和黑夜，立即生效。每个 layout 分别记住。",
+  "builtin": true,
+  "input": {
+    "name": {
+      "type": "string",
+      "required": true,
+      "description": "参数的名称，写在 layout 的 options 中"
+    },
+    "value": {
+      "type": "string",
+      "description": "改成的值，也可以是数字、true 或 false。不写时换成下一个，只用于开关和几选一"
+    }
+  }
+}

@@ -37,6 +37,8 @@ QVariantMap valuesOf(const QJsonObject& options) {
         QVariant& value = all[it.key()] = o["value"].toVariant();
         if (type == "path") {
             value = fileUrl(value.toString(), revision);
+        } else if (type == "color") {
+            value = Theme::parse(value.toString());  // Qt 的透明度写在前面
         } else if (type == "path[]") {
             QVariantList files = value.toList();
             for (QVariant& file : files) file = fileUrl(file.toString(), revision);
@@ -129,7 +131,7 @@ void Catalog::apply(const QJsonObject& m) {
     bar_ = m["layout"].toObject()["bar"].toString();
     effects_ = m["layout"].toObject()["effects"].toVariant().toStringList();
     const QJsonObject layout = m["layout"].toObject();
-    layout_ = {{"id", layout["id"].toString()}, {"adjusted", layout["adjusted"].toBool()}};
+    layout_ = {{"id", layout["id"].toString()}, {"adjusted", layout["adjusted"].toBool()}, {"options", layout["options"].toArray().toVariantList()}};
     unusedStyles_ = layout["unused"].toVariant().toStringList();
     asks_ = layout["asks"].toBool();
     images_ = layout["images"].toObject().toVariantMap();

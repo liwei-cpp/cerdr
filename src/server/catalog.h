@@ -44,6 +44,9 @@ private:
     bool useLanguage(const std::string& language);
     void setSetting(const Request& r);
     void writeSetting(const Request& r, const std::string& name, const Json& value);
+    void setOption(const Request& r);
+    // 在工作线程中修改文件，生效以后应答 ok。write 返回错误说明，成功时为空
+    void writeFile(const Request& r, std::function<std::string()> write, Json ok = Json::object());
     void saveLayout(const Request& r);
     void saveState() const;
     void announce(const Json& before);

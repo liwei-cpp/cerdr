@@ -1,5 +1,6 @@
 // 切换 layout：列表，已经打开的工作区跟着换，缺少的 mod 怎样安装。
 #include <QProcess>
+#include <algorithm>
 
 #include "look.h"
 #include "window_test.h"
@@ -24,7 +25,7 @@ class LayoutsTest : public WindowTest {
     }
     void openList() {
         QTest::keyClick(win_, Qt::Key_L, kCtrlShift);
-        QTRY_VERIFY(shown("layoutList") && shown("layoutRow-main"));
+        QTRY_VERIFY2(shown("layoutList") && shown("layoutRow-main"), qPrintable(problem()));
         QTRY_VERIFY(item("layoutRow-main")->height() > 20 && item("layoutKeys")->hasActiveFocus());
         QTest::qWait(50);  // 下一帧才排好位置
     }
@@ -128,6 +129,216 @@ private slots:
         QTRY_VERIFY(item("newWorkspace"));
         QTest::keyClick(win_, Qt::Key_T, kCtrlShift);
         QTRY_VERIFY(findView());
+    }
+
+    // 正在使用的 layout 的参数，从列表中的“调整…”打开，改了立即生效，界面不关
+    void options() {
+        const QString folder = dir_.path() + "/config/layouts/family";
+        QVERIFY(QDir().mkpath(folder));
+        write("layouts/family/Mark.qml", "import QtQuick\nimport Cerdr\nPanel { id: root; property int loads: 0; Component.onCompleted: ++loads\n"
+              "Rectangle { objectName: \"mark\"; property int loads: root.loads; width: root.options.wide; height: 4; color: root.options.tint } }");
+        write("layouts/family/layout.json", QString(
+            "{ 'title': '一套', "
+            "'options': { "
+            "'time': { 'type': 'string', 'values': ['黑夜', '白天'], 'default': '黑夜', 'description': '背景' }, "
+            "'agents': { 'type': 'bool', 'default': true, 'description': 'agent 单独列成一个表' }, "
+            "'size': { 'type': 'int', 'default': 14, 'min': 10, 'max': 18, 'description': '界面的字号' }, "
+            "'tint': { 'type': 'color', 'default': '#c9a961', 'description': '强调色' }, "
+            "'code': { 'type': 'font', 'fixed': true, 'default': 'monospace', 'description': '终端的字体' }, "
+            "'many': { 'type': 'string', 'values': ['一个很长的选项', '另一个很长的选项', '第三个很长的选项'], 'default': '一个很长的选项', 'description': '很长的' } "
+            "}, "
+            "'theme': { 'base': { '$time': { '黑夜': 'night', '白天': 'light' } }, 'fontSize': '$size', 'accent': '$tint', 'terminalFont': '$code' }, "
+            "'window': { 'row': [{ 'column': [{ 'function': 'workspace.list' }, { '$agents': { 'true': { 'function': 'agent.list' } } }], 'size': 250 }, "
+            "{ 'column': [{ 'function': 'mod.bar', 'size': 34 }, { 'content': true }] }] }, "
+            "'panel': [{ 'function': 'panel.bar' }, { 'effect': 'Mark.qml', 'options': { 'wide': '$size', 'tint': '$tint' } }] }").replace('\'', '"'));
+        QTRY_VERIFY(!about("family").isEmpty());
+        QVERIFY2(about("family")["problem"].toString().isEmpty(), qPrintable(about("family")["problem"].toString()));
+        openList();
+        QVERIFY(!shown("adjust-family") && !shown("adjust-main"));  // 只能调整正在使用的
+        click("layoutRow-family");
+        QTRY_COMPARE(layout(), QString("family"));
+        QTRY_VERIFY(!item("layoutList"));
+        Theme* theme = api()->theme();
+        QVERIFY(theme->dark());
+        QTRY_VERIFY(shown("noAgents"));
+        QTRY_VERIFY(item("mark"));
+        QCOMPARE(item("mark")->width(), 14.0);
+
+        openList();
+        QTest::qWait(50);
+        checkPicture();
+        shot("layout-adjust");
+        QVERIFY(!item("optionRow-time") && !shown("adjust-main"));  // 列表中没有参数，不会越来越长
+        click("adjust-family");
+        QTRY_VERIFY(shown("optionRow-many"));
+        QVERIFY(!shown("layoutRow-family"));
+        QTRY_VERIFY(item("optionKeys")->hasActiveFocus());
+        QTest::qWait(50);
+        checkPicture();
+        shot("layout-options");
+        // 次序与文件中的相同
+        QList<double> tops;
+        for (const char* name : {"optionRow-time", "optionRow-agents", "optionRow-size", "optionRow-tint", "optionRow-code", "optionRow-many"}) tops.append(rectOf(name).top());
+        QVERIFY(std::ranges::is_sorted(tops));
+        QQuickItem* list = item("layoutList");
+        const auto value = [&](const QString& id) {
+            for (const QVariant& o : api()->layout()["options"].toList())
+                if (o.toMap()["id"] == id) return o.toMap()["value"];
+            return QVariant();
+        };
+        const auto inside = [&](const QString& row, const QString& name) -> QQuickItem* {
+            for (QQuickItem* one : items(name))
+                if (item("optionRow-" + row)->isAncestorOf(one) && one->isVisible()) return one;
+            return nullptr;
+        };
+        const auto press = [&](QQuickItem* what) { QTest::mouseClick(win_, Qt::LeftButton, {}, what->mapToScene({what->width() / 2, what->height() / 2}).toPoint()); };
+
+        // 鼠标
+        click("option-time-1");
+        QTRY_VERIFY(!theme->dark());
+        QCOMPARE(value("time").toString(), QString("白天"));
+        QCOMPARE(item("layoutList"), list);
+        QTest::qWait(50);
+        shot("layout-options-day");
+        press(inside("agents", "optionCheck"));
+        QTRY_VERIFY(!shown("noAgents"));
+        press(item("optionRow-agents"));  // 点整行也可以
+        QTRY_VERIFY(shown("noAgents"));
+        QQuickItem* handle = inside("size", "sliderHandle");
+        const QPoint from = handle->mapToScene({6, 6}).toPoint();
+        QTest::mousePress(win_, Qt::LeftButton, {}, from);
+        QTest::mouseMove(win_, from + QPoint(30, 0));
+        QTest::mouseMove(win_, from + QPoint(90, 0));
+        QTRY_COMPARE(inside("size", "sliderValue")->property("now").toString(), QString("18"));
+        QCOMPARE(theme->fontSize(), 14);  // 放开以后才改
+        QTest::mouseRelease(win_, Qt::LeftButton, {}, from + QPoint(90, 0));
+        QTRY_COMPARE(theme->fontSize(), 18);
+        QTRY_COMPARE(item("mark")->width(), 18.0);
+        QCOMPARE(item("mark")->property("loads").toInt(), 1);  // 效果没有重新加载
+        QTest::qWait(50);
+        // 数字也可以直接写：回车生效，超出范围的用最接近的，写得不对和按 Esc 时恢复
+        const auto type = [&](const QString& row, const QString& name, const QString& text) {
+            QQuickItem* field = inside(row, name);
+            press(field);
+            QTRY_VERIFY(field->hasActiveFocus());
+            QMetaObject::invokeMethod(field, "selectAll");
+            for (const QChar c : text) QTest::keyClick(win_, c.toLatin1());
+            QCOMPARE(field->property("text").toString(), text);
+        };
+        const auto number = [&] { return inside("size", "sliderValue")->property("text").toString(); };
+        QCOMPARE(number(), QString("18"));
+        type("size", "sliderValue", "15");
+        QCOMPARE(theme->fontSize(), 18);
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(theme->fontSize(), 15);
+        QTRY_VERIFY(item("optionKeys")->hasActiveFocus());
+        type("size", "sliderValue", "99");
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(theme->fontSize(), 18);
+        QTRY_COMPARE(number(), QString("18"));
+        type("size", "sliderValue", "x");
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(number(), QString("18"));
+        type("size", "sliderValue", "12");
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_COMPARE(number(), QString("18"));
+        QVERIFY(shown("optionRow-size"));  // 只是不改，没有关掉
+        type("size", "sliderValue", "16");
+        press(inside("agents", "optionCheck"));  // 点到别处时也生效，两个都改了
+        QTRY_COMPARE(theme->fontSize(), 16);
+        QTRY_COMPARE(value("agents").toBool(), false);
+        type("tint", "optionField", "#12");
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(inside("tint", "optionField")->property("text").toString(), QString("#c9a961"));
+        type("tint", "optionField", "#33669980");
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(theme->property("accent").value<QColor>(), QColor(0x33, 0x66, 0x99, 0x80));
+        QTRY_COMPARE(item("mark")->property("color").value<QColor>(), QColor(0x33, 0x66, 0x99, 0x80));
+        QTRY_VERIFY(item("optionKeys")->hasActiveFocus());
+        press(inside("many", "optionButton"));
+        QTRY_COMPARE(items("menuItem").size(), 3);
+        QTest::qWait(50);
+        press(items("menuItem").at(2));
+        QTRY_COMPARE(value("many").toString(), QString("第三个很长的选项"));
+        QTRY_VERIFY(item("optionKeys")->hasActiveFocus());
+        press(inside("code", "optionButton"));
+        QTRY_VERIFY(items("menuItem").size() > 1);  // 默认的名称，以及这台电脑上等宽的字体
+        QTest::qWait(50);
+        shot("layout-options-fonts");
+        const QString font = items("menuItem").at(1)->property("modelData").toMap()["text"].toString();
+        QTest::keyClick(win_, Qt::Key_Down);
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(value("code").toString(), font);
+        QTRY_COMPARE(theme->property("terminalFont").toString(), font);
+
+        // 键盘：上下键也选到参数，左右键改变，空格换成下一个
+        QTRY_VERIFY(item("optionKeys")->hasActiveFocus());
+        while (item("layoutOptions")->property("selected").toInt() > 0) QTest::keyClick(win_, Qt::Key_Up);
+        QTest::keyClick(win_, Qt::Key_Left);
+        QTRY_VERIFY(theme->dark());
+        QTest::keyClick(win_, Qt::Key_Left);  // 已经是第一个
+        QTest::keyClick(win_, Qt::Key_Down);
+        QTest::keyClick(win_, Qt::Key_Space);
+        QTRY_VERIFY(shown("noAgents"));
+        QTest::keyClick(win_, Qt::Key_Down);
+        QTest::keyClick(win_, Qt::Key_Left);
+        QTRY_COMPARE(theme->fontSize(), 15);
+        QTest::keyClick(win_, Qt::Key_Return);  // 直接写
+        QTRY_VERIFY(inside("size", "sliderValue")->hasActiveFocus());
+        QTest::keyClick(win_, '1');
+        QTest::keyClick(win_, '3');
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(theme->fontSize(), 13);
+        QTRY_VERIFY(item("optionKeys")->hasActiveFocus());
+        QVERIFY(theme->dark());
+        QVERIFY(item("layoutList"));
+        QVERIFY2(problem().isEmpty(), qPrintable(problem()));
+
+        // 用户自己的主题优先，这里说明
+        QVERIFY(!shown("ownTheme"));
+        write("settings.json", "{ \"layout\": \"family\", \"theme\": { \"accent\": \"#ff0000\" } }");
+        QTRY_VERIFY(shown("ownTheme"));
+        write("settings.json", R"({ "layout": "family" })");
+        QTRY_VERIFY(!shown("ownTheme"));
+
+        // 恢复默认：全部参数，没有改过时不能按
+        QVERIFY(item("optionsReset")->isEnabled());
+        shot("layout-options-changed");
+        click("optionsReset");
+        QTRY_VERIFY(!item("optionsReset")->isEnabled());
+        QCOMPARE(theme->fontSize(), 14);
+        QCOMPARE(value("time").toString(), QString("黑夜"));
+        QCOMPARE(value("many").toString(), QString("一个很长的选项"));
+        QCOMPARE(value("code").toString(), QString("monospace"));
+        QTRY_VERIFY(shown("noAgents"));
+        QVERIFY(item("layoutOptions"));
+        // 键盘：最后是两个按钮，不能恢复时只有“关闭”
+        for (int i = 0; i < 8; ++i) QTest::keyClick(win_, Qt::Key_Down);
+        QVERIFY(item("optionsDone")->property("chosen").toBool());
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_VERIFY(!item("layoutList"));
+        // 输入以后直接点到外面，也生效；从列表中按右键打开
+        openList();
+        QTest::keyClick(win_, Qt::Key_Right);
+        QTRY_VERIFY(shown("optionRow-many"));
+        QTest::qWait(50);
+        type("size", "sliderValue", "17");
+        QTest::mouseClick(win_, Qt::LeftButton, {}, {400, 600});
+        QTRY_VERIFY(!item("layoutList"));
+        QTRY_COMPARE(theme->fontSize(), 17);
+
+        // 一个快捷键切换
+        write("triggers.json", QString("[{ 'on': 'key:ctrl+shift+b', 'call': 'layout.set', 'input': { 'name': 'time' } }, "
+                                         "{ 'on': 'key:ctrl+shift+y', 'call': 'layout.set', 'input': { 'name': 'none' } }]").replace('\'', '"'));
+        QTRY_VERIFY(api()->shortcuts().contains("layout.set"));
+        QTest::keyClick(win_, Qt::Key_B, kCtrlShift);
+        QTRY_VERIFY(!theme->dark());
+        QTest::keyClick(win_, Qt::Key_B, kCtrlShift);
+        QTRY_VERIFY(theme->dark());
+        QTest::keyClick(win_, Qt::Key_Y, kCtrlShift);
+        QTRY_VERIFY(problem().contains("none"));
+        win_->setProperty("problem", "");
+        write("triggers.json", "[]");
     }
 
     // 图标和选项：立即更新，不重新加载 mod；默认的样子与没有选项时相同
@@ -596,6 +807,17 @@ private slots:
         QVERIFY(!shown("missing"));
         for (const QVariant& m : api()->mods()) QVERIFY(!m.toMap()["id"].toString().contains("Glow"));
         shot("night");
+        // 它的参数
+        const auto set = [&](const char* name, const QVariant& value) { api()->call("layout.set", {{"name", name}, {"value", value}}); };
+        QCOMPARE(item("glow")->property("speed").toInt(), 16);
+        QPointer<QQuickItem> glow = item("glow");
+        set("speed", 30);
+        QTRY_COMPARE(item("glow")->property("speed").toInt(), 30);
+        QCOMPARE(item("glow"), glow.data());
+        set("side", "左边");
+        QTRY_VERIFY(rectOf("terminal").left() > 200);
+        set("glow", false);
+        QTRY_VERIFY(!item("glow"));
         use("main");
         QTRY_VERIFY(!item("glow"));
         QVERIFY2(problem().isEmpty(), qPrintable(problem()));

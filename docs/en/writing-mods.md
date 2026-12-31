@@ -292,7 +292,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.toolbar` | Buttons of the toolbar, each with `mod`, `function`, `title`, `icon` and `multiple` |
 | `Cerdr.functions` | All functions, for example `Cerdr.functions["diff.view"]`, with `title`, `providers` (the mods that can provide it, the one used next first) and `pinned` (the one always used, empty if there is none) |
 | `Cerdr.shortcuts` | Shortcuts of functions, for display. For example `Cerdr.shortcuts["workspace.new"]` is `Ctrl+Shift+N`; empty if there is none |
-| `Cerdr.layout` | The layout in use: `id` is its name, empty in safe mode; `adjusted` says whether the user has moved panels. Restore it with `Cerdr.call("layout.restore")`, or save it under a name with `Cerdr.call("layout.save", { name })` |
+| `Cerdr.layout` | The layout in use: `id` is its name, empty in safe mode; `adjusted` says whether the user has moved panels. Restore it with `Cerdr.call("layout.restore")`, or save it under a name with `Cerdr.call("layout.save", { name })`. `options` are what the user can choose, each with `id`, `value` (the current one) and `texts` (how `values` are shown), and otherwise as in the layout file; change one with `Cerdr.call("layout.set", { name: id, value })`, restore all defaults with `Cerdr.call("layout.reset")` |
 | `Cerdr.layouts` | All layouts to choose from, each with `id`, `title`, `current` (in use), `problem` (why it cannot be used, otherwise empty) and `missing` (mods it uses that are not installed, each with `mod` and `from`). Switch with `Cerdr.call("layout.use", { name: id })`; `Cerdr.call("layout.install", { name: id })` asks the user whether to install the missing ones |
 | `Cerdr.open(mod)` | Opens it in the current workspace. If only one can be open and it already is, goes to it; if another mod is already doing what it does, takes its place |
 | `Cerdr.toggle(mod, function)` | The same as pressing the toolbar button: opens it if it is not shown, closes it if it is |
@@ -302,6 +302,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.compare(before, after)` | Compares two texts by line. The result has the format of the hunks starting with `@@` in `git diff`; empty if they are the same |
 | `Cerdr.clipboardImage` | Whether there is a picture on the clipboard; if so, paste with `pasteImage` of the panel |
 | `Cerdr.language(path)` | The language support for this file, with the fields described in "Language support"; `null` if there is none. Start it with `startLanguage` of the panel |
+| `Cerdr.fonts(fixedOnly)` | The names of the fonts installed on this computer; the parameter is optional |
 | `Cerdr.shortPath(path)` | The path for display, with the home folder as `~` |
 | `Cerdr.theme` | The current theme. Colors: `background`, `canvas` (behind the panels), `sidebar`, `popup` (menus and others that cover something, opaque), `input`, `raised`, `hover`, `selected`, `border`, `accent`, `accentBackground`, `text`, `textStrong`, `textDim`, `textNote`, `icon`, `working`, `waiting`, `done`, `error`, `noticeBackground`, `warningBackground`, `addedBackground`, `removedBackground`, `scrollbar`, and for terminals `terminalBackground`, `terminalText`, `terminalSelection`; `dark` (the background is dark, for when you have to choose colors yourself); `terminalFont`, `terminalFontSize` (points); `fontSize`, `smallFontSize` (pixels); `gap`, `radius` (the distance between panels and their corner radius in pixels, handled by cerdr and rarely needed by mods). The user may change the theme at any time; bindings follow |
 | `Cerdr.settings` | The user's `settings.json`, see below |
@@ -368,6 +369,7 @@ A layout decides where panels go and how they look. For examples see the bundled
 | `panel` | The title bar and effects on every panel, see "Effects" below |
 | `theme`, `sounds`, `styles` | The theme and sounds, written as in the user's settings; icons, options and parts of the mods |
 | `mods` | Where to get the mods it uses |
+| `options` | What the user can choose, see "Options" below |
 
 All of them are optional; what is left out is the same as in the bundled `main`.
 
@@ -419,6 +421,50 @@ All of them are optional; what is left out is the same as in the bundled `main`.
 ```
 
 The address is a git repository: `https://`, `ssh://`, `git@` or a folder on this computer. What follows `#` is a subfolder of the repository, so one repository can hold several mods. It must contain a `mod.json` whose `id` is the name used here.
+
+### Options
+
+A layout can be a whole family: list a few options, the user chooses them with "Adjust…" in the layout list (Ctrl+Shift+L), and the layout decides its look by them, at once. Use options for the same style, and another layout for a different one.
+
+```json
+{
+  "title": "Mine",
+  "options": {
+    "time": { "type": "string", "values": ["Night", "Day"], "default": "Night", "description": "Background" },
+    "agents": { "type": "bool", "default": true, "description": "Separate list of agents" },
+    "size": { "type": "int", "default": 14, "min": 10, "max": 18, "description": "Font size" }
+  },
+  "theme": { "base": { "$time": { "Night": "night", "Day": "light" } }, "fontSize": "$size" },
+  "window": {
+    "row": [
+      { "column": [
+          { "function": "workspace.list", "input": { "agents": { "$agents": { "true": false, "false": true } } } },
+          { "$agents": { "true": { "function": "agent.list" } } }
+        ], "size": 250 },
+      { "column": [{ "function": "mod.bar", "size": 34 }, { "content": true }] }
+    ]
+  }
+}
+```
+
+- Each item in `options` needs `type`, `default` and `description`; the last is the name shown to the user, so keep it short. They are shown in the order of the file.
+- `"$size"`, for example, is replaced by the value of the option `size`, anywhere except in `options` and `title`.
+- `{ "$name": { value: content } }` selects a piece by the value, only for `bool` and for `string` with `values`. The content can be anything, and can select again inside; for a value that is not written, the item is left out. It cannot share an object with other fields: to select several fields, write the value of each this way, or select the whole object.
+- There are no comparisons, calculations, "and" or "or". cerdr checks all combinations, at most 256; if one of them does not work, the list says which.
+
+| `type` | How it is chosen | Also needed |
+|---|---|---|
+| `bool` | A switch | |
+| `string` | A choice | `values`, which is the text shown; its translations go in `i18n` |
+| `int`, `number` | A slider, or typing the number | `min` and `max` |
+| `color` | A color, written as `#rrggbb` or `#rrggbbaa` | |
+| `font` | The fonts installed on this computer | With `"fixed": true` only monospaced ones, for the terminal |
+
+What the user chooses is written to `~/.config/cerdr/styles/<layout>/options.json`, for example `{ "time": "Day" }`, which can also be edited directly. A trigger rule can change an option; without `value` it goes to the next one:
+
+```json
+{ "on": "key:ctrl+shift+b", "call": "layout.set", "input": { "name": "time" } }
+```
 
 ### Icons, options and parts
 
@@ -517,6 +563,7 @@ Things that only affect the look and are drawn over every panel, such as an anim
 - As in a mod, the root element is a `Panel`, and everything in `Cerdr` can be used. `target` is the panel it is on, and `target.status` its state, with the same members as `status` above. `target.active` says whether the user is using it, for example to draw a different border.
 - It has the size of the panel, including the title bar. Its background is transparent; do not fill it, or it covers the content.
 - It is only for looking at: the mouse and keyboard are handled by the panel below, and `MouseArea`, `HoverHandler` and `focusItem` do not work here.
+- Pass what should be adjustable in `options`: `{ "effect": "Glow.qml", "options": { "speed": "$speed" } }`. Values are text, numbers, `true` or `false`, read as `root.options.speed`. It is not reloaded when they change.
 - Every repaint repaints the whole window. Run animations only when needed, and stop them when `visible` is `false`. Use a `Timer` to control the repaints per second; 20 are usually enough.
 
 ## Controls

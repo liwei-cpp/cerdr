@@ -91,5 +91,11 @@
   "切换到最需要用户处理的工作区。": "Switches to the workspace that needs the user most.",
   "管理 worktree": "Manage worktrees",
   "列出一个项目的全部 git worktree，供用户打开或删除。": "Lists all git worktrees of a project for the user to open or delete.",
-  "项目中的任意一个目录": "Any folder in the project"
+  "项目中的任意一个目录": "Any folder in the project",
+  "改变 layout 的一个参数": "Change a parameter of the layout",
+  "改变正在使用的 layout 的一个参数，例如白天和黑夜，立即生效。每个 layout 分别记住。": "Changes a parameter of the current layout, such as day or night, at once. Each layout remembers its own.",
+  "参数的名称，写在 layout 的 options 中": "The name of the parameter, as written in the options of the layout",
+  "改成的值，也可以是数字、true 或 false。不写时换成下一个，只用于开关和几选一": "The new value, which can also be a number, true or false. Without it, the next value is used, only for switches and choices",
+  "恢复 layout 的参数": "Restore the parameters of the layout",
+  "正在使用的 layout 的全部参数恢复成默认的。不影响面板的位置和大小。": "All parameters of the current layout go back to their defaults. Positions and sizes of panels stay as they are."
 }

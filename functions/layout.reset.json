@@ -1,0 +1,8 @@
+{
+  "id": "layout.reset",
+  "version": 1,
+  "title": "恢复 layout 的参数",
+  "description": "正在使用的 layout 的全部参数恢复成默认的。不影响面板的位置和大小。",
+  "builtin": true,
+  "input": {}
+}

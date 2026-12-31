@@ -13,6 +13,11 @@ FocusScope {
     property var pointer: null  // 鼠标在各项上面时的位置
     // 下拉列表不盖住按钮，除非下面几乎没有地方
     readonly property real room: leftward && height - place.y - 4 > 160 ? height - place.y - 4 : height - 8
+    readonly property real widest: {  // 最长的一项要多宽
+        let all = 0
+        for (let i = 0; i < rows.count; ++i) all = Math.max(all, rows.itemAt(i)?.implicitWidth ?? 0)
+        return all
+    }
     readonly property bool marked: items.some(i => i.checked !== undefined)
 
     // at 是相对于 item 的位置，放不下时向里移动
@@ -76,7 +81,7 @@ FocusScope {
         name: "menu"
         x: Math.max(4, Math.min(root.width - width - 4, root.place.x - (root.leftward ? width : 0)))
         y: Math.max(4, Math.min(root.height - height - 4, root.place.y))
-        width: Math.min(root.width - 8, Math.max(140, column.implicitWidth + 8))
+        width: Math.min(root.width - 8, Math.max(140, root.widest + 8))
         height: Math.min(root.room, column.height + 8)
         corner: 6
         fill: Cerdr.theme.raised

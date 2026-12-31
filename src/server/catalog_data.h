@@ -86,8 +86,12 @@ struct CatalogData {
     std::string layoutId;                  // 正在使用的 layout。安全模式下为空，不使用也不保存用户的调整
     std::string layoutFile;                // 它的文件，其中的图标和声音相对于文件所在的目录
     std::string layoutRevision;            // 它是文件夹时，其中的文件有变化时随之变化
+    // 它的参数，按文件中的次序。每一项是定义，另有 id、value（现在的值）和 texts（values 中的每一个怎样显示）。
+    // layout 中的内容已经按它们选好
+    Json layoutOptions = Json::array();
     // 公用控件：不是 mod，不在 mods 中，但它的样式与 mod 的写法、保存和生成都相同
     static constexpr const char* kControls = "controls";
+    static constexpr const char* kOptionsFile = "options.json";  // 用户选的 layout 参数，在 styles/<layout> 中
     Mod controls;
     std::map<std::string, ModStyle> styles{{kControls, {}}};  // 每个 mod，以及公用控件，现在的样子
     Json layoutStyles = Json::object();        // 其中由 layout 和用户为它选用的样式决定的部分，路径是绝对的，另存时使用

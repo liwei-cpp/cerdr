@@ -38,6 +38,8 @@ Window {
             if (error) win.problem = error
             else if (Shell.safe) win.problem = qsTr("已经写进设置，正常打开时生效")
         })
+        case "layout.set": return Shell.setLayoutOption(input.name || "", input.value, error => { if (error) win.problem = error })
+        case "layout.reset": return Shell.resetLayoutOptions(error => { if (error) win.problem = error })
         case "layout.install": return missing.open(input.name || "")
         case "layout.save": return Shell.saveLayout(input.name || "", error => {
             win.problem = error || qsTr("已保存为“%1”，并改用它").arg(input.name)

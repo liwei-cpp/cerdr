@@ -11,6 +11,7 @@ namespace {
 constexpr const char* kBar = "panel.bar";
 constexpr std::size_t kRecent = 3;  // 工具栏上最近使用的 mod 的个数
 constexpr std::size_t kChosen = 8;  // 每个功能记住几个选过的 mod
+constexpr std::size_t kShapes = 8;  // 每个 layout 记住几种摆法的调整
 }
 
 // ---- 由哪个 mod 提供功能 ----
@@ -111,7 +112,7 @@ std::vector<std::string> Choices::problems() const {
 // ---- 显示在哪里 ----
 
 Json Choices::source(const std::string& part) const {
-    return {{part, data_.layout.at(part)}};
+    return {{part, withoutPictures(data_.layout.at(part))}};
 }
 
 Arrangement Choices::original(const std::string& part) const {
@@ -122,7 +123,9 @@ const Json* Choices::adjustment(const std::string& part) const {
     const auto layout = adjusted_.find(data_.layoutId);
     if (data_.layoutId.empty() || layout == adjusted_.end()) return nullptr;
     const auto it = layout->second.find(part);
-    return it != layout->second.end() && it->second.from == source(part) ? &it->second.tree : nullptr;
+    if (it == layout->second.end()) return nullptr;
+    const auto one = std::ranges::find(it->second, source(part), &Adjustment::from);
+    return one != it->second.end() ? &one->tree : nullptr;
 }
 
 Json Choices::basis() const {
@@ -132,14 +135,26 @@ Json Choices::basis() const {
 
 Arrangement Choices::arrangement(const std::string& part) const {
     const Json* tree = adjustment(part);
-    return tree ? Arrangement::read(*tree) : original(part);
+    if (!tree) return original(part);
+    Arrangement a = Arrangement::read(*tree);
+    a.takePictures(original(part));
+    return a;
 }
 
 void Choices::adjust(const std::string& part, const Arrangement& a) {
     if (data_.layoutId.empty()) return;
-    const Json tree = a.save();
-    if (tree == original(part).save()) adjusted_[data_.layoutId].erase(part);
-    else adjusted_[data_.layoutId][part] = {source(part), tree};
+    const Json tree = withoutPictures(a.save());
+    auto& all = adjusted_[data_.layoutId][part];
+    std::erase_if(all, [now = source(part)](const Adjustment& one) { return one.from == now; });
+    if (tree == withoutPictures(original(part).save())) return;
+    all.push_back({source(part), tree});
+    if (all.size() > kShapes) all.erase(all.begin());
+}
+
+void Choices::restore(const std::string& layout) {
+    if (layout != data_.layoutId) return void(adjusted_.erase(layout));
+    for (auto& [part, all] : adjusted_[layout])  // 别的摆法的留着
+        std::erase_if(all, [now = source(part)](const Adjustment& one) { return one.from == now; });
 }
 
 Arrangement Choices::window(Json& panels) const {
@@ -356,13 +371,14 @@ void Choices::load(const Json& state) {
         for (const Json& m : mods)
             if (m.is_string()) asked_[layout].push_back(m);
     for (const auto& [layout, parts] : state.value("layouts", Json::object()).items())
-        for (const auto& [part, a] : parts.items()) {
-            try {
-                Arrangement::read(a.at("tree"));
-                adjusted_[layout][part] = {a.at("from"), a.at("tree")};
-            } catch (const std::exception&) {  // 内容损坏时，用 layout 写的
+        for (const auto& [part, written] : parts.items())
+            for (const Json& a : written.is_array() ? written : Json::array({written})) {  // 以前只记一种，不是数组
+                try {
+                    Arrangement::read(a.at("tree"));
+                    adjusted_[layout][part].push_back({{{part, withoutPictures(a.at("from").at(part))}}, withoutPictures(a.at("tree"))});
+                } catch (const std::exception&) {  // 内容损坏时，用 layout 写的
+                }
             }
-        }
 }
 
 void Choices::save(Json& state) const {
@@ -372,7 +388,8 @@ void Choices::save(Json& state) const {
     state["pinned"] = pinned_;
     state["asked"] = asked_;
     for (const auto& [layout, parts] : adjusted_)
-        for (const auto& [part, a] : parts) state["layouts"][layout][part] = {{"from", a.from}, {"tree", a.tree}};
+        for (const auto& [part, all] : parts)
+            for (const Adjustment& a : all) state["layouts"][layout][part].push_back({{"from", a.from}, {"tree", a.tree}});
 }
 
 }  // namespace cerdr

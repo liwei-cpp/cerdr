@@ -15,7 +15,9 @@
 #include "server/arrangement.h"
 #include "server/config_reader.h"
 #include "server/fields.h"
+#include "server/layout_options.h"
 #include "server/style_files.h"
+#include "server/text_file.h"
 #include "server/themes.h"
 
 namespace fs = std::filesystem;
@@ -69,6 +71,16 @@ std::string keyName(const std::string& written) {
 }
 
 class Reader : public ConfigReader {
+    struct Layout {
+        Json content;  // 不能使用时为空
+        std::vector<std::string> problems;
+        std::string revision;  // 见 CatalogData::layoutRevision
+        Json options = Json::array();  // 见 CatalogData::layoutOptions
+        fs::path optionsFile;          // 用户选的参数
+        std::vector<std::string> optionProblems;
+        std::set<std::string> images;  // 用到的图片，包括现在没有选的
+    };
+
 public:
     // language 见 CatalogDirs，own 是 cerdr 自己的译文
     Reader(const CatalogData& previous, CatalogData& out, std::string language, const fs::path& bundled)
@@ -181,8 +193,8 @@ public:
         return given;
     }
 
-    // 列出一个目录中的 layout。正在使用的以外，写错了只在列表中说明
-    void layouts(const fs::path& dir) {
+    // 列出一个目录中的 layout。正在使用的以外，写错了只在列表中说明。chosen 是用户为各个 layout 选的参数所在的目录
+    void layouts(const fs::path& dir, const fs::path& chosen) {
         const Json shared = texts(dir);
         for (const fs::path& p : list(dir)) {
             std::error_code ec;
@@ -199,10 +211,7 @@ public:
             read.revision = revision;
             LayoutInfo l{id, id, file.string(), {}, {}, {}};
             try {
-                read.content = layout(readJson(file), read.problems);
-                for (const char* part : {"window", "workspace"})
-                    if (read.content.contains(part)) placeImages(read.content[part], file.parent_path());
-                translate(read.content, folder ? texts(p) : shared);
+                read.content = chosenOne(file, chosen.empty() ? fs::path() : chosen / id / CatalogData::kOptionsFile, folder ? texts(p) : shared, read);
                 l.title = text(read.content, "title", id);
                 findMods(read.content, l);
             } catch (const std::exception& e) {
@@ -210,6 +219,62 @@ public:
             }
             out_.layouts.push_back(std::move(l));
         }
+    }
+
+    // 按用户选的参数，得到一份普通的 layout。其余的组合也检查，这样改变参数时不会突然不能用
+    Json chosenOne(const fs::path& file, const fs::path& chosen, const Json& texts, Layout& out) {
+        const Json given = readJson(file);
+        const Json options = given.is_object() ? given.value("options", Json::object()) : Json::object();
+        if (const std::string wrong = layoutOptionsProblem(options); !wrong.empty()) throw FormatError(say("options 中的 {}", wrong));
+        Json written = Json::object();
+        std::error_code ec;
+        if (!chosen.empty() && !options.empty() && fs::exists(chosen, ec)) {
+            out.optionsFile = chosen;
+            try {
+                written = readJson(chosen);
+                if (!written.is_object()) throw FormatError(say("应为一个对象"));
+            } catch (const std::exception& e) {
+                out.optionProblems.push_back(e.what());
+                written = Json::object();
+            }
+        }
+        const Json values = optionValues(options, written, out.optionProblems);
+        Json content;
+        for (const Json& one : optionCases(given, values)) {
+            const bool now = content.is_null();
+            std::vector<std::string> problems;
+            try {
+                Json j = layout(chosenLayout(given, one), problems);
+                for (const char* part : {"window", "workspace"})
+                    if (j.contains(part)) placeImages(j[part], file.parent_path(), out.images);
+                if (now) content = std::move(j);
+            } catch (const std::exception& e) {
+                throw FormatError(now ? e.what() : say("{} 时，{}", caseName(one, values), e.what()));
+            }
+            for (const std::string& p : problems)
+                if (!std::ranges::contains(out.problems, p)) out.problems.push_back(p);
+        }
+        translate(content, texts);
+        for (const std::string& name : optionNames(file, options)) {
+            Json o = options[name];
+            if (text(o, "type") != "string") o.erase("values");  // 只有几选一有
+            translate(o, texts);
+            for (const Json& v : o.value("values", Json::array())) o["texts"].push_back(text(texts, v.get<std::string>().c_str(), v.get<std::string>()));
+            o.update({{"id", name}, {"value", values[name]}});
+            out.options.push_back(std::move(o));
+        }
+        return content;
+    }
+
+    // 按文件中的次序，这也是界面上的次序。Json 按名称排列，因此另外读一遍
+    static std::vector<std::string> optionNames(const fs::path& file, const Json& options) {
+        std::vector<std::string> names;
+        if (options.empty()) return names;
+        const auto all = nlohmann::ordered_json::parse(readText(file.string()).value_or(""), nullptr, false, true);
+        if (all.is_object() && all.contains("options"))
+            for (const auto& [name, _] : all["options"].items())
+                if (options.contains(name)) names.push_back(name);
+        return names;
     }
 
     // 检查一个 layout 文件的内容，有错误而不能使用时抛出异常
@@ -245,6 +310,7 @@ public:
         if (found == out_.layouts.end()) return false;
         const Layout& read = contents_[id];
         for (const std::string& p : read.problems) problem(found->file, p);
+        for (const std::string& p : read.optionProblems) problem(read.optionsFile, p);
         // 没有写的部分与自带的 main 相同，因此 layout 可以只改变其中一部分
         if (const auto main = contents_.find("main"); main != contents_.end() && main->second.content.is_object())
             out_.layout.update(main->second.content);
@@ -256,6 +322,7 @@ public:
             out_.layoutId = old_.layoutId;
             out_.layoutFile = old_.layoutFile;
             out_.layoutRevision = old_.layoutRevision;
+            out_.layoutOptions = old_.layoutOptions;
             return true;
         }
         for (const char* own : {"title", "mods"}) out_.layout.erase(own);
@@ -263,25 +330,23 @@ public:
         out_.layoutId = id;
         out_.layoutFile = found->file;
         out_.layoutRevision = read.revision;
+        out_.layoutOptions = read.options;
+        std::error_code ec;
+        for (const std::string& image : read.images)  // 找不到的图片只是不显示
+            if (!fs::is_regular_file(image, ec)) problem(found->file, say("找不到图片 {}", image));
         return true;
     }
 
-    // 切分树中图片的路径换成绝对的，这样用户调整和另存以后仍然有效
-    static void placeImages(Json& node, const fs::path& folder) {
-        if (const std::string image = text(node, "image"); !image.empty())
-            node["image"] = (folder / expandHome(image)).lexically_normal().string();
+    // 切分树中图片的路径换成绝对的，这样用户调整和另存以后仍然有效。found 是其中的全部图片
+    static void placeImages(Json& node, const fs::path& folder, std::set<std::string>& found) {
+        if (const std::string image = text(node, "image"); !image.empty()) {
+            const std::string path = (folder / expandHome(image)).lexically_normal().string();
+            node["image"] = path;
+            found.insert(path);
+        }
         for (const char* layer : {"row", "column"})
             if (const auto it = node.find(layer); it != node.end())
-                for (Json& child : *it) placeImages(child, folder);
-    }
-    // 找不到的图片只是不显示
-    void images(const Json& node) {
-        std::error_code ec;
-        if (const std::string image = text(node, "image"); !image.empty() && !fs::is_regular_file(image, ec))
-            problem(out_.layoutFile, say("找不到图片 {}", image));
-        for (const char* layer : {"row", "column"})
-            if (const auto it = node.find(layer); it != node.end())
-                for (const Json& child : *it) images(child);
+                for (Json& child : *it) placeImages(child, folder, found);
     }
 
     // 正在使用的 layout 的效果。roots 是存放 layout 的目录：效果必须在其中某个 layout 的文件夹里，
@@ -309,6 +374,11 @@ public:
             m.title = say("效果 {}", m.id);
             m.main = file.lexically_relative(fs::path(m.dir).lexically_normal()).string();
             m.scope = "effect";
+            for (const auto& [name, v] : e.value("options", Json::object()).items()) {
+                const std::string type = v.is_boolean() ? "bool" : v.is_number() ? "number" : !v.is_string() ? "" : isColor(v.get<std::string>()) ? "color" : "string";
+                if (type.empty()) problem(out_.layoutFile, say("效果 {} 的 options 中，{} 应为文字、数字、true 或 false", path, name));
+                else m.options[name] = {{"type", type}, {"default", v}};
+            }
             m.revision = watchTree(m.dir);
             out_.mods.push_back(std::move(m));
         }
@@ -462,12 +532,6 @@ public:
     }
 
 private:
-    struct Layout {
-        Json content;  // 不能使用时为空
-        std::vector<std::string> problems;
-        std::string revision;  // 见 CatalogData::layoutRevision
-    };
-
     // 用到哪些 mod，有没有安装。mods 中列出的都算用到。mod.json 有错误的算作已经安装，另有说明
     void findMods(const Json& layout, LayoutInfo& out) const {
         const auto need = [&](const std::string& id) -> LayoutInfo::Missing* {
@@ -574,14 +638,14 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     }
 
     const std::string wanted = safe ? "main" : !layout.empty() ? layout : text(out.settings, "layout", "main");
-    read.layouts(bundled / "layouts");
-    if (!safe) read.layouts(config / "layouts");
+    const fs::path chosen = safe ? fs::path() : config / "styles";
+    read.layouts(bundled / "layouts", chosen);
+    if (!safe) read.layouts(config / "layouts", chosen);
     if (!read.useLayout(wanted)) {
         read.problem(config / "settings.json", say("找不到名为 {} 的 layout", wanted));
         read.useLayout("main");
     }
     read.effects({bundled / "layouts", config / "layouts"});
-    for (const char* part : {"window", "workspace"}) read.images(out.layout[part]);
     if (safe) {
         out.layoutId.clear();
         for (LayoutInfo& l : out.layouts) l.missing.clear();

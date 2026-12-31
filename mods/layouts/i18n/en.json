@@ -4,5 +4,11 @@
   "切换 layout（正常打开时生效）": "Switch layout (takes effect when cerdr is opened normally)",
   "没有安装 %1": "%1 is not installed",
   "正在使用": "In use",
-  "安装…": "Install…"
+  "安装…": "Install…",
+  "你在 settings.json 中写了 theme，它比 layout 的优先，有些参数因此看不出变化。": "You have set a theme in settings.json. It comes before that of the layout, so some of these may make no visible difference.",
+  "、": ", ",
+  "“%1”的参数": "Parameters of \"%1\"",
+  "恢复默认": "Restore defaults",
+  "关闭": "Close",
+  "调整…": "Adjust…"
 }

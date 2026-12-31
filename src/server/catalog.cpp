@@ -7,6 +7,7 @@
 #include "server/catalog_files.h"
 #include "server/config_fields.h"
 #include "server/layout_files.h"
+#include "server/layout_options.h"
 #include "server/status.h"
 #include "server/text_file.h"
 
@@ -91,6 +92,11 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
         r.ok();
     });
     hub.onLocalRequest("layout.use", [this](const Request& r) { useLayout(r); });
+    hub.onLocalRequest("layout.set", [this](const Request& r) { setOption(r); });
+    hub.onLocalRequest("layout.reset", [this](const Request& r) {
+        if (safe_) throw RequestError("bad_request", say("安全模式下不能改变 layout 的参数"));
+        writeFile(r, [dirs = dirs_, layout = data_.layoutId] { return forgetOptions(dirs, layout); });
+    });
     hub.onLocalRequest("layout.save", [this](const Request& r) { saveLayout(r); });
     hub.onLocalRequest("settings.set", [this](const Request& r) { setSetting(r); });
     hub.onLocalRequest("layout.asked", [this](const Request& r) {
@@ -170,13 +176,34 @@ void Catalog::setSetting(const Request& r) {
 }
 
 void Catalog::writeSetting(const Request& r, const std::string& name, const Json& value) {
+    writeFile(r, [dirs = dirs_, name, value] { return changeSetting(dirs, name, value); });
+}
+
+void Catalog::writeFile(const Request& r, std::function<std::string()> write, Json ok) {
     auto error = std::make_shared<std::string>();
     inBackground(
-        loop_, [error, dirs = dirs_, name, value] { *error = changeSetting(dirs, name, value); },
-        [this, r, error] {
+        loop_, [error, write = std::move(write)] { *error = write(); },
+        [this, r, error, ok = std::move(ok)] {
             if (!error->empty()) return r.fail("bad_request", *error);
-            refresh([r] { r.ok(); });  // 不等发现文件的变化，生效以后才应答
+            refresh([r, ok] { r.ok(ok); });  // 不等发现文件的变化，生效以后才应答
         });
+}
+
+// 用户为正在使用的 layout 选了一个参数的值，没有写时换成下一个
+void Catalog::setOption(const Request& r) {
+    if (safe_) throw RequestError("bad_request", say("安全模式下不能改变 layout 的参数"));
+    const std::string name = text(r.params, "name");
+    const auto o = std::ranges::find_if(data_.layoutOptions, [&](const Json& one) { return one["id"] == name; });
+    if (o == data_.layoutOptions.end()) throw RequestError("bad_request", say("正在使用的 layout 没有参数 {}", name));
+    Json value;
+    try {
+        value = optionValue(name, *o, r.params.value("value", Json()), (*o)["value"]);
+    } catch (const std::exception& e) {
+        throw RequestError("bad_request", e.what());
+    }
+    if (value == (*o)["value"]) return r.ok({{"value", value}});
+    const Json kept = value == (*o)["default"] ? Json() : value;
+    writeFile(r, [dirs = dirs_, layout = data_.layoutId, name, kept] { return changeOption(dirs, layout, name, kept); }, {{"value", value}});
 }
 
 // 把现在的摆放保存为新的 layout，并改用它。原来的恢复成文件中写的样子
@@ -211,7 +238,7 @@ Json Catalog::describe() const {
         const bool openable = choices_.openable(m);
         mods.push_back({{"id", m.id}, {"title", m.title}, {"description", m.description}, {"icon", s.icon}, {"iconRevision", s.iconRevision},
                         {"options", s.options}, {"parts", s.looks},
-                        {"adjustable", openable || !m.options.empty() || !m.parts.empty()}, {"style", s.from},
+                        {"adjustable", !m.isEffect() && (openable || !m.options.empty() || !m.parts.empty())}, {"style", s.from},
                         {"earlier", earlier(s)}, {"main", m.main}, {"dir", m.dir},
                         {"revision", m.revision}, {"scope", m.scope}, {"provides", m.provides},
                         {"multiple", m.multiple}, {"bundled", m.bundled},
@@ -232,6 +259,7 @@ Json Catalog::describe() const {
     layout["images"] = {{"window", choices_.backdrop("window")}, {"workspace", choices_.backdrop("workspace")}};
     layout["revision"] = data_.layoutRevision;
     layout["id"] = data_.layoutId;
+    layout["options"] = safe_ ? Json::array() : data_.layoutOptions;
     layout["unused"] = Json::array();  // 写了样式，但是没有安装的 mod
     for (const auto& [id, style] : data_.layoutStyles.items())
         if (!data_.styled(id)) layout["unused"].push_back(id);

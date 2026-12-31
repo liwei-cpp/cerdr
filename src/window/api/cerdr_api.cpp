@@ -3,6 +3,7 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QQmlEngine>
 #include <QRegularExpression>
@@ -54,6 +55,12 @@ void CerdrApi::connectServer(bool safe) {
 // ---- 使用功能和 mod ----
 
 void CerdrApi::call(const QString& function, const QVariantMap& input) { start(function, input, {}); }
+
+QStringList CerdrApi::fonts(bool fixedOnly) const {
+    QStringList all = QFontDatabase::families();
+    all.removeIf([&](const QString& name) { return QFontDatabase::isPrivateFamily(name) || (fixedOnly && !QFontDatabase::isFixedPitch(name)); });
+    return all;
+}
 
 // mod 为空时由后台选择
 void CerdrApi::start(const QString& function, const QVariantMap& input, const QString& mod, PanelInfo* above) {

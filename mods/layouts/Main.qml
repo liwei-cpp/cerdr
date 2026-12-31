@@ -2,6 +2,7 @@ import QtQuick
 import Cerdr
 
 // 列出全部 layout，上下键选择，回车切换。缺少 mod 的可以在这里安装。
+// 正在使用的有参数时，用“调整…”或者右键（→）打开它们，代替这个列表。
 Panel {
     id: root
     objectName: "layoutList"
@@ -9,7 +10,10 @@ Panel {
     readonly property var layouts: Cerdr.layouts
     property int selected: Math.max(0, layouts.findIndex(l => l.current))
 
-    focusItem: keys
+    readonly property bool adjustable: Cerdr.layout.options.length > 0
+    property bool adjusting: false
+
+    focusItem: adjusting && options.item ? options.item.keys : keys
 
     function use(layout) {
         if (layout.problem) return  // 下面写着原因
@@ -27,11 +31,13 @@ Panel {
         objectName: "layoutKeys"
         Keys.onUpPressed: root.move(-1)
         Keys.onDownPressed: root.move(1)
+        Keys.onRightPressed: if (root.layouts[root.selected].current && root.adjustable) root.adjusting = true
         Keys.onReturnPressed: root.use(root.layouts[root.selected])
         Keys.onEnterPressed: root.use(root.layouts[root.selected])
         Keys.onEscapePressed: root.close()
     }
     PopupBox {
+        visible: !root.adjusting
         anchors.fill: parent
         inCorner: true
         onPressedOutside: root.close()
@@ -57,7 +63,7 @@ Panel {
                 required property var modelData
                 required property int index
                 readonly property string about: modelData.problem || (modelData.missing.length === 0 ? ""
-                    : qsTr("没有安装 %1").arg(modelData.missing.map(m => m.mod).join("、")))
+                    : qsTr("没有安装 %1").arg(modelData.missing.map(m => m.mod).join(qsTr("、"))))
                 objectName: "layoutRow-" + modelData.id
                 width: list.width
                 height: Math.max(look.height ?? 0, lines.height + 14)
@@ -101,6 +107,12 @@ Panel {
                         text: qsTr("正在使用")
                     }
                     TextButton {
+                        objectName: "adjust-" + row.modelData.id
+                        visible: row.modelData.current && root.adjustable
+                        text: qsTr("调整…")
+                        onClicked: root.adjusting = true
+                    }
+                    TextButton {
                         objectName: "install-" + row.modelData.id
                         visible: row.modelData.missing.length > 0
                         text: qsTr("安装…")
@@ -112,5 +124,20 @@ Panel {
                 }
             }
         }
+    }
+
+    Loader {
+        id: options
+        anchors.fill: parent
+        active: root.adjusting
+        sourceComponent: Options {
+            menu: choices
+            onClosed: root.close()
+        }
+        onLoaded: item.keys.forceActiveFocus()
+    }
+    PopupMenu {
+        id: choices
+        anchors.fill: parent
     }
 }

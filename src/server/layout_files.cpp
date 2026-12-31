@@ -1,6 +1,7 @@
 #include "server/layout_files.h"
 
 #include <filesystem>
+#include <mutex>
 #include <regex>
 #include <stdexcept>
 #include <vector>
@@ -48,11 +49,11 @@ std::string withSetting(const std::string& text, const std::string& name, const 
     return wanted.dump(2) + "\n";
 }
 
-// settings.json 修改一项以后的内容
+// 设置文件修改一项以后的内容
 std::string settingsWith(const fs::path& file, const std::string& name, const Json& value) {
     std::error_code ec;
     if (!fs::exists(file, ec)) return withSetting("{}\n", name, value);
-    if (!readJson(file).is_object()) throw FormatError(say("settings.json 应为一个对象"));
+    if (!readJson(file).is_object()) throw FormatError(say("{} 应为一个对象", file.filename().string()));
     return withSetting(readText(file.string()).value_or(""), name, value);
 }
 
@@ -60,9 +61,23 @@ void write(const fs::path& file, const std::string& content) {
     if (const std::string error = writeText(file.string(), content); !error.empty()) throw FormatError(error);
 }
 
+std::mutex changing;  // 几个线程同时修改一个文件时，一个一个来，否则会丢掉其中一次
+
+fs::path optionsFile(const CatalogDirs& dirs, const std::string& layout) {
+    return fs::path(dirs.config) / "styles" / layout / CatalogData::kOptionsFile;
+}
+
+// 不留下空的文件夹；里面还有样式时留下
+void forget(const fs::path& file) {
+    std::error_code ignored;
+    fs::remove(file);
+    fs::remove(file.parent_path(), ignored);
+}
+
 }  // namespace
 
 std::string changeSetting(const CatalogDirs& dirs, const std::string& name, const Json& value) {
+    const std::scoped_lock one(changing);
     const fs::path settings = fs::path(dirs.config) / "settings.json";
     try {
         write(settings, settingsWith(settings, name, value));
@@ -72,7 +87,32 @@ std::string changeSetting(const CatalogDirs& dirs, const std::string& name, cons
     }
 }
 
+std::string forgetOptions(const CatalogDirs& dirs, const std::string& layout) {
+    const std::scoped_lock one(changing);
+    const fs::path file = optionsFile(dirs, layout);
+    try {
+        forget(file);
+        return {};
+    } catch (const std::exception& e) {
+        return say("没有写进 {}：{}", file.string(), e.what());
+    }
+}
+
+std::string changeOption(const CatalogDirs& dirs, const std::string& layout, const std::string& name, const Json& value) {
+    const std::scoped_lock one(changing);
+    const fs::path file = optionsFile(dirs, layout);
+    try {
+        fs::create_directories(file.parent_path());
+        write(file, settingsWith(file, name, value));
+        if (readJson(file).empty()) forget(file);  // 都是默认的
+        return {};
+    } catch (const std::exception& e) {
+        return say("没有写进 {}：{}", file.string(), e.what());
+    }
+}
+
 std::string writeLayout(const CatalogDirs& dirs, const std::string& id, const Json& layout) {
+    const std::scoped_lock one(changing);
     const fs::path settings = fs::path(dirs.config) / "settings.json", added = fs::path(dirs.config) / "layouts" / (id + ".json");
     std::error_code ec;
     for (const fs::path& d : {fs::path(dirs.bundled), fs::path(dirs.config)})

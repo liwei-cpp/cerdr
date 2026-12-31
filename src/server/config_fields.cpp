@@ -49,7 +49,8 @@ const std::map<std::string, Fields>& tables() {
 
         // 没有写的部分与自带的 main 相同
         {"layout", {{"title", "string"}, {"window", "place"}, {"workspace", "place"}, {"panel", "cover[]"}, {"toolbar", "button[]"},
-                    {"theme", "string|theme"}, {"sounds", "bool|sounds"}, {"mods", "string{}"}, {"styles", "style{}"}}},
+                    {"theme", "string|theme"}, {"sounds", "bool|sounds"}, {"mods", "string{}"}, {"styles", "style{}"},
+                    {"options", "object"}}},  // 参数，见 layout_options
         // 一个 mod 的样子。也是用户为一个 layout 选用的样式文件的内容
         // options 按 mod 的定义检查，parts 中能写什么见 style_files
         {"style", {{"icon", "string"}, {"options", "object"}, {"parts", "object"}}},
@@ -69,7 +70,7 @@ const std::map<std::string, Fields>& tables() {
           {"line", "bool"},
           {"image", "string"},
           {"fit", "string"}}},
-        {"cover", {{"function", "string"}, {"mod", "string"}, {"effect", "string"}}},
+        {"cover", {{"function", "string"}, {"mod", "string"}, {"effect", "string"}, {"options", "object"}}},
         {"button", {{"function", "string"}, {"mod", "string"}, {"icon", "string"}}},
 
         {"settings",

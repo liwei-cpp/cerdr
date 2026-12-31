@@ -25,15 +25,15 @@ public:
     bool usable(const std::string& mod) const;
     // 新的工作区怎样摆放面板。由 layout 决定，用户调整过时照调整后的
     Arrangement arrangement() const { return arrangement("workspace"); }
-    // 用户调整了工作区或整个窗口。每个 layout 各记一份，layout 文件改过以后不再使用
+    // 用户调整了工作区或整个窗口。每个 layout 的每种摆法各记一份，layout 文件改过以后不再使用。只换图片不算
     void adjust(const Arrangement& workspace) { adjust("workspace", workspace); }
     bool resizeWindow(const std::vector<std::size_t>& path, const std::vector<double>& pixels);
     bool adjusted() const { return adjustment("workspace") || adjustment("window"); }
-    // 工作区现在按什么摆放。origin 是 layout 写的，变化时说明换了 layout 或者它的文件改过；
+    // 工作区现在按什么摆放。origin 是 layout 写的，不含图片，变化时说明换了 layout，或者它的摆法变了；
     // basis 还包括用户的调整
     Json origin() const { return {data_.layoutId, source("workspace")}; }
     Json basis() const;
-    void restore(const std::string& layout) { adjusted_.erase(layout); }  // 恢复成 layout 写的样子
+    void restore(const std::string& layout);  // 恢复成 layout 写的样子
     Json layout() const;  // 可以保存为新的 layout 文件的内容，包括用户的调整
     // 正在使用的 layout 缺少 mod，还没有问过用户要不要安装
     bool asks() const;
@@ -116,7 +116,8 @@ private:
     struct Adjustment {
         Json from, tree;  // 调整时 layout 中是怎样写的；调整后的切分树
     };
-    std::map<std::string, std::map<std::string, Adjustment>> adjusted_;  // layout → 其中的部分
+    // layout → 其中的部分 → 各种摆法的调整，最近的在后
+    std::map<std::string, std::map<std::string, std::vector<Adjustment>>> adjusted_;
     std::map<std::string, std::vector<std::string>> asked_;  // layout → 问过要不要安装的，以及装过的 mod
 };
 

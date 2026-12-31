@@ -400,12 +400,14 @@ void Workspaces::arrangeAgain(Workspace& w) {
 }
 
 // 换了 layout，或者改了它的文件：已经打开的面板移到新的位置，不关闭，也不新开。
-// 用户对每个 layout 的调整由 choices 记住，只影响一个工作区的不保留
+// 用户对每个 layout 的调整由 choices 记住，只影响一个工作区的不保留。只换图片时不移动
 void Workspaces::rearrange() {
     if (catalog_.data().layoutId.empty()) return;  // 安全模式是暂时的
     const Json now = catalog_.choices().origin();
+    const Arrangement next = catalog_.choices().arrangement();
     for (Workspace& w : workspaces_)
         if (w.basis.is_array() && w.basis[0] != now) arrangeAgain(w);
+        else if (w.arrangement.takePictures(next, w.main)) publish(w);
 }
 
 // 在别的工作区调整过以后，这里以后打开的面板也照新的摆放。

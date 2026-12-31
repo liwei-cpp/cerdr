@@ -16,6 +16,9 @@ inline Json pictureOf(const std::string& path, const std::string& fit) {
     return {{"path", path}, {"fit", fit.empty() ? "cover" : fit}};
 }
 
+// 去掉切分树中的图片：只换图片时，摆放没有变
+Json withoutPictures(Json tree);
+
 class Arrangement {
 public:
     // 希望的大小：大于 1 是像素，否则是所在那一层的比例。0 表示不指定，分享其余的空间
@@ -77,6 +80,8 @@ public:
     static Arrangement fromWhole(const Json& whole);
     // 同一个位置有几个面板时，照 old 中的样子排列；sizes 为真时大小也相同
     void keep(const Arrangement& old, bool sizes);
+    // 图片换成 layout 中同一个位置的。except 是不按 layout 摆放的面板。有变化时返回 true
+    bool takePictures(Arrangement layout, const std::string& except = {});
 
 private:
     enum class Kind { Slot, Row, Column };

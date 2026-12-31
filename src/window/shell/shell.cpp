@@ -88,6 +88,15 @@ void Shell::useLayout(const QString& name, const QJSValue& done) {
     api_->link()->request("layout.use", {{"name", name}}, [done](const QJsonObject&, const QString& error) { done.call({error}); });
 }
 
+void Shell::setLayoutOption(const QString& name, const QVariant& value, const QJSValue& done) {
+    api_->link()->request("layout.set", {{"name", name}, {"value", QJsonValue::fromVariant(value)}},
+                          [done](const QJsonObject&, const QString& error) { done.call({error}); });
+}
+
+void Shell::resetLayoutOptions(const QJSValue& done) {
+    api_->link()->request("layout.reset", {}, [done](const QJsonObject&, const QString& error) { done.call({error}); });
+}
+
 void Shell::installMods(const QString& layout, const QStringList& mods, const QJSValue& done) {
     api_->link()->request("layout.install", {{"name", layout}, {"mods", QJsonArray::fromStringList(mods)}}, [this, done](const QJsonObject& ok, const QString& error) {
         if (QJSEngine* js = qjsEngine(this))

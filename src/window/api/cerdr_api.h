@@ -47,7 +47,9 @@ class CerdrApi : public QObject {
     Q_PROPERTY(QVariantList toolbar READ toolbar NOTIFY modsChanged)
     // 功能 → title、providers（能提供它的 mod，下次会使用的在前）和 pinned（固定使用的，没有时为空）
     Q_PROPERTY(QVariantMap functions READ functions NOTIFY modsChanged)
-    // 正在使用的 layout：id 是名称，安全模式下为空；adjusted 表示用户调整过面板的摆放
+    // 正在使用的 layout：id 是名称，安全模式下为空；adjusted 表示用户调整过面板的摆放；options 是它的参数，每项有
+    // id、type、description、value 等，与 layout 文件中的相同，另有 texts（values 怎样显示）。改变用 call("layout.set", { name, value })，
+    // 全部恢复成默认的用 call("layout.reset")
     Q_PROPERTY(QVariantMap layout READ layout NOTIFY modsChanged)
     // 可以选用的全部 layout，每项有 id、title、current、problem（不能使用的原因，能用时为空）和
     // missing（用到但没有安装的 mod，每项有 mod 和 from）。切换用 call("layout.use", { name: id })
@@ -80,6 +82,8 @@ public:
     // 按触发规则处理一次点击。on 为 click.url 时 values 中是 url，click.path（文件）时是 path 和 line，
     // click.folder（目录）时是 path
     Q_INVOKABLE void trigger(const QString& on, const QVariantMap& values);
+    // 这台电脑安装的字体，fixedOnly 时只有等宽的
+    Q_INVOKABLE QStringList fonts(bool fixedOnly = false) const;
     // 用来显示的路径，用户目录写成 ~
     Q_INVOKABLE QString shortPath(const QString& path) const;
     // 处理这个文件的语言支持，例如 clangd，没有时为 null。各项与 mod.json 中 languages 的相同，另有 mod。

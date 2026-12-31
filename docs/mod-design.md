@@ -484,7 +484,7 @@ cerdr 自己不需要。每种语言需要它的语言服务器，装在**文件
 | macOS（没有核对） | Xcode 的命令行工具里有 | Qt 自带 |
 | Windows（没有核对） | LLVM 的安装程序 | Qt 自带 |
 
-没有核对的在做 Windows 和 macOS 版时检查（路线图第二阶段第 13 步）。另外还需要：
+没有核对的在做 Windows 和 macOS 版时检查（路线图第二阶段第 14 步）。另外还需要：
 
 - C++ 要有 `compile_commands.json`，在那台机器上编译时产生。其中是那台机器上的路径，不能从别处复制。CMake 项目要设置 `CMAKE_EXPORT_COMPILE_COMMANDS ON`（cerdr 自己已经设置），别的项目可以用 `bear`。
 - QML 要有项目自己的模块，编译时产生；只用 Qt 自己的模块时不需要。
@@ -727,7 +727,8 @@ layout 是一个 JSON 文件，自带的是 `layouts/main.json`；也可以是�
 }
 ```
 
-- 有六部分，都可以不写，这时与 `main` 相同：`window`、`workspace`、`toolbar`、`panel`（见“每个面板上的内容”）、`theme`（见“主题”）和 `sounds`（见“声音”）。另外可以写 `title`（列表中显示的名称）和 `mods`（见“切换 layout”）。
+- 可以有参数 `options`，使用者选好以后，其余的内容按它们决定，见“layout 的参数”。
+- 其余有六部分，都可以不写，这时与 `main` 相同：`window`、`workspace`、`toolbar`、`panel`（见“每个面板上的内容”）、`theme`（见“主题”）和 `sounds`（见“声音”）。另外可以写 `title`（列表中显示的名称）和 `mods`（见“切换 layout”）。
 - 前两部分是切分树，写法见“面板位置”。
 - `window` 是整个窗口共用的面板，`workspace` 是工作区中的面板，写了 `open` 的在新建工作区时打开。后者可以不含终端。
 - 每一项可以对应功能，也可以对应具体的 mod。需要通用性时应优先写功能，这样用户安装的 mod 在任何 layout 下都用得上。
@@ -803,6 +804,59 @@ layout 是一个 JSON 文件，自带的是 `layouts/main.json`；也可以是�
 | 标题栏 | 换成别的标题栏 |
 | 整个窗口的某一处，写了功能 | 换成能提供这个功能的 mod |
 | 同上，只写了 mod | 留下位置，写明没有安装哪个 mod |
+
+### layout 的参数
+
+用户 2026-12-31 提出并同意，同日实现。一个 layout 不只是一种样子，而是一整套：作者列出几个参数，使用者选好以后，layout 按它们决定自己是什么样子。例如同样的风格有白天和黑夜，agent 单独列成一个表或者列在工作区下面。以前要为此复制成几个 layout，以后每处修改都要改几遍；使用者自己改别人的 layout，也得复制一份，作者更新以后就用不上了。
+
+```json
+{
+  "options": {
+    "time":   { "type": "string", "values": ["黑夜", "白天"], "default": "黑夜", "description": "背景" },
+    "agents": { "type": "bool", "default": true, "description": "agent 单独列成一个表" },
+    "size":   { "type": "int", "default": 14, "min": 10, "max": 18, "description": "界面的字号" }
+  },
+  "theme": { "base": { "$time": { "黑夜": "night", "白天": "light" } }, "fontSize": "$size" },
+  "window": {
+    "row": [
+      { "column": [
+          { "function": "workspace.list", "input": { "agents": { "$agents": { "true": false, "false": true } } } },
+          { "$agents": { "true": { "function": "agent.list" } } }
+        ], "size": 250 },
+      { "column": [{ "function": "mod.bar", "size": 34 }, { "content": true }] }
+    ]
+  }
+}
+```
+
+**怎样写**
+
+- `options` 的格式与 mod 的选项相同，每一项都要有 `default`。`description` 是界面上显示的名称，要短；次序就是文件中的次序。
+- 种类有五种：开关（`bool`）、几选一（`string`，用 `values` 列出）、数字（`int`、`number`，要写 `min` 和 `max`，界面上是一根滑杆）、颜色（`color`）和字体（`font`，列出这台电脑安装的；`"fixed": true` 时只列等宽的，用于终端）。选图片以后需要时再加。
+- `"$名称"` 换成参数的值，可以写在 layout 的任何地方。
+- `{ "$名称": { 值: 内容, … } }` 按参数的值选用一段，内容可以是任何东西，里面还可以再选。没有写的值，就没有这一项：在数组中少一项，在对象中等于没有写。只有开关和几选一能这样用。
+- 不支持“并且、或者”、比较和计算。每种情况都明写在文件里，看得懂，cerdr 也能把全部组合都检查一遍，包括现在没有选的：有一种不能用时，这个 layout 就不能选，并说明是哪一种。组合最多 256 种。
+- `values` 就是给人看的文字，译文与名称一样放在 `i18n` 中。
+- 效果的参数由 layout 传给它：`{ "effect": "Glow.qml", "options": { "speed": "$speed" } }`，在其中用 `root.options.speed` 读取。这样效果不用知道 layout 的参数叫什么，另存以后也照样能用。
+
+**怎样选**
+
+- 在 layout 列表（Ctrl+Shift+L）中，正在使用的那一个后面有“调整…”，按下后换成它的参数。改了立即生效，界面不关，可以来回比较；它在右上角，后面不变暗，因此看得到效果。设置窗口的“更换…”打开的也是这个列表，因此只有一个地方。原来直接列在 layout 下面，用户 2026-12-31 试用后指出 layout 多了会排不下而且乱。
+- 数字有滑杆，后面的数值也能直接写，超出范围时用最接近的。
+- “恢复默认”使全部参数回到作者写的 `default`，不影响拖动过的位置和大小，那由“恢复原来的摆放”处理。
+- 键盘：列表中按右键（→）打开，上下键选择，左右键改变，回车可以直接写数字。
+- 每个 layout 各记各的，写在 `~/.config/cerdr/styles/<layout>/options.json`，与用户为这个 layout 选用的样式放在一起。与默认相同的不写；作者去掉了的参数留着不管。也可以直接改这个文件。
+- 功能 `layout.reset` 恢复默认。功能 `layout.set` 改变一个参数，不写值时换成下一个，因此可以用一个快捷键切换白天和黑夜：`{ "on": "key:ctrl+shift+b", "call": "layout.set", "input": { "name": "time" } }`。
+- 用户在 `settings.json` 中写的主题仍然优先，这时换白天和黑夜可能看不出变化，调整的界面中说明这一点。
+
+**怎样实现**：后台读到一个 layout 时，先按参数选好，得到一份普通的 layout，之后的程序都不知道有参数。规则只在 `layout_options` 中。
+
+- 只换图片时，不算 layout 的摆放变了：用户拖动过的大小还在，已经打开的工作区不重新摆放。
+- 摆放不同的几种样子，用户的调整分别记住，换回来时还在。
+- 另存为新的 layout 时，按现在选的固定下来，新的 layout 没有参数。
+- 请 AI 做的样式属于整个 layout，不分白天和黑夜，因此其中的颜色应当尽量写主题中的名称。需要时再让样式也能按参数选用。
+
+风格相同的才用参数；风格不同的，还是另做一个 layout，否则一个文件会越写越乱。
 
 ### mod 的样式
 
@@ -981,6 +1035,7 @@ layout 和 `settings.json` 中的写法相同：
 - 效果与 mod 一样加载、更新和防止崩溃，根元素也是 `Panel`，但是只有正在使用的 layout 的效果会加载，不在 `Cerdr.mods` 和 `...` 菜单中，也不能提供功能。
 - 整个窗口共用的面板（列表、工具栏）和盖住工作区的面板（新建、菜单）上没有。
 - 不写 `panel` 时只有标题栏，自带的 layout 就是这样，没有动画。动画会使窗口不停地重画；herdr 的侧边栏原来有，后来因此改为静止的图标。看不见的面板应停止动画。
+- 效果可以有 `options`，见“layout 的参数”，改变时不重新加载。
 - 效果打不开时，只是不显示它并提示原因，面板照常使用。
 - 示例在 `examples/layouts/night/Glow.qml`：运行中时一道光沿着边框转圈，等用户处理时边框一直亮着。
 
@@ -1262,7 +1317,7 @@ mod 不能自己决定要不要标题栏。原来可以在 `mod.json` 中写 `"b
 
 ### cerdr 自己的操作
 
-切换工作区、关闭面板等由 cerdr 自己提供，也登记为功能，定义中有 `"builtin": true`。因此它们同样可以写在触发规则里。现有 `workspace.create`、`workspace.next`、`workspace.previous`、`workspace.waiting`、`panel.close`、`panel.maximize`、`layout.restore`、`layout.save`、`url.open`。`url.open` 只打开 http 和 https 网址，因为网址可能来自终端里的程序。
+切换工作区、关闭面板等由 cerdr 自己提供，也登记为功能，定义中有 `"builtin": true`。因此它们同样可以写在触发规则里。现有 `workspace.create`、`workspace.next`、`workspace.previous`、`workspace.waiting`、`panel.close`、`panel.maximize`、`layout.use`、`layout.set`、`layout.reset`、`layout.restore`、`layout.save`、`url.open`。`url.open` 只打开 http 和 https 网址，因为网址可能来自终端里的程序。
 - 设置界面列出所有规则及其来源，可以逐条关闭。
 - 没有规则匹配时，点击网址用系统浏览器打开，点击路径不做任何事。
 
@@ -1426,6 +1481,7 @@ hook 不写在用户的设置里，而是放在随 cerdr 提供的插件（`inte
   mods/<id>/       安装的 mod
   layouts/         layout：<名称>.json，或者 <名称>/layout.json
   themes/          主题
+  styles/<layout>/ 用户为这个 layout 选用的样式和参数
   triggers.json    用户的触发规则
   settings.json    用户设置
 ```
@@ -1573,6 +1629,7 @@ hook 不写在用户的设置里，而是放在随 cerdr 提供的插件（`inte
 132. 在设置里关掉声音，`settings.json` 中的注释还在；再打开以后照常响。
 133. 改成“鼠标所在的面板”以后，鼠标移到另一个面板上就能输入；鼠标停着时打开一个面板，键盘仍在新打开的里面；移到列表上不影响输入。
 134. 只用一个 layout 做出 Traveler：旅店的图片在项目标题前面，人物在 agent 前面，工作和等你处理时换成动画；项目和它的工作区之间有连接线；右键菜单、改名和英文界面与默认的列表相同。换回默认后两个列表与原来完全相同。
+135. Traveler 只有一个 layout，在 layout 列表里按“调整…”，切换白天和黑夜，以及 agent 单独列表还是列在工作区下面，立即生效，界面不关。白天和黑夜的图片不同，字号可以直接写数字，“恢复默认”后回到原来的样子。拖动过分界线以后切换白天和黑夜，大小不变；换到别的 layout 再换回来，选择还在。写一条触发规则以后，一个快捷键就能切换白天和黑夜。
 
 ## 11. 待定
 

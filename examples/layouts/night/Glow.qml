@@ -2,7 +2,7 @@ import QtQuick
 import Cerdr
 
 // layout 的效果，画在每个面板上层：运行中时一道光沿着边框转圈，等用户处理时边框一直亮着。
-// 在 layout.json 中使用："panel": [{ "function": "panel.bar" }, { "effect": "Glow.qml" }]
+// 在 layout.json 中使用："panel": [{ "function": "panel.bar" }, { "effect": "Glow.qml", "options": { "speed": 16 } }]
 Panel {
     id: root
     objectName: "glow"
@@ -10,13 +10,14 @@ Panel {
     readonly property string doing: target ? target.status.state : ""
     readonly property bool moving: visible && doing === "working"  // 看不见时不必重画
     readonly property real around: 2 * (width + height)
+    readonly property real speed: options.speed || 16  // 每次走多远，像素
     property real head: 0  // 光走到哪里，从左上角起顺时针计算
 
     Timer {  // 每秒 20 次已经足够连贯；每次都要重画整个窗口，不必更快
         interval: 50
         repeat: true
         running: root.moving
-        onTriggered: root.head = (root.head + 16) % root.around
+        onTriggered: root.head = (root.head + root.speed) % root.around
     }
 
     // 边框上从 head 往回数的一小段，越靠后越暗
