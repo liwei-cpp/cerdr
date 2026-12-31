@@ -1,6 +1,8 @@
 # 编写 mod
 
-供人和 agent 阅读。只写目前已经实现的内容，完整设计见 [mod-design.md](mod-design.md)。
+[English](en/writing-mods.md)
+
+供人和 agent 阅读，也包括 layout 和主题的写法。只写目前已经实现的内容，为什么这样设计见 [mod-design.md](mod-design.md)。
 
 ## 开始
 
@@ -55,6 +57,7 @@ cp -r examples/mods/compact-list ~/.config/cerdr/mods/
 | `scope` | `workspace`（默认）：每个工作区各有一份；`window`：整个窗口共用一份；`panel`：每个面板各有一份，只用于标题栏，见下文 |
 | `multiple` | `true` 表示同一个工作区中可以打开多个 |
 | `options` | layout 和用户能调整哪些地方，见下文“选项” |
+| `parts` | layout 和用户能改变样子的各部分，见下文“部件” |
 | `languages` | 语言支持，见下文“语言支持” |
 | `minimum` | 至少要多大才好用，同时打开几个时据此决定左右、上下或标签页，例如 `{ "width": 500, "height": 300 }`，默认 320 × 240；显示终端的可以写 `{ "columns": 80, "rows": 12 }` |
 
@@ -114,9 +117,50 @@ Part {
 - `like` 是与哪个公用控件相像，没有写的照它的样子；`except` 列出不照着的几项。名称不能与公用控件相同。
 - 名称是给别人用的，起了以后不要随便改。
 
+### 功能
+
+功能只说明能干什么、需要什么输入、返回什么，由 mod 在 `provides` 中声明自己能做哪些。自带的见 [functions](../functions)。mod 也可以在自己的 `functions/` 目录中附带新的功能，每个一个文件，名称是 `<id>.json`：
+
+```json
+{
+  "id": "pdf.view",
+  "version": 1,
+  "title": "查看 PDF",
+  "description": "打开一个 PDF 文件供用户阅读，可以指定从哪一页开始。",
+  "agent": true,
+  "input": {
+    "file": { "type": "path", "required": true },
+    "page": { "type": "int", "description": "从 1 开始" }
+  }
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `id`、`version`、`title`、`description`、`input` | 必需。`version` 是整数，从 1 开始；`input` 可以是空对象。准备给别人用的，`id` 前面加上自己的名字，例如 `acme/db.query`，文件是 `functions/acme/db.query.json` |
+| `output` | 返回的结果，格式与 `input` 相同。没有时打开面板就算完成 |
+| `agent` | `true` 表示适合 agent 使用：它会出现在 `cerdr functions` 中，用户同意后也写入 Claude Code 的说明，`description` 要让 agent 能判断什么时候该用 |
+
+输入和输出的每一项有 `type`、`required`、`default` 和 `description`。类型与选项的相同，另外有 `object`，用 `fields` 说明其中的内容，例如 `object[]`。完整的例子见 [diff.view](../functions/diff.view.json) 和提供它的 [review](../mods/review)。以后只能增加不是必需的字段；要删除字段或者改变含义时，换一个新的 `id`。
+
+agent 和脚本在终端里这样使用：
+
+```sh
+cerdr functions                       # 有哪些功能，输入和输出是什么
+cerdr call diff.view --repo . --wait  # 打开面板，等待结果
+```
+
 一个 mod 可以提供多个功能，但每次只做被调用的那一个，不要顺便做别的。例如 `diff.view` 只查看改动和写意见，不修改文件；`edit.confirm` 只同意，或者拒绝并写意见。用户想修改时另外打开文件，算一次独立的 `text.edit`：用 `Cerdr.trigger("click.path", { path, line })`，由 cerdr 选择能打开它的 mod。这是约定，cerdr 不检查。
 
-mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `triggers.json` 中附带触发规则，例如点击终端里的 PDF 文件名时打开：
+提供 [edit.confirm](../functions/edit.confirm.json) 的 mod 在 agent 写入文件之前显示对比，请用户决定。一个 mod 可以同时提供它和 `diff.view`，`input.after` 有值时是前者。例子见 [side-by-side](../examples/mods/side-by-side)。与其它功能不同的是：
+
+- 用 `complete({ accept: true })` 同意写入；写了意见时 `accept` 为 `false`，意见会交给 agent。
+- 用户按“同意”的快捷键（Ctrl+Shift+Enter）时，`Panel` 发出信号 `agreed`，用 `onAgreed` 处理，与点击“同意”按钮相同。显示快捷键用 `Cerdr.shortcuts["edit.accept"]`。
+- 用户也可能在终端里取消，这时 `call` 变为空。面板此后还会留着，等待下一处修改，因此 `call` 为空时不要让用户再填写，也不算有没提交的内容；`call` 变化时清除上一次的意见。
+
+### 触发规则
+
+点击和按键使用哪个功能，由触发规则决定，mod 可以在自己目录的 `triggers.json` 中附带。例如点击终端里的 PDF 文件名时打开：
 
 ```json
 [
@@ -124,21 +168,21 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 ]
 ```
 
-能打开目录的 mod 用 `click.folder`。终端里的目录平时不能点，有了这样的规则才能点：
+| `on` | 什么时候 |
+|---|---|
+| `click.path` | 按住 Ctrl 点击终端里的一个文件。`match` 用通配符限定文件名 |
+| `click.folder` | 同上，是一个目录。终端里的目录平时不能点，有了这样的规则才能点 |
+| `click.url` | 按住 Ctrl 点击终端里的网址 |
+| `key:ctrl+shift+y` | 按下快捷键。与已有的冲突时，mod 附带的不生效 |
+| `button` | 按下工具栏中这个功能的按钮 |
 
-```json
-{ "on": "click.folder", "call": "folder.view", "input": { "folder": "$path" } }
-```
+| 变量 | 含义 |
+|---|---|
+| `$path`、`$line`、`$url` | 被点击的文件或目录（绝对路径）、行号、网址 |
+| `$pane.cwd`、`$pane.repo` | 正在使用的面板的目录，它所属的 git 仓库的根目录 |
 
-规则的格式见 [mod-design.md](mod-design.md) 第 7 节。
-
-功能定义中写 `"agent": true`，表示适合 agent 使用：它会出现在 `cerdr functions` 中，用户同意后也写入 Claude Code 的说明，`description` 要让 agent 能判断什么时候该用。有返回结果的功能要写 `output`。完整的例子见 [diff.view](../functions/diff.view.json) 和提供它的 [review](../mods/review)。
-
-提供 [edit.confirm](../functions/edit.confirm.json) 的 mod 在 agent 写入文件之前显示对比，请用户决定。一个 mod 可以同时提供它和 `diff.view`，`input.after` 有值时是前者。例子见 [side-by-side](../examples/mods/side-by-side)。与其它功能不同的是：
-
-- 用 `complete({ accept: true })` 同意写入；写了意见时 `accept` 为 `false`，意见会交给 agent。
-- 用户按“同意”的快捷键（Ctrl+Shift+Enter）时，`Panel` 发出信号 `agreed`，用 `onAgreed` 处理，与点击“同意”按钮相同。显示快捷键用 `Cerdr.shortcuts["edit.accept"]`。
-- 用户也可能在终端里取消，这时 `call` 变为空。面板此后还会留着，等待下一处修改，因此 `call` 为空时不要让用户再填写，也不算有没提交的内容；`call` 变化时清除上一次的意见。
+- 变量必须是整个值，不能拼接。没有值时省略这一项；这一项是必需的，就不调用，并说明原因。
+- 使用第一条匹配的：先是用户的 `~/.config/cerdr/triggers.json`，然后是 mod 附带的，最后是[自带的](../triggers.json)。`"call": null` 表示不使用这个快捷键，按键交给面板。
 
 ### 语言支持
 
@@ -210,7 +254,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `focusItem` | 得到键盘焦点时由哪个元素接收输入。不设置表示不需要键盘，点击后焦点回到原处。用户打开面板时 cerdr 会把键盘交给它，载入内容以后不要自己再调用 `forceActiveFocus()`：agent 打开的或者重新加载时，用户可能正在终端里输入 |
 | `dirty` | 现在关闭会丢失内容时设为 `true`，用户关闭或换用别的 mod 之前会先确认。没有内容会丢失时应为 `false`，否则每次关闭都要多回答一次 |
 | `dirtyReason` | 会丢失什么，显示在确认的对话框里，例如“有 2 条意见还没有提交”。不写时显示通用的文字 |
-| `status` | 正在做什么，显示在列表和标签上，例如 `status: ({ state: "working", text: "正在测试", progress: 40 })`。`state` 是 `idle`、`working`、`blocked`（等用户处理）、`done`（用户看到以后自动变为 `idle`）、`error`、`interrupted`、`notice` 或 `ended`；需要用户处理的使工作区排到列表最上面。`kind`、`text`、`progress`（0 到 100）和 `since` 可以不写。显示终端的 mod 写 `status: terminal ? terminal.status : ({})`；从来没有写过 `status` 时，默认是面板中的终端（`input.term`）的状态，没有终端时为空。窗口关闭后 mod 不运行，也就没有状态 |
+| `status` | 正在做什么，显示在列表和标签上，例如 `status: ({ state: "working", text: "正在测试", progress: 40 })`。`state` 是 `idle`、`working`、`blocked`（等用户处理）、`done`（用户看到以后自动变为 `idle`）、`error`、`interrupted`、`notice` 或 `ended`；需要用户处理的算进 `Cerdr.workspaces.waiting`。`kind`、`text`、`progress`（0 到 100）和 `since` 可以不写。显示终端的 mod 写 `status: terminal ? terminal.status : ({})`；从来没有写过 `status` 时，默认是面板中的终端（`input.term`）的状态，没有终端时为空。窗口关闭后 mod 不运行，也就没有状态 |
 | `function` | 正在做哪个功能，例如 `"file.preview"`；用户直接打开 mod 时为空。提供几个功能的 mod 用它区分，写作 `root.function`。再次打开时可能变化，这时在 `onRequestsChanged` 中读取，它已经是新的 |
 | `requests` | 第几次被要求打开。再次打开时加一，即使 `input` 没有变化，因此要在每次打开时做些什么的，写在 `onRequestsChanged` 中。重新打开窗口时不变：把处理过的记在 `savedState` 中，就能知道有没有还没处理的，例如窗口关着时 agent 要求打开的 |
 | `keepOpen` | 设为 `true` 时，`complete()`、`fail()` 或者取消调用以后面板留着。面板里还有别的内容时使用，例如用户自己打开的文件 |
@@ -263,7 +307,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.settings` | 用户的 `settings.json`，见下文 |
 | `Cerdr.interfaceLanguages` | 界面可以使用的语言，每项有 `id`（写进 `language` 的）和 `name`（用这种语言自己的文字写） |
 | `Cerdr.changeSetting(名称, 值)` | 用户在界面上选择以后，写进 `settings.json`，立即生效，其中的注释不变。值为 `null` 时去掉这一项，即恢复默认。只能改 `language`、`focus` 和 `sounds`，不能修改时在窗口底部说明 |
-| `Cerdr.worktrees` | git worktree。`look(目录, r => …)` 查看一个目录，`r` 中有 `repo`（不在 git 仓库中时为空）、`branch`、`project`、`changes`（还没有提交的改动有几处）。`list(目录, r => …)`：所在项目的全部 worktree，`r` 中有 `project` 和 `worktrees`，每一项的内容见 [protocol.md](protocol.md) 的“worktree”。`remove(其中的几个, r => …)` 删除它们，有些没有删除时 `r.note` 说明原因；还没有提交的改动会丢失，要先让用户看到并同意。新建用 `Cerdr.workspaces.create({ folder: 目录, worktree: { branch: "" } }, …)`，分支名为空时自动取名 |
+| `Cerdr.worktrees` | git worktree。`look(目录, r => …)` 查看一个目录，`r` 中有 `repo`（不在 git 仓库中时为空）、`branch`、`project`、`changes`（还没有提交的改动有几处）。`list(目录, r => …)`：所在项目的全部 worktree，`r` 中有 `project` 和 `worktrees`，每一项有 `path`、`branch`、`by`（由谁新建：`cerdr`、`claude`，不知道时为空）、`changes` 和 `commits`（还没有提交的改动，以及在别处找不到的提交，各有几个）、`users`（正在使用它的程序）、`removable`（可以删除）、`suggested`（删除后不会丢失内容）等。`remove(其中的几个, r => …)` 删除它们，有些没有删除时 `r.note` 说明原因；还没有提交的改动会丢失，要先让用户看到并同意。新建用 `Cerdr.workspaces.create({ folder: 目录, worktree: { branch: "" } }, …)`，分支名为空时自动取名 |
 | `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, r => …)` |
 | `Cerdr.styles` | 正在使用的 layout 中各个 mod 的样式，用来代替自带的列表。`mods`：能调整的，第一项总是公用控件（`id` 是 `controls`，没有图标），每项有 `id`、`title`、`icon`、`from`（现在的写在哪里：`layout`、`user`、`settings`，原样时为空）和 `earlier`（以前用过的，每项有 `version`、`icon`）；`unused`：layout 写了样式但没有安装的。`generate([mod…], r => …)` 请 AI 生成，做过样式的 agent 空闲时交给它，否则打开终端，会使用用户的额度，只在用户点击时调用；`adjust(mod, r => …)` 按要求修改；`reset(mod, r => …)` 恢复原样；`use(mod, version, r => …)` 换回以前的 |
 | `Cerdr.confirm` | agent 写入文件之前是否先请用户确认，也由自带的询问界面使用：`agent`、`available`、`on`、`set(on, r => …)`。要在用户同意后才能开启 |
@@ -287,7 +331,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `newMenu` | 新建菜单中的各项，每项有 `title`，以及 `command`（在终端里运行）或 `mod`（以它为主体），还可以写 `input` |
 | `worktreeFolder` | 在哪里新建 git worktree，默认 `~/.local/share/cerdr/worktrees` |
 | `theme` | 使用哪个主题，见下文。layout 中也能写，用户的设置优先 |
-| `styles` | 各个 mod 的图标和选项，用于所有的 layout，见下文 |
+| `styles` | 各个 mod 的图标、选项和部件，用于所有的 layout，见下文 |
 | `sounds` | agent 做完（`done`）、等用户处理（`blocked`）、出错（`error`）和普通的通知（`notice`）时的声音。每一项是声音文件、`true`（自带的）或 `false`（不播放）；`"sounds": false` 全部关闭。layout 中也能写，用户的设置优先 |
 | `focus` | 键盘给哪个面板：`"click"`（默认）是单击的，`"hover"` 是鼠标所在的，鼠标从一个面板移到另一个时就换 |
 
@@ -313,9 +357,47 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 
 ## layout
 
-layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-design.md) 第 5 节，例子见 [night](../examples/layouts/night)。放进 `~/.config/cerdr/layouts/`，可以是 `<名称>.json`，或者文件夹 `<名称>/layout.json`，图片、声音、图标和效果放在其中，路径从 `layout.json` 所在的地方算起。正在使用的 layout 保存后立即生效，已经打开的面板跟着移动。
+layout 决定面板怎样摆放、什么样子，例子见自带的 [main.json](../layouts/main.json) 和 [night](../examples/layouts/night)。放进 `~/.config/cerdr/layouts/`，可以是 `<名称>.json`，或者文件夹 `<名称>/layout.json`，图片、声音、图标和效果放在其中，路径从 `layout.json` 所在的地方算起。正在使用的 layout 保存后立即生效，已经打开的面板跟着移动。
 
-- `title` 是列表中显示的名称，不写时用文件名。没有写的部分与自带的 `main` 相同。
+| 字段 | 说明 |
+|---|---|
+| `title` | 列表中显示的名称，不写时用文件名 |
+| `window` | 整个窗口共用的面板怎样摆放，例如左边的列表和工具栏，见下面的“摆放” |
+| `workspace` | 工作区里的面板怎样摆放 |
+| `toolbar` | 工具栏上固定的按钮，每项写 `function` 或 `mod`，还可以写 `icon` |
+| `panel` | 每个面板上的标题栏和效果，见下文“效果” |
+| `theme`、`sounds`、`styles` | 主题和声音，写法与用户的设置相同；各个 mod 的图标、选项和部件 |
+| `mods` | 用到的 mod 从哪里取得 |
+
+都可以不写，这时与自带的 `main` 相同。
+
+### 摆放
+
+`window` 和 `workspace` 是一棵切分树：`row` 中的各项左右排列，`column` 中的上下排列，其中的每一项可以是一个位置，也可以再分：
+
+```json
+"workspace": {
+  "row": [
+    { "column": [{ "function": "terminal.open", "open": true }, { "function": "text.edit" }] },
+    { "function": "diff.view", "size": 760 },
+    { "other": true }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `function`、`mod` | 这个位置显示哪个功能，或者哪个 mod。尽量写功能，这样用户安装的 mod 也用得上 |
+| `content` | 只用于 `window`，必须有一处写 `true`：工作区显示在这里 |
+| `other` | `true` 是没有提到的 mod 的位置。也可以写 `"left"`、`"main"`、`"right"`、`"top"` 或 `"bottom"`，只放 `area` 是它的。没有写时放在最右边，因此任何 mod 总能打开 |
+| `size` | 在所在那一层的方向上的大小：大于 1 是像素，否则是比例。没有写的平分其余的空间，其中的第一个是主体，键盘焦点在这里 |
+| `open` | 新建工作区时就打开；写数字时打开几个 |
+| `input` | 打开时的输入 |
+| `together` | 同一个位置有几个面板时怎样排列：`"row"`、`"column"` 或 `"tabs"`。没有写时，按地方够不够决定 |
+| `line` | `false` 去掉与后一项之间的线 |
+| `image`、`fit` | 面板后面的图片，见下文“背景图片” |
+
+- 没有打开面板的位置不占地方。用户拖动过的以用户的为准，layout 文件不会改变。
 - 自己写 `window` 时，工作区列表默认在每个工作区下面列出其中的 agent。要像自带的那样分成两个列表，加上 `agent.list`，并让工作区列表不再列出：
 
 ```json
@@ -534,7 +616,7 @@ new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); ce
 - 全部 mod 的译文放在一起查找，自带的优先。你的译文要与自带的不同时，把 mod 的 `id` 写在第二个参数里，这时只查你自己的文件：`qsTr("打开", "my-mod")`。
 - 查找时依次用：用户的语言，英文，原文。用户使用中文时不用英文的，直接显示原文；你的 mod 不是用中文写的，可以加上 `i18n/zh.json`。
 
-登记给 Claude Code 的功能说明总是用原文，不用译文，因为用户同意的是它。
+登记给 Claude Code 的功能说明总是用原文，不用译文，因为用户同意的是它。准备给别人用的功能，原文建议用英文写，自己的语言写成译文。
 
 功能和 layout 的名称同样翻译：放在 `functions/i18n/en.json`、`layouts/i18n/en.json`，layout 是文件夹时放在它自己的 `i18n` 目录里。
 
@@ -564,4 +646,4 @@ new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); ce
 - 只引用 `Cerdr` 和 Qt 的模块，不引用 `Cerdr.Shell`。颜色和字体使用 `Cerdr.theme`。加粗写 `font.weight: Font.DemiBold`，写 `font.bold` 时有些字体的汉字会糊成一团。
 - Repeater 或 ListView 直接使用 `Cerdr.workspaces` 时，项目增减不会重建其余的项；使用 `.order` 时顺序变化会重建全部。
 - `cerdr --safe` 只加载自带的 mod。
-- 还不能使用：知道文件在别处改过（再次读取，比较 `version`）；取得 `Cerdr.call` 的结果。
+- 还不能取得 `Cerdr.call` 的结果。

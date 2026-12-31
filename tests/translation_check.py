@@ -120,6 +120,32 @@ for folder in ("claude-code", "claude-code-session"):  # 整个插件有英文�
 for name in ("skill.md", "style.md"):
     if HAN.search(read(f"{ROOT}/guides/en/{name}")):
         problems.append(f"guides/en/{name} 中有中文")
+
+
+def outline(path):
+    """一份说明的每一段：是标题、表格还是列表，其中代码的名称和链接到哪里。文字和例子不比较"""
+    for part in re.split(r"\n(?=```)|\n", re.sub(r"(?s)\n```(\w+)\n.*?\n```", r"\n```\1", read(path))):
+        plain = re.sub(r"i18n/\w+\.json", "i18n/", re.sub(r"<[^<>`]*>", "<>", part))  # 例子中的语言和名称可以不同
+        names = {n for n in re.findall(r"`([^`\s({:]*)[^`]*`", plain) if not HAN.search(n)}
+        links = {os.path.normpath(f"{os.path.dirname(path)}/{to}") for to in re.findall(r"\]\(([^)#]+)\)", part)}
+        kind = re.match(r"#+ |\||- |\d\. |```\w*|", part)[0]
+        if part and "writing-mods.md" not in str(links):  # 第一行互相链接
+            yield part, (kind, names, links)
+
+
+zh, en = (list(outline(f"{ROOT}/docs/{p}writing-mods.md")) for p in ("", "en/"))
+for (text, one), (english, other) in zip(zh, en):
+    if one != other:
+        problems.append(f"docs/en/writing-mods.md 与原文不一致：\n  {text[:150]}\n  {english[:150]}\n  {one[1] ^ other[1] or ''} {one[2] ^ other[2] or ''}")
+        if one[0] != other[0]:
+            break  # 多了或者少了一段，后面的都对不上
+for path in {p for _, (_, _, links) in zh + en for p in links}:
+    if not path.startswith("http") and not os.path.exists(path):
+        problems.append(f"writing-mods.md 中的链接不存在：{path}")
+if len(zh) != len(en):
+    problems.append(f"writing-mods.md 有 {len(zh)} 段，英文的有 {len(en)} 段")
+if HAN.search(re.sub(r"(?m)^\[中文\].*$|^\{.*\}$|[（）]", "", read(f"{ROOT}/docs/en/writing-mods.md"))):
+    problems.append("docs/en/writing-mods.md 中有中文")
 seen = {}
 count += check("i18n/programs", [t for f in files("src/server", "src/cli", "src/common") for t in in_program(f) if HAN.search(t)])
 seen = {}  # 示例由用户自己安装，不与自带的比较
