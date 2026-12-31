@@ -1,4 +1,5 @@
-// 编辑器里的语法检查：波浪线、原因、说明和错误的数量，语言服务器什么时候启动和结束，不能检查时怎样说明。
+// 编辑器里的语法检查：波浪线、原因、说明和错误的数量，语言服务器什么时候启动和结束，不能检查时怎样说明；
+// 跳转：转到定义和返回，列出引用。
 // 用一个假的语言服务器，最后用真正的 clangd 和 qmlls 各检查一遍，没有安装时跳过。
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -8,70 +9,6 @@
 #include <csignal>
 
 #include "window_test.h"
-
-namespace {
-// 每个 bad 是错误，odd 是警告，MODULE 表示项目没有编译过（有了文件 built 以后不算），crash 使它意外结束。收到的方法依次记在 log 中；
-// 它知道的内容写进 text，用来检查传过去的修改对不对。要等到 configuration 的应答以后才检查
-const char* const kServer = R"PY(#!/usr/bin/python3 -I
-import json, os, re, sys
-from urllib.parse import unquote
-here = os.path.dirname(os.path.abspath(sys.argv[0]))
-def note(line):
-    with open(here + "/log", "a") as f: f.write(line + "\n")
-note(f"start {os.getpid()} {os.getcwd()}")
-def send(**m):
-    b = json.dumps({"jsonrpc": "2.0", **m}).encode()
-    sys.stdout.buffer.write(b"Content-Length: %d\r\n\r\n" % len(b) + b); sys.stdout.buffer.flush()
-texts, configured = {}, False
-def units(s): return len(s.encode("utf-16-le")) // 2
-def offset(text, at):
-    lines = text.split("\n")
-    line = lines[at["line"]].encode("utf-16-le")[:2 * at["character"]].decode("utf-16-le")
-    return sum(len(l) + 1 for l in lines[:at["line"]]) + len(line)
-def check(uri):
-    text, version = texts[uri]
-    with open(here + "/text", "w", newline="") as f: f.write(text)
-    if "crash" in text: sys.exit("内存不够了")
-    if not configured: return
-    found = []
-    for y, line in enumerate(text.split("\n")):
-        for m in re.finditer("bad|odd|MODULE", line):
-            if m[0] == "MODULE" and os.path.exists(here + "/built"): continue
-            x = units(line[:m.start()])
-            found.append({"range": {"start": {"line": y, "character": x}, "end": {"line": y, "character": x + units(m[0])}},
-                          "severity": 1 if m[0] == "bad" else 2,
-                          "message": "Failed to import X" if m[0] == "MODULE" else f"第 {y + 1} 行的 {m[0]} 不对"})
-    send(method="textDocument/publishDiagnostics", params={"uri": uri, "version": version, "diagnostics": found})
-while True:
-    n = 0
-    while (l := sys.stdin.buffer.readline().strip()):
-        if l.lower().startswith(b"content-length:"): n = int(l.split(b":")[1])
-    if not n: break
-    m = json.loads(sys.stdin.buffer.read(n)); method, p = m.get("method", "应答"), m.get("params") or {}
-    uri = (p.get("textDocument") or {}).get("uri", "")
-    note(method + (" " + unquote(uri).rsplit("/", 1)[1] if uri else ""))
-    if method == "initialize":
-        note("root " + str(p["rootUri"] and unquote(p["rootUri"])))
-        send(id=m["id"], result={"capabilities": {"textDocumentSync": {"openClose": True, "change": 2}, "hoverProvider": True}})
-    elif method == "initialized": send(id="q", method="workspace/configuration", params={"items": [{"section": "x"}]})
-    elif method == "应答" and m["id"] == "q":
-        configured = m["result"] == [None]
-        for u in texts: check(u)
-    elif method == "textDocument/didOpen":
-        texts[uri] = p["textDocument"]["text"], p["textDocument"]["version"]; note("language " + p["textDocument"]["languageId"]); check(uri)
-    elif method == "textDocument/didChange":
-        text = texts[uri][0]
-        for c in p["contentChanges"]:
-            if "range" not in c: text = c["text"]
-            else: text = text[:offset(text, c["range"]["start"])] + c["text"] + text[offset(text, c["range"]["end"]):]
-        texts[uri] = text, p["textDocument"]["version"]; check(uri)
-    elif method == "textDocument/didClose": del texts[uri]
-    elif method == "textDocument/hover":
-        line = texts[uri][0].split("\n")[p["position"]["line"]]
-        word = next((w[0] for w in re.finditer(r"\w+", line) if w.start() <= p["position"]["character"] <= w.end()), "")
-        send(id=m["id"], result={"contents": {"kind": "markdown", "value": f"**说明**：`{word}`"}} if word else None)
-)PY";
-}  // namespace
 
 class LanguageTest : public WindowTest {
     Q_OBJECT
@@ -101,16 +38,47 @@ class LanguageTest : public WindowTest {
                 .arg(QString::fromUtf8(QJsonDocument(QJsonArray{text}).toJson(QJsonDocument::Compact)).mid(1).chopped(1)));
     }
 
-    // 把鼠标停在一个字上
-    void hover(int line, int column) {
+    // 一个字在窗口的什么地方
+    QPoint placeOf(int line, int column) {
         const QVariantList at = ask(QStringLiteral("(() => { const p = editor.getScrolledVisiblePosition({ lineNumber: %1, column: %2 }), r = editor.getDomNode().getBoundingClientRect();"
                                                    "return [r.x + p.left + 3, r.y + p.top + p.height / 2] })()").arg(line).arg(column)).toList();
-        const QPoint to = item("editorPage")->mapToScene({at.value(0).toDouble(), at.value(1).toDouble()}).toPoint();
+        return item("editorPage")->mapToScene({at.value(0).toDouble(), at.value(1).toDouble()}).toPoint();
+    }
+    // 网页中一个元素的中间
+    QPoint inPage(const QString& element) {
+        const QVariantList at = ask("(r => [r.x + r.width / 2, r.y + r.height / 2])(" + element + ".getBoundingClientRect())").toList();
+        return item("editorPage")->mapToScene({at.value(0).toDouble(), at.value(1).toDouble()}).toPoint();
+    }
+    // 把鼠标停在一个字上
+    void hover(int line, int column) {
+        const QPoint to = placeOf(line, column);
         QTest::mouseMove(win_, to - QPoint(1, 0));
         QTest::qWait(30);
         QTest::mouseMove(win_, to);
     }
     QString words() { return ask("[...document.querySelectorAll('.monaco-hover')].map(h => h.textContent).join('|')").toString(); }
+
+    // ---- 跳转 ----
+    // 正在哪里，例如“src/a.fake 3:5”
+    QString place() { return editor()->property("title").toString().remove("● ").remove(folder_ + "/") + " " + ask("(p => p.lineNumber + ':' + p.column)(editor.getPosition())").toString(); }
+    void moveTo(int line, int column) { ask(QStringLiteral("editor.focus(); editor.setPosition({ lineNumber: %1, column: %2 }); 1").arg(line).arg(column)); }
+    void key(int key, Qt::KeyboardModifiers mods = {}) { QTest::keyClick(win_, Qt::Key(key), mods); }
+    QList<QObject*> files() const {
+        QList<QObject*> all;
+        for (const QVariant& f : editor()->property("files").value<QJSValue>().toVariant().toList()) all.append(f.value<QObject*>());
+        return all;
+    }
+    QStringList tabs() const {
+        QStringList names;
+        for (const QObject* f : files()) names.append(f->property("name").toString() + (f->property("passing").toBool() ? "*" : ""));
+        return names;
+    }
+    void putOutside(const QString& name, const QByteArray& content) const {
+        const QString at = dir_.path() + "/fake/outside/" + name;
+        QDir().mkpath(QFileInfo(at).path());
+        QFile f(at);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(content) == content.size());
+    }
 
     // ---- 假的语言服务器 ----
     QString readBeside(const QString& name) const {
@@ -147,8 +115,9 @@ private slots:
         if (!engine_) openWindow();
         if (!QFile::exists(dir_.path() + "/fake")) {
             QVERIFY(QDir().mkpath(dir_.path() + "/fake"));
-            QFile f(dir_.path() + "/fake/fake-ls");
-            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(kServer) > 0 && f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+            const QString program = dir_.path() + "/fake/fake-ls";
+            QVERIFY(QFile::copy(QFileInfo(__FILE__).path() + "/fake_language_server.py", program));
+            QVERIFY(QFile::setPermissions(program, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
             install("fake", ".fake");
         }
         before_ = readBeside("log").split('\n', Qt::SkipEmptyParts);
@@ -276,6 +245,158 @@ private slots:
         QVERIFY(alive(first));
         close("b.fake");
         QTRY_VERIFY(!alive(first));
+        QCOMPARE(problem(), QString());
+    }
+
+    // 转到定义：同一个文件，别的文件，项目以外的文件。可以返回和再往前，路过的文件自己关闭
+    void jumps() {
+        put("a.fake", "use near\nuse far\nuse outer\n\ndef near\n");
+        put("sub/b 1.fake", QByteArray("-\n").repeated(80) + "  def far\n");
+        put("c.txt", "use near\n");
+        putOutside("outer", "bad\ndef outer\nuse deeper\n");
+        putOutside("inner/deeper.fake", "def deeper\n");
+        open("a.fake");
+        QTRY_COMPARE_WITH_TIMEOUT(check(), "没有错误", 20000);
+        QVERIFY(!item("editorBack")->isVisible());
+
+        // 按住 Ctrl 时名字变成链接，点击转过去
+        const QPoint near = placeOf(1, 6);
+        QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, Qt::ControlModifier, near - QPoint(1, 0));
+        QTest::qWait(30);
+        QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, Qt::ControlModifier, near);
+        QTRY_COMPARE(ask("document.querySelector('.goto-definition-link')?.textContent ?? ''").toString(), "near");
+        shot("language-link");
+        QTest::mouseClick(win_, Qt::LeftButton, Qt::ControlModifier, near);
+        QTRY_COMPARE(place(), "a.fake 5:5");
+        QTRY_VERIFY(item("editorBack")->isVisible());
+        QTest::qWait(100);
+        click("editorBack");
+        QTRY_COMPARE(place(), "a.fake 1:6");
+        QTRY_VERIFY(!item("editorBack")->isVisible());
+        key(Qt::Key_Right, Qt::AltModifier);
+        QTRY_COMPARE(place(), "a.fake 5:5");
+        key(Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(place(), "a.fake 1:6");
+        key(Qt::Key_Left, Qt::AltModifier);  // 已经在最前面
+
+        // 别的文件。没有打开的只是路过，下次跳转时关闭
+        moveTo(2, 6);
+        key(Qt::Key_F12);
+        QTRY_COMPARE(place(), "sub/b 1.fake 81:7");
+        QTRY_VERIFY(ask("editor.getVisibleRanges()[0].startLineNumber").toInt() > 40);
+        QCOMPARE(tabs(), QStringList({"a.fake", "b 1.fake*"}));
+        QTRY_COMPARE(check(), "没有错误");
+        shot("language-jumped");
+        key(Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(place(), "a.fake 2:6");
+
+        // 项目以外的：用同一个语言服务器，可以接着跳，但是不检查
+        moveTo(3, 6);
+        key(Qt::Key_F12);
+        QTRY_VERIFY(place().endsWith("outside/outer 2:5"));
+        QTRY_COMPARE(tabs(), QStringList({"a.fake", "outer*"}));
+        QTRY_COMPARE(count("textDocument/didOpen outer"), 1);
+        QTRY_COMPARE(count("textDocument/didClose b 1.fake"), 1);
+        QTest::qWait(100);
+        QCOMPARE(check(), QString());
+        QCOMPARE(marks(), QStringList());
+        moveTo(3, 6);
+        key(Qt::Key_F12);
+        QTRY_VERIFY(place().endsWith("inner/deeper.fake 1:5"));
+        QTRY_COMPARE(tabs(), QStringList({"a.fake", "deeper.fake*"}));
+        QCOMPARE(count("start "), 1);
+        QCOMPARE(check(), QString());
+        QTest::qWait(100);
+        click("editorBack");
+        QTRY_VERIFY(place().endsWith("outside/outer 3:6"));
+        QTRY_COMPARE(count("textDocument/didOpen outer"), 2);
+        click("editorBack");
+        QTRY_COMPARE(place(), "a.fake 3:6");
+        key(Qt::Key_Right, Qt::AltModifier);
+        key(Qt::Key_Right, Qt::AltModifier);
+        QTRY_VERIFY(place().endsWith("inner/deeper.fake 1:5"));
+
+        // 点过标签或者改过的留下。原来的文件关闭以后，返回时再打开
+        QTest::mouseClick(win_, Qt::LeftButton, {}, middle("editorTab-deeper.fake"));
+        QTRY_COMPARE(tabs(), QStringList({"a.fake", "deeper.fake"}));
+        QTest::mouseClick(win_, Qt::LeftButton, {}, middle("editorTab-a.fake"));
+        QTRY_VERIFY(place().startsWith("a.fake"));
+        moveTo(2, 6);
+        key(Qt::Key_F12);
+        QTRY_COMPARE(place(), "sub/b 1.fake 81:7");
+        insert(1, 1, "x");
+        QTRY_COMPARE(tabs(), QStringList({"a.fake", "deeper.fake", "b 1.fake"}));
+        key(Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(place(), "a.fake 2:6");
+        moveTo(3, 6);
+        key(Qt::Key_F12);
+        QTRY_VERIFY(place().endsWith("outside/outer 2:5"));
+        QTest::mouseClick(win_, Qt::MiddleButton, {}, middle("editorTab-a.fake"));
+        QTRY_COMPARE(tabs(), QStringList({"deeper.fake", "b 1.fake", "outer*"}));
+        click("editorBack");
+        QTRY_COMPARE(place(), "a.fake 3:6");
+        QTRY_COMPARE(check(), "没有错误");
+        QCOMPARE(count("start "), 1);
+
+        // 没有语言服务器的文件里没有这些
+        open("c.txt");
+        QTRY_VERIFY(place().startsWith("c.txt"));
+        QVERIFY(!ask("Boolean(editor.getAction('editor.action.revealDefinition')?.isSupported())").toBool());
+        QCOMPARE(problem(), QString());
+        QMetaObject::invokeMethod(editor(), "useTheirs", Q_ARG(QVariant, QVariant::fromValue(files().value(1))));
+        QTRY_VERIFY(!editor()->property("dirty").toBool());
+    }
+
+    // 引用的列表：没有打开的文件也显示内容，双击打开，看过的不留在内存里
+    void references() {
+        put("a.fake", "def far\nuse far\n");
+        put("sub/b.fake", "-\nuse far here\n");
+        putOutside("c.fake", "outside far\n");
+        open("a.fake");
+        QTRY_COMPARE_WITH_TIMEOUT(check(), "没有错误", 20000);
+        const auto rows = [&] { return ask("[...document.querySelectorAll('.reference-zone-widget .ref-tree .monaco-list-row')].map(r => r.textContent)").toStringList(); };
+        const auto preview = [&] { return ask("document.querySelector('.reference-zone-widget .preview .view-lines')?.textContent ?? ''").toString(); };
+        const auto models = [&] { return ask("monaco.editor.getModels().map(m => m.uri.path.split('/').pop()).sort().join(' ')").toString(); };
+        moveTo(2, 6);
+        key(Qt::Key_F12, Qt::ShiftModifier);
+        QTRY_VERIFY2(rows().filter("use far").size() == 1 && rows().filter(".fake").size() == 3, qPrintable(rows().join(" | ")));
+        QCOMPARE(models(), "a.fake");  // 展开以后才读取
+        for (int i = 0; i < 3 && rows().filter("here").isEmpty(); ++i) {  // 走到下一个文件，展开它
+            key(Qt::Key_Down);
+            key(Qt::Key_Right);
+            QTest::qWait(150);
+        }
+        QTRY_VERIFY2(rows().filter("use far here").size() == 1, qPrintable(rows().join(" | ")));
+        QCOMPARE(models(), "a.fake b.fake");
+        QVERIFY2(!rows().filter(QRegularExpression("^b.fakesub1$")).isEmpty(), qPrintable(rows().join(" | ")));  // 目录相对于项目
+        QTest::mouseClick(win_, Qt::LeftButton, {}, inPage("[...document.querySelectorAll('.ref-tree .monaco-list-row')].find(r => r.textContent.includes('here'))"));
+        QTRY_VERIFY(preview().contains(QRegularExpression("use.far.here")));
+        QVERIFY(ask("monaco.editor.getEditors().filter(e => e.getParentEditor).every(e => e.getOption(monaco.editor.EditorOption.readOnly))").toBool());
+        QTest::qWait(200);
+        shot("language-references");
+        key(Qt::Key_Return);
+        QTRY_COMPARE(place(), "sub/b.fake 2:5");
+        QTRY_COMPARE(rows(), QStringList());
+        QTRY_COMPARE(tabs(), QStringList({"a.fake", "b.fake*"}));
+        QTRY_COMPARE(check(), "没有错误");
+        insert(1, 1, "bad ");  // 打开以后能修改，也检查
+        QTRY_COMPARE(check(), "1 个错误");
+        ask("editor.trigger('test', 'undo'); 1");
+        QTRY_VERIFY(!editor()->property("dirty").toBool());
+
+        key(Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(place(), "a.fake 2:6");
+        key(Qt::Key_F12, Qt::ShiftModifier);
+        QTRY_VERIFY(!rows().isEmpty());
+        key(Qt::Key_Down);  // 用方向键走到的也显示出来
+        key(Qt::Key_Right);
+        QTRY_VERIFY(rows().filter("here").size() == 1);
+        key(Qt::Key_Down);
+        QTRY_VERIFY(preview().contains(QRegularExpression("use.far.here")));
+        QCOMPARE(place(), "a.fake 2:6");
+        key(Qt::Key_Escape);
+        QTRY_COMPARE(rows(), QStringList());
+        QTRY_COMPARE(models(), "a.fake b.fake");
         QCOMPARE(problem(), QString());
     }
 
@@ -470,12 +591,37 @@ private slots:
         click("editorPage");
         QTRY_COMPARE_WITH_TIMEOUT(check(), "没有错误", 10000);
         shot("language-clangd");
+
+        // 转到头文件，再转到标准库的头文件：它没有扩展名，着色和跳转照样可以
+        moveTo(2, 22);
+        key(Qt::Key_F12);
+        QTRY_COMPARE_WITH_TIMEOUT(place(), "src/Add.h 2:5", 10000);
+        key(Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(place(), "src/Main 1.cpp 2:22");
+        const auto name = [&] { return place().section(' ', 0, -2).section('/', -1); };
+        insert(1, 1, "#include <vector>\nstd::vector<int> all;错\n");
+        QTRY_VERIFY2_WITH_TIMEOUT(check().contains("个错误"), qPrintable(check()), 15000);
+        ask("editor.setValue(editor.getValue().replace('错', '')); 1");
+        QTRY_COMPARE_WITH_TIMEOUT(check(), "没有错误", 15000);  // 这时它已经读过新的内容
+        moveTo(1, 12);
+        key(Qt::Key_F12);
+        QTRY_COMPARE_WITH_TIMEOUT(name(), "vector（只读）", 15000);
+        QCOMPARE(ask("editor.getModel().getLanguageId()").toString(), "cpp");
+        QCOMPARE(check(), QString());
+        const int at = ask("editor.getModel().findMatches('bits/stl_vector.h', false, false, true, null, false)[0].range.startLineNumber").toInt();
+        QTRY_VERIFY(editor()->property("current").value<QObject*>()->property("server").toString() != "");
+        QTest::qWait(500);  // 等它读完
+        moveTo(at, 14);
+        key(Qt::Key_F12);
+        QTRY_COMPARE_WITH_TIMEOUT(name(), "stl_vector.h（只读）", 15000);
+        shot("language-clangd-header");
         QCOMPARE(problem(), QString());
     }
 
     void qmlls() {
         if (QStandardPaths::findExecutable("qmlls").isEmpty()) QSKIP("没有安装 qmlls");
         put("Main.qml", "import QtQuick\nItem {\n    width: 3\n    Text { text: \"a\" }\n}\n");
+        put("Small.qml", "import QtQuick\nText {\n    property int far: 1\n}\n");
         put("Other.qml", "import QtQuick\nimport NoSuchModule\nThing { width: 3 }\n");
         open("Main.qml");
         QTRY_COMPARE_WITH_TIMEOUT(check(), "没有错误", 20000);
@@ -483,6 +629,11 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(check().startsWith("1 个"), qPrintable(check()), 10000);
         QVERIFY2(marks().value(0).startsWith("3:"), qPrintable(marks().join('\n')));
         shot("language-qmlls");
+        ask("editor.setValue('import QtQuick\\nItem {\\n    Small { id: one }\\n    width: one.far\\n}\\n'); 1");
+        QTRY_COMPARE_WITH_TIMEOUT(check(), "没有错误", 10000);
+        moveTo(4, 17);
+        key(Qt::Key_F12);
+        QTRY_VERIFY2_WITH_TIMEOUT(place().startsWith("Small.qml 3:"), qPrintable(place()), 10000);
         open("Other.qml");
         QTRY_COMPARE_WITH_TIMEOUT(check(), "编译一次以后才能检查", 10000);
         QCOMPARE(marks(), QStringList());

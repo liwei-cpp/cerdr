@@ -141,7 +141,7 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 
 ### 语言支持
 
-让编辑器能检查一种语言，只要说明哪些文件用哪个语言服务器（LSP，VS Code 也使用），不用写代码。例如 `mods/lang-python/mod.json`：
+让编辑器能检查一种语言，并且能跳转，只要说明哪些文件用哪个语言服务器（LSP，VS Code 也使用），不用写代码。例如 `mods/lang-python/mod.json`：
 
 ```json
 {
@@ -166,7 +166,7 @@ mod 也可以在自己的 `functions/` 目录中附带功能定义，在 `trigge
 | `unbuilt` | 还没有编译过时，告诉用户缺少什么、怎样得到 |
 | `install` | 没有安装时，告诉用户怎样安装。cerdr 不替用户安装 |
 
-只用于检查，着色由编辑器自己完成。几个 mod 都写了同一种文件时，用户安装的优先，其次是先安装的。自带的见 [mods/lang-cpp](../mods/lang-cpp/mod.json) 和 [mods/lang-qml](../mods/lang-qml/mod.json)。
+用于检查、说明和跳转，能做哪些由语言服务器自己报告；着色由编辑器完成。几个 mod 都写了同一种文件时，用户安装的优先，其次是先安装的。自带的见 [mods/lang-cpp](../mods/lang-cpp/mod.json) 和 [mods/lang-qml](../mods/lang-qml/mod.json)。
 
 ## C++ 部分
 

@@ -1,4 +1,4 @@
-// 网页中的部分：只管 Monaco 和 Markdown 的预览，语法检查在 language.js 中。读写文件、标签页和提示由 Main.qml 负责，它调用 page 中的函数；
+// 网页中的部分：只管 Monaco 和 Markdown 的预览，语法检查在 language.js 中，跳转在 jump.js 中。读写文件、标签页和提示由 Main.qml 负责，它调用 page 中的函数；
 // 这里发生的事通过 host 告诉它。
 "use strict";
 
@@ -14,14 +14,20 @@ const files = new Map();
 // 没有对应的语言时，借用相近的来着色
 const similar = { qml: "javascript", jsonc: "json", zsh: "shell", bash: "shell", hh: "cpp", ixx: "cpp", cu: "cpp" };
 
+// 着色用的语言，不认识时由 Monaco 按文件名决定。没有扩展名的头文件（例如 <vector>）与跳过来的文件 via 相同
+function languageOf(path, via) {
+    const ending = file => file.split("/").pop().split(".").slice(1).pop()?.toLowerCase(), own = ending(path);
+    if (own || !via) return similar[own];
+    return similar[ending(via)] ?? monaco.languages.getLanguages().find(l => l.extensions?.includes("." + ending(via)))?.id;
+}
+
 const page = {
     // 打开一个文件，还不显示。text 是磁盘上的内容，unsaved 是还没有保存的内容，没有时为 null；
-    // at 是以前的位置 { line, column, top, read }，没有时为 null
-    open(path, text, unsaved, readOnly, at) {
+    // at 是以前的位置 { line, column, top, read }，没有时为 null；via 见 languageOf
+    open(path, text, unsaved, readOnly, at, via) {
         uncheck(path);
         files.get(path)?.model.dispose();
-        const uri = monaco.Uri.file(path);
-        const model = monaco.editor.createModel(text, similar[path.split(".").pop().toLowerCase()], uri);
+        const model = modelFor(path, text, via);
         const file = { path, model, saved: model.getAlternativeVersionId(), view: null, at, readOnly, reported: false, timer: 0 };
         files.set(path, file);
         // 作为一次修改，因此撤销后回到磁盘上的内容
@@ -31,9 +37,9 @@ const page = {
         // 有的文件混用几种换行符，Monaco 只能用一种
         if (!sameEnds(text)) host.mixed(path);
     },
-    // 显示一个已经打开的文件，line 大于 0 时转到这一行，否则保持原来的位置。read 表示预览，
-    // base 是文件所在目录的网址，用来找其中的图片
-    show(path, line, read, base) {
+    // 显示一个已经打开的文件，转到 to（{ line, column }，没有 column 时是这一行的开头），为 null 时保持原来的位置。
+    // read 表示预览，base 是文件所在目录的网址，用来找其中的图片
+    show(path, to, read, base) {
         const file = files.get(path);
         if (!file) return;
         page.endCompare();
@@ -45,12 +51,13 @@ const page = {
             if (document.hasFocus()) editor.focus();  // 前一个文件刚关闭时，编辑器会失去焦点
         }
         editor.updateOptions({ readOnly: file.readOnly });
-        const at = line > 0 ? { line } : file.at;
+        const at = to ?? file.at;
         file.at = null;
         if (at) goTo(file, at);
-        if (read) startReading(file, base, line > 0 ? 0 : at?.read ?? file.readAt ?? topLine(), line);
-        else if (file.readAt !== undefined) keepReadingPlace(file, line > 0);
+        if (read) startReading(file, base, to ? 0 : at?.read ?? file.readAt ?? topLine(), to?.line ?? 0);
+        else if (file.readAt !== undefined) keepReadingPlace(file, Boolean(to));
         reportPlace();
+        arrive();
     },
     // 在光标处插入，例如粘贴的图片。期间换到了别的文件时，插入到原来的地方
     insert(path, text) {
@@ -145,7 +152,7 @@ function goTo(file, at) {
     const last = Math.min(at.line, file.model.getLineCount());
     editor.setPosition({ lineNumber: last, column: at.column || file.model.getLineFirstNonWhitespaceColumn(last) || 1 });
     if (at.top !== undefined) editor.setScrollTop(at.top);
-    else editor.revealLineInCenter(last);
+    else editor.revealLineInCenterIfOutsideViewport(last);
 }
 
 // ---- 预览 ----
@@ -353,6 +360,8 @@ function applyColors() {
         "editorError.foreground": color("error"), "editorWarning.foreground": color("waiting"),
         "editorMarkerNavigationError.background": color("error"), "editorMarkerNavigationWarning.background": color("waiting"),
         "editorMarkerNavigation.background": color("popup"),
+        "peekView.border": color("accent"), "peekViewTitle.background": color("popup"), "peekViewResult.background": color("popup"),
+        "peekViewEditor.background": color("background"), "peekViewEditorGutter.background": color("background"),
     } });
 }
 
@@ -376,6 +385,11 @@ function options() {
 }
 
 function start() {
+    // 要在使用 Monaco 的其它部分之前，否则换掉的两种服务不起作用，见 jump.js
+    editor = monaco.editor.create(document.getElementById("editor"), { ...options(), model: null }, { textModelService: otherFiles, labelService: shortNames });
+    applyColors();
+    monaco.editor.setTheme("cerdr");
+
     // 语法检查由语言支持提供，见 language.js。这里自带的不认识项目的设置，会报告并不存在的错误
     const all = monaco.languages, off = {
         completionItems: false, hovers: false, documentSymbols: false, definitions: false, references: false,
@@ -388,8 +402,6 @@ function start() {
                        html.htmlDefaults, html.handlebarDefaults, html.razorDefaults]) one.setModeConfiguration(off);
     (monaco.json ?? all.json).jsonDefaults.setModeConfiguration({ ...off, tokens: true });  // 着色也由它提供
 
-    applyColors();
-    editor = monaco.editor.create(document.getElementById("editor"), { ...options(), model: null });
     // 对比时也有效，因此不只登记在一个编辑器上
     const { KeyMod: mod, KeyCode: key } = monaco;
     const keys = { KeyS: () => host.saveCurrent(), KeyW: () => host.closeFile(), KeyP: () => host.find(),
@@ -399,7 +411,12 @@ function start() {
         monaco.editor.addKeybindingRule({ keybinding: mod.CtrlCmd | key[name], command: "cerdr." + name });
     }
     document.addEventListener("keydown", e => {  // 预览时 Monaco 收不到
-        if (!reading || e.shiftKey || e.altKey) return;
+        if (!reading || e.shiftKey) return;
+        if (e.altKey && (e.code === "ArrowLeft" || e.code === "ArrowRight")) {
+            e.preventDefault();
+            return page.travel(e.code === "ArrowLeft" ? -1 : 1);
+        }
+        if (e.altKey) return;
         if (e.code === "KeyE" && !e.ctrlKey && !e.metaKey) {
             e.preventDefault();  // 不写进编辑器
             return host.edit();
@@ -408,7 +425,7 @@ function start() {
         e.preventDefault();
         keys[e.code]();
     });
-    startChecks();
+    startJumps();
     document.addEventListener("paste", pasteImage, true);  // 在 Monaco 之前
     editor.onDidChangeCursorPosition(reportPlace);
     editor.onDidScrollChange(reportPlace);

@@ -56,6 +56,7 @@ ListView {
             width: tab.width - x - 28
             anchors.verticalCenter: parent.verticalCenter
             text: root.label(tab.modelData)
+            font.italic: tab.modelData.passing
             elide: Text.ElideMiddle
         }
         PartText {  // 有没保存的修改时是圆点，鼠标移上来变成 ✕

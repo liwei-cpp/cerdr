@@ -2,6 +2,7 @@ import QtQuick
 import Cerdr
 
 // 语法检查：正在看的文件用哪个语言服务器，什么时候启动和结束，在它和网页（language.js）之间传话。
+// 跳转也靠它，因此跳到项目以外的文件（file.via 是从哪里跳过去的）用同一个，但是不检查。
 // 结果写在文件的 check 中，没有这种语言的支持时为 null。其中的 state 是：
 //   starting  正在启动，还没有结果
 //   ready     检查过，errors 和 warnings 是几处
@@ -16,6 +17,7 @@ Item {
     property var files: []
     property var current: null
     readonly property bool seen: panel.visible && page.ready
+    property var unsure: []  // 刚才没有文件用了，但是正在启动的文件可能要用
 
     visible: false
     onCurrentChanged: look()
@@ -26,7 +28,7 @@ Item {
         function onLanguageSaid(server, messages) { root.page.tell("heard", server, messages) }
         function onLanguageEnded(server, reason) {
             root.forget(server, file => {
-                if (reason === "") file.check = null  // 断开了，以后再看这个文件时启动
+                if (reason === "" || !file.check) file.check = null  // 断开了，以后再看这个文件时启动
                 else root.note(file, "ended", qsTr("%1 意外结束了。").arg(file.check.program) + reason)
             })
         }
@@ -51,24 +53,33 @@ Item {
     function look() {
         const file = current
         if (!seen || !file || file.server !== "" || file.asking || file.check?.state === "ended") return
-        const language = Cerdr.language(file.path)
+        const from = file.via || file.path, language = Cerdr.language(from)
         if (!language) return file.check = null
         if (!file.check) note(file, "starting", "", language)
         file.asking = true
-        panel.startLanguage(file.path, r => {
+        panel.startLanguage(from, r => {
+            const all = unsure
+            unsure = []
+            Qt.callLater(() => all.forEach(stopUnused))
             if (!files.includes(file)) return r.server ? stopUnused(r.server) : undefined
             file.asking = false
             if (r.error === "" && !page.ready) return stopUnused(r.server)
             if (r.error === "") {
                 file.server = r.server
-                page.tell("check", file.path, r.server, r.root, language.id, language.unbuiltSign || "")
+                file.project = r.root
+                page.tell("check", file.path, r.server, r.root, language.id, language.unbuiltSign || "", file.via !== "")
             } else if (r.code === "not_installed") note(file, "missing", qsTr("没有安装 %1，不能检查。可以这样安装：").arg(language.server[0]) + "\n" + (language.install || ""), language)
             else if (r.code === "not_built") note(file, "unbuilt", language.unbuilt || "", language)
             else if (!r.code) file.check = null  // 与后台程序断开了
             else note(file, "ended", r.error, language)
         })
     }
+    // 从 file 跳到 path 时，后者用谁的语言服务器：项目以外的（例如系统的头文件）自己没有
+    function guide(file, path) {
+        return file.project === "" || path.startsWith(file.project + "/") ? "" : file.via || file.path
+    }
     function note(file, state, help, language, errors = 0, warnings = 0) {
+        if (file.via !== "") return
         file.check = { state, help, errors, warnings, program: language ? language.server[0] : file.check.program }
     }
     // 网页报告检查的结果
@@ -98,6 +109,7 @@ Item {
     }
     function stopUnused(server) {
         if (server === "" || files.some(f => f.server === server)) return
+        if (files.some(f => f.asking)) return unsure = unsure.concat(server)
         if (page.ready) page.tell("unheard", server)
         panel.stopLanguage(server)
     }

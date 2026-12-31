@@ -16,6 +16,8 @@ Panel {
     property string finished: ""  // 已经报告完成的调用
     property var compared: null   // 正在与别处改过的内容对比的文件
     property bool explaining: false  // 正在说明为什么不能检查语法
+    property var trail: []        // 跳转时走过的地方 { path, line, column, via }，trailAt 是现在在第几处
+    property int trailAt: 0
 
     // agent 在等用户改完的那个文件
     readonly property var wanted: call !== "" && call !== finished ? find(input.file) : null
@@ -32,7 +34,7 @@ Panel {
     watchedFiles: files.map(f => f.path)
     onFileChanged: path => {
         const file = find(path)
-        if (file) refresh(file, 0)
+        if (file) refresh(file)
     }
     onComparingChanged: if (!comparing) web.tell("endCompare")
 
@@ -68,7 +70,11 @@ Panel {
             property string theirs: ""   // 别处改过以后的版本，已经不在时为空
             property var check: null     // 语法检查的结果，这一项和下面两项见 Languages.qml
             property string server: ""   // 正在检查它的语言服务器
+            property string project: ""  // 那个语言服务器管的目录
             property bool asking: false
+            property string via: ""      // 从项目里的这个文件跳到了项目以外，用它的语言服务器
+            property bool passing: false // 跳转时路过的，跳到下一个文件时关闭，除非改过或者点过它的标签
+            onDirtyChanged: if (dirty) passing = false
             onTroubleChanged: if (trouble !== "changed" && root.compared === file) root.compared = null
         }
     }
@@ -77,46 +83,50 @@ Panel {
     function follow() {
         handled = requests
         saved = false
-        if (input.file) open(input.file, input.line || 0, root.function === "file.preview")
+        if (input.file) open(input.file, input.line ? { line: input.line } : null, root.function === "file.preview")
         Qt.callLater(remember)
     }
     function find(path) { return files.find(f => f.path === path) || null }
-    function open(path, line, reading) {
-        const asked = call, known = find(path)
+    // at 是转到哪里 { line, column }，可以没有。jumped 是跳转时的 { via }，这不是 agent 请用户改的
+    function open(path, at, reading, jumped) {
+        const asked = jumped ? "" : call, known = find(path)
         if (known) {
             known.reading = reading && known.markdown
             if (asked === "") known.mine = true
-            show(known, line)
-            return refresh(known, line)
+            if (!jumped) known.passing = false
+            show(known, at)
+            return refresh(known, at)
         }
         readFile(path, r => {
-            if (find(path)) return open(path, line, reading)
+            if (find(path)) return open(path, at, reading, jumped)
             if (r.error !== "") {
                 if (asked !== "" && asked === call) return fail(r.error)
                 note = r.error
                 return
             }
-            const file = fileType.createObject(root, { path, version: r.version, mine: asked === "", readOnly: !r.writable })
+            const file = fileType.createObject(root, { path, version: r.version, mine: asked === "", readOnly: !r.writable,
+                                                       passing: !!jumped, via: jumped ? jumped.via : "" })
             file.reading = reading && file.markdown
             files = files.concat(file)
-            web.tell("open", path, r.text, null, file.readOnly, null)
-            show(file, line)
+            web.tell("open", path, r.text, null, file.readOnly, null, file.via)
+            show(file, at)
+            if (jumped) files.filter(f => f.passing && f !== file).forEach(drop)
         })
     }
-    function show(file, line) {
+    function show(file, at) {
         note = ""
         asking = null
         compared = null
         explaining = false
         web.endFind()
         current = file
-        if (line > 0 && !web.ready) file.at = { line }  // 网页载入以后，打开时转到这里
-        reveal(file, line || 0)
+        if (at && !web.ready) file.at = at  // 网页载入以后，打开时转到这里
+        reveal(file, at)
         Qt.callLater(remember)
     }
     // 在网页中显示。最后一项是文件所在目录的网址，用来找文档中的图片
-    function reveal(file, line) {
-        web.tell("show", file.path, line, file.reading, String(fileUrl(file.path.replace(/[^/]*$/, ""))))
+    function reveal(file, at) {
+        web.tell("show", file.path, at || null, file.reading, String(fileUrl(file.path.replace(/[^/]*$/, ""))))
     }
     function read(file, on) {
         file.reading = on
@@ -146,17 +156,41 @@ Panel {
                 file.version = r.version
             }
             file.readOnly = r.writable === false
-            web.tell("open", file.path, r.text || "", file.unsaved, file.readOnly, file.at)
-            if (file === current) reveal(file, 0)
+            web.tell("open", file.path, r.text || "", file.unsaved, file.readOnly, file.at, file.via)
+            if (file === current) reveal(file)
         })
     }
+    // ---- 跳转 ----
+    // 从 from 转到别处，例如定义。两者都是网页说明的 { line, column } 等，见 jump.js
+    function jump(from, path, at) {
+        const file = from ? find(from.path) : null
+        if (!file) return
+        trail = trail.slice(0, trailAt).concat(placed(from)).slice(-50)
+        trailAt = trail.length
+        open(path, at, false, { via: languages.guide(file, path) })
+    }
+    // by 是 -1（返回）或者 1（再往前）。现在的地方 from 也记下来，才能再回到这里
+    function travel(by, from) {
+        const to = trailAt + by
+        if (!from || to < 0 || to >= trail.length) return
+        const all = trail.slice(), place = all[to], known = find(place.path)
+        all[trailAt] = placed(from)
+        trail = all
+        trailAt = to
+        open(place.path, place, known !== null && known.reading, { via: place.via })
+    }
+    function placed(from) {
+        const file = find(from.path)
+        return { path: from.path, line: from.line, column: from.column, via: file ? file.via : "" }
+    }
+
     // 网页重新载入了，正在做的事不会有结果
     function interrupted() {
         compared = null
         files.forEach(f => { f.saving = false; f.then = null })
     }
     // 可能在别处改过。没有自己的修改时换成新的内容，否则由用户决定
-    function refresh(file, line) {
+    function refresh(file, at) {
         readFile(file.path, r => {
             if (!files.includes(file) || file.saving) return
             if (r.code === "no_file") {
@@ -165,14 +199,14 @@ Panel {
             } else if (r.error !== "") return
             else if (r.version === file.version) {  // 没有变，或者又改回来了
                 if (file.trouble !== "failed") file.trouble = ""
-            } else take(file, r, file.dirty && r.text !== file.unsaved, line)
+            } else take(file, r, file.dirty && r.text !== file.unsaved, at)
         })
     }
     // keep：不能换掉用户的修改。用户可能正在输入，这里还不知道，因此最后由网页判断（host.taken 或 conflict）
-    function take(file, r, keep, line) {
+    function take(file, r, keep, at) {
         if (keep) return conflict(file, r.version, r.text)
         web.tell("replace", file.path, r.text, r.version, r.text === file.unsaved)
-        if (line > 0) reveal(file, line)
+        if (at) reveal(file, at)
     }
     function conflict(file, version, text) {
         file.trouble = "changed"
@@ -194,7 +228,7 @@ Panel {
             if (r.error !== "") {
                 file.trouble = r.code === "changed" || r.code === "gone" ? r.code : "failed"
                 file.message = r.error
-                if (file.trouble !== "failed") refresh(file, 0)
+                if (file.trouble !== "failed") refresh(file)
                 return
             }
             file.version = r.version
@@ -274,7 +308,7 @@ Panel {
     function remember() {
         savedState = {
             handled, saved, current: current ? current.path : "",
-            files: files.map(f => ({ path: f.path, version: f.version, unsaved: f.unsaved, at: f.at, reading: f.reading, mine: f.mine }))
+            files: files.map(f => ({ path: f.path, version: f.version, unsaved: f.unsaved, at: f.at, reading: f.reading, mine: f.mine, via: f.via, passing: f.passing }))
         }
     }
 
@@ -343,6 +377,9 @@ Panel {
             const file = root.find(path)
             if (file) languages.checked(file, errors, warnings, unbuilt)
         }
+        function jump(from, path, at) { root.jump(from, path, at) }
+        function travel(by, from) { root.travel(by, from) }
+        function lend(path) { root.readFile(path, r => web.tell("lent", path, r.error || r.text)) }
         // 预览时按了 e
         function edit() { if (root.current && root.current.reading) root.read(root.current, false) }
         // 点击了预览中的链接
@@ -369,13 +406,29 @@ Panel {
     }
 
     // ---- 界面 ----
+    Item {  // 最上面的一行，什么也没有时不占地方
+        id: bar
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: back.visible || tabs.visible || check.visible || modes.visible ? 30 : 0
+    }
+    IconButton {
+        id: back
+        objectName: "editorBack"
+        visible: root.trailAt > 0
+        anchors { left: bar.left; leftMargin: 6; verticalCenter: bar.verticalCenter }
+        icon: Qt.resolvedUrl("back.svg")
+        onClicked: web.tell("travel", -1)
+    }
     Tabs {
         id: tabs
         objectName: "editorTabs"
-        anchors { left: parent.left; right: check.left; top: parent.top; leftMargin: 6; rightMargin: 6 }
+        anchors { left: back.visible ? back.right : parent.left; right: check.left; top: parent.top; leftMargin: 6; rightMargin: 6 }
         files: root.files
         current: root.current
-        onChosen: file => root.show(file)
+        onChosen: file => {
+            file.passing = false
+            root.show(file)
+        }
         onClosed: file => root.closeFile(file)
     }
     Check {
@@ -397,7 +450,7 @@ Panel {
     }
     NoticeBar {
         id: notice
-        anchors { left: parent.left; right: parent.right; top: tabs.visible ? tabs.bottom : check.visible ? check.bottom : modes.bottom }
+        anchors { left: parent.left; right: parent.right; top: bar.bottom }
         readonly property var file: root.current
         readonly property string help: root.explaining && file && file.check ? file.check.help : ""
         readonly property string trouble: file ? file.trouble : ""
