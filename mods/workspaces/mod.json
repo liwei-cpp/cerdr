@@ -8,12 +8,19 @@
   "options": {
     "detail": { "type": "bool", "default": true, "description": "不在项目的目录里时，名字下面写明在哪里" },
     "branch": { "type": "bool", "default": false, "description": "名字下面总是写明分支。没有起名的用分支作为名字，因此默认不写" },
-    "mark": { "type": "string", "default": "dot", "values": ["dot", "bar"], "description": "状态用右边的圆点，还是最左边的竖条表示" }
+    "mark": { "type": "string", "default": "dot", "values": ["dot", "bar"], "description": "状态用右边的圆点，还是最左边的竖条表示" },
+    "projectPictures": { "type": "path[]", "default": [], "description": "项目标题前面的图片，一组。每个项目固定使用其中一张，没有时不显示" },
+    "projectSize": { "type": "int", "default": 40, "min": 16, "max": 160, "description": "项目的图片的高度，像素" },
+    "resting": { "type": "path[]", "default": [], "description": "agent 前面的图片，一组，可以是动画。每个 agent 固定使用其中一张；另外两组的次序应当相同。没有时不显示" },
+    "working": { "type": "path[]", "default": [], "description": "agent 工作时的图片，没有时用平时的" },
+    "blocked": { "type": "path[]", "default": [], "description": "agent 等你处理时的图片，没有时用平时的" },
+    "figureSize": { "type": "int", "default": 40, "min": 16, "max": 160, "description": "agent 的图片的高度，像素" }
   },
   "parts": {
     "row": { "description": "一个工作区。height 是只有名字时的高度，下面还有说明和 agent 时相应增加。selected 是当前的工作区", "like": "item" },
     "agent": { "description": "工作区下面的一个 agent，在没有 agent 列表的 layout 中。selected 是正在使用的", "like": "item" },
     "group": { "description": "各组的标题，即项目的名称" },
+    "line": { "description": "从项目的标题连到各个工作区的线，表示它们属于这个项目。写了 border 才画，borderWidth 是粗细" },
     "action": { "description": "最下面的“跳到等待处理的”和“新建”", "like": "item" }
   }
 }

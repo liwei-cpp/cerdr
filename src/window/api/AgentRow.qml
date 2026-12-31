@@ -8,6 +8,7 @@ Part {
 
     property Agent agent: null
     property bool placed: true     // 写明在哪个工作区
+    property var pictures: ({})    // 前面的图片，resting、working、blocked 各一组，figureSize 是高度。直接写 mod 的 options
     property bool grouped: false   // 上方的标题已经写明是等你处理、已完成、工作中还是空闲
     property real side: look.padding ?? 12
     property real rightSide: look.padding ?? 12
@@ -16,6 +17,9 @@ Part {
     readonly property bool noted: waiting && agent.status.text !== ""  // 写明在等什么
     // 所在的工作区正在显示。工作区已经用别的方式表示时设为 false
     property bool lit: agent.workspace === Cerdr.workspaces.current
+    readonly property var moving: (waiting ? pictures.blocked : agent.group === "working" ? pictures.working : null) || []
+    readonly property var figures: moving.length > 0 ? moving : pictures.resting || []
+    readonly property real textHeight: (Math.max(26, look.height ?? 30) + (placed ? 18 : 0) + (noted ? 18 : 0)) * unit
     signal menuRequested(point at, var items)  // 用户点了右键，items 交给 PopupMenu
 
     function rename() { edit.open(agent.terminal ? agent.terminal.name : "") }
@@ -23,7 +27,7 @@ Part {
     hovered: mouse.hovered || lit  // 正在使用的更深
     selected: agent.panel.active || (agent.asking !== null && agent.asking.active)
     fill: selected ? Cerdr.theme.selected : hovered ? Cerdr.theme.hover : "transparent"
-    height: Math.round((Math.max(26, look.height ?? 30) + (placed ? 18 : 0) + (noted ? 18 : 0)) * unit)
+    height: Math.round(Math.max(textHeight, figure.visible ? figure.height + 8 : 0))
 
     HoverHandler { id: mouse }
     TapHandler { onTapped: root.agent.select() }
@@ -34,13 +38,26 @@ Part {
     }
     StateWords { id: words; status: root.agent.status }
 
+    AnimatedImage {
+        id: figure
+        objectName: "agentFigure"
+        visible: root.figures.length > 0
+        x: root.side
+        anchors.verticalCenter: parent.verticalCenter
+        height: root.pictures.figureSize ?? 40
+        width: implicitHeight > 0 ? height * implicitWidth / implicitHeight : 0
+        source: visible ? root.agent.panel.pick(root.figures) : ""
+        paused: root.moving.length === 0 || !root.visible  // 平时不动，否则窗口要不停地重画
+        mipmap: true
+    }
+
     PartText {
         id: title
         look: root.look
         objectName: "agentName"
         visible: !edit.visible
-        anchors { left: parent.left; leftMargin: root.side; right: state.left; rightMargin: 8 }
-        y: (Math.max(26, look.height ?? 30) - 26) * root.unit / 2 + 2 * root.unit
+        anchors { left: parent.left; leftMargin: root.side + (figure.visible ? figure.width + 8 : 0); right: state.left; rightMargin: 8 }
+        y: (root.height - root.textHeight) / 2 + (Math.max(26, look.height ?? 30) - 26) * root.unit / 2 + 2 * root.unit
         height: 22 * root.unit
         verticalAlignment: Text.AlignVCenter
         text: root.agent.panel.title

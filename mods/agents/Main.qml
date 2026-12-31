@@ -26,6 +26,7 @@ Panel {
                     required property int index
                     readonly property Agent before: index > 0 ? Cerdr.agents.items[index - 1] ?? null : null
                     width: list.width
+                    bottomPadding: row.look.spacing ?? 0
                     Part {
                         id: group
                         name: "group"
@@ -53,6 +54,7 @@ Panel {
                         width: parent.width
                         agent: entry.agent
                         grouped: true
+                        pictures: root.options
                         side: (look.padding ?? 12) + 8  // 比标题缩进一些
                         onMenuRequested: (at, items) => menu.open(row, at, items)
                     }

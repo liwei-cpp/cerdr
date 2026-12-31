@@ -378,12 +378,25 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 
 | mod | 选项 | 自己的部件 |
 |---|---|---|
-| `workspaces`（工作区列表） | `detail`、`branch`、`mark` | `row`（一个工作区）、`agent`（工作区下面的一个 agent）、`group`（各组的标题）、`action`（最下面的两项） |
-| `agents`（agent 列表） | | `row`（一个 agent）、`group`（各组的标题） |
+| `workspaces`（工作区列表） | `detail`、`branch`、`mark`；`projectPictures`、`projectSize`（项目的图片）；`resting`、`working`、`blocked`、`figureSize`（agent 的图片） | `row`（一个工作区）、`agent`（工作区下面的一个 agent）、`group`（各组的标题）、`line`（从标题连到各个工作区的线，写了 `border` 才画）、`action`（最下面的两项） |
+| `agents`（agent 列表） | `resting`、`working`、`blocked`、`figureSize`（agent 的图片） | `row`（一个 agent）、`group`（各组的标题） |
 | `toolbar`（工具栏） | `location`、`iconSize` | 用公用控件的 `bar`、`iconButton` |
 | `panel-bar`（标题栏） | `centered` | 用公用控件的 `bar`（`selected` 是正在使用的面板的）、`tab`、`iconButton` |
 | `review`（审阅） | `files`（文件列表在左边还是上面） | `fileList`、`file`（其中的一项）、`fileRow`（文件的标题行）、`note`（写好的意见） |
 | `terminal`（终端） | `agentIcons`（agent 的头像，一组图片，显示在标题栏上） | `notice`（程序结束以后的说明） |
+
+列表里可以显示图片，默认没有。为某一个 mod 写了图片时，在 `window` 中也写明用它，例如 `{ "function": "workspace.list", "mod": "workspaces" }`：没有写明时，用户另外安装的列表优先，图片就没有用上。agent 的图片在工作和等用户处理时可以换成另外两组，三组的次序相同时，换来换去的是同一个人物；次序与 `agentIcons` 也相同时，标题栏上的也是同一个。用 GIF 或 WebP 时会动，平时停在第一帧。SVG 按它自己写的 `width` 和 `height` 画，不要小于显示的高度，否则会模糊。
+
+```json
+{
+  "styles": {
+    "workspaces": { "options": { "projectPictures": ["houses/palace.png", "houses/church.png"], "projectSize": 64 } },
+    "agents": {
+      "options": { "resting": ["people/warrior.gif", "people/scholar.gif"], "working": ["people/warrior-works.gif", "people/scholar-works.gif"], "figureSize": 96 }
+    }
+  }
+}
+```
 
 用户也能填写，格式相同。写在 `settings.json` 的 `styles` 中时用于所有的 layout；只用于某一个 layout 时，写在 `~/.config/cerdr/styles/<layout>/<mod>/style.json`，内容只有这个 mod 的部分，图片放在旁边，删除这个文件夹就恢复：
 
@@ -440,7 +453,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 | `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`line` 和 `lineWidth`（边框，默认没有）、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
 | `PopupBox` | 弹出的框：后面变暗，框在中间，写在里面的元素从上到下排列，高度随内容变化。`boxWidth`、`padding`、`verticalPadding`、`spacing`，`shade`（后面的颜色）；点击时发出 `pressedInside()`（框里的空白处）或 `pressedOutside()`。后面的界面收不到鼠标，不用时设 `visible: false` |
 | `PopupMenu` | 右键菜单和下拉列表，放在 mod 的最上层并充满它。右键菜单用 `open(元素, 位置, 各项)` 打开，位置相对于这个元素，每项有 `text` 和 `run`；下拉列表用 `openBelow(按钮, 各项)`，在按钮下面展开，每项另有 `checked`：是不是正在用的。放不下时可以滚动；选了一项、点击别处、按 Esc 或者转到别的面板时关闭 |
-| `AgentRow` | agent 列表中的一项，`agent` 是要显示的。名字、在等什么和多久了，点击后转到它，✕ 关闭它所在的面板。`name` 是 mod 给它起的部件名；`placed` 写明在哪个工作区、使用的模型和上下文用了多少（默认写明）；`grouped` 上方的标题已经写明状态；`lit` 所在的工作区正在显示，不需要变亮时设为 `false`。用户点右键时发出 `menuRequested(位置, 各项)`，交给 `PopupMenu` |
+| `AgentRow` | agent 列表中的一项，`agent` 是要显示的。名字、在等什么和多久了，点击后转到它，✕ 关闭它所在的面板。`name` 是 mod 给它起的部件名；`placed` 写明在哪个工作区、使用的模型和上下文用了多少（默认写明）；`grouped` 上方的标题已经写明状态；`pictures` 前面的图片，直接写 mod 的 `options`，其中有 `resting`、`working`、`blocked`（各一组图片，见 `workspaces` 的 `mod.json`）和 `figureSize`（高度）；`lit` 所在的工作区正在显示，不需要变亮时设为 `false`。用户点右键时发出 `menuRequested(位置, 各项)`，交给 `PopupMenu` |
 | `StateWords` | 不显示的元素，把 `status` 变成文字和颜色：`name`（例如“等你许可”）、`elapsed`（例如“2 分钟”，不需要时为空）、`color`（不需要处理也不在工作时是透明的） |
 | `NameEdit` | 改名用的输入框，盖在原来的文字 `over` 上，平时隐藏。`open(现在的名字)` 打开，回车后发出 `renamed(名字)` |
 | `WorktreeList` | 列出几个 worktree 供用户选择：`items`（`Cerdr.worktrees.list` 得到的 `worktrees`）、`chosen`（选中的，默认是删除后不会丢失内容的）、`detailed`（也显示路径和“打开”，点击时发出 `opened(worktree)`）、`maximumHeight`。按键用 `move(±1)` 和 `toggle(current)` 处理 |

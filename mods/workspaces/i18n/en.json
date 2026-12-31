@@ -12,5 +12,12 @@
   "改名": "Rename",
   "关闭": "Close",
   "跳到等待处理的": "Go to one that needs you",
-  "新建": "New"
+  "新建": "New",
+  "项目标题前面的图片，一组。每个项目固定使用其中一张，没有时不显示": "A set of pictures shown before the project names. Each project always uses the same one. Nothing is shown without them",
+  "项目的图片的高度，像素": "Height of the project pictures in pixels",
+  "agent 前面的图片，一组，可以是动画。每个 agent 固定使用其中一张；另外两组的次序应当相同。没有时不显示": "A set of pictures shown before the agents, which can be animated. Each agent always uses the same one; the other two sets should be in the same order. Nothing is shown without them",
+  "agent 工作时的图片，没有时用平时的": "Pictures for agents that are working. Without them, the usual ones are used",
+  "agent 等你处理时的图片，没有时用平时的": "Pictures for agents that need you. Without them, the usual ones are used",
+  "agent 的图片的高度，像素": "Height of the agent pictures in pixels",
+  "从项目的标题连到各个工作区的线，表示它们属于这个项目。写了 border 才画，borderWidth 是粗细": "Lines from a project's heading to its workspaces, showing that they belong to it. Drawn only when border is set; borderWidth is the thickness"
 }

@@ -11,34 +11,48 @@ Panel {
 
     // 每一项的位置和各组的标题。order 中同一项目的已经排在一起
     readonly property var places: {
-        const y = {}, headers = [], heights = {}
+        const y = {}, from = {}, headers = [], heights = {}
         for (let i = 0; i < rows.count; ++i) {
             const row = rows.itemAt(i)
             if (row) heights[row.workspace.id] = row.height
         }
-        let next = 0, last = null
+        let next = 0, last = null, above = 0
         for (const w of Cerdr.workspaces.order) {
             const group = w.machine + w.project
             if (group !== last) {
-                headers.push({ y: next, text: w.projectLabel, folder: canBranch(w) ? w.project : "" })
+                headers.push({ y: next, text: w.projectLabel, folder: canBranch(w) ? w.project : "", picture: pictureOf(w.project) })
                 next += headerHeight
+                above = next
             }
             last = group
             y[w.id] = next
+            from[w.id] = above - next
+            above = next + middle
             next += (heights[w.id] ?? 0) + (rowLook.spacing ?? 0)
         }
-        return { y: y, headers: headers, height: next }
+        return { y: y, from: from, headers: headers, height: next }  // from：连接线从哪里开始，相对于这一项
     }
     Look { id: rowLook; part: "row" }
     Look { id: groupLook; part: "group" }
+    Look { id: agentLook; part: "agent" }
+    Look { id: lineLook; part: "line" }
     readonly property real unit: (Cerdr.theme.fontSize + rowLook.larger) / 14  // 行高随字号变化
-    readonly property int headerHeight: Math.max(20, groupLook.height ?? 30) * unit
+    readonly property int headerHeight: Math.max(Math.max(20, groupLook.height ?? 30) * unit, options.projectPictures.length > 0 ? options.projectSize + 8 : 0)
     readonly property int more: Math.max(26, rowLook.height ?? 34) - 34  // 每一项比原来高多少，内容放在中间
     readonly property real side: rowLook.padding ?? 12  // 左右的空白
+    readonly property bool lined: lineLook.border !== undefined  // 样式写了才画连接线
+    readonly property real lineX: (groupLook.padding ?? 12) + 10
+    readonly property real indent: lined ? lineX + 18 : side + 8  // 名字从哪里开始
+    readonly property int middle: Math.round((17 + more / 2) * unit)  // 名字的中间
     // 有需要处理的，而且现在看不到
     readonly property bool elsewhere: Cerdr.workspaces.waiting.some(
         w => w !== Cerdr.workspaces.current || w.panels.items.some(p => p.urgency > 0 && p.hidden))
 
+    // 按目录选，同一个项目总是同一张
+    function pictureOf(project) {
+        const all = options.projectPictures
+        return all.length > 0 ? all[Array.from(project).reduce((n, c) => n + c.codePointAt(0), 0) % all.length] : ""
+    }
     // 能不能从它的目录新建 git worktree：在本机的 git 仓库中
     function canBranch(w) { return w.machine === "local" && w.branch !== "" }
     function newWorktree(folder) {
@@ -78,13 +92,24 @@ Panel {
                 y: modelData.y
                 width: root.width
                 height: root.headerHeight
+                Image {
+                    id: picture
+                    objectName: "projectPicture"
+                    visible: source != ""
+                    x: group.look.padding ?? 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: root.options.projectSize
+                    width: implicitHeight > 0 ? height * implicitWidth / implicitHeight : 0
+                    source: group.modelData.picture
+                    mipmap: true
+                }
                 PartText {
                     objectName: "group"
                     look: group.look
                     detail: true
-                    x: group.look.padding ?? 12
-                    anchors.bottom: parent.bottom  // 靠近下面的内容
-                    width: parent.width - 2 * x
+                    x: (group.look.padding ?? 12) + (picture.visible ? picture.width + 10 : 0)
+                    y: picture.visible ? (parent.height - height) / 2 : parent.height - height  // 没有图片时靠近下面的内容
+                    width: parent.width - x - (group.look.padding ?? 12)
                     height: 20 * root.unit
                     verticalAlignment: Text.AlignVCenter
                     text: group.modelData.text
@@ -128,12 +153,25 @@ Panel {
                 }
                 StateWords { id: words; status: row.workspace.status }
 
+                // 从标题或者上一个工作区连到这一个
+                Item {
+                    id: line
+                    readonly property int thick: lineLook.borderWidth ?? 1
+                    objectName: "line-" + row.workspace.id
+                    visible: root.lined
+                    x: root.lineX
+                    y: root.places.from[row.workspace.id] || 0
+                    width: 12
+                    height: root.middle - y
+                    Rectangle { width: line.thick; height: parent.height; color: lineLook.border ?? "transparent" }
+                    Rectangle { x: line.thick; y: parent.height - height; width: parent.width - x; height: line.thick; color: lineLook.border ?? "transparent" }
+                }
                 PartText {
                     id: title
                     look: row.look
                     objectName: "name-" + row.workspace.id
                     visible: !edit.visible
-                    anchors { left: parent.left; leftMargin: root.side + 8; right: close.left; rightMargin: 8 }
+                    anchors { left: parent.left; leftMargin: root.indent; right: close.left; rightMargin: 8 }
                     y: (6 + root.more / 2) * root.unit
                     height: 22 * root.unit
                     verticalAlignment: Text.AlignVCenter
@@ -190,6 +228,7 @@ Panel {
                     id: inside
                     width: parent.width
                     anchors.bottom: parent.bottom
+                    spacing: agentLook.spacing ?? 0
                     Repeater {
                         model: root.listing ? row.workspace.agents : []
                         AgentRow {
@@ -200,8 +239,9 @@ Panel {
                             width: inside.width
                             agent: modelData
                             placed: false
+                            pictures: root.options
                             lit: false
-                            side: root.side + 20
+                            side: root.indent + 12
                             onMenuRequested: (at, items) => menu.open(member, at, items)
                         }
                     }

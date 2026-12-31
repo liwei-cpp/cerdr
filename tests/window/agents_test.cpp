@@ -227,6 +227,107 @@ private slots:
         write("settings.json", "{}");
         QTRY_VERIFY(item("noAgents"));
     }
+
+    // layout 填写的图片：项目和 agent 前面各一张，agent 的随状态变化。没有填写时不占位置
+    void pictures() {
+        const QString shell = current();
+        const QMap<QString, QString> colors = {{"home", "#aa3311"}, {"rest", "#33aa11"}, {"work", "#1133aa"}, {"wait", "#aa11aa"}};
+        for (const auto& [name, color] : colors.asKeyValueRange())  // 宽是高的一半
+            write("layouts/faces/" + name + ".svg", "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='80'><rect width='40' height='80' fill='" + color + "'/></svg>");
+        const QString people = "\"resting\": [\"rest.svg\"], \"working\": [\"work.svg\"], \"blocked\": [\"wait.svg\"], \"figureSize\": 60";
+        const QString home = "\"projectPictures\": [\"home.svg\"], \"projectSize\": 50";
+        const auto use = [&](const QString& lists, const QString& styles) {
+            write("layouts/faces/layout.json", "{ \"title\": \"图片\", \"window\": { \"row\": [" + lists + ", { \"content\": true }] }, \"styles\": {" + styles + "} }");
+            write("settings.json", "{ \"layout\": \"faces\" }");
+        };
+        const auto colorOf = [&](QQuickItem* i) { return screenshot().pixelColor(i->mapToScene(i->boundingRect().center()).toPoint()).name(); };
+        const auto figure = [&](const QString& panel) { return item("agent-" + panel)->findChild<QQuickItem*>("agentFigure"); };
+        const auto nameIn = [&](const QString& panel) { return item("agent-" + panel)->findChild<QQuickItem*>("agentName"); };
+
+        run(named("甲", "state=idle:app=demo", "read x; ") + report("state=working:app=demo") + "read x; " + report("state=blocked:kind=permission:app=demo") + "cat");
+        const QString first = current();
+        QTRY_COMPARE(workspace(first)->agents().size(), 1);
+        const QString panel = panelOf(workspace(first)->agents().constFirst());
+        QTRY_VERIFY(item("agent-" + panel) && item("agent-" + panel)->isVisible());
+        QTest::qWait(50);
+        const double height = item("agent-" + panel)->height(), left = nameIn(panel)->x();
+        QVERIFY(!figure(panel)->isVisible() && !item("projectPicture")->isVisible());
+
+        QVERIFY(item("line-" + shell) && !item("line-" + shell)->isVisible());
+        const double indent = item("name-" + shell)->x();
+        use("{ \"column\": [{ \"function\": \"workspace.list\", \"input\": { \"agents\": false } }, { \"function\": \"agent.list\" }], \"size\": 250 }",
+            "\"workspaces\": { \"options\": {" + home + "}, \"parts\": { \"line\": { \"border\": \"#22ccdd\", \"borderWidth\": 2 } } }, \"agents\": { \"options\": {" + people + "}, \"parts\": { \"row\": { \"spacing\": 9 } } }");
+        QTRY_VERIFY(item("agent-" + panel) && figure(panel)->isVisible());
+        QTRY_COMPARE(colorOf(figure(panel)), colors["rest"]);
+        QCOMPARE(figure(panel)->size(), QSizeF(30, 60));
+        QCOMPARE(nameIn(panel)->x(), left + 38);
+        QCOMPARE(item("agent-" + panel)->height(), 68);
+        QCOMPARE(item("agent-" + panel)->parentItem()->height(), 68 + 9 + 30);  // 还有标题，以及与下一项的距离
+        QVERIFY(height < 68 && figure(panel)->property("paused").toBool());
+        QTRY_COMPARE(colorOf(item("projectPicture")), colors["home"]);
+        QCOMPARE(item("projectPicture")->size(), QSizeF(25, 50));
+
+        // 连接线：从标题到第一个工作区，再到下一个，中间不断开
+        workspaces_->create({{"command", "cat"}, {"folder", workspace(first)->folder()}});
+        QTRY_VERIFY(current() != first && findView());
+        const QString second = current();
+        QTRY_VERIFY(item("line-" + second) && item("line-" + second)->isVisible());
+        QTest::qWait(300);  // 移到位
+        const auto lineOf = [&](const QString& w) { QQuickItem* i = item("line-" + w); return i->mapRectToScene(i->boundingRect()); };
+        const QImage seen = screenshot();
+        const auto drawn = [&](double x, double y) { return seen.pixelColor(int(x), int(y)).name(); };
+        const bool below = lineOf(second).top() > lineOf(first).top();  // 两个都在同一个项目里，哪个在上面都可以
+        const QRectF upper = lineOf(below ? first : second), lower = lineOf(below ? second : first);
+        QCOMPARE(lower.top(), upper.bottom());
+        for (double y = upper.top() + 1; y < lower.bottom() - 1; ++y) QCOMPARE(drawn(upper.x() + 1, y), QString("#22ccdd"));
+        for (const QRectF& r : {upper, lower}) {
+            QCOMPARE(drawn(r.right() - 1, r.bottom() - 1), QString("#22ccdd"));
+            QVERIFY(drawn(r.right() - 1, r.bottom() - 6) != "#22ccdd");
+        }
+        QVERIFY(drawn(lower.x() + 1, lower.bottom() + 3) != "#22ccdd");  // 最后一个下面没有
+        QVERIFY(item("name-" + first)->x() > indent && item("name-" + first)->mapToScene({}).x() > upper.right());
+        shot("lines");
+        workspaces_->closeNow(workspace(second));
+        QTRY_VERIFY(!workspace(second));
+        workspace(first)->select();
+        QTRY_VERIFY(current() == first && findView());
+        for (const char* state : {"work", "wait"}) {
+            answer(panel, "\n");
+            QTRY_COMPARE(colorOf(figure(panel)), colors[state]);
+            QVERIFY(!figure(panel)->property("paused").toBool());
+        }
+        QTest::qWait(50);
+        shot("pictures");
+        workspace(shell)->select();
+        QTRY_VERIFY(current() == shell && findView());
+        QTest::qWait(150);
+        QTest::mouseClick(win_, Qt::LeftButton, {}, figure(panel)->mapToScene({15, 30}).toPoint());  // 点图片也能转到它
+        QTRY_COMPARE(current(), first);
+
+        // 只有工作区列表时，画在工作区下面的 agent 前面
+        use("{ \"function\": \"workspace.list\", \"size\": 250 }", "\"workspaces\": { \"options\": {" + home + ", " + people + "} }");
+        QTRY_VERIFY(!item("noAgents"));
+        QTRY_VERIFY(item("agent-" + panel) && figure(panel)->isVisible());
+        QTRY_COMPARE(colorOf(figure(panel)), colors["wait"]);
+        QTRY_COMPARE(colorOf(item("projectPicture")), colors["home"]);
+        QCOMPARE(item("agent-" + panel)->height(), 68);
+        QQuickItem* title = nullptr;  // 它上面的标题，工作区移到位以后不盖住其中的图片
+        for (QQuickItem* i : items("projectPicture"))
+            if (!title || i->mapToScene({}).y() > title->mapToScene({}).y()) title = i;
+        QTRY_COMPARE(item("row-" + first)->mapToScene({}).y(), title->mapToScene({0, 50 + 4}).y());
+        QTest::qWait(50);
+        shot("pictures-inside");
+
+        write("settings.json", "{}");
+        QTRY_VERIFY(item("noAgents") && item("agent-" + panel));
+        QTRY_COMPARE(item("agent-" + panel)->height(), height);
+        QCOMPARE(nameIn(panel)->x(), left);
+        QVERIFY(!item("line-" + shell)->isVisible());
+        QCOMPARE(item("name-" + shell)->x(), indent);
+        QVERIFY(!figure(panel)->isVisible() && !item("projectPicture")->isVisible());
+        workspaces_->closeNow(workspace(first));
+        QTRY_COMPARE(current(), shell);
+    }
 };
 
 CERDR_TEST_MAIN(AgentsTest)

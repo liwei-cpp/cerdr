@@ -5,6 +5,12 @@
   "provides": ["agent.list"],
   "area": "left",
   "scope": "window",
+  "options": {
+    "resting": { "type": "path[]", "default": [], "description": "agent 前面的图片，一组，可以是动画。每个 agent 固定使用其中一张；另外两组的次序应当相同。没有时不显示" },
+    "working": { "type": "path[]", "default": [], "description": "agent 工作时的图片，没有时用平时的" },
+    "blocked": { "type": "path[]", "default": [], "description": "agent 等你处理时的图片，没有时用平时的" },
+    "figureSize": { "type": "int", "default": 40, "min": 16, "max": 160, "description": "agent 的图片的高度，像素" }
+  },
   "parts": {
     "row": { "description": "一个 agent。height 是只有名字时的高度，下面还有所在的工作区和在等什么。selected 是正在使用的，hover 也用于正在显示的工作区里其余的", "like": "item" },
     "group": { "description": "各组的标题：等你处理、已完成、工作中、空闲" }
