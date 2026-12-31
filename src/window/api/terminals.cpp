@@ -40,6 +40,7 @@ void TerminalInfo::update(const QJsonObject& i) {
     set(running_, i["program"].isString(), &TerminalInfo::runningChanged);
     const QJsonObject agent = i["agent"].toObject();
     model_ = modelName(agent["model"].toString());
+    effort_ = agent["effort"].toString();
     contextUsed_ = agent["used"].toInteger(-1);
     exitCode_ = i["exit"].toInt();
     set(ended_, i.contains("exit"), &TerminalInfo::endedChanged);

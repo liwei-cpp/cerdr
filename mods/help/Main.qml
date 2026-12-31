@@ -123,15 +123,7 @@ Panel {
                     }
                 }
             }
-            Rectangle {  // 现在在哪一部分
-                visible: list.contentHeight > list.height
-                x: list.width - width
-                y: list.visibleArea.yPosition * list.height
-                width: 6
-                height: Math.max(24, list.visibleArea.heightRatio * list.height)
-                radius: 3
-                color: Cerdr.theme.scrollbar
-            }
+            ScrollMark { area: list }
         }
     }
 }

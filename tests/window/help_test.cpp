@@ -179,12 +179,19 @@ private slots:
         const qreal end = list->property("contentHeight").toReal() - list->height();
         QVERIFY(end > 50 && list->height() > 250);
         QCOMPARE(at(), 0.0);
+        const auto mark = [&] {  // 滚动条，与列表在同一个地方
+            for (QQuickItem* i : list->parentItem()->childItems())
+                if (QString(i->metaObject()->className()).startsWith("ScrollMark")) return i;
+            return static_cast<QQuickItem*>(nullptr);
+        };
+        QVERIFY(mark() && mark()->isVisible() && mark()->y() == list->y());
         shot("help-small");
         press("Down");
         QTRY_COMPARE(at(), 28.0);
         press("PgDown");
         press("PgDown");
         QTRY_COMPARE(at(), end);
+        QVERIFY(qAbs(mark()->y() + mark()->height() - list->y() - list->height()) < 1);
         QVERIFY(item("key-help.show")->mapToScene({0, item("key-help.show")->height()}).y() <= win_->height() - 24);
         press("PgUp");
         press("PgUp");

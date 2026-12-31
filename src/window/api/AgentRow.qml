@@ -21,13 +21,17 @@ Part {
     readonly property var moving: (waiting ? pictures.blocked : agent.group === "working" ? pictures.working : null) || []
     readonly property var figures: moving.length > 0 ? moving : pictures.resting || []
     readonly property bool narrow: width > 0 && width < 64
-    readonly property real textHeight: (narrow ? 30 : Math.max(26, look.height ?? 30) + (placed ? 18 : 0) + (noted ? 18 : 0)) * unit
+    readonly property int lines: 1 + (placed ? 1 : 0) + (noted ? 1 : 0)
+    // 图片高，下面有空的地方时，模型单独写一行
+    readonly property bool roomy: placed && about.full !== "" && figure.visible && figure.height + 8 >= heightOf(lines + 1)
+    readonly property real textHeight: narrow ? 30 * unit : heightOf(lines + (roomy ? 1 : 0))
     readonly property real textLeft: side + (figure.visible ? figure.width + 8 : 0)
     readonly property real room: width - textLeft - rightSide  // 文字能用的宽度
     readonly property bool bare: narrow || figure.visible && room < 48  // 没有地方写文字
     readonly property var says: ({ title: agent.panel.title, detail: agent.workspace.fullLabel, state: [words.name, words.elapsed].filter(s => s).join(" "),
                                    color: words.color, text: noted ? agent.status.text : "" })
-    // 右边的说明能用多宽：先给左边的名字留一些，剩下的太窄时不写
+    function heightOf(count) { return (Math.max(26, look.height ?? 30) + 18 * (count - 1)) * unit }
+    // 右边的说明能用多宽：先给左边的名字留一些，剩下的太窄时不写。宽度为 0 时 Text 不会截断，要另外隐藏
     function besides(name, wanted) {
         const free = room - 8 - Math.min(name.implicitWidth, 48)
         return wanted <= free ? wanted : free >= 30 ? free : 0
@@ -114,7 +118,7 @@ Part {
         detail: true
         meaning: words.status.urgency > 0 && !mouse.hovered ? words.color : undefined
         objectName: "agentState"
-        visible: !edit.visible && !root.bare
+        visible: !edit.visible && !root.bare && width > 0
         width: root.besides(title, implicitWidth)
         elide: Text.ElideRight
         anchors { right: parent.right; rightMargin: root.rightSide; baseline: title.baseline }
@@ -136,23 +140,30 @@ Part {
         objectName: "agentPlace"
         detail: true
         visible: root.placed && !root.bare
-        anchors { left: title.left; right: about.left; rightMargin: about.width > 0 ? 8 : 0; top: title.bottom }
+        anchors { left: title.left; right: root.roomy ? parent.right : about.left; rightMargin: root.roomy ? root.rightSide : about.width > 0 ? 8 : 0; top: title.bottom }
         height: 18 * root.unit
         text: root.agent.workspace.fullLabel
         elide: Text.ElideRight
     }
-    // 使用的模型，上下文用了多少
+    // 使用的模型，思考强度，上下文用了多少。与所在的工作区写在同一行，放不下时不写思考强度
     PartText {
         id: about
         look: root.look
         objectName: "agentAbout"
         detail: true
-        visible: root.placed && !root.bare
-        anchors { right: parent.right; rightMargin: root.rightSide; top: title.bottom }
-        width: root.besides(place, Math.min(implicitWidth, root.room * 0.6))  // 不认识的模型名字可能很长
+        visible: root.placed && !root.bare && width > 0
+        x: root.roomy ? root.textLeft : root.width - root.rightSide - width
+        y: root.roomy ? place.y + place.height : place.y
+        readonly property bool fits: place.implicitWidth + 8 + measure.advanceWidth <= root.room
+        width: root.roomy ? root.room : fits ? implicitWidth : root.besides(place, Math.min(implicitWidth, root.room * 0.6))  // 不认识的模型名字可能很长
         height: 18 * root.unit
         elide: Text.ElideRight
-        text: [root.agent.model, root.agent.contextUsed < 0 ? "" : Math.round(root.agent.contextUsed / 1000) + "k"].filter(s => s).join(" · ")
+        function join(effort) {
+            return [root.agent.model, effort, root.agent.contextUsed < 0 ? "" : Math.round(root.agent.contextUsed / 1000) + "k"].filter(s => s).join(" · ")
+        }
+        readonly property string full: join(root.agent.effort)
+        text: root.roomy || fits ? full : join("")
+        TextMetrics { id: measure; font: about.font; text: about.full }
     }
     PartText {
         id: note
@@ -160,7 +171,7 @@ Part {
         detail: true
         ink: Cerdr.theme.textNote
         visible: root.noted && !root.bare
-        anchors { left: title.left; right: parent.right; rightMargin: root.rightSide; top: root.placed ? place.bottom : title.bottom }
+        anchors { left: title.left; right: parent.right; rightMargin: root.rightSide; top: root.roomy ? about.bottom : root.placed ? place.bottom : title.bottom }
         height: 18 * root.unit
         text: root.agent.status.text
         elide: Text.ElideRight

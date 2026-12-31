@@ -1,12 +1,13 @@
 {
   "工作区列表": "Workspace list",
-  "不在项目的目录里时，名字下面写明在哪里": "Below the name, show where the workspace is when it is outside the project folder",
-  "名字下面总是写明分支。没有起名的用分支作为名字，因此默认不写": "Always show the branch below the name. Unnamed workspaces use the branch as their name, so this is off by default",
+  "不在项目的目录里时，名字右边写明在哪里": "To the right of the name, show where the workspace is when it is outside the project folder",
+  "起了名字的，右边写明分支。没有起名的用分支作为名字，不重复写": "Show the branch to the right of the name of renamed workspaces. The others use the branch as their name, so it is not repeated",
+  "名字前面有分支的图标，表示它是项目的一个分支": "Show a branch icon before the name, marking it as a branch of the project",
   "状态用右边的圆点，还是最左边的竖条表示": "Whether the status is a dot on the right or a bar at the far left",
-  "一个工作区。height 是只有名字时的高度，下面还有说明和 agent 时相应增加。selected 是当前的工作区": "A workspace. height is the height with only a name; it grows when details and agents go below. selected is the current workspace",
+  "一个工作区。height 是只有名字时的高度，下面还有 agent 时相应增加。selected 是当前的工作区": "A workspace. height is the height with only a name; it grows when agents go below. selected is the current workspace",
   "工作区下面的一个 agent，在没有 agent 列表的 layout 中。selected 是正在使用的": "An agent below its workspace, in layouts without an agent list. selected is the active one",
   "各组的标题，即项目的名称": "Group headings, which are the project names",
-  "最下面的“跳到等待处理的”和“新建”": "\"Go to one that needs you\" and \"New\" at the bottom",
+  "最下面的“跳到等待处理的”，在没有 agent 列表的 layout 中": "\"Go to one that needs you\" at the bottom, in layouts without an agent list",
   "新的 worktree…": "New worktree…",
   "管理 worktree…": "Manage worktrees…",
   "改名": "Rename",
@@ -23,5 +24,5 @@
   "展开": "Expand",
   "收起": "Collapse",
   "设置": "Settings",
-  "最上面的一行：收起或展开这一列的按钮，cerdr 的图标和名字": "The row at the top: the button that collapses or expands this column, and the icon and name of cerdr"
+  "最上面的一行：cerdr 的图标和名字，新建、收起或展开的按钮": "The row at the top: the icon and name of cerdr, and the buttons for a new workspace and for collapsing or expanding"
 }

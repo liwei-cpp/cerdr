@@ -131,10 +131,11 @@ std::optional<Answer> lastAnswer(const std::string& transcript) {
 
 }  // namespace
 
-// 使用的模型，以及上下文用了多少。新的会话和刚压缩过的只知道模型，继续以前的会话时从记录中得知。
+// 使用的模型、思考强度，以及上下文用了多少。会话开始时没有给出思考强度，环境变量 CLAUDE_EFFORT 可能是从外面继承的，不能用。新的会话和刚压缩过的只知道模型，继续以前的会话时从记录中得知。
 // 不说还剩多少：到哪里会自动压缩由用户的设置和模型决定，hook 不知道，按模型的上限算会差一倍以上
 static void reportContext(const std::string& term, const Json& hook, const SendRequest& request) {
     Json p{{"term", term}, {"pid", ::getppid()}, {"model", hook.value("model", "")}};
+    if (const auto it = hook.find("effort"); it != hook.end() && it->is_object()) p["effort"] = it->value("level", "");
     const std::string event = hook.value("hook_event_name", "");
     if (event != "SessionStart" || hook.value("source", "") == "resume") {
         if (event == "Stop") std::this_thread::sleep_for(std::chrono::milliseconds(500));  // 最后的应答写得比 hook 晚

@@ -296,15 +296,7 @@ Panel {
             }
         }
     }
-    Rectangle {  // 现在在哪一部分
-        visible: scroll.visible && scroll.contentHeight > scroll.height
-        x: parent.width - width - 2
-        y: scroll.y + scroll.visibleArea.yPosition * scroll.height
-        width: 6
-        height: Math.max(24, scroll.visibleArea.heightRatio * scroll.height)
-        radius: 3
-        color: Cerdr.theme.scrollbar
-    }
+    ScrollMark { area: scroll }
     Item {
         id: hint
         objectName: "noteHint"

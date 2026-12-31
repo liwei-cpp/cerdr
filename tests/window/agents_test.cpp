@@ -27,12 +27,12 @@ class AgentsTest : public WindowTest {
     void answer(const QString& panel, const QString& text) {
         view_->link()->send({{"t", "term.text"}, {"term", agent(panel)->terminal()->address()}, {"text", text}});
     }
-    // 像 Claude Code 那样运行 cerdr hook，每次读入一行“事件 模型”
+    // 像 Claude Code 那样运行 cerdr hook，每次读入一行“事件 模型 思考强度”，最后一项可以没有
     QString hooks() {
         const QString in = dir_.path() + "/in.json", log = dir_.path() + "/log.jsonl";
         write("../log.jsonl", R"({"type":"assistant","message":{"model":"m","usage":{"input_tokens":4,"cache_creation_input_tokens":900,"cache_read_input_tokens":37000}}})" "\n");
-        return QString("while read event model; do printf '{\"hook_event_name\":\"%s\",\"session_id\":\"abc\",\"transcript_path\":\"%1\",\"model\":\"%s\"}' "
-                       "$event $model > '%2'; \"$CERDR_CLI\" hook < '%2'; done").arg(log, in);
+        return QString("while read event model effort; do printf '{\"hook_event_name\":\"%s\",\"session_id\":\"abc\",\"transcript_path\":\"%1\",\"model\":\"%s\",\"effort\":{\"level\":\"%s\"}}' "
+                       "$event $model \"$effort\" > '%2'; \"$CERDR_CLI\" hook < '%2'; done").arg(log, in);
     }
 
 private slots:
@@ -144,11 +144,22 @@ private slots:
         answer(panel, "Stop claude-opus-5-6\n");
         QTRY_COMPARE(text(), "Opus 5.6 · 38k");
         QCOMPARE(agent(panel)->contextUsed(), 37904);
+        QCOMPARE(agent(panel)->effort(), "");
         // 与工作区的名字在同一行，不重叠
         QTRY_VERIFY(item("agentPlace")->width() < alone - 60);
         QVERIFY(item("agentPlace")->mapToScene({item("agentPlace")->width(), 0}).x() < item("agentAbout")->mapToScene({0, 0}).x());
         QTest::qWait(50);
         shot("agent-about");
+        // 放得下时写明思考强度
+        answer(panel, "Stop claude-opus-5-6 max\n");
+        QTRY_COMPARE(agent(panel)->effort(), "max");
+        write("layouts/wide/layout.json", R"({ "title": "宽", "window": { "row": [{ "column": [{ "function": "workspace.list", "input": { "agents": false } }, { "function": "agent.list" }], "size": 400 }, { "content": true }] } })");
+        write("settings.json", R"({ "layout": "wide" })");
+        QTRY_VERIFY(item("agentAbout") && qRound(item("agent-" + panel)->width()) == 400);
+        QTRY_COMPARE(text(), "Opus 5.6 · max · 38k");
+        QVERIFY(item("agentAbout")->width() >= item("agentAbout")->implicitWidth());
+        write("settings.json", "{}");
+        QTRY_VERIFY(item("agentAbout") && qRound(item("agent-" + panel)->width()) == 250);
         answer(panel, "SessionStart " + QString(60, 'm') + "\n");  // 换了会话，还不知道用了多少
         QTRY_COMPARE(text(), QString(60, 'm'));
         QVERIFY(item("agentAbout")->width() < item("agent-" + panel)->width() * 0.61);
@@ -338,15 +349,21 @@ private slots:
         const QString shell = current();
         for (const char* name : {"home", "rest"})
             write(QString("layouts/faces/%1.svg").arg(name), "<svg xmlns='http://www.w3.org/2000/svg' width='72' height='96'><rect width='72' height='96' fill='#33aa11'/></svg>");
-        run(named("修改登录页面", "state=blocked:kind=permission:app=demo:msg=cm0gLXJmIGJ1aWxk", "") + hooks());
+        // 在项目的子目录里，并且起了名字，右边写明目录和分支
+        const QString repo = QFileInfo(dir_.path()).canonicalFilePath() + "/narrow";
+        QVERIFY(QDir().mkpath(repo + "/src"));
+        write("../narrow/.git/HEAD", "ref: refs/heads/fix-login\n");
+        run("cd '" + repo + "/src'; " + named("修改登录页面", "state=blocked:kind=permission:app=demo:msg=cm0gLXJmIGJ1aWxk", "") + hooks());
         const QString first = current();
         QTRY_COMPARE(workspace(first)->agents().size(), 1);
         const QString panel = panelOf(workspace(first)->agents().constFirst());
         answer(panel, "SessionStart claude-opus-5-6\n");
         QTRY_COMPARE(agent(panel)->model(), "Opus 5.6");
-        answer(panel, "Stop claude-opus-5-6\n");
+        answer(panel, "Stop claude-opus-5-6 medium\n");
         QTRY_COMPARE(agent(panel)->contextUsed(), 37904);
-        const QString faces = "\"resting\": [\"rest.svg\"], \"figureSize\": 96", home = "\"projectPictures\": [\"home.svg\"], \"projectSize\": 64";
+        workspace(first)->rename("登录");
+        QTRY_VERIFY(workspace(first)->property("branch") == "fix-login" && workspace(first)->label() == "登录");
+        const QString faces = "\"resting\": [\"rest.svg\"], \"figureSize\": 96", home = "\"projectPictures\": [\"home.svg\"], \"projectSize\": 64, \"branch\": true, \"branchIcon\": true";
         const QString both = "{ \"column\": [{ \"function\": \"workspace.list\", \"input\": { \"agents\": false } }, { \"function\": \"agent.list\" }], \"size\": %1 }";
         const QString one = "{ \"function\": \"workspace.list\", \"size\": %1 }";
         const QString styled = "\"workspaces\": { \"options\": {" + home + ", " + faces + "}, \"parts\": { \"line\": { \"border\": \"#22ccdd\" } } }, \"agents\": { \"options\": {" + faces + "} }";
@@ -363,8 +380,8 @@ private slots:
                     QTest::qWait(200);  // 移到位
                     struct Shown { QString name; QRectF rect; };
                     QList<Shown> all;
-                    for (const char* name : {"cerdr", "fold", "group", "projectPicture", "name-" , "actionName", "actionKeys", "agentGroup", "agentFigure", "agentName", "agentState", "agentPlace", "agentAbout"})
-                        for (QQuickItem* i : name == std::string("name-") ? QList<QQuickItem*>{item("name-" + shell), item("name-" + first)} : items(name)) {
+                    for (const char* name : {"cerdr", "create", "fold", "group", "projectPicture", "name-", "place-", "branch-", "actionName", "actionKeys", "agentGroup", "agentFigure", "agentName", "agentState", "agentPlace", "agentAbout"})
+                        for (QQuickItem* i : QString(name).endsWith('-') ? QList<QQuickItem*>{item(name + shell), item(name + first)} : items(name)) {
                             const QVariant painted = i->property("contentWidth");
                             double w = painted.isValid() ? std::max(painted.toDouble(), 0.0) : i->width();
                             if (!i->isVisible() || w < 1 || (painted.isValid() && i->property("text").toString().isEmpty())) continue;
@@ -377,6 +394,19 @@ private slots:
                         QVERIFY2(all[a].rect.left() >= 0 && all[a].rect.right() <= width, qPrintable(where + " 伸到外面：" + all[a].name));
                         for (qsizetype b = 0; b < a; ++b)
                             QVERIFY2(!all[a].rect.intersects(all[b].rect), qPrintable(where + " 重叠：" + all[a].name + " 和 " + all[b].name));
+                    }
+                    // 有 agent 列表时，等你处理的已经在它的最上面
+                    QCOMPARE(item("nextWaiting")->isVisible(), lists == one);
+                    if (width == 268) {
+                        QCOMPARE(textOf(qPrintable("place-" + first)), styles.isEmpty() ? "src" : "src  ·  fix-login");
+                        QCOMPARE(item("branch-" + first)->isVisible(), !styles.isEmpty());
+                        QCOMPARE(item("row-" + first)->height() - (lists == one ? item("agent-" + panel)->height() : 0), 34.0);
+                    }
+                    // 图片下面有空的地方时，模型单独写一行，写得下思考强度
+                    if (width == 268 && lists == both && !styles.isEmpty()) {
+                        QCOMPARE(textOf("agentAbout"), "Opus 5.6 · medium · 38k");
+                        QVERIFY(middle("agentAbout").y() > middle("agentPlace").y() + 10);
+                        QCOMPARE(item("agent-" + panel)->height(), 104.0);
                     }
                     shot(qPrintable(QString("narrow-%1-%2-%3").arg(lists == both ? "two" : "one", styles.isEmpty() ? "plain" : "pictures").arg(width)));
                 }
@@ -392,7 +422,7 @@ private slots:
         const auto wide = [&] { return qRound(item("row-" + shell)->width()); };
         const auto shown = [&](const QString& name) { return item(name) && item(name)->isVisible(); };
         const auto away = [&] { QTest::mouseMove(win_, {700, 400}); };
-        QTRY_VERIFY(findView() && shown("header") && shown("fold") && !shown("create"));
+        QTRY_VERIFY(findView() && shown("header") && shown("fold") && shown("create"));
         const int before = wide(), cells = view_->width();
         QCOMPARE(before, 250);
         run(named("改名", "state=blocked:kind=permission:app=demo:msg=cm0gLXJmIGJ1aWxk"));
@@ -402,12 +432,28 @@ private slots:
         const QPoint button = middle("fold");
         QVERIFY2(button.x() == before - 24 && button.y() < 34, "最上面一行的最右边");
         QVERIFY(middle("cerdr").x() < 60 && middle("cerdr").y() == button.y());
+        QCOMPARE(middle("create"), button - QPoint(32, 0));
         const QColor waiting = api()->theme()->waiting();
 
-        // 说明写在同一行
-        QTest::mouseMove(win_, button);
-        QTRY_VERIFY(shown("headerHint"));
-        QCOMPARE(textOf("headerHint"), "收起");
+        const auto note = [&] {
+            QStringList lines;
+            for (const char* part : {"sideTitle", "sideDetail", "sideState"})
+                for (QQuickItem* i : items(part))
+                    if (i->isVisible() && !i->property("text").toString().isEmpty()) lines << i->property("text").toString();
+            return lines.join("|");
+        };
+        const auto box = [&] {
+            for (QQuickItem* i : items("sideNote"))
+                if (i->isVisible()) return i->mapRectToScene(i->boundingRect());
+            return QRectF();
+        };
+
+        // 展开时，说明在按钮下面
+        for (const auto& [name, says] : {std::pair{"cerdr", "设置"}, std::pair{"create", "新建|Ctrl+Shift+N"}, std::pair{"fold", "收起|Ctrl+Shift+B"}}) {
+            QTest::mouseMove(win_, middle(name));
+            QTRY_COMPARE(note(), says);
+            QVERIFY(box().top() > button.y() + 10 && box().left() >= 0 && box().right() <= before);
+        }
         QTest::qWait(50);
         shot("fold-before");
         QTest::mouseClick(win_, Qt::LeftButton, {}, button);
@@ -424,18 +470,6 @@ private slots:
         QCOMPARE(item("agent-" + panel)->findChild<QQuickItem*>("agentNumber")->property("text").toString(), "2");
 
         // 鼠标放上去时，旁边写明是哪一个
-        const auto note = [&] {
-            QStringList lines;
-            for (const char* part : {"sideTitle", "sideDetail", "sideState"})
-                for (QQuickItem* i : items(part))
-                    if (i->isVisible() && !i->property("text").toString().isEmpty()) lines << i->property("text").toString();
-            return lines.join("|");
-        };
-        const auto box = [&] {
-            for (QQuickItem* i : items("sideNote"))
-                if (i->isVisible()) return i->mapRectToScene(i->boundingRect());
-            return QRectF();
-        };
         QCOMPARE(note(), "");
         away();
         QTest::qWait(50);
@@ -537,8 +571,9 @@ private slots:
         press("Ctrl+Shift+B");
         QTRY_COMPARE(wide(), before);
         QTRY_COMPARE(note(), "");
-        QTRY_VERIFY(findView() && shown("name-" + second) && shown("agentName") && !shown("create"));
+        QTRY_VERIFY(findView() && shown("name-" + second) && shown("agentName"));
         QCOMPARE(middle("fold"), button);
+        QCOMPARE(middle("create"), button - QPoint(32, 0));
         press("Ctrl+Shift+B");
         QTRY_COMPARE(wide(), 48);
 
@@ -560,13 +595,14 @@ private slots:
         QTest::mouseClick(win_, Qt::LeftButton, {}, right);
         QTRY_COMPARE(wide(), 220);
         QTRY_COMPARE(middle("fold"), right);
-        QTRY_VERIFY(shown("name-" + second) && !shown("create"));
+        QTRY_VERIFY(shown("name-" + second) && shown("create"));
         QTest::qWait(150);
         shot("fold-right-open");
 
         // 列表在上方时没有这个按钮，快捷键只提示
         write("layouts/faces/layout.json", R"({ "title": "上方", "window": { "column": [{ "function": "workspace.list", "size": 200 }, { "content": true }] } })");
-        QTRY_VERIFY(wide() > 1000 && !shown("fold") && shown("cerdr"));
+        QTRY_VERIFY(wide() > 1000 && !shown("fold") && shown("cerdr") && shown("create"));
+        QTRY_COMPARE(middle("create").x(), wide() - 24);  // 在收起的按钮的位置
         press("Ctrl+Shift+B");
         QTRY_VERIFY(problem().contains("不能收起"));
         write("settings.json", "{}");

@@ -76,7 +76,7 @@ Terminals::Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir)
         r.ok();
     });
     hub.onRequest("term.agent", [this](const Request& r) {
-        Json about{{"model", cleanText(text(r.params, "model"), 60)}, {"used", nullptr}};
+        Json about{{"model", cleanText(text(r.params, "model"), 60)}, {"effort", cleanText(text(r.params, "effort"), 20)}, {"used", nullptr}};
         if (const auto it = r.params.find("used"); it != r.params.end() && it->is_number_unsigned()) about["used"] = *it;
         Session& s = find(r.params);
         const pid_t program = num(r.params, "pid", 0);

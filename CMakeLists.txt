@@ -115,7 +115,7 @@ if(CERDR_WINDOW)
     agents.h agents.cpp agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp styles.h styles.cpp worktrees.h worktrees.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
     terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
     callback.h callback.cpp clipboard_image.h clipboard_image.cpp links.h links.cpp path_kinds.h path_kinds.cpp file_watch.h file_watch.cpp language_servers.h language_servers.cpp show_file.h show_file.cpp translator.h translator.cpp watchdog.h watchdog.cpp
-    QML Part PartLayers PartText ListRow TextButton IconButton CheckMark InputField PopupBox Outside PopupMenu SideNote ChoiceRow WorktreeList StateWords NameEdit AgentRow NoticeBar WebPage WebFind)
+    QML Part PartLayers PartText ListRow TextButton IconButton CheckMark InputField PopupBox Outside PopupMenu SideNote ScrollMark ChoiceRow WorktreeList StateWords NameEdit AgentRow NoticeBar WebPage WebFind)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   if(TARGET Qt6::DBus)  # 用来在文件管理器中显示文件
     target_link_libraries(cerdr_api PRIVATE Qt6::DBus)

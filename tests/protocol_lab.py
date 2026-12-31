@@ -239,7 +239,7 @@ while read -r what more; do
          echo "sub [$(cd "$more" && "$CERDR_CLI" hook < "$LAB/in.$$" 2>&1)] $more" ;;
     used) printf '{"type":"assistant","message":{"model":"m","usage":{"input_tokens":2,"cache_creation_input_tokens":300,"cache_read_input_tokens":%s}}}\n{"type":"assistant","isSidechain":true,"message":{"model":"m","usage":{"input_tokens":1}}}\n{"type":"user","message":{}}\n' "$more" >> "$LAB/log.jsonl"
           for from in '' ',"agent_id":"a1"'; do
-              printf '{"hook_event_name":"PostToolBatch","model":"claude-opus-5-6","transcript_path":"%s"%s}' "$LAB/log.jsonl" "$from" > "$LAB/in.$$"
+              printf '{"hook_event_name":"PostToolBatch","model":"claude-opus-5-6","effort":{"level":"medium"},"transcript_path":"%s"%s}' "$LAB/log.jsonl" "$from" > "$LAB/in.$$"
               "$CERDR_CLI" hook < "$LAB/in.$$" > "$LAB/out.$$" 2>&1  # 不能写在 $() 里，否则上级是另一个进程
               echo "used [$(cat "$LAB/out.$$")] $more"
           done ;;

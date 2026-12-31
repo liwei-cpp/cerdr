@@ -21,10 +21,11 @@ void AgentInfo::refresh() {
         asking_ = asking;
         emit askingChanged();
     }
-    const QString model = terminal ? terminal->model() : QString();
+    const QString model = terminal ? terminal->model() : QString(), effort = terminal ? terminal->effort() : QString();
     const qint64 used = terminal ? terminal->contextUsed() : -1;
-    if (model != model_ || used != contextUsed_) {
+    if (model != model_ || effort != effort_ || used != contextUsed_) {
         model_ = model;
+        effort_ = effort;
         contextUsed_ = used;
         emit aboutChanged();
     }

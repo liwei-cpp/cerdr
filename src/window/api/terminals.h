@@ -58,6 +58,7 @@ public:
     int exitCode() const { return exitCode_; }
     // 其中的 agent 使用的模型，以及上下文用了多少（不知道时为 -1）。由 AgentInfo 提供给 mod
     QString model() const { return model_; }
+    QString effort() const { return effort_; }
     qint64 contextUsed() const { return contextUsed_; }
 
     Q_INVOKABLE void close();
@@ -92,7 +93,7 @@ private:
 
     Terminals* const all_;
     const QString address_;
-    QString name_, label_, title_, command_, cwd_, branch_, project_, repo_, program_, model_;
+    QString name_, label_, title_, command_, cwd_, branch_, project_, repo_, program_, model_, effort_;
     Status status_;
     int exitCode_ = 0;
     qint64 contextUsed_ = -1;

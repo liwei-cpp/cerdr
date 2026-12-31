@@ -12,6 +12,7 @@ Outside {
     property size space   // 窗口有多大
     readonly property bool editing: edit.visible
     property var renamed: null
+    property bool below: false  // 在下面，右边对齐，例如横着的一排按钮
 
     // 鼠标是不是在 item 上
     function point(item, on) {
@@ -39,8 +40,8 @@ Outside {
 
     visible: target !== null
     readonly property bool leftward: beside.x + beside.width + 6 + width > space.width - 4  // 右边放不下
-    x: leftward ? beside.x - 6 - width : beside.x + beside.width + 6
-    y: Math.max(4, Math.min(space.height - height - 4, Math.round(beside.y + (beside.height - height) / 2)))
+    x: below ? Math.max(4, beside.x + beside.width - width) : leftward ? beside.x - 6 - width : beside.x + beside.width + 6
+    y: below ? beside.y + beside.height + 4 : Math.max(4, Math.min(space.height - height - 4, Math.round(beside.y + (beside.height - height) / 2)))
     width: box.width
     height: box.height
 

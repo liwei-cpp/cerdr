@@ -2052,27 +2052,27 @@ def test_who_can_be_resumed(_):
 
 
 def test_model_and_context(_):
-    """agent 使用的模型和上下文，只接受说明了会话的那个程序报告的，它结束以后作废。"""
+    """agent 使用的模型、思考强度和上下文，只接受说明了会话的那个程序报告的，它结束以后作废。"""
     with Lab() as s:
         _, term = s.agent("one")
         about = lambda: s.terms()[term]["agent"]
-        assert about() == {"model": "", "used": None}, about()
+        assert about() == {"model": "", "effort": "", "used": None}, about()
         s.type(term, "used 5000", "used [] 5000")
-        soon("用量", lambda: about() == {"model": "claude-opus-5-6", "used": 5302})
+        soon("用量", lambda: about() == {"model": "claude-opus-5-6", "effort": "medium", "used": 5302})
         s.type(term, "used 7000", "used [] 7000")
         soon("新的用量", lambda: about()["used"] == 7302)
         for bad in [{"pid": os.getpid()}, {"pid": 0}, {}]:
             assert "code" in s.c.req("term.agent", term=term, model="x", used=1, **bad), bad
         assert about()["used"] == 7302
         s.type(term, "now two", "is two")  # 例如 /clear，这时还不知道用了多少
-        soon("新的会话", lambda: about() == {"model": "", "used": None})
+        soon("新的会话", lambda: about() == {"model": "", "effort": "", "used": None})
         # 重启后继续以前的会话，从对话记录中得知
         with open(s.base + "/two.jsonl", "w") as f:
             f.write(json.dumps({"type": "assistant", "message": {"model": "m", "usage": {"input_tokens": 1, "cache_read_input_tokens": 8000}}}) + "\n")
         s.again()
         [w] = s.spaces()
         term = w["panels"][0]["input"]["term"]
-        soon("恢复以后的用量", lambda: about() == {"model": "m", "used": 8001})
+        soon("恢复以后的用量", lambda: about() == {"model": "m", "effort": "", "used": 8001})
         s.type(term, "quit", "$")
         soon("agent 结束", lambda: about() is None)
 

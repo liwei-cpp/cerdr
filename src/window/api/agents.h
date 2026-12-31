@@ -21,8 +21,9 @@ class AgentInfo : public QObject {
     Q_PROPERTY(PanelInfo* asking READ asking NOTIFY askingChanged)
     // 在做什么，各项见 status.h。在等 asking 的结果时，是等你处理
     Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
-    // 使用的模型，例如“Opus 5.6”，不知道时为空；上下文用了多少（token），不知道时为 -1
+    // 使用的模型，例如“Opus 5.6”，以及思考强度，例如“medium”，不知道时为空；上下文用了多少（token），不知道时为 -1
     Q_PROPERTY(QString model READ model NOTIFY aboutChanged)
+    Q_PROPERTY(QString effort READ effort NOTIFY aboutChanged)
     Q_PROPERTY(qint64 contextUsed READ contextUsed NOTIFY aboutChanged)
     // 列表中属于哪一组：waiting、done、working、idle
     Q_PROPERTY(QString group READ group NOTIFY statusChanged)
@@ -39,6 +40,7 @@ public:
     PanelInfo* asking() const { return asking_; }
     QVariantMap status() const { return status_.toMap(); }
     QString model() const { return model_; }
+    QString effort() const { return effort_; }
     qint64 contextUsed() const { return contextUsed_; }
     QString group() const;
     // 排列的次序：先看属于哪一组；等用户处理的，最紧急、等得最久的在前。其余的相同，保持原来的次序
@@ -55,7 +57,7 @@ private:
     QPointer<TerminalInfo> terminal_;
     QPointer<PanelInfo> asking_;
     Status status_;
-    QString model_;
+    QString model_, effort_;
     qint64 contextUsed_ = -1;
 };
 

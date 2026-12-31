@@ -197,20 +197,24 @@ private slots:
         workspace(app)->rename("登录");
         QTRY_COMPARE(workspace(app)->fullLabel(), "web/app · 登录");
         QCOMPARE(workspace(moved)->label(), "main");
-        // 下面只写明在哪个子目录，有没有起名都一样；layout 可以选择总是写明分支
+        // 右边只写明在哪个子目录；layout 可以选择起了名字的也写明分支，以及在前面画分支的图标
         const auto place = [&](const QString& id) { return textOf(qPrintable("place-" + id)); };
         QCOMPARE(place(app), "");
         QCOMPARE(place(old), "");
         QCOMPARE(place(moved), "src");
         QCOMPARE(item("row-" + app)->height(), item("row-" + old)->height());
-        write("settings.json", R"({"styles": {"workspaces": {"options": {"branch": true}}}})");
+        write("settings.json", R"({"styles": {"workspaces": {"options": {"branch": true, "branchIcon": true}}}})");
         QTRY_COMPARE(place(app), "main");
-        QCOMPARE(place(old), "main");
-        QCOMPARE(place(moved), "src  ·  main");
+        QCOMPARE(place(old), "");  // 名字就是分支
+        QCOMPARE(place(moved), "src");
+        QVERIFY(item("branch-" + app)->isVisible() && !item("branch-" + shell)->isVisible());
+        QVERIFY(item("branch-" + app)->x() + 14 < item("name-" + app)->x());
+        QCOMPARE(item("name-" + shell)->x(), item("name-" + app)->x());
         QTest::qWait(150);
         shot("branches");
         write("settings.json", "{}");
         QTRY_COMPARE(place(app), "");
+        QVERIFY(!item("branch-" + app)->isVisible());
         workspace(app)->rename("main");
         QTRY_COMPARE(workspace(moved)->label(), "main 2");
         workspace(app)->rename("");

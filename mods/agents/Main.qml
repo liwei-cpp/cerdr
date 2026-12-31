@@ -12,6 +12,7 @@ Panel {
     readonly property var titles: ({ waiting: qsTr("等你处理"), done: qsTr("已完成"), working: qsTr("工作中"), idle: qsTr("空闲") })
 
     Flickable {
+        id: scroll
         anchors.fill: parent
         contentHeight: list.height
         clip: true
@@ -74,6 +75,7 @@ Panel {
         wrapMode: Text.Wrap
         text: qsTr("agent 运行以后显示在这里。")
     }
+    ScrollMark { area: scroll }
     SideNote { id: aside }
     PopupMenu {
         id: menu

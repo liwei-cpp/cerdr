@@ -11,7 +11,6 @@ Panel {
     readonly property bool narrow: width > 0 && width < 64
     readonly property bool listing: input.agents !== false && (!narrow || options.resting.length > 0)  // 只有编号时不重复列出
     readonly property bool rightward: Cerdr.layout.foldSide === "right"  // 列表在窗口的右边
-    property Item pointed: null  // 鼠标所在的按钮，在最上面的一行
     onNarrowChanged: aside.close()
 
     // 每一项的位置和各组的标题。order 中同一项目的已经排在一起
@@ -48,8 +47,10 @@ Panel {
     readonly property real side: rowLook.padding ?? 12  // 左右的空白
     readonly property real lineX: (groupLook.padding ?? 12) + 10
     readonly property bool lined: lineLook.border !== undefined && width - lineX - side > 96  // 样式写了才画连接线，太窄时把地方让给名字
-    readonly property real indent: lined ? lineX + 18 : side + 8  // 名字从哪里开始
-    readonly property int rowSize: narrow ? 30 : 34 + more  // 每一项没有说明时的高度
+    readonly property bool branched: options.branchIcon && width - lineX - side > 96  // 名字前面有分支的图标
+    readonly property real iconX: lined ? lineX + 17 : lineX + 14
+    readonly property real indent: branched ? iconX + 20 : lined ? lineX + 18 : side + 8  // 名字从哪里开始
+    readonly property int rowSize: narrow ? 30 : 34 + more  // 每一项的高度，不包括下面的 agent
     readonly property int middle: Math.round((17 + more / 2) * unit)  // 名字的中间
     // 有需要处理的，而且现在看不到
     readonly property bool elsewhere: Cerdr.workspaces.waiting.some(
@@ -77,14 +78,14 @@ Panel {
         for (let i = 0; i < rows.count; ++i)
             if (rows.itemAt(i).workspace === w) rows.itemAt(i).rename()
     }
-    // 名字下面的一行：在项目中的位置，layout 需要时还有分支
+    // 写在名字右边：在项目中的位置，layout 需要时还有分支。没有起名的已经用分支作为名字，不重复写
     function detail(w) {
         const inside = w.folder.startsWith(w.project + "/")
         const place = inside ? w.folder.slice(w.project.length + 1) : w.folder === w.project ? "" : w.folder.split("/").pop()
-        return [options.detail && place !== w.branch ? place : "", options.branch ? w.branch : ""].filter(s => s).join("  ·  ")
+        return [options.detail && place !== w.branch ? place : "", options.branch && w.name !== "" && w.name !== w.branch ? w.branch : ""].filter(s => s).join("  ·  ")
     }
 
-    // 最上面的一行：左边是 cerdr 的图标和名字，打开设置；最右边收起这一列。收起后从上到下排列，展开的按钮在最上面
+    // 最上面的一行：左边是 cerdr 的图标和名字，打开设置；右边新建工作区、收起这一列。收起后从上到下排列，展开的按钮在最上面
     Part {
         id: header
         name: "header"
@@ -96,8 +97,7 @@ Panel {
             id: button
             property var says
             around: header.look
-            onMouseOverChanged: root.over(button, mouseOver)
-            Component.onDestruction: root.over(button, false)
+            onMouseOverChanged: aside.point(button, mouseOver)
         }
         HeaderButton {
             id: fold
@@ -108,16 +108,19 @@ Panel {
             rotation: root.rightward ? 180 : 0
             icon: "fold.svg"
             says: ({ title: Cerdr.layout.folded ? qsTr("展开") : qsTr("收起"), detail: Cerdr.shortcuts["layout.fold"] || "" })
-            onClicked: Cerdr.call("layout.fold")
+            onClicked: {
+                aside.close()  // 按钮要移到别处
+                Cerdr.call("layout.fold")
+            }
         }
         Part {
             id: app
-            readonly property real end: fold.visible ? fold.x : root.width  // 右边到哪里为止
-            readonly property bool named: !root.narrow && x + brand.x + brand.implicitWidth + 11 <= end  // 放不下时只有图标
+            readonly property bool named: !root.narrow && x + brand.x + brand.implicitWidth + 11 <= create.x  // 放不下时只有图标
             readonly property var says: ({ title: qsTr("设置"), detail: Cerdr.shortcuts["settings.show"] || "" })
             objectName: "cerdr"
             name: "iconButton"
             hovered: appMouse.hovered
+            visible: root.narrow || create.x >= 9 + 30  // “设置”在 ⋯ 菜单里也有，太窄时让给别的
             x: 9
             y: root.narrow && fold.visible ? fold.y + 32 : fold.y
             width: !named ? fold.width : brand.x + brand.implicitWidth + 7
@@ -126,7 +129,7 @@ Panel {
             fill: hovered ? Cerdr.theme.raised : "transparent"
             HoverHandler {
                 id: appMouse
-                onHoveredChanged: root.over(app, hovered)
+                onHoveredChanged: aside.point(app, hovered)
             }
             TapHandler { onTapped: Cerdr.call("settings.show") }
             Icon {
@@ -150,33 +153,11 @@ Panel {
         HeaderButton {
             id: create
             objectName: "create"
-            visible: root.narrow
-            x: 9
-            y: app.y + 32
+            x: root.narrow ? 9 : (fold.visible ? fold.x - 2 : root.width - 9) - width
+            y: root.narrow ? app.y + 32 : fold.y
             icon: "new.svg"
             says: ({ title: qsTr("新建"), detail: Cerdr.shortcuts["workspace.new"] || "" })
             onClicked: Cerdr.call("workspace.new")
-        }
-        // 鼠标所在的按钮做什么。收起后写在旁边
-        Row {
-            readonly property real room: app.end - app.x - app.width - 16
-            anchors { right: fold.visible ? fold.left : parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-            visible: !root.narrow && root.pointed !== null && what.implicitWidth <= room
-            spacing: 8
-            PartText {
-                id: what
-                look: header.look
-                detail: true
-                ink: Cerdr.theme.text
-                objectName: "headerHint"
-                text: root.pointed?.says.title ?? ""
-            }
-            PartText {
-                look: header.look
-                detail: true
-                visible: text !== "" && what.implicitWidth + 8 + implicitWidth <= parent.room  // 放不下时不写
-                text: root.pointed?.says.detail ?? ""
-            }
         }
         Rectangle {
             visible: root.narrow
@@ -185,14 +166,10 @@ Panel {
             color: Cerdr.theme.border
         }
     }
-    function over(button, on) {
-        if (on) pointed = button
-        else if (pointed === button) pointed = null
-        aside.point(button, on && narrow)
-    }
 
     Flickable {
-        anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: root.narrow ? parent.bottom : footer.top }
+        id: scroll
+        anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: footer.visible ? footer.top : parent.bottom; bottomMargin: footer.visible ? 1 : 0 }
         contentHeight: root.places.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -266,7 +243,7 @@ Panel {
                 onExplainedChanged: aside.point(row, explained)
                 objectName: "row-" + workspace.id
                 width: root.width
-                height: Math.round((root.rowSize + (about ? 18 : 0)) * root.unit) + inside.height
+                height: Math.round(root.rowSize * root.unit) + inside.height
                 y: root.places.y[workspace.id] || 0
                 hovered: mouse.hovered
                 selected: current
@@ -314,7 +291,7 @@ Panel {
                     look: row.look
                     objectName: "name-" + row.workspace.id
                     visible: !edit.visible && !root.narrow
-                    anchors { left: parent.left; leftMargin: root.indent; right: close.left; rightMargin: 8 }
+                    anchors { left: parent.left; leftMargin: root.indent; right: place.left; rightMargin: place.width > 0 ? 8 : 0 }
                     y: (6 + root.more / 2) * root.unit
                     height: 22 * root.unit
                     verticalAlignment: Text.AlignVCenter
@@ -358,14 +335,29 @@ Panel {
                     }
                 }
                 PartText {
+                    id: place
+                    // 右边给圆点和 ✕ 留出位置。先给名字留一些，剩下的太窄时不写
+                    readonly property real end: parent.width - root.side - 17
+                    readonly property real free: end - root.indent - 8 - Math.min(title.implicitWidth, (end - root.indent) * 0.6)
                     look: row.look
                     objectName: "place-" + row.workspace.id
                     detail: true
-                    visible: text !== ""
-                    anchors { left: title.left; right: parent.right; rightMargin: root.side; top: title.bottom }
-                    height: 18 * root.unit
+                    visible: !edit.visible && !root.narrow && width > 0
+                    x: end - width
+                    anchors.baseline: title.baseline
+                    width: implicitWidth <= free ? implicitWidth : free >= 40 ? free : 0
                     text: row.about
                     elide: Text.ElideRight
+                }
+                Icon {
+                    objectName: "branch-" + row.workspace.id
+                    visible: root.branched && row.workspace.branch !== ""
+                    x: root.iconX
+                    y: Math.round(title.y + (title.height - height) / 2)
+                    width: 14
+                    height: 14
+                    source: "branch.svg"
+                    color: row.look.detail ?? Cerdr.theme.textDim
                 }
                 Column {
                     id: inside
@@ -394,51 +386,46 @@ Panel {
         }
     }
 
-    Column {
+    // 有 agent 列表时，等你处理的已经在那里的最上面
+    Part {
         id: footer
-        visible: !root.narrow
+        name: "action"
+        objectName: "nextWaiting"
+        visible: !root.narrow && root.input.agents !== false
+        hovered: area.hovered && root.elsewhere
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        Rectangle { width: parent.width; height: 1; color: Cerdr.theme.border }
-        Repeater {
-            model: [
-                { text: qsTr("跳到等待处理的"), keys: Cerdr.shortcuts["workspace.waiting"] || "", on: root.elsewhere,
-                  run: () => Cerdr.workspaces.selectWaiting() },
-                { text: qsTr("新建"), keys: Cerdr.shortcuts["workspace.new"] || "", on: true, run: () => Cerdr.call("workspace.new") }
-            ]
-            Part {
-                id: button
-                required property var modelData
-                name: "action"
-                hovered: area.hovered && modelData.on
-                width: root.width
-                height: Math.max(24, look.height ?? 32) * root.unit
-                fill: hovered ? Cerdr.theme.hover : "transparent"
-                opacity: modelData.on ? 1 : 0.4
-                HoverHandler { id: area }
-                TapHandler { onTapped: if (button.modelData.on) button.modelData.run() }
-                PartText {
-                    id: what
-                    objectName: "actionName"
-                    look: button.look
-                    ink: Cerdr.theme.text
-                    anchors { left: parent.left; leftMargin: button.look.padding ?? 12; verticalCenter: parent.verticalCenter }
-                    width: Math.min(implicitWidth, parent.width - 2 * anchors.leftMargin)
-                    text: button.modelData.text
-                    elide: Text.ElideRight
-                }
-                PartText {
-                    objectName: "actionKeys"
-                    look: button.look
-                    detail: true
-                    visible: what.implicitWidth + implicitWidth + 8 <= parent.width - 2 * what.anchors.leftMargin  // 放不下时不写
-                    anchors { right: parent.right; rightMargin: button.look.padding ?? 12; verticalCenter: parent.verticalCenter }
-                    text: button.modelData.keys
-                }
-            }
+        height: Math.max(24, look.height ?? 32) * root.unit
+        fill: hovered ? Cerdr.theme.hover : "transparent"
+        Rectangle { y: -1; width: parent.width; height: 1; color: Cerdr.theme.border }
+        HoverHandler { id: area }
+        TapHandler { onTapped: if (root.elsewhere) Cerdr.workspaces.selectWaiting() }
+        PartText {
+            id: what
+            objectName: "actionName"
+            look: footer.look
+            ink: Cerdr.theme.text
+            opacity: root.elsewhere ? 1 : 0.4
+            anchors { left: parent.left; leftMargin: footer.look.padding ?? 12; verticalCenter: parent.verticalCenter }
+            width: Math.min(implicitWidth, parent.width - 2 * anchors.leftMargin)
+            text: qsTr("跳到等待处理的")
+            elide: Text.ElideRight
+        }
+        PartText {
+            objectName: "actionKeys"
+            look: footer.look
+            detail: true
+            opacity: what.opacity
+            visible: what.implicitWidth + implicitWidth + 8 <= parent.width - 2 * what.anchors.leftMargin  // 放不下时不写
+            anchors { right: parent.right; rightMargin: footer.look.padding ?? 12; verticalCenter: parent.verticalCenter }
+            text: Cerdr.shortcuts["workspace.waiting"] || ""
         }
     }
 
-    SideNote { id: aside }
+    ScrollMark { area: scroll }
+    SideNote {
+        id: aside
+        below: !root.narrow  // 展开时只用于最上面一行的按钮
+    }
     PopupMenu {
         id: menu
         objectName: "workspaceMenu"
