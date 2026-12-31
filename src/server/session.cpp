@@ -10,6 +10,7 @@
 #include <fstream>
 
 #include "common/process.h"
+#include "common/say.h"
 
 namespace cerdr {
 namespace {
@@ -105,7 +106,7 @@ Terminal::Events Session::terminalEvents() {
     };
     e.notify = [this](std::string_view title, std::string_view body) {
         std::string t = cleanText(title);
-        if (!title.empty() && !body.empty()) t += "：";
+        if (!title.empty() && !body.empty()) t += sayText("：");
         noticed(t + cleanText(body));
     };
     e.promptStart = [this] {
@@ -137,7 +138,7 @@ Json Session::describe() const {
     // 各台机器的时钟可能不同，因此给出经过的毫秒数而不是时刻
     const auto st = status_.summary();
     if (interrupted_ && (!st || st->report.state == ProgramState::Idle))
-        d["status"] = {{"state", "interrupted"}, {"kind", ""}, {"message", "上次停止时没有做完"}, {"title", ""},
+        d["status"] = {{"state", "interrupted"}, {"kind", ""}, {"message", say("上次停止时没有做完")}, {"title", ""},
                        {"app", ""}, {"progress", -1}, {"age", now() - createdAt_}};
     else if (st)
         d["status"] = {{"state", stateName(st->report.state)}, {"kind", st->report.kind},
@@ -274,7 +275,7 @@ void Session::tick() {
         if (now() - createdAt_ < kStartLimitMs) return;
         ::kill(pty_.pid, SIGKILL);
         startPoll_.reset();
-        resolveStart("启动超时，目录可能没有响应：" + folder_);  // 之后对象已经删除
+        resolveStart(say("启动超时，目录可能没有响应：{}", folder_));  // 之后对象已经删除
         return;
     }
     if (closingAt_ && now() - closingAt_ > kCloseLimitMs) signal(SIGKILL);
@@ -331,7 +332,7 @@ std::optional<bool> Session::processExited(int code) {
     program_.reset();
     status_.programEnded(now());
     speaksStatus_ = false;
-    noticed("程序已结束，代码 " + std::to_string(code));
+    noticed(say("程序已结束，代码 {}", code));
     return true;
 }
 

@@ -41,6 +41,7 @@ private:
     void reloadAfter(std::uint64_t ms);
     void failed(const Request& r);
     void useLayout(const Request& r);
+    bool useLanguage(const std::string& language);
     void setSetting(const Request& r);
     void writeSetting(const Request& r, const std::string& name, const Json& value);
     void saveLayout(const Request& r);

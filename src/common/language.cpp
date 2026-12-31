@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
 
@@ -40,6 +41,14 @@ std::vector<std::string> translationsFor(const std::string& language) {
     // 现在的 mod 大多用中文写，有英文译文时也不能让中文用户看到英文
     if (language == "zh" || language == "en") return {language};
     return {"en", language};
+}
+
+std::string inLanguage(const std::string& folder, const std::string& name, const std::string& language) {
+    std::string found = folder + "/" + name;
+    std::error_code ec;
+    for (const std::string& one : translationsFor(language))
+        if (const std::string file = folder + "/" + one + "/" + name; std::filesystem::exists(file, ec)) found = file;
+    return found;
 }
 
 }  // namespace cerdr

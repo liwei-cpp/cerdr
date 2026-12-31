@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$CERDR_CLI\" ] && exec \"$CERDR_CLI\" hook; exit 0",
+            "timeout": 604800,
+            "statusMessage": "Waiting for you to confirm in the cerdr panel"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -8,8 +8,6 @@
 
 namespace cerdr {
 
-constexpr const char* kAgentUsage = "cerdr agent <名字> <任务> [--worktree <新分支>] [--folder <目录>]";
-
 // 返回退出代码：已经启动为 0，没有启动成功为 1，用法不对为 2
 int agentCommand(const std::vector<std::string>& args, const SendRequest& request);
 

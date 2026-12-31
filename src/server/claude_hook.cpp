@@ -5,7 +5,9 @@
 #include <memory>
 #include <sstream>
 
+#include "common/language.h"
 #include "common/paths.h"
+#include "common/say.h"
 #include "server/text_file.h"
 
 namespace fs = std::filesystem;
@@ -19,8 +21,15 @@ constexpr const char* kFunction = "edit.confirm";
 constexpr const char* kPlugins = "CLAUDE_CODE_PLUGIN_DIRS";  // Claude Code 2.1.280 起支持，更早的版本会忽略
 
 // 在 bundledDir 中
-constexpr const char* kConfirm = "/claude-code";          // 修改文件之前确认
-constexpr const char* kSession = "/claude-code-session";  // 报告会话编号，重启后用来恢复
+constexpr const char* kConfirm = "claude-code";          // 修改文件之前确认
+constexpr const char* kSession = "claude-code-session";  // 报告会话编号，重启后用来恢复
+
+// cerdr 自己的插件，也可能是另一个 cerdr 的，或者另一种语言的
+bool isOurs(const fs::path& dir) {
+    if (dir.filename() != kConfirm && dir.filename() != kSession) return false;
+    const fs::path in = dir.parent_path();
+    return in.string().ends_with("/share/cerdr") || in.parent_path().string().ends_with("/share/cerdr");
+}
 
 // 最初的版本把 hook 写在用户的设置里，现在不需要了。返回去掉它以后的内容，没有时为空，其余内容和顺序不变
 std::string withoutOld(const std::string& text) {
@@ -69,7 +78,7 @@ ClaudeHook::ClaudeHook(uv_loop_t* loop, Hub& hub, Catalog& catalog, std::string 
         });
     });
     hub.onLocalRequest("confirm.set", [this](const Request& r) {
-        if (!r.params.contains("on") || !r.params["on"].is_boolean()) throw RequestError("bad_request", "缺少 on");
+        if (!r.params.contains("on") || !r.params["on"].is_boolean()) throw RequestError("bad_request", say("缺少 on"));
         remember(flag(r.params, "on") ? "on" : "off");
         announce();
         r.ok(describe());
@@ -97,11 +106,11 @@ std::vector<std::pair<std::string, std::string>> ClaudeHook::environment() const
     std::istringstream all(own ? own : "");
     std::string dirs;
     for (std::string dir; std::getline(all, dir, ':');)
-        if (!dir.empty() && !dir.ends_with(std::string("/share/cerdr") + kConfirm) && !dir.ends_with(std::string("/share/cerdr") + kSession))
-            dirs += dir + ':';
-    dirs += bundledDir() + kSession;
+        if (!dir.empty() && !isOurs(dir)) dirs += dir + ':';
+    const auto plugin = [](const char* name) { return inLanguage(bundledDir(), name, currentLanguage()); };
+    dirs += plugin(kSession);
     // 还没有回答时也加上，这样用户同意以后，已经打开的终端里同样有效
-    if (answer_ != "off") dirs += ":" + bundledDir() + kConfirm;
+    if (answer_ != "off") dirs += ":" + plugin(kConfirm);
     return {{kPlugins, dirs}};
 }
 

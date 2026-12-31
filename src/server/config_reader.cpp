@@ -8,6 +8,7 @@
 #include <sstream>
 
 #include "common/language.h"
+#include "common/say.h"
 
 namespace fs = std::filesystem;
 
@@ -18,7 +19,7 @@ constexpr std::size_t kMaxFiles = 2000;  // 一个目录中最多查看的文件
 
 Json readJson(const fs::path& file) {
     std::ifstream in(file);
-    if (!in) throw FormatError("无法读取");
+    if (!in) throw FormatError(say("无法读取"));
     std::stringstream s;
     s << in.rdbuf();
     try {
@@ -26,7 +27,7 @@ Json readJson(const fs::path& file) {
         return Json::parse(s.str(), nullptr, true, true);
     } catch (const Json::parse_error& e) {
         const std::string before = s.str().substr(0, e.byte);
-        throw FormatError("第 " + std::to_string(1 + std::ranges::count(before, '\n')) + " 行附近有语法错误");
+        throw FormatError(say("第 {} 行附近有语法错误", 1 + std::ranges::count(before, '\n')));
     }
 }
 
@@ -44,7 +45,7 @@ void translate(Json& j, const Json& texts) {
 
 std::string required(const Json& j, const char* key) {
     const std::string v = text(j, key);
-    if (v.empty()) throw FormatError(std::string("缺少 ") + key);
+    if (v.empty()) throw FormatError(say("缺少 {}", key));
     return v;
 }
 
@@ -57,10 +58,10 @@ Json ConfigReader::texts(const fs::path& dir, const std::string& language) {
         if (!fs::exists(file, ec)) continue;
         try {
             const Json found = readJson(file);
-            if (!found.is_object()) throw FormatError("应为一个对象，左边是原文，右边是译文");
+            if (!found.is_object()) throw FormatError(say("应为一个对象，左边是原文，右边是译文"));
             for (const auto& [from, to] : found.items()) {
                 if (to.is_string()) all[from] = to;
-                else problem(file, std::format("“{}”的译文应为文字", from));
+                else problem(file, say("“{}”的译文应为文字", from));
             }
         } catch (const std::exception& e) {
             problem(file, e.what());
@@ -80,7 +81,7 @@ std::vector<fs::path> ConfigReader::list(const fs::path& dir) {
 }
 
 Json ConfigReader::known(ConfigFile kind, const fs::path& file, const Json& given, const std::string& where) {
-    if (!given.is_object()) throw FormatError("应为一个对象");
+    if (!given.is_object()) throw FormatError(say("应为一个对象"));
     std::vector<std::string> problems;
     Json j = knownFields(kind, given, problems);
     for (const std::string& p : problems) problem(file, where + p);
@@ -88,7 +89,7 @@ Json ConfigReader::known(ConfigFile kind, const fs::path& file, const Json& give
 }
 
 void ConfigReader::problem(const fs::path& file, const std::string& what) {
-    out_.problems.push_back(file.string() + "：" + what);
+    out_.problems.push_back(say("{}：{}", file.string(), what));
 }
 
 void ConfigReader::watch(const fs::path& dir) {

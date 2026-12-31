@@ -3,6 +3,7 @@
 #include <signal.h>
 
 #include "common/address.h"
+#include "common/say.h"
 
 namespace cerdr {
 namespace {
@@ -101,7 +102,7 @@ void Machines::connect(Machine& m) {
         uv_close(reinterpret_cast<uv_handle_t*>(process),
                  [](uv_handle_t* h) { delete reinterpret_cast<uv_process_t*>(h); });
         link->close();
-        throw RequestError("machine_offline", "无法连接 " + m.spec.name + "：" + uv_strerror(r));
+        throw RequestError("machine_offline", say("无法连接 {}：{}", m.spec.name, uv_strerror(r)));
     }
     m.process = process;
     m.link = link;
@@ -120,7 +121,7 @@ void Machines::tell(const std::string& method, Json params) {
 void Machines::forwardRequest(const Request& r, const std::string& machine, const std::string& method) {
     const auto found = machines_.find(machine);
     if (found == machines_.end())
-        throw RequestError("unknown_machine", "没有名为 " + machine + " 的机器");
+        throw RequestError("unknown_machine", say("没有名为 {} 的机器", machine));
     Machine& m = *found->second;
     if (!m.link) connect(m);
 
@@ -203,7 +204,7 @@ void Machines::lost(Machine& m) {
     m.link = nullptr;
     const auto pending = std::exchange(m.pending, {});
     for (const auto& [id, p] : pending)
-        p.request.fail("machine_offline", "与 " + m.spec.name + " 的连接已断开");
+        p.request.fail("machine_offline", say("与 {} 的连接已断开", m.spec.name));
     m.viewers.clear();
     hub_.broadcast({{"t", "machine.offline"}, {"machine", m.spec.name}});
 }

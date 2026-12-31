@@ -31,6 +31,26 @@ def in_code(path):
             problems.append(f"{path}：不能检查，应直接写文字：{m[0]}")
 
 
+def without_comments(text):
+    return re.sub(r'("(?:[^"\\\n]|\\.)*")|//.*', lambda m: m[1] or "", text)
+
+
+def in_program(path):
+    """后台程序和命令行中的文字，写在 say、sayText 和 later 里。别处的中文没有译文，说明漏掉了"""
+    text = without_comments(read(path))
+    literal = r'"(?:[^"\\\n]|\\.)*"'
+    for m in re.finditer(rf"\b(?:say|sayText|later)\(\s*((?:{literal}\s*)+)", text):
+        yield "".join(json.loads(s) for s in re.findall(literal, m[1]))
+    rest = re.sub(rf"\b(?:say|sayText|later)\(\s*(?:{literal}\s*)+", "", text)
+    rest = re.sub(rf"\btext\(own_, {literal}, {literal}\)", "", rest)  # 与窗口共用的译文
+    for m in re.finditer(r'"description": ("(?:[^"\\\n]|\\.)*")', rest):  # 部件能写的内容
+        yield json.loads(m[1])
+    rest = re.sub(r'"description": "(?:[^"\\\n]|\\.)*"', "", rest)
+    for m in re.finditer(literal, rest):
+        if HAN.search(m[0]):
+            problems.append(f"{path}：没有放进 say：{m[0]}")
+
+
 def in_json(value):
     """名称和说明"""
     if isinstance(value, list):
@@ -69,7 +89,12 @@ def check(where, wanted):
     for text, english in have.items():
         if text not in wanted:
             problems.append(f"{where}/en.json 多余：{json.dumps(text, ensure_ascii=False)}")
-        if sorted(re.findall(r"%\d", text)) != sorted(re.findall(r"%\d", english)):
+        if where == "i18n/programs":  # 次序不同时，译文写作 {0}、{1}
+            places = re.findall(r"\{(\d?)\}", english)
+            same = len(places) == text.count("{}") and (not any(places) or sorted(places) == [str(i) for i in range(len(places))])
+        else:
+            same = sorted(re.findall(r"%\d", text)) == sorted(re.findall(r"%\d", english))
+        if not same:
             problems.append(f"{where}/en.json 填入的内容不一致：{text} → {english}")
         if re.search("[‘’“”]", english):  # 在中文字体里有两格宽，会变成 cerdr’ s
             problems.append(f"{where}/en.json 应使用直引号：{english}")
@@ -86,6 +111,17 @@ count = check("i18n", [t for f in files("src/window", "web") for t in in_code(f)
 for mod in sorted(os.listdir(f"{ROOT}/mods")):
     count += check(f"mods/{mod}/i18n", [t for f in files(f"mods/{mod}") for t in in_code(f)]
                    + [t for f in files(f"mods/{mod}", ends=".json") for t in in_json(data(f))])
+for folder in ("claude-code", "claude-code-session"):  # 整个插件有英文的一份，只有文字不同
+    for part in (".claude-plugin/plugin.json", "hooks/hooks.json"):
+        one, other = read(f"{ROOT}/integrations/{folder}/{part}"), read(f"{ROOT}/integrations/en/{folder}/{part}")
+        strip = lambda text: re.sub(r'"(description|statusMessage)": "[^"]*"', r'"\1"', text)
+        if strip(one) != strip(other) or HAN.search(other):
+            problems.append(f"integrations/en/{folder}/{part} 应与原文只有文字不同")
+for name in ("skill.md", "style.md"):
+    if HAN.search(read(f"{ROOT}/guides/en/{name}")):
+        problems.append(f"guides/en/{name} 中有中文")
+seen = {}
+count += check("i18n/programs", [t for f in files("src/server", "src/cli", "src/common") for t in in_program(f) if HAN.search(t)])
 seen = {}  # 示例由用户自己安装，不与自带的比较
 for mod in sorted(os.listdir(f"{ROOT}/examples/mods")):
     if os.path.exists(f"{ROOT}/examples/mods/{mod}/i18n"):

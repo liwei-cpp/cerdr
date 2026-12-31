@@ -9,6 +9,7 @@
 #include <set>
 #include <utility>
 
+#include "common/say.h"
 #include "server/background.h"
 #include "server/resume.h"
 #include "server/text_file.h"
@@ -51,8 +52,9 @@ Json startOf(const Json& t, const Places& found, std::set<std::string>& resumed)
     if (!exists(folder)) {
         // 不能在别的目录里继续，agent 会改错文件
         p["cwd"] = "~";
-        p["intro"] = "原来的目录打不开：" + folder + "\r\n" +
-                     (how.is_null() ? "" : "没有恢复其中的会话。目录恢复以后，在其中运行：" + commandLine(how["argv"]) + "\r\n") + "\r\n";
+        std::string intro = say("原来的目录打不开：{}", folder) + "\r\n";
+        if (!how.is_null()) intro += say("没有恢复其中的会话。目录恢复以后，在其中运行：{}", commandLine(how["argv"])) + "\r\n";
+        p["intro"] = intro + "\r\n";
         return p;
     }
     if (how.is_null()) return p;
@@ -88,7 +90,7 @@ std::optional<Json> Restore::read() {
         return state;
     std::error_code ec;
     fs::rename(file_, file_ + ".bad", ec);
-    std::fprintf(stderr, "没有恢复工作区，原来的内容在 %s.bad\n", file_.c_str());
+    std::fprintf(stderr, "%s\n", say("没有恢复工作区，原来的内容在 {}.bad", file_).c_str());
     return {};
 }
 

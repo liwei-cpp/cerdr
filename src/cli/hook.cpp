@@ -13,6 +13,7 @@
 
 #include "common/git_place.h"
 #include "common/process.h"
+#include "common/say.h"
 
 namespace fs = std::filesystem;
 
@@ -75,11 +76,11 @@ std::optional<Change> changeOf(const Json& hook) {
 // 交给 Claude 的意见
 std::string asText(const Json& output) {
     std::string list;
-    if (const std::string summary = output.value("summary", ""); !summary.empty()) list += "\n- 总体：" + summary;
+    if (const std::string summary = output.value("summary", ""); !summary.empty()) list += "\n" + say("- 总体：{}", summary);
     for (const Json& c : output.value("comments", Json::array())) {
-        list += "\n- " + std::string(c.value("side", "new") == "old" ? "原来的" : "修改后的") + "第 " + std::to_string(c.value("line", 0)) + " 行";
-        if (const std::string code = c.value("code", ""); !code.empty()) list += " `" + code + "`";
-        list += "：" + c.value("text", "");
+        const std::string line = c.value("code", ""), code = line.empty() ? "" : " `" + line + "`", opinion = c.value("text", "");
+        const int at = c.value("line", 0);
+        list += "\n" + (c.value("side", "new") == "old" ? say("- 原来的第 {} 行{}：{}", at, code, opinion) : say("- 修改后的第 {} 行{}：{}", at, code, opinion));
     }
     return list;
 }
@@ -89,13 +90,13 @@ Json answerOf(const Json& output) {
     const auto decide = [](const char* decision, const std::string& reason) {
         return Json{{"hookSpecificOutput", {{"hookEventName", "PreToolUse"}, {"permissionDecision", decision}, {"permissionDecisionReason", reason}}}};
     };
-    if (output.value("accept", false)) return decide("allow", "用户在 cerdr 中同意");
+    if (output.value("accept", false)) return decide("allow", say("用户在 cerdr 中同意"));
     const std::string opinions = asText(output);
-    if (!opinions.empty()) return decide("deny", "用户看过这次修改后没有同意，并写了意见，请按意见修改后再次提交：" + opinions);
+    if (!opinions.empty()) return decide("deny", say("用户看过这次修改后没有同意，并写了意见，请按意见修改后再次提交：{}", opinions));
     // 没有写意见时与在终端里选择“No”相同：停下来，等用户说明
-    Json stop = decide("deny", "用户没有同意这次修改");
+    Json stop = decide("deny", say("用户没有同意这次修改"));
     stop["continue"] = false;
-    stop["stopReason"] = "你没有同意这次修改";
+    stop["stopReason"] = say("你没有同意这次修改");
     return stop;
 }
 

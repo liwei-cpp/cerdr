@@ -12,6 +12,7 @@
 #include <string_view>
 
 #include "common/git_place.h"
+#include "common/say.h"
 #include "server/background.h"
 #include "server/child.h"
 #include "server/uv_handle.h"
@@ -143,21 +144,21 @@ void Languages::stop() {
 
 Languages::Server& Languages::find(const Request& r) {
     const auto it = servers_.find(text(r.params, "server"));
-    if (it == servers_.end()) throw RequestError("unknown", "这个语言服务器已经结束");
+    if (it == servers_.end()) throw RequestError("unknown", say("这个语言服务器已经结束"));
     return *it->second;
 }
 
 void Languages::start(const Request& r) {
     const std::string file = expandHome(text(r.params, "file"));
     const std::vector<std::string> argv = texts(r.params, "argv");
-    if (!file.starts_with('/') || argv.empty()) throw RequestError("bad_request", "缺少 file 或 argv");
+    if (!file.starts_with('/') || argv.empty()) throw RequestError("bad_request", say("缺少 file 或 argv"));
     const auto place = std::make_shared<Place>();
     inBackground(
         loop_, [=, needs = texts(r.params, "needs")] { *place = placeOf(file, needs, argv[0]); },
         [=, this] {
             if (!r.client()) return;  // 期间窗口关闭了
-            if (place->error == "not_installed") return r.fail(place->error, std::format("没有安装 {}", argv[0]));
-            if (place->error == "not_built") return r.fail(place->error, "这个项目还没有编译过");
+            if (place->error == "not_installed") return r.fail(place->error, say("没有安装 {}", argv[0]));
+            if (place->error == "not_built") return r.fail(place->error, say("这个项目还没有编译过"));
             Key key{r.clientSerial(), text(r.params, "owner"), place->folder, argv};
             for (std::string& a : std::get<3>(key))
                 if (const auto at = a.find("{needs}"); at != std::string::npos) a.replace(at, 7, place->needed);
@@ -202,7 +203,7 @@ void Languages::run(const Request& r, Key key, const std::string& root) {
     };
     if (const int e = uv_spawn(loop_, s->process.get(), &child.options); e != 0) {
         delete s;
-        throw RequestError("failed", std::format("无法运行 {}：{}", program, uv_strerror(e)));
+        throw RequestError("failed", say("无法运行 {}：{}", program, uv_strerror(e)));
     }
     servers_[s->id] = s;
     s->listen();
@@ -250,7 +251,7 @@ void Languages::Server::received(std::string_view more) {
     while (problem.empty()) {
         const std::size_t head = buffer.find("\r\n\r\n", at);
         if (head == std::string::npos) {
-            if (buffer.size() - at > 4096) problem = "它输出的不是语言服务器的消息";
+            if (buffer.size() - at > 4096) problem = say("它输出的不是语言服务器的消息");
             break;
         }
         std::size_t length = 0;
@@ -266,8 +267,8 @@ void Languages::Server::received(std::string_view more) {
             }
             line = end + 2;
         }
-        if (length == 0) problem = "它输出的不是语言服务器的消息";
-        if (length > kMaxMessage) problem = "它的一条消息太长";
+        if (length == 0) problem = say("它输出的不是语言服务器的消息");
+        if (length > kMaxMessage) problem = say("它的一条消息太长");
         if (!problem.empty() || buffer.size() - head - 4 < length) break;
         messages.push_back(buffer.substr(head + 4, length));
         waiting += length;
@@ -343,7 +344,7 @@ void Languages::deliver(Server& s) {
 
 void Languages::end(Server& s) {
     servers_.erase(s.id);
-    if (const auto reader = std::exchange(s.reader, {})) reader->fail("unknown", "这个语言服务器已经结束");
+    if (const auto reader = std::exchange(s.reader, {})) reader->fail("unknown", say("这个语言服务器已经结束"));
     if (s.exited) return delete &s;
     s.ending = true;
     uv_read_stop(s.output());

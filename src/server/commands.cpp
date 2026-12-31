@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "common/say.h"
 #include "server/child.h"
 #include "server/uv_handle.h"
 
@@ -49,7 +50,7 @@ void Commands::run(const Request& r) {
     if (const auto it = r.params.find("argv"); it != r.params.end() && it->is_array())
         for (const Json& a : *it)
             if (a.is_string()) argv.push_back(a.get<std::string>());
-    if (argv.empty()) throw RequestError("bad_request", "缺少 argv");
+    if (argv.empty()) throw RequestError("bad_request", say("缺少 argv"));
     Child child(argv, text(r.params, "cwd", "~"));
 
     auto* c = new Running{this, r, {}, {}, {}, {}, {}, {}, 0, 0, false, false, false, {}};
@@ -78,7 +79,7 @@ void Commands::run(const Request& r) {
     };
     if (const int e = uv_spawn(loop_, c->process.get(), &child.options); e != 0) {
         delete c;
-        throw RequestError("failed", std::string("无法运行命令：") + uv_strerror(e));
+        throw RequestError("failed", say("无法运行命令：{}", uv_strerror(e)));
     }
     running_.insert(c);
     for (auto* pipe : {c->out.get(), c->err.get()}) {
@@ -116,7 +117,7 @@ void Commands::run(const Request& r) {
 void Commands::finish(Running* c) {
     running_.erase(c);
     if (c->timedOut)
-        c->request.fail("timeout", "命令没有在规定的时间内完成");
+        c->request.fail("timeout", say("命令没有在规定的时间内完成"));
     else
         c->request.ok({{"code", c->code}, {"out", c->outText}, {"err", c->errText}, {"truncated", c->truncated}});
     delete c;

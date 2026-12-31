@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "common/say.h"
 #include "server/pty.h"
 
 namespace cerdr {
@@ -131,9 +132,7 @@ void Sounds::start() {
     }
     player_ = 0;
     process_.reset();
-    catalog_.warn("sounds", "不能播放声音 " + std::exchange(file_, {}) +
-                                "：文件不能用，或者没有安装 pw-play、paplay、ffplay、mpg123、mpv 中的任何一个。"
-                                "不需要声音时，在 settings.json 中写 \"sounds\": false");
+    catalog_.warn("sounds", say("不能播放声音 {}：文件不能用，或者没有安装 pw-play、paplay、ffplay、mpg123、mpv 中的任何一个。不需要声音时，在 settings.json 中写 \"sounds\": false", std::exchange(file_, {})));
 }
 
 void Sounds::stopped(bool ok) {

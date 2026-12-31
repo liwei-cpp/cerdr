@@ -12,6 +12,6 @@ namespace cerdr {
 int jobMain(const std::string& given);
 
 // 在后台程序中：开始一件工作，完成后应答 r，然后调用 done
-void startJob(Hub& hub, const Request& r, const Json& job, int limitMs, Turns::Done done = [] {});
+void startJob(Hub& hub, const Request& r, Json job, int limitMs, Turns::Done done = [] {});
 
 }  // namespace cerdr

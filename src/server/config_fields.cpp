@@ -5,6 +5,7 @@
 #include <numeric>
 #include <optional>
 
+#include "common/say.h"
 #include "server/themes.h"
 
 namespace cerdr {
@@ -143,13 +144,13 @@ struct Renamed {
     const char *table, *old, *now;
 };
 constexpr Renamed kRenamed[] = {
-    {"mod", "placement", "已经改名为 area"},
-    {"mod", "background", "已经去掉"},
-    {"mod", "bar", "已经去掉，有几个面板时都显示标题栏"},
-    {"place", "area", "已经去掉，位置用 row 和 column 表示"},
-    {"layout", "placements", "已经去掉，写在 workspace 中"},
-    {"settings", "fontFamily", "已经改为 theme 中的 terminalFont"},
-    {"settings", "fontSize", "已经改为 theme 中的 terminalFontSize"},
+    {"mod", "placement", later("已经改名为 area")},
+    {"mod", "background", later("已经去掉")},
+    {"mod", "bar", later("已经去掉，有几个面板时都显示标题栏")},
+    {"place", "area", later("已经去掉，位置用 row 和 column 表示")},
+    {"layout", "placements", later("已经去掉，写在 workspace 中")},
+    {"settings", "fontFamily", later("已经改为 theme 中的 terminalFont")},
+    {"settings", "fontSize", later("已经改为 theme 中的 terminalFontSize")},
 };
 
 // 要改几个字母才相同，相邻的两个写反了只算一处
@@ -178,16 +179,16 @@ namespace {
 // 为什么不能写这个名称
 std::string strange(const std::string& table, const std::string& name) {
     for (const Renamed& r : kRenamed)
-        if (table == r.table && name == r.old) return name + " " + r.now;
+        if (table == r.table && name == r.old) return name + " " + sayText(r.now);
     const Fields& fields = tables().at(table);
     std::vector<std::string> names;
     std::string all;
     for (const Field& f : fields) {
         names.push_back(f.name);
-        all += (all.empty() ? "" : "、") + f.name;
+        all += (all.empty() ? "" : sayText("、")) + f.name;
     }
-    if (const std::string near = nearName(name, names); !near.empty()) return "不认识 " + name + "，是不是 " + near;
-    return "不认识 " + name + "，可以写的有 " + all;
+    if (const std::string near = nearName(name, names); !near.empty()) return say("不认识 {}，是不是 {}", name, near);
+    return say("不认识 {}，可以写的有 {}", name, all);
 }
 
 class Checker {
@@ -224,13 +225,13 @@ private:
         return v.is_object();
     }
     static std::string nameOf(const std::string& type) {
-        static const std::map<std::string, std::string> kNames = {
-            {"string", "文字"}, {"bool", "true 或 false"}, {"number", "数字"}, {"null", "null"},
-            {"color", "颜色，例如 #1e1e1e"}};
-        if (type.ends_with("[]")) return "数组";
-        if (type.starts_with('=')) return "“" + type.substr(1) + "”";
+        static const std::map<std::string, const char*> kNames = {
+            {"string", later("文字")}, {"bool", later("true 或 false")}, {"number", later("数字")}, {"null", "null"},
+            {"color", later("颜色，例如 #1e1e1e")}};
+        if (type.ends_with("[]")) return say("数组");
+        if (type.starts_with('=')) return say("“{}”", type.substr(1));
         const auto it = kNames.find(type);
-        return it != kNames.end() ? it->second : "一个对象";
+        return it != kNames.end() ? sayText(it->second) : say("一个对象");
     }
 
     // 类型不对时说明原因，返回空
@@ -241,25 +242,25 @@ private:
             const std::string one = type.substr(from, end - from);
             from = end + 1;
             if (!fits(one, v)) {
-                expected += (expected.empty() ? "" : "，或者") + nameOf(one);
+                expected += (expected.empty() ? "" : sayText("，或者")) + nameOf(one);
                 continue;
             }
             if (one.ends_with("[]")) {
                 Json list = Json::array();
                 for (std::size_t i = 0; i < v.size(); ++i)
-                    if (auto item = check(one.substr(0, one.size() - 2), v[i], where + " 第 " + std::to_string(i + 1) + " 项"))
+                    if (auto item = check(one.substr(0, one.size() - 2), v[i], say("{} 第 {} 项", where, i + 1)))
                         list.push_back(std::move(*item));
                 return list;
             }
             if (one.ends_with("{}")) {
                 Json all = Json::object();
                 for (const auto& [name, item] : v.items())
-                    if (auto value = check(one.substr(0, one.size() - 2), item, where + "：" + name)) all[name] = std::move(*value);
+                    if (auto value = check(one.substr(0, one.size() - 2), item, where + sayText("：") + name)) all[name] = std::move(*value);
                 return all;
             }
-            return tables().contains(one) ? object(one, v, where + "：") : v;
+            return tables().contains(one) ? object(one, v, where + sayText("：")) : v;
         }
-        problems_.push_back(where + " 应为" + expected);
+        problems_.push_back(say("{} 应为{}", where, expected));
         return {};
     }
 

@@ -6,6 +6,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include "common/say.h"
+
 namespace cerdr {
 namespace {
 
@@ -27,23 +29,23 @@ Arrangement Arrangement::read(const Json& tree) {
 }
 
 Arrangement::Node Arrangement::readNode(const Json& j, Kind parent) {
-    if (!j.is_object()) throw std::runtime_error("布局中的每一项都应为一个对象");
+    if (!j.is_object()) throw std::runtime_error(say("布局中的每一项都应为一个对象"));
     Node n;
     n.size = {real(j, "width", 0), real(j, "height", 0)};
     // size 是在所在那一层的方向上的大小
     if (const double size = real(j, "size", 0); size > 0) (parent == Kind::Column ? n.size.height : n.size.width) = size;
-    if (n.size.width < 0 || n.size.height < 0) throw std::runtime_error("大小不能是负数");
+    if (n.size.width < 0 || n.size.height < 0) throw std::runtime_error(say("大小不能是负数"));
     n.line = !j.contains("line") || flag(j, "line");
     if (const std::string fit = text(j, "fit"); !fit.empty() && fit != "cover" && fit != "contain" && fit != "stretch" && fit != "tile")
-        throw std::runtime_error("fit 不能是 " + fit + "，可以用 cover、contain、stretch 或 tile");
+        throw std::runtime_error(say("fit 不能是 {}，可以用 cover、contain、stretch 或 tile", fit));
     for (const auto& [key, kind] : {std::pair("row", Kind::Row), std::pair("column", Kind::Column)}) {
         const auto it = j.find(key);
         if (it == j.end()) continue;
-        if (!it->is_array() || it->empty()) throw std::runtime_error(std::string(key) + " 应为数组，其中至少有一项");
+        if (!it->is_array() || it->empty()) throw std::runtime_error(say("{} 应为数组，其中至少有一项", key));
         n.kind = kind;
         for (const Json& child : *it) {
             if (child.is_object() && child.contains("image") && (child.contains("row") || child.contains("column")))
-                throw std::runtime_error("image 只能写在最外层，或者某一个位置上");
+                throw std::runtime_error(say("image 只能写在最外层，或者某一个位置上"));
             n.children.push_back(readNode(child, kind));
         }
         return n;
@@ -55,14 +57,14 @@ Arrangement::Node Arrangement::readNode(const Json& j, Kind parent) {
     if (flag(j, "other")) s.other = kAny;
     else s.other = text(j, "other");
     if (s.function.empty() && s.mod.empty() && s.other.empty() && !s.content)
-        throw std::runtime_error("布局中的每一项都要有 row、column、function、mod、other 或 content");
+        throw std::runtime_error(say("布局中的每一项都要有 row、column、function、mod、other 或 content"));
     s.open = flag(j, "open") ? 1 : num(j, "open", 0);
     if (const auto it = j.find("input"); it != j.end() && it->is_object()) s.input = *it;
     s.image = text(j, "image");
     s.fit = text(j, "fit");
     s.together = text(j, "together");
     if (!s.together.empty() && s.together != "row" && s.together != "column" && s.together != "tabs")
-        throw std::runtime_error("together 不能是 " + s.together);
+        throw std::runtime_error(say("together 不能是 {}", s.together));
     return n;
 }
 

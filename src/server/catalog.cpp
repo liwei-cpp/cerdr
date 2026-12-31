@@ -1,7 +1,8 @@
-#include "common/language.h"
-#include "common/paths.h"
 #include "server/catalog.h"
 
+#include "common/language.h"
+#include "common/paths.h"
+#include "common/say.h"
 #include "server/background.h"
 #include "server/catalog_files.h"
 #include "server/config_fields.h"
@@ -43,12 +44,15 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
 
     hub.onLocalRequest("catalog.get", [this](const Request& r) {
         // 语言与窗口的相同：窗口打开时决定，之后不变。同时打开几个时，由最近打开的决定
-        const std::string language = text(r.params, "language", dirs_.language);
-        const bool same = language == dirs_.language || !isLanguage(language);
-        if (!same) dirs_.language = language;
+        const bool changed = useLanguage(text(r.params, "language"));
         if (r.params.contains("safe")) setSafe(flag(r.params, "safe"));
-        if (same) return r.ok(describe());
+        if (!changed) return r.ok(describe());
         refresh([this, r] { r.ok(describe()); });
+    });
+    // 由连接过来的机器告诉这里，它的窗口用哪种语言
+    hub.onRequest("interface.language", [this](const Request& r) {
+        if (!useLanguage(text(r.params, "language"))) return r.ok();
+        refresh([r] { r.ok(); });
     });
     hub.onLocalRequest("mod.used", [this](const Request& r) {
         const Json before = describe();
@@ -81,7 +85,7 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
         const Json before = describe();
         if (!choices_.resizeWindow(r.params.at("path").get<std::vector<std::size_t>>(),
                                    r.params.at("sizes").get<std::vector<double>>()))
-            throw RequestError("bad_request", "布局刚刚变化，没有调整大小");
+            throw RequestError("bad_request", say("布局刚刚变化，没有调整大小"));
         saveState();
         announce(before);
         r.ok();
@@ -100,9 +104,9 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
 
 const Mod& Catalog::choose(const std::string& function, const std::string& mod) const {
     if (const Mod* m = choices_.choose(function, mod)) return *m;
-    if (mod.empty()) throw RequestError("no_provider", "还没有安装能提供 " + function + " 的 mod");
-    if (!data_.mod(mod)) throw RequestError("no_mod", "没有安装 " + mod);
-    throw RequestError("no_provider", mod + " 不提供 " + function);
+    if (mod.empty()) throw RequestError("no_provider", say("还没有安装能提供 {} 的 mod", function));
+    if (!data_.mod(mod)) throw RequestError("no_mod", say("没有安装 {}", mod));
+    throw RequestError("no_provider", say("{} 不提供 {}", mod, function));
 }
 
 // 窗口打不开一个 mod
@@ -134,10 +138,18 @@ void Catalog::restoreLayout() {
 void Catalog::useLayout(const Request& r) {
     const std::string id = text(r.params, "name");
     const auto l = std::ranges::find(data_.layouts, id, &LayoutInfo::id);
-    if (l == data_.layouts.end()) throw RequestError("bad_request", "没有名为 " + id + " 的 layout");
-    if (!l->problem.empty()) throw RequestError("bad_request", "不能使用“" + l->title + "”：" + l->problem);
+    if (l == data_.layouts.end()) throw RequestError("bad_request", say("没有名为 {} 的 layout", id));
+    if (!l->problem.empty()) throw RequestError("bad_request", say("不能使用“{}”：{}", l->title, l->problem));
     if (id == data_.layoutId && text(data_.settings, "layout", "main") == id) return r.ok();
     writeSetting(r, "layout", id);
+}
+
+// 有变化时返回 true，之后要重新读取
+bool Catalog::useLanguage(const std::string& language) {
+    if (language == dirs_.language || !isLanguage(language)) return false;
+    dirs_.language = language;
+    setLanguage(language);
+    return true;
 }
 
 // 用户在设置窗口里选的。只能改有固定几种选择的，别的要写内容，由用户修改文件
@@ -145,14 +157,14 @@ void Catalog::setSetting(const Request& r) {
     const std::string name = text(r.params, "name");
     const Json value = r.params.value("value", Json()), now = data_.settings.value(name, Json());
     std::vector<std::string> problems;
-    if (name != "language" && name != "focus" && name != "sounds") throw RequestError("bad_request", std::format("不能这样修改设置 {}", name));
+    if (name != "language" && name != "focus" && name != "sounds") throw RequestError("bad_request", say("不能这样修改设置 {}", name));
     if (!value.is_null()) knownFields(ConfigFile::Settings, {{name, value}}, problems);
     if (!problems.empty()) throw RequestError("bad_request", problems.front());
     if (name == "language" && value.is_string() && !isLanguage(value.get<std::string>()))
-        throw RequestError("bad_request", std::format("{} 不是语言的编号，应写作 en 这样", value.get<std::string>()));
+        throw RequestError("bad_request", say("{} 不是语言的编号，应写作 en 这样", value.get<std::string>()));
     // 不能丢掉用户写好的内容
     if (value.is_structured() || now.is_structured())
-        throw RequestError("bad_request", std::format("settings.json 中的 {} 写的是具体内容，请直接修改这个文件", name));
+        throw RequestError("bad_request", say("settings.json 中的 {} 写的是具体内容，请直接修改这个文件", name));
     if (value == now) return r.ok();
     writeSetting(r, name, value);
 }
@@ -169,12 +181,12 @@ void Catalog::writeSetting(const Request& r, const std::string& name, const Json
 
 // 把现在的摆放保存为新的 layout，并改用它。原来的恢复成文件中写的样子
 void Catalog::saveLayout(const Request& r) {
-    if (safe_) throw RequestError("bad_request", "安全模式下不能保存 layout");
+    if (safe_) throw RequestError("bad_request", say("安全模式下不能保存 layout"));
     std::string id = cleanText(text(r.params, "name"), 60);
     id.erase(0, id.find_first_not_of(' '));
     id.erase(id.find_last_not_of(' ') + 1);
     if (id.empty() || id.starts_with('.') || id.find_first_of("/\\:*?\"<>|") != std::string::npos)
-        throw RequestError("bad_request", "名称不能为空，不能以点开头，也不能含有 / \\ : * ? \" < > |");
+        throw RequestError("bad_request", say("名称不能为空，不能以点开头，也不能含有 / \\ : * ? \" < > |"));
     auto error = std::make_shared<std::string>();
     inBackground(
         loop_, [error, dirs = dirs_, id, layout = choices_.layout()] { *error = writeLayout(dirs, id, layout); },

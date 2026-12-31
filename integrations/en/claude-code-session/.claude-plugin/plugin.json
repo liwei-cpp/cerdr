@@ -1,0 +1,5 @@
+{
+  "name": "cerdr-session",
+  "version": "1.0.0",
+  "description": "Tells cerdr which session is in this terminal, to continue it after a restart, as well as the model and how much context is used. Loaded only by cerdr's terminals."
+}

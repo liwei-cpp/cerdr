@@ -4,6 +4,7 @@
 #include <filesystem>
 
 #include "common/paths.h"
+#include "common/say.h"
 #include "server/git_run.h"
 #include "server/text_file.h"
 
@@ -17,24 +18,24 @@ void clone(const std::string& url, const fs::path& to) {
     Strings args{"-c", "protocol.allow=never"};
     for (const char* way : {"https", "ssh", "file"}) args.insert(args.end(), {"-c", std::string("protocol.") + way + ".allow=always"});
     args.insert(args.end(), {"clone", "--quiet", "--depth", "1", "--", url, to.string()});
-    if (const Result r = git(to.parent_path().string(), args); r.code != 0) throw Failure("failed", "不能取得 " + url + "：" + reason(r));
+    if (const Result r = git(to.parent_path().string(), args); r.code != 0) throw Failure("failed", say("不能取得 {}：{}", url, reason(r)));
 }
 
 void install(const std::string& id, const std::string& from, const fs::path& into) {
     const fs::path place = into / id, fresh = into / (".new-" + id);  // 以点开头的不会当成 mod
     std::error_code ec;
-    if (fs::exists(fs::symlink_status(place, ec))) throw Failure("exists", "已经有 " + place.string());
+    if (fs::exists(fs::symlink_status(place, ec))) throw Failure("exists", say("已经有 {}", place.string()));
     fs::remove_all(fresh, ec);  // 上次没有做完的
     const auto hash = from.find('#');
     clone(expandHome(from.substr(0, hash)), fresh);
 
     const fs::path root = fs::canonical(fresh);
     const fs::path mod = hash == std::string::npos ? root : fs::weakly_canonical(root / from.substr(hash + 1));
-    if (!(mod.string() + "/").starts_with(root.string() + "/")) throw Failure("failed", from + " 中的子目录不在仓库里");
+    if (!(mod.string() + "/").starts_with(root.string() + "/")) throw Failure("failed", say("{} 中的子目录不在仓库里", from));
     const auto found = readText((mod / "mod.json").string());
-    if (!found) throw Failure("failed", from + " 中没有 mod.json");
+    if (!found) throw Failure("failed", say("{} 中没有 mod.json", from));
     const Json j = Json::parse(*found, nullptr, false, true);
-    if (!j.is_object() || text(j, "id") != id) throw Failure("failed", from + " 中的 mod 不是 " + id);
+    if (!j.is_object() || text(j, "id") != id) throw Failure("failed", say("{} 中的 mod 不是 {}", from, id));
     fs::rename(mod, place);
 }
 

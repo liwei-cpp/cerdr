@@ -7,6 +7,8 @@
 #include <filesystem>
 #include <stdexcept>
 
+#include "common/say.h"
+
 namespace fs = std::filesystem;
 
 namespace cerdr {
@@ -57,13 +59,13 @@ void ensurePrivateDir(const std::string& dir) {
     std::error_code ec;
     fs::create_directories(fs::path(dir).parent_path(), ec);
     if (::mkdir(dir.c_str(), 0700) != 0 && errno != EEXIST)
-        throw std::runtime_error("无法创建目录 " + dir);
+        throw std::runtime_error(say("无法创建目录 {}", dir));
     struct stat st{};
     // 用 lstat，避免 /tmp 下被别人预先放置的链接误导
     if (::lstat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != ::getuid())
-        throw std::runtime_error(dir + " 不是当前用户的目录");
+        throw std::runtime_error(say("{} 不是当前用户的目录", dir));
     if ((st.st_mode & 077) != 0 && ::chmod(dir.c_str(), 0700) != 0)
-        throw std::runtime_error("无法限制目录权限 " + dir);
+        throw std::runtime_error(say("无法限制目录权限 {}", dir));
 }
 
 std::string siblingProgram(const std::string& name) {

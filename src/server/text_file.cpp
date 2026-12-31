@@ -14,6 +14,8 @@
 #include <string_view>
 #include <utility>
 
+#include "common/say.h"
+
 namespace fs = std::filesystem;
 
 namespace cerdr {
@@ -91,10 +93,10 @@ std::string writeText(const std::string& path, const std::string& content) {
     fs::create_directories(file.parent_path(), ec);
     struct stat old{};
     const bool exists = ::stat(file.c_str(), &old) == 0;
-    if (exists && ::access(file.c_str(), W_OK) != 0) return "无法写入 " + path + "：" + std::strerror(errno);
+    if (exists && ::access(file.c_str(), W_OK) != 0) return say("无法写入 {}：{}", path, std::strerror(errno));
     const Replaced done = exists && special(file, old) ? Replaced::Unable : replace(file, content, exists ? &old : nullptr);
     if (done == Replaced::Yes || (done == Replaced::Unable && exists && overwrite(file, content))) return {};
-    return "无法写入 " + path + "：" + std::strerror(errno);
+    return say("无法写入 {}：{}", path, std::strerror(errno));
 }
 
 }  // namespace cerdr

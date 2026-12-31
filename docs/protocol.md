@@ -33,6 +33,7 @@
 | `term.agent` | `term`；`pid`：报告的程序，必须是用 `term.resume` 说明过的那个；`model`：使用的模型；`used`：上下文里有多少 token，不知道时省略 | 由终端里的 agent 说明，再次报告时替换。程序结束，或者换成另一个程序报告时作废 |
 | `term.worktree` | `term`；`terminal`：同 `term.owns`；`path`、`project`：git worktree 和它的主仓库的目录 | 由终端里的程序说明它使用了一个 git worktree，而这个终端没有进入，例如交给子 agent 的。不在这个终端里的程序不能报告 |
 | `term.colors` | `terminalText`、`terminalBackground`、`terminalCursor`、`terminalColors`，格式同主题 | 全部终端改用这些颜色，已经显示的内容也一起变化。由后台程序告诉它连接的其它机器：连接时以及主题变化时 |
+| `interface.language` | `language`：语言的编号，例如 `en` | 名称、说明和提示改用这种语言，重新读取以后才应答。不是编号时不改变。由后台程序告诉它连接的其它机器：连接时以及窗口换了语言时 |
 | `term.rename` | `term`、`name`（为空时恢复显示标题） | 终端信息 |
 | `term.copy` | `term` | `text`：选中的文字 |
 | `term.read` | `term` | `text`：全部文字，包括历史输出 |
@@ -43,7 +44,7 @@
 | `window.leaving` | | 由窗口发出：正常关闭。没有发出就断开时算作意外退出，加载同一个 mod 后连续两次时停用它 |
 | `mod.failed` | `mod`、`revision`、`message`、`function`；`kept`：仍在显示它的上一个版本 | 由窗口发出：打不开一个 mod。`mod`：应当换成哪个，可能为空。文件修改之前不再选它，`kept` 时除外；`message` 列入 `problems` |
 | `mod.retry` | `mod` | 用户要求再试一次打不开的或停用的 mod：忘掉失败的记录，用到它的面板换回来并重新加载。再次失败时由窗口报告 |
-| `catalog.get` | `safe`：是否只使用自带的内容；`language`：名称和说明用哪种语言，例如 `en`。省略时都不改变 | 见“mod 和 layout”。换了语言时重新读取以后才应答 |
+| `catalog.get` | `safe`：是否只使用自带的内容；`language`：名称、说明和提示用哪种语言，例如 `en`。省略时都不改变 | 见“mod 和 layout”。换了语言时重新读取以后才应答 |
 | `workspace.create` | `folder`、`name`、`command` 或 `argv`、`machine`、尺寸、`attach`；后几项用于其中的第一个终端。指定 `mod` 或 `function`（以及 `input`）时以它为主体，不使用 layout，没有终端。指定 `worktree`（`{branch}`，可以为空）时，先用 `worktree.create` 从 `folder` 新建一个，在其中打开；不能新建时返回它的错误，没有新建工作区 | 工作区信息；`note` 同 `worktree.create`，没有要告诉用户的时没有这一项 |
 | `worktree.look` | `folder`、`machine` | 目录在 git 仓库中的位置：`repo`（所在的工作目录）、`branch`、`project`（主仓库），不在仓库中时都为空；`changes`：有几处还没有提交的改动。目录不存在时返回错误 `no_folder` |
 | `worktree.list` | `folder`、`machine`；或者 `worktrees`：只查看这几个，每一项是 `{path, project}`；`terms`：即将关闭的终端的编号，不包括机器名，其中的程序不算正在使用 | `project`；`worktrees`：项目的全部 worktree，不包括主目录，见下文 |
@@ -197,7 +198,7 @@
 `guide.get` 的结果和 `guide.changed` 事件内容相同：
 
 - `agent`：名称，目前只有 Claude Code；`available`：是否已经安装；`file`：说明的位置。
-- `functions`：适合 agent 使用的功能，每项有 `id`、`title`、`description`（这两项是现在的语言，写进文件的是原文）、`mod`（提供它的 mod 的名称）、`approved`（用户已经同意）。
+- `functions`：适合 agent 使用的功能，每项有 `id`、`title`、`description`（与写进文件的相同：自带的功能是现在的语言，别人写的总是原文）、`mod`（提供它的 mod 的名称）、`approved`（用户已经同意）。
 - `ask`：需要询问用户；`installed`：文件存在；`edited`：文件中不是 cerdr 写入的内容。
 - `revision`：回答时交回。这期间功能有变化时，`guide.answer` 返回错误 `changed`。
 

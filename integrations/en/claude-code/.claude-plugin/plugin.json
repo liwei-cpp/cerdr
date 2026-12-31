@@ -1,0 +1,5 @@
+{
+  "name": "cerdr",
+  "version": "1.0.0",
+  "description": "Shows each file change in cerdr before it is made and lets the user decide. Loaded only by cerdr's terminals."
+}

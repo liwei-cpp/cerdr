@@ -14,6 +14,7 @@
 
 #include "common/git_place.h"
 #include "common/paths.h"
+#include "common/say.h"
 #include "server/background.h"
 #include "server/image_files.h"
 #include "server/text_file.h"
@@ -53,29 +54,29 @@ std::optional<std::string> contentOf(const std::string& path) {
     struct stat st{};
     if (::stat(path.c_str(), &st) != 0) {
         if (errno == ENOENT || errno == ENOTDIR) return {};
-        throw RequestError("failed", "无法读取 " + path + "：" + std::strerror(errno));
+        throw RequestError("failed", say("无法读取 {}：{}", path, std::strerror(errno)));
     }
     // 先检查类型：读取管道会一直等待
-    if (S_ISDIR(st.st_mode)) throw RequestError("not_text", path + " 是一个目录");
-    if (!S_ISREG(st.st_mode)) throw RequestError("not_text", path + " 不是普通文件");
-    if (st.st_size > kMaxSize) throw RequestError("too_big", path + " 太大，超过了 5 MB");
+    if (S_ISDIR(st.st_mode)) throw RequestError("not_text", say("{} 是一个目录", path));
+    if (!S_ISREG(st.st_mode)) throw RequestError("not_text", say("{} 不是普通文件", path));
+    if (st.st_size > kMaxSize) throw RequestError("too_big", say("{} 太大，超过了 5 MB", path));
     errno = 0;
     std::optional<std::string> text = readText(path);
-    if (!text) throw RequestError("failed", "无法读取 " + path + (errno ? std::string("：") + std::strerror(errno) : ""));
+    if (!text) throw RequestError("failed", errno ? say("无法读取 {}：{}", path, std::strerror(errno)) : say("无法读取 {}", path));
     return text;
 }
 
 std::string pathOf(const Json& p) {
     const std::string path = text(p, "path");
-    if (!path.starts_with('/')) throw RequestError("bad_request", "path 应为绝对路径");
+    if (!path.starts_with('/')) throw RequestError("bad_request", say("path 应为绝对路径"));
     return path;
 }
 
 Json read(const Json& p) {
     const std::string path = pathOf(p);
     std::optional<std::string> content = contentOf(path);
-    if (!content) throw RequestError("no_file", "没有这个文件：" + path);
-    if (!isText(*content)) throw RequestError("not_text", path + " 不是 UTF-8 编码的文本文件");
+    if (!content) throw RequestError("no_file", say("没有这个文件：{}", path));
+    if (!isText(*content)) throw RequestError("not_text", say("{} 不是 UTF-8 编码的文本文件", path));
     const std::string version = versionOf(*content);
     if (content->starts_with(kBom)) content->erase(0, kBom.size());
     return {{"text", std::move(*content)}, {"version", version}, {"writable", ::access(path.c_str(), W_OK) == 0}};
@@ -84,10 +85,10 @@ Json read(const Json& p) {
 Json write(const Json& p) {
     const std::string path = pathOf(p), given = text(p, "version");
     std::string content = p.at("text").get<std::string>();
-    if (content.size() > static_cast<std::size_t>(kMaxSize)) throw RequestError("too_big", "内容太大，超过了 5 MB");
+    if (content.size() > static_cast<std::size_t>(kMaxSize)) throw RequestError("too_big", say("内容太大，超过了 5 MB"));
     const std::optional<std::string> now = contentOf(path);
-    if (!now && !given.empty()) throw RequestError("gone", path + " 已经不在了");
-    if (now && given != versionOf(*now)) throw RequestError("changed", path + (given.empty() ? " 已经存在" : " 已经被改过"));
+    if (!now && !given.empty()) throw RequestError("gone", say("{} 已经不在了", path));
+    if (now && given != versionOf(*now)) throw RequestError("changed", given.empty() ? say("{} 已经存在", path) : say("{} 已经被改过", path));
     if (now && now->starts_with(kBom)) content.insert(0, kBom);
     if (now != content)
         if (const std::string error = writeText(path, content); !error.empty()) throw RequestError("failed", error);
@@ -108,9 +109,9 @@ void removeEmptyFolders(const std::string& path) {
 Json remove(const Json& p) {
     const std::string path = pathOf(p), given = text(p, "version");
     const std::optional<std::string> now = contentOf(path);
-    if (!now && !given.empty()) throw RequestError("gone", path + " 已经不在了");
-    if (now && given != versionOf(*now)) throw RequestError("changed", path + " 已经被改过");
-    if (now && ::unlink(path.c_str()) != 0) throw RequestError("failed", "无法删除 " + path + "：" + std::strerror(errno));
+    if (!now && !given.empty()) throw RequestError("gone", say("{} 已经不在了", path));
+    if (now && given != versionOf(*now)) throw RequestError("changed", say("{} 已经被改过", path));
+    if (now && ::unlink(path.c_str()) != 0) throw RequestError("failed", say("无法删除 {}：{}", path, std::strerror(errno)));
     if (now) removeEmptyFolders(path);
     return Json::object();
 }
@@ -119,9 +120,9 @@ Json remove(const Json& p) {
 // 用目录的名字加上整个路径的 FNV-1a 编号：用户看得懂，也不会相同
 Json modFolder(const Json& p) {
     const std::string mod = text(p, "mod");
-    if (mod.empty() || mod.starts_with('.') || mod.contains('/')) throw RequestError("bad_request", "mod 不正确");
+    if (mod.empty() || mod.starts_with('.') || mod.contains('/')) throw RequestError("bad_request", say("mod 不正确"));
     std::filesystem::path folder = expandHome(text(p, "folder"));
-    if (!folder.is_absolute()) throw RequestError("bad_request", "folder 应为绝对路径");
+    if (!folder.is_absolute()) throw RequestError("bad_request", say("folder 应为绝对路径"));
     std::error_code ec;
     if (std::filesystem::path real = std::filesystem::weakly_canonical(folder, ec); !ec) folder = std::move(real);
     if (!folder.has_filename()) folder = folder.parent_path();  // 不存在时，末尾的 / 还在
@@ -135,7 +136,7 @@ Json modFolder(const Json& p) {
 // 每个路径是文件、目录，还是都不是（包括不存在）
 Json kinds(const Json& p) {
     const Json& paths = p.at("paths");
-    if (!paths.is_array()) throw RequestError("bad_request", "paths 应为数组");
+    if (!paths.is_array()) throw RequestError("bad_request", say("paths 应为数组"));
     Json kinds = Json::array();
     for (const Json& path : paths) {
         const std::string name = path.get<std::string>();
@@ -149,7 +150,7 @@ Json kinds(const Json& p) {
 // 每个文件的时间、大小和编号，有一项变化就算变了；没有这个文件时为空。不读取内容，因此可以经常查看
 Json stamps(const Json& p) {
     const Json& paths = p.at("paths");
-    if (!paths.is_array()) throw RequestError("bad_request", "paths 应为数组");
+    if (!paths.is_array()) throw RequestError("bad_request", say("paths 应为数组"));
     Json stamps = Json::array();
     for (const Json& path : paths) {
         const std::string name = path.get<std::string>();

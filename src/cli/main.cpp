@@ -14,40 +14,45 @@
 #include "cli/agent.h"
 #include "cli/functions.h"
 #include "cli/hook.h"
+#include "common/language.h"
 #include "common/launch.h"
 #include "common/paths.h"
 #include "common/protocol.h"
+#include "common/say.h"
 
 namespace {
 
 using Json = nlohmann::json;
+using cerdr::say;
 
-constexpr const char* kUsage =
-    "用法：cerdr [命令]\n"
-    "  （无参数）      打开窗口，新终端位于当前目录\n"
-    "  --safe          打开窗口，只加载自带的 mod。装上的 mod 有问题时使用\n"
-    "  ls              列出终端及其状态\n"
-    "  read <终端>     输出终端中的文字，例如 cerdr read local/t1\n"
-    "  close <终端>    关闭终端\n"
-    "  stop            停止后台程序，所有终端随之结束\n"
-    "\n供终端里的 agent 和脚本使用：\n"
-    "  functions [功能] [--json]                       列出可以使用的功能\n"
-    "  call <功能> [--输入 值]... [--with mod] [--wait]  使用一个功能，--wait 等待用户完成并输出结果\n"
-    "  wait <调用编号>                                 等待已经发起的调用\n"
-    "  cancel <调用编号>                               取消调用\n"
-    "  agent <名字> <任务> [--worktree <新分支>] [--folder <目录>]\n"
-    "                                                 另开一个 Claude Code 做这件事，在窗口里能看到它\n"
-    "  skill [install|remove]                         供 Claude Code 阅读的说明：查看、安装或删除\n"
-    "  confirm [on|off]                               Claude Code 修改文件之前，先在窗口中显示对比，由你决定\n"
-    "  styles [<layout>]                              检查各个 mod 的样式，默认是正在使用的 layout\n"
-    "  styles reset <mod> [<layout>]                  把其中一个收起来，以后能换回去\n";
+std::string usage() {
+    return say(
+        "用法：cerdr [命令]\n"
+        "  （无参数）      打开窗口，新终端位于当前目录\n"
+        "  --safe          打开窗口，只加载自带的 mod。装上的 mod 有问题时使用\n"
+        "  ls              列出终端及其状态\n"
+        "  read <终端>     输出终端中的文字，例如 cerdr read local/t1\n"
+        "  close <终端>    关闭终端\n"
+        "  stop            停止后台程序，所有终端随之结束\n"
+        "\n供终端里的 agent 和脚本使用：\n"
+        "  functions [功能] [--json]                       列出可以使用的功能\n"
+        "  call <功能> [--输入 值]... [--with mod] [--wait]  使用一个功能，--wait 等待用户完成并输出结果\n"
+        "  wait <调用编号>                                 等待已经发起的调用\n"
+        "  cancel <调用编号>                               取消调用\n"
+        "  agent <名字> <任务> [--worktree <新分支>] [--folder <目录>]\n"
+        "                                                 另开一个 Claude Code 做这件事，在窗口里能看到它\n"
+        "  skill [install|remove]                         供 Claude Code 阅读的说明：查看、安装或删除\n"
+        "  confirm [on|off]                               Claude Code 修改文件之前，先在窗口中显示对比，由你决定\n"
+        "  styles [<layout>]                              检查各个 mod 的样式，默认是正在使用的 layout\n"
+        "  styles reset <mod> [<layout>]                  把其中一个收起来，以后能换回去\n");
+}
 
 class Client {
 public:
     explicit Client(int fd) : fd_(fd) {
         send({{"t", "hello"}, {"protocol", cerdr::protocol::kVersion}, {"role", "cli"},
               {"caps", Json::array()}});
-        if (receive().value("t", "") != "hello") throw std::runtime_error("后台程序没有应答");
+        if (receive().value("t", "") != "hello") throw std::runtime_error(say("后台程序没有应答"));
     }
     ~Client() { ::close(fd_); }
 
@@ -56,7 +61,7 @@ public:
         for (;;) {
             const Json m = receive();
             if (m.value("t", "") != "res") continue;
-            if (m.contains("err")) throw std::runtime_error(m["err"].value("message", "失败"));
+            if (m.contains("err")) throw std::runtime_error(m["err"].value("message", say("失败")));
             return m["ok"];
         }
     }
@@ -66,7 +71,7 @@ private:
         const std::string s = m.dump() + "\n";
         for (std::size_t i = 0; i < s.size();) {
             const ssize_t n = ::send(fd_, s.data() + i, s.size() - i, MSG_NOSIGNAL);
-            if (n <= 0) throw std::runtime_error("与后台程序的连接已断开");
+            if (n <= 0) throw std::runtime_error(say("与后台程序的连接已断开"));
             i += static_cast<std::size_t>(n);
         }
     }
@@ -79,7 +84,7 @@ private:
             }
             char b[65536];
             const ssize_t n = ::read(fd_, b, sizeof b);
-            if (n <= 0) throw std::runtime_error("与后台程序的连接已断开");
+            if (n <= 0) throw std::runtime_error(say("与后台程序的连接已断开"));
             buffer_.append(b, static_cast<std::size_t>(n));
         }
     }
@@ -91,11 +96,12 @@ private:
 
 int main(int argc, char** argv) {
     try {
+        cerdr::setLanguage(cerdr::interfaceLanguage());
         const bool safe = argc == 2 && std::strcmp(argv[1], "--safe") == 0;
         if (argc == 1 || safe) {
             const std::string w = cerdr::siblingProgram("cerdr-window");
             ::execlp(w.c_str(), w.c_str(), safe ? "--safe" : nullptr, nullptr);
-            throw std::runtime_error("无法启动 " + w + "：" + std::strerror(errno));
+            throw std::runtime_error(say("无法启动 {}：{}", w, std::strerror(errno)));
         }
         const std::string cmd = argv[1];
         if (cmd == "hook") {
@@ -104,7 +110,7 @@ int main(int argc, char** argv) {
                 std::optional<Client> client;
                 cerdr::hookCommand([&]() -> cerdr::SendRequest {
                     const int fd = cerdr::connectServer(cerdr::runtimeDir());
-                    if (fd < 0) throw std::runtime_error("后台程序没有运行");
+                    if (fd < 0) throw std::runtime_error(say("后台程序没有运行"));
                     client.emplace(fd);
                     return [&](const std::string& method, cerdr::Json p) { return client->request(method, std::move(p)); };
                 });
@@ -118,12 +124,12 @@ int main(int argc, char** argv) {
         const bool agent = cmd == "agent";
         if (!function && !agent && ((cmd != "ls" && cmd != "stop" && !needsTerm) || argc != (needsTerm ? 3 : 2))) {
             const bool help = cmd == "--help" || cmd == "help";
-            std::fputs(kUsage, help ? stdout : stderr);
+            std::fputs(usage().c_str(), help ? stdout : stderr);
             return help ? 0 : 2;
         }
         const int fd = cerdr::connectServer(cerdr::runtimeDir());
         if (fd < 0) {
-            std::fputs("后台程序没有运行\n", stderr);
+            std::fprintf(stderr, "%s\n", say("后台程序没有运行").c_str());
             return 1;
         }
         Client client(fd);

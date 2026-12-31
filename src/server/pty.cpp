@@ -14,6 +14,8 @@
 #include <stdexcept>
 #include <string_view>
 
+#include "common/say.h"
+
 extern char** environ;
 
 namespace cerdr {
@@ -61,7 +63,7 @@ Pty openPty(const PtySpec& spec) {
     cenv.push_back(nullptr);
 
     int errPipe[2];
-    if (::pipe2(errPipe, O_CLOEXEC) != 0) throw std::runtime_error("无法创建管道");
+    if (::pipe2(errPipe, O_CLOEXEC) != 0) throw std::runtime_error(say("无法创建管道"));
 
     winsize ws{};
     ws.ws_col = static_cast<unsigned short>(spec.cols);
@@ -72,7 +74,7 @@ Pty openPty(const PtySpec& spec) {
         const int e = errno;
         ::close(errPipe[0]);
         ::close(errPipe[1]);
-        throw std::runtime_error(std::string("无法创建终端：") + std::strerror(e));
+        throw std::runtime_error(say("无法创建终端：{}", std::strerror(e)));
     }
     if (pid == 0) {
         for (int s = 1; s < NSIG; ++s) ::signal(s, SIG_DFL);
@@ -104,8 +106,7 @@ std::string startError(Pty& pty, const PtySpec& spec) {
     pty.startFd = -1;
     if (n != static_cast<ssize_t>(sizeof failure)) return {};
     const std::string program = spec.argv.empty() ? userShell() : spec.argv[0];
-    return (failure[0] == 0 ? "无法进入目录 " + spec.cwd : "无法启动 " + program) + "：" +
-           std::strerror(failure[1]);
+    return say("{}：{}", (failure[0] == 0 ? say("无法进入目录 {}", spec.cwd) : say("无法启动 {}", program)), std::strerror(failure[1]));
 }
 
 void resizePty(int fd, int cols, int rows, int widthPx, int heightPx) {

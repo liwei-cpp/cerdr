@@ -1,5 +1,6 @@
 #include "server/crashes.h"
 
+#include "common/say.h"
 #include "server/text_file.h"
 
 namespace cerdr {
@@ -72,7 +73,7 @@ void Crashes::disable(const std::string& mod) {
     if (!m || m->revision != counts_[mod].revision) return;  // 已经改过，再给它机会
     hub_.call(0, "mod.failed",
               {{"mod", mod}, {"revision", m->revision},
-               {"message", "打开“" + m->title + "”后窗口连续两次意外退出，已经停用它。修改它的文件后会重新加载"}},
+               {"message", say("打开“{}”后窗口连续两次意外退出，已经停用它。修改它的文件后会重新加载", m->title)}},
               [](const Json&, const RequestError*) {});
 }
 

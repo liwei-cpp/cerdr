@@ -9,6 +9,7 @@
 
 #include "common/language.h"
 #include "common/paths.h"
+#include "common/say.h"
 #include "server/themes.h"
 
 namespace cerdr {
@@ -46,6 +47,11 @@ Server::Server(std::string dir, std::vector<MachineSpec> machines)
     };
     recolor();
     catalog_.onChanged(recolor);
+    auto translate = [this, used = std::string()]() mutable {
+        if (const std::string& now = catalog_.dirs().language; now != used) machines_.tell("interface.language", {{"language", used = now}});
+    };
+    translate();
+    catalog_.onChanged(translate);
     terminals_.environment = [this] { return hook_.environment(); };
     hub_.onRequest("server.stop", [this](const Request& r) {
         restore_.stopping();
@@ -65,7 +71,7 @@ bool Server::run() {
     ensurePrivateDir(dir_);
     // 锁随进程结束自动释放，因此留下的旧套接字可以放心删除
     lockFd_ = ::open((dir_ + "/server.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    if (lockFd_ < 0) throw std::runtime_error("无法创建 " + dir_ + "/server.lock");
+    if (lockFd_ < 0) throw std::runtime_error(say("无法创建 {}/server.lock", dir_));
     if (::flock(lockFd_, LOCK_EX | LOCK_NB) != 0) return false;
 
     const std::string path = socketPath(dir_);
@@ -73,7 +79,7 @@ bool Server::run() {
     uv_pipe_init(&loop_, &listener_, 0);
     listener_.data = this;
     if (const int r = uv_pipe_bind(&listener_, path.c_str()); r != 0)
-        throw std::runtime_error("无法监听 " + path + "：" + uv_strerror(r));
+        throw std::runtime_error(say("无法监听 {}：{}", path, uv_strerror(r)));
     uv_signal_init(&loop_, &childSignal_);
     childSignal_.data = this;
     uv_signal_start(

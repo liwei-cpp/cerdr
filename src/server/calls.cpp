@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include "common/paths.h"
+#include "common/say.h"
 #include "server/fields.h"
 #include "server/pty.h"
 #include "server/uv_handle.h"
@@ -41,19 +42,19 @@ Calls::Calls(uv_loop_t* loop, Hub& hub, const Catalog& catalog, Workspaces& work
         Json output;
         try {
             const Json given = r.params.value("output", Json::object());
-            if (!given.is_object()) throw std::invalid_argument("结果应为一个对象");
+            if (!given.is_object()) throw std::invalid_argument(say("结果应为一个对象"));
             output = checkedFields(catalog_.data().functions.at(c.function).value("output", Json::object()), given);
         } catch (const std::invalid_argument& e) {
-            throw RequestError("bad_output", std::string("mod 返回的结果不符合定义：") + e.what());
+            throw RequestError("bad_output", say("mod 返回的结果不符合定义：{}", e.what()));
         } catch (const std::out_of_range&) {
-            throw RequestError("bad_output", "功能 " + c.function + " 已经不存在");
+            throw RequestError("bad_output", say("功能 {} 已经不存在", c.function));
         }
         if (answered) answered(c.workspace);  // 接着可能打开排在后面的，因此先说明
         finish(c, "completed", std::move(output));
         r.ok();
     });
     hub.onLocalRequest("call.fail", [this](const Request& r) {
-        finish(ofPanel(r.params), "failed", nullptr, text(r.params, "message", "mod 出错"));
+        finish(ofPanel(r.params), "failed", nullptr, text(r.params, "message", say("mod 出错")));
         r.ok();
     });
 
@@ -90,7 +91,7 @@ Calls::Calls(uv_loop_t* loop, Hub& hub, const Catalog& catalog, Workspaces& work
             // agent 意外结束时，它运行的命令可能还在
             if (state.empty())
                 for (Call& c : calls_)
-                    if (c.confirms && c.term == term && c.result.is_null()) finish(c, "cancelled", nullptr, "发起的程序已经结束");
+                    if (c.confirms && c.term == term && c.result.is_null()) finish(c, "cancelled", nullptr, say("发起的程序已经结束"));
             return;
         }
         if (text(e, "t") != "term.exit") return;
@@ -103,25 +104,25 @@ Calls::Calls(uv_loop_t* loop, Hub& hub, const Catalog& catalog, Workspaces& work
                 workspaces_.release(c.panel);
                 c.panel.clear();
             }
-            finish(c, "cancelled", nullptr, "发起的终端已经结束");
+            finish(c, "cancelled", nullptr, say("发起的终端已经结束"));
         }
     });
 }
 
 void Calls::start(const Request& r) {
     if (hub_.connected("server"))
-        throw RequestError("unsupported", "其它机器上的终端还不能使用功能");
+        throw RequestError("unsupported", say("其它机器上的终端还不能使用功能"));
     const CatalogData& data = catalog_.data();
     Call c;
     c.function = text(r.params, "function");
     const auto definition = data.functions.find(c.function);
     if (definition == data.functions.end())
-        throw RequestError("unknown_function", "没有功能 " + c.function + "，用 cerdr functions 查看可以使用的");
+        throw RequestError("unknown_function", say("没有功能 {}，用 cerdr functions 查看可以使用的", c.function));
     if (flag(definition->second, "builtin"))
-        throw RequestError("unsupported", c.function + " 由窗口自己执行，不能这样调用");
+        throw RequestError("unsupported", say("{} 由窗口自己执行，不能这样调用", c.function));
     try {
         const Json given = r.params.value("input", Json::object());
-        if (!given.is_object()) throw std::invalid_argument("input 应为一个对象");
+        if (!given.is_object()) throw std::invalid_argument(say("input 应为一个对象"));
         c.input = checkedFields(definition->second["input"], given);
     } catch (const std::invalid_argument& e) {
         throw RequestError("bad_input", e.what());
@@ -135,7 +136,7 @@ void Calls::start(const Request& r) {
         for (const auto& [panel, term] : kept_)
             if (term == c.term) with = workspaces_.modOf(panel);
     const Mod& mod = catalog_.choose(c.function, with);
-    if (!mod.inWorkspace()) throw RequestError("unsupported", c.function + " 属于窗口框架，不能这样调用");
+    if (!mod.inWorkspace()) throw RequestError("unsupported", say("{} 属于窗口框架，不能这样调用", c.function));
     if (const std::string why = catalog_.choices().problem(mod.id); !why.empty()) throw RequestError("broken_mod", why);
 
     c.id = "c" + std::to_string(next_++);
@@ -158,7 +159,7 @@ void Calls::start(const Request& r) {
             old.panel.clear();
         }
         takesOver |= same;
-        finish(old, "cancelled", nullptr, "同一个终端发起了新的调用", !same);
+        finish(old, "cancelled", nullptr, say("同一个终端发起了新的调用"), !same);
     }
     c.queued = !takesOver && !mod.multiple && std::ranges::any_of(calls_, [&](const Call& x) {
         return x.result.is_null() && x.workspace == c.workspace && x.mod == c.mod && x.confirms == c.confirms;
@@ -301,13 +302,13 @@ Calls::Call* Calls::byId(const std::string& id) {
 
 Calls::Call& Calls::find(const Json& p) {
     if (Call* c = byId(text(p, "call"))) return *c;
-    throw RequestError("unknown_call", "没有调用 " + text(p, "call"));
+    throw RequestError("unknown_call", say("没有调用 {}", text(p, "call")));
 }
 
 Calls::Call& Calls::ofPanel(const Json& p) {
     const std::string panel = text(p, "panel");
     const auto it = std::ranges::find(calls_, panel, &Call::panel);
-    if (panel.empty() || it == calls_.end()) throw RequestError("no_call", "没有人在等这个面板的结果");
+    if (panel.empty() || it == calls_.end()) throw RequestError("no_call", say("没有人在等这个面板的结果"));
     return *it;
 }
 

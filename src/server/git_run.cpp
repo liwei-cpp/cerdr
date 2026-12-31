@@ -10,6 +10,8 @@
 #include <memory>
 #include <sstream>
 
+#include "common/say.h"
+
 namespace fs = std::filesystem;
 
 namespace cerdr {
@@ -17,12 +19,12 @@ namespace cerdr {
 Result run(const Strings& argv, const std::string& folder) {
     using File = std::unique_ptr<std::FILE, int (*)(std::FILE*)>;
     std::array<File, 2> files{File(std::tmpfile(), std::fclose), File(std::tmpfile(), std::fclose)};
-    if (!files[0] || !files[1]) throw Failure("failed", "无法建立临时文件");
+    if (!files[0] || !files[1]) throw Failure("failed", say("无法建立临时文件"));
     std::vector<char*> args;
     for (const auto& a : argv) args.push_back(const_cast<char*>(a.c_str()));
     args.push_back(nullptr);
     const pid_t pid = ::fork();
-    if (pid < 0) throw Failure("failed", "无法运行 " + argv[0]);
+    if (pid < 0) throw Failure("failed", say("无法运行 {}", argv[0]));
     if (pid == 0) {
         ::dup2(::fileno(files[0].get()), 1);
         ::dup2(::fileno(files[1].get()), 2);
@@ -44,7 +46,7 @@ Result run(const Strings& argv, const std::string& folder) {
 Result git(const std::string& folder, Strings args) {
     args.insert(args.begin(), {"git", "--no-optional-locks"});
     Result r = run(args, folder);
-    if (r.code == 127) throw Failure("no_git", "没有找到 git 命令");
+    if (r.code == 127) throw Failure("no_git", say("没有找到 git 命令"));
     return r;
 }
 
@@ -60,12 +62,12 @@ std::string reason(const Result& r) {
     const Strings lines = split(r.err, '\n');
     const auto fatal = std::ranges::find_if(lines, [](const std::string& l) { return l.starts_with("fatal: ") || l.starts_with("error: "); });
     if (fatal != lines.end()) return fatal->substr(7);
-    return lines.empty() ? "退出码 " + std::to_string(r.code) : lines.back();
+    return lines.empty() ? say("退出码 {}", r.code) : lines.back();
 }
 
 GitPlace placeOf(const std::string& folder) {
     std::error_code ec;
-    if (!fs::is_directory(folder, ec)) throw Failure("no_folder", "没有这个目录：" + folder);
+    if (!fs::is_directory(folder, ec)) throw Failure("no_folder", say("没有这个目录：{}", folder));
     return gitPlace(folder);
 }
 

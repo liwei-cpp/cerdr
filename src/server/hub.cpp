@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "common/address.h"
+#include "common/say.h"
 
 namespace cerdr {
 
@@ -90,11 +91,11 @@ void Hub::dispatch(const Request& r, const std::string& method) {
         std::string machine = text(r.params, "machine", std::string(kLocalMachine));
         if (r.params.contains("term")) {
             const auto a = TermAddr::parse(text(r.params, "term"));
-            if (!a) throw RequestError("bad_address", "终端地址应写作 机器/编号");
+            if (!a) throw RequestError("bad_address", say("终端地址应写作 机器/编号"));
             machine = a->machine();
         }
         if (machine != kLocalMachine) return remote_->forwardRequest(r, machine, method);
-        if (it == requests_.end()) throw RequestError("unknown_method", "不支持 " + method);
+        if (it == requests_.end()) throw RequestError("unknown_method", say("不支持 {}", method));
         it->second.handler(r);
     } catch (const RequestError& e) {
         r.fail(e.code, e.what());

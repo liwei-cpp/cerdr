@@ -14,6 +14,7 @@
 #include <string_view>
 #include <vector>
 
+#include "common/say.h"
 #include "server/hub.h"
 
 namespace fs = std::filesystem;
@@ -37,7 +38,7 @@ std::optional<std::string> fromBase64(std::string_view in) {
 }
 
 [[noreturn]] void fail(const std::string& path, int reason) {
-    throw RequestError("failed", "无法保存图片 " + path + "：" + std::strerror(reason));
+    throw RequestError("failed", say("无法保存图片 {}：{}", path, std::strerror(reason)));
 }
 
 // 建立一个还没有的文件，返回它的路径
@@ -63,16 +64,16 @@ bool writeAll(int fd, std::string_view content) {
 void saveOne(const fs::path& folder, const std::string& name, const Json& image, std::vector<std::string>& made) {
     const std::string type = text(image, "type"), from = text(image, "from");
     if (type.empty() || type.size() > 5 || !std::ranges::all_of(type, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); }))
-        throw RequestError("bad_request", "type 应为扩展名");
+        throw RequestError("bad_request", say("type 应为扩展名"));
     std::optional<std::string> data;
     if (from.empty()) {
         data = fromBase64(text(image, "data"));
-        if (!data || data->empty()) throw RequestError("bad_request", "data 应为 base64");
+        if (!data || data->empty()) throw RequestError("bad_request", say("data 应为 base64"));
     } else {
         struct stat st{};
-        if (!from.starts_with('/')) throw RequestError("bad_request", "from 应为绝对路径");
+        if (!from.starts_with('/')) throw RequestError("bad_request", say("from 应为绝对路径"));
         if (::stat(from.c_str(), &st) != 0) fail(from, errno);
-        if (!S_ISREG(st.st_mode)) throw RequestError("failed", from + " 不是普通文件");  // 读取管道会一直等待
+        if (!S_ISREG(st.st_mode)) throw RequestError("failed", say("{} 不是普通文件", from));  // 读取管道会一直等待
     }
     int fd = -1;
     const std::string path = claim(folder, name, type, fd);
@@ -92,8 +93,8 @@ void saveOne(const fs::path& folder, const std::string& name, const Json& image,
 Json saveImages(const Json& p) {
     const fs::path folder = text(p, "folder");
     const Json& images = p.at("images");
-    if (!folder.is_absolute()) throw RequestError("bad_request", "folder 应为绝对路径");
-    if (!images.is_array() || images.empty()) throw RequestError("bad_request", "images 应为数组");
+    if (!folder.is_absolute()) throw RequestError("bad_request", say("folder 应为绝对路径"));
+    if (!images.is_array() || images.empty()) throw RequestError("bad_request", say("images 应为数组"));
     const std::time_t now = std::time(nullptr);
     std::tm local{};
     ::localtime_r(&now, &local);

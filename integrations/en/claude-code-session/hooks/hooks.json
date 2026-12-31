@@ -1,0 +1,48 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$CERDR_CLI\" ] && exec \"$CERDR_CLI\" hook; exit 0",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$CERDR_CLI\" ] && exec \"$CERDR_CLI\" hook; exit 0",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$CERDR_CLI\" ] && exec \"$CERDR_CLI\" hook; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$CERDR_CLI\" ] && exec \"$CERDR_CLI\" hook; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ]
+  }
+}

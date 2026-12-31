@@ -76,7 +76,11 @@ struct CatalogDirs {
 struct CatalogData {
     std::vector<Mod> mods;                  // 按安装顺序，自带的在最后，然后是 layout 的效果
     std::map<std::string, Json> functions;  // id → 定义
-    std::map<std::string, Json> originals;  // 相同，但名称和说明是原文，不随界面的语言变化
+    struct Original {
+        Json definition;  // 名称和说明是原文，不随界面的语言变化
+        bool bundled;
+    };
+    std::map<std::string, Original> originals;  // 与 functions 相同
     // layout 总有 window 和 workspace 两部分，都是切分树
     Json layout = {{"window", {{"content", true}}}, {"workspace", {{"other", true}}}}, settings = Json::object();
     std::string layoutId;                  // 正在使用的 layout。安全模式下为空，不使用也不保存用户的调整

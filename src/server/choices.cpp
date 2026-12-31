@@ -4,6 +4,8 @@
 #include <filesystem>
 #include <set>
 
+#include "common/say.h"
+
 namespace cerdr {
 namespace {
 constexpr const char* kBar = "panel.bar";
@@ -101,7 +103,7 @@ std::vector<std::string> Choices::problems() const {
     for (const auto& [function, mod] : pinned_) {
         const auto f = data_.functions.find(function);
         if (f == data_.functions.end() || data_.mod(mod) || std::ranges::count(data_.installed, mod)) continue;
-        out.push_back("固定用于“" + text(f->second, "title") + "”的 " + mod + " 已经卸载，暂时改用别的");
+        out.push_back(say("固定用于“{}”的 {} 已经卸载，暂时改用别的", text(f->second, "title"), mod));
     }
     return out;
 }

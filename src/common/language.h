@@ -12,5 +12,7 @@ std::string interfaceLanguage();
 bool isLanguage(std::string_view code);
 // 依次读取的翻译文件的名称，后面的优先，都没有时用原文
 std::vector<std::string> translationsFor(const std::string& language);
+// 很长的说明每种语言一份：folder 中的 name 是原文，译文在以语言命名的目录里。返回应当使用的文件或目录
+std::string inLanguage(const std::string& folder, const std::string& name, const std::string& language);
 
 }  // namespace cerdr

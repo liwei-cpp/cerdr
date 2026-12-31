@@ -5,6 +5,7 @@
 #include <set>
 
 #include "common/paths.h"
+#include "common/say.h"
 #include "server/git_run.h"
 #include "server/text_file.h"
 #include "server/worktree_clean.h"
@@ -157,25 +158,25 @@ std::string copyInto(const std::string& repo, const std::string& path) {
 
 Json create(const std::string& folder, std::string branch, const std::string& under) {
     const GitPlace place = placeOf(folder);
-    if (place.repo.empty()) throw Failure("no_repo", "这个目录不在 git 仓库中，不能新建 worktree");
+    if (place.repo.empty()) throw Failure("no_repo", say("这个目录不在 git 仓库中，不能新建 worktree"));
     if (git(place.repo, {"rev-parse", "--verify", "--quiet", "HEAD"}).code != 0)
-        throw Failure("no_commit", "这个仓库还没有提交，不能新建 worktree");
+        throw Failure("no_commit", say("这个仓库还没有提交，不能新建 worktree"));
     fs::path parent = fs::path(under) / fs::path(place.project).filename();
     if (branch.empty()) branch = freeName(place.repo, parent);
     if (git(place.repo, {"check-ref-format", "refs/heads/" + branch}).code != 0 || branch[0] == '-')
-        throw Failure("bad_branch", "“" + branch + "”不能用作分支名");
+        throw Failure("bad_branch", say("“{}”不能用作分支名", branch));
     if (const std::string user = userOf(place.repo, branch); !user.empty())
-        throw Failure("branch_in_use", "分支 " + branch + " 已经在 " + user + " 中使用");
+        throw Failure("branch_in_use", say("分支 {} 已经在 {} 中使用", branch, user));
 
     std::error_code ec;
     fs::create_directories(parent, ec);
-    if (ec) throw Failure("failed", "无法建立目录 " + parent.string() + "：" + ec.message());
+    if (ec) throw Failure("failed", say("无法建立目录 {}：{}", parent.string(), ec.message()));
     parent = fs::canonical(parent);  // 与终端报告的目录一致，记录时才不会当成两个
     const std::string path = freePath(parent, branch).string();
     const bool old = exists(place.repo, branch);
     const Result r = git(place.repo, old ? Strings{"worktree", "add", path, branch}
                                          : Strings{"worktree", "add", "-b", branch, path, "HEAD"});
-    if (r.code != 0) throw Failure("failed", "没有新建 worktree：" + reason(r));
+    if (r.code != 0) throw Failure("failed", say("没有新建 worktree：{}", reason(r)));
     markOwn(path, old ? "" : branch);
 
     const std::string problem = copyInto(place.repo, path);
@@ -183,7 +184,7 @@ Json create(const std::string& folder, std::string branch, const std::string& un
     const fs::path inside = fs::path(folder).lexically_relative(place.repo);
     const fs::path inner = fs::path(path) / inside;
     return {{"path", path}, {"folder", inside != "." && fs::is_directory(inner, ec) ? inner.string() : path}, {"branch", branch}, {"project", place.project},
-            {"note", problem.empty() ? "" : std::string(kInclude) + " 中列出的文件没有全部复制：" + problem}};
+            {"note", problem.empty() ? "" : say("{} 中列出的文件没有全部复制：{}", kInclude, problem)}};
 }
 
 }  // namespace

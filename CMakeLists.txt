@@ -26,7 +26,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(UV REQUIRED IMPORTED_TARGET libuv)
 
 # 公共部分：协议、地址、路径。不依赖 Qt
-add_library(cerdr_common STATIC src/common/paths.cpp src/common/launch.cpp src/common/process.cpp src/common/git_place.cpp src/common/language.cpp)
+add_library(cerdr_common STATIC src/common/paths.cpp src/common/launch.cpp src/common/process.cpp src/common/git_place.cpp src/common/language.cpp src/common/say.cpp)
 target_include_directories(cerdr_common PUBLIC src)
 target_include_directories(cerdr_common SYSTEM PUBLIC third_party)
 

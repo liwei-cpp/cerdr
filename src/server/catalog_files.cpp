@@ -11,6 +11,7 @@
 
 #include "common/language.h"
 #include "common/paths.h"
+#include "common/say.h"
 #include "server/arrangement.h"
 #include "server/config_reader.h"
 #include "server/fields.h"
@@ -34,7 +35,7 @@ bool isSource(const std::string& from) {
 }
 
 void check(const std::string& value, const std::set<std::string>& allowed, const char* key) {
-    if (!allowed.contains(value)) throw FormatError(std::string(key) + " 不能是 " + value);
+    if (!allowed.contains(value)) throw FormatError(say("{} 不能是 {}", key, value));
 }
 
 // 快捷键写成统一的形式：小写，修饰键按固定的顺序
@@ -54,13 +55,13 @@ std::string keyName(const std::string& written) {
         else if (key.empty())
             key = part;
         else
-            throw FormatError("快捷键 " + written + " 中有多个按键");
+            throw FormatError(say("快捷键 {} 中有多个按键", written));
     }
     const bool function = key.size() > 1 && key[0] == 'f' && key.find_first_not_of("0123456789", 1) == key.npos;
-    if (key.size() != 1 && !function && !kNames.contains(key)) throw FormatError("不认识快捷键 " + written);
+    if (key.size() != 1 && !function && !kNames.contains(key)) throw FormatError(say("不认识快捷键 {}", written));
     // 否则会妨碍输入文字
     if (!function && !held.contains("ctrl") && !held.contains("alt") && !held.contains("meta"))
-        throw FormatError("快捷键 " + written + " 需要 Ctrl、Alt 或 Meta");
+        throw FormatError(say("快捷键 {} 需要 Ctrl、Alt 或 Meta", written));
     std::string name;
     for (const auto& m : kMods)
         if (held.contains(m)) name += m + '+';
@@ -76,12 +77,12 @@ public:
     Json texts(const fs::path& dir) { return ConfigReader::texts(dir, language_); }
     const Json& own() const { return own_; }
 
-    void functions(const fs::path& dir) { functions(dir, dir, texts(dir)); }
-    void functions(const fs::path& root, const fs::path& dir, const Json& texts) {
+    void functions(const fs::path& dir, bool bundled) { functions(dir, dir, texts(dir), bundled); }
+    void functions(const fs::path& root, const fs::path& dir, const Json& texts, bool bundled) {
         for (const fs::path& p : list(dir)) {
             std::error_code ec;
             if (fs::is_directory(p, ec)) {
-                if (p.filename() != "i18n") functions(root, p, texts);
+                if (p.filename() != "i18n") functions(root, p, texts, bundled);
                 continue;
             }
             if (p.extension() != ".json") continue;
@@ -89,23 +90,23 @@ public:
             Json f;
             try {
                 f = known(ConfigFile::Function, p, readJson(p));
-                if (required(f, "id") != id) throw FormatError("id 应与文件名相同，写作 " + id);
-                if (num(f, "version", 0) < 1) throw FormatError("缺少 version");
+                if (required(f, "id") != id) throw FormatError(say("id 应与文件名相同，写作 {}", id));
+                if (num(f, "version", 0) < 1) throw FormatError(say("缺少 version"));
                 required(f, "title");
                 required(f, "description");
-                if (!f.contains("input")) throw FormatError("缺少 input");
+                if (!f.contains("input")) throw FormatError(say("缺少 input"));
                 for (const char* part : {"input", "output"})
                     if (f.contains(part))
                         if (const std::string wrong = fieldsProblem(f[part]); !wrong.empty())
-                            throw FormatError(std::string(part) + " 中的 " + wrong);
+                            throw FormatError(say("{} 中的 {}", part, wrong));
             } catch (const std::exception& e) {
                 problem(p, e.what());
                 if (const auto it = old_.functions.find(id); it != old_.functions.end()) out_.functions.insert(*it);
                 if (const auto it = old_.originals.find(id); it != old_.originals.end()) out_.originals.insert(*it);
                 continue;
             }
-            const auto [it, isNew] = out_.originals.try_emplace(id, f);  // 比较原文，各处的译文可能不同
-            if (!isNew && it->second != f) problem(p, "功能 " + id + " 已有不同的定义，忽略这一份");
+            const auto [it, isNew] = out_.originals.try_emplace(id, f, bundled);  // 比较原文，各处的译文可能不同
+            if (!isNew && it->second.definition != f) problem(p, say("功能 {} 已有不同的定义，忽略这一份", id));
             translate(f, texts);
             out_.functions.try_emplace(id, std::move(f));
         }
@@ -119,8 +120,8 @@ public:
             m.texts = texts(dir);
             translate(j, m.texts);
             m.id = required(j, "id");
-            if (m.id != id) throw FormatError("id 应与目录名相同，写作 " + id);
-            if (id == CatalogData::kControls) throw FormatError("controls 是公用控件的名称，mod 不能使用");
+            if (m.id != id) throw FormatError(say("id 应与目录名相同，写作 {}", id));
+            if (id == CatalogData::kControls) throw FormatError(say("controls 是公用控件的名称，mod 不能使用"));
             m.title = required(j, "title");
             m.description = text(j, "description");
             m.languages = languages(j.value("languages", Json::array()));
@@ -130,20 +131,20 @@ public:
             // 也是 QML 模块的名称。不能遮住 Qt 和 cerdr 自己的模块
             if (!m.plugin.empty() && (!std::regex_match(m.plugin, std::regex("[A-Z][A-Za-z0-9_]*")) ||
                                       m.plugin.starts_with("Qt") || m.plugin.starts_with("Cerdr")))
-                throw FormatError("plugin 应为大写字母开头的模块名，不能以 Qt 或 Cerdr 开头");
+                throw FormatError(say("plugin 应为大写字母开头的模块名，不能以 Qt 或 Cerdr 开头"));
             for (const Mod& other : out_.mods)
-                if (!m.plugin.empty() && other.plugin == m.plugin) throw FormatError("plugin 与 " + other.id + " 的重名");
+                if (!m.plugin.empty() && other.plugin == m.plugin) throw FormatError(say("plugin 与 {} 的重名", other.id));
             m.area = text(j, "area");
             m.scope = text(j, "scope");
             check(m.area, kAreas, "area");
             check(m.scope, {"workspace", "window", "panel"}, "scope");
             m.provides = j.value("provides", std::vector<std::string>{});
-            if (!m.hasInterface() && !m.provides.empty()) throw FormatError("没有 main，不能提供功能");
+            if (!m.hasInterface() && !m.provides.empty()) throw FormatError(say("没有 main，不能提供功能"));
             m.multiple = flag(j, "multiple");
             m.options = j.value("options", Json::object());
-            if (const std::string wrong = optionsProblem(m.options); !wrong.empty()) throw FormatError("options 中的 " + wrong);
+            if (const std::string wrong = optionsProblem(m.options); !wrong.empty()) throw FormatError(say("options 中的 {}", wrong));
             m.parts = j.value("parts", Json::object());
-            if (const std::string wrong = partsProblem(m.parts, out_.controls.parts); !wrong.empty()) throw FormatError("parts 中的 " + wrong);
+            if (const std::string wrong = partsProblem(m.parts, out_.controls.parts); !wrong.empty()) throw FormatError(say("parts 中的 {}", wrong));
             const Json& least = j["minimum"];
             m.minWidth = real(least, "width", 0);
             m.minHeight = real(least, "height", 0);
@@ -151,7 +152,7 @@ public:
             m.minRows = num(least, "rows", 0);
             m.bundled = bundled;
             m.dir = dir.string();
-            if (m.hasInterface() && !fs::exists(dir / m.main)) throw FormatError("找不到 " + m.main);
+            if (m.hasInterface() && !fs::exists(dir / m.main)) throw FormatError(say("找不到 {}", m.main));
         } catch (const std::exception& e) {
             problem(dir / "mod.json", e.what());
             const Mod* before = old_.mod(id);
@@ -163,19 +164,19 @@ public:
         }
         m.revision = watchTree(dir);
         if (!m.plugin.empty()) m.pluginRevision = watchTree(dir / m.plugin);
-        if (out_.mod(id)) return problem(dir / "mod.json", "已有名为 " + id + " 的 mod，忽略这一份");
-        functions(dir / "functions", dir / "functions", m.texts);
+        if (out_.mod(id)) return problem(dir / "mod.json", say("已有名为 {} 的 mod，忽略这一份", id));
+        functions(dir / "functions", dir / "functions", m.texts, bundled);
         triggers(dir / "triggers.json");
         out_.mods.push_back(std::move(m));
     }
 
     static Json languages(const Json& given) {
         for (const Json& l : given) {
-            const std::string where = "languages 中的 " + required(l, "id") + "：";
+            const auto wrong = [id = required(l, "id")](const std::string& what) { return FormatError(say("languages 中的 {}：{}", id, what)); };
             const Json extensions = l.value("extensions", Json::array());
             if (extensions.empty() || std::ranges::any_of(extensions, [](const Json& e) { return !e.get<std::string>().starts_with('.'); }))
-                throw FormatError(where + "extensions 应写明文件名的结尾，例如 .cpp");
-            if (l.value("server", Json::array()).empty()) throw FormatError(where + "缺少 server");
+                throw wrong(say("extensions 应写明文件名的结尾，例如 .cpp"));
+            if (l.value("server", Json::array()).empty()) throw wrong(say("缺少 server"));
         }
         return given;
     }
@@ -191,7 +192,7 @@ public:
             if (folder ? !fs::exists(file, ec) : p.extension() != ".json") continue;
             const std::string id = (folder ? p.filename() : p.stem()).string();
             if (contents_.contains(id)) {
-                problem(file, "已有名为 " + id + " 的 layout，忽略这一份");
+                problem(file, say("已有名为 {} 的 layout，忽略这一份", id));
                 continue;
             }
             Layout& read = contents_[id];
@@ -213,26 +214,26 @@ public:
 
     // 检查一个 layout 文件的内容，有错误而不能使用时抛出异常
     static Json layout(const Json& given, std::vector<std::string>& problems) {
-        if (!given.is_object()) throw FormatError("应为一个对象");
+        if (!given.is_object()) throw FormatError(say("应为一个对象"));
         Json j = knownFields(ConfigFile::Layout, given, problems);
         for (const char* part : {"window", "workspace"})
             if (j.contains(part)) tree(j[part], part);
         for (const Json& e : j.value("toolbar", Json::array()))
             if (text(e, "function").empty() && text(e, "mod").empty())
-                throw FormatError("toolbar 中的每一项都要写明 function 或 mod");
+                throw FormatError(say("toolbar 中的每一项都要写明 function 或 mod"));
         for (const Json& e : j.value("panel", Json::array()))
             if ((text(e, "function").empty() && text(e, "mod").empty()) == text(e, "effect").empty())
-                throw FormatError("panel 中的每一项都要写明 function、mod（标题栏）或者 effect（效果）");
+                throw FormatError(say("panel 中的每一项都要写明 function、mod（标题栏）或者 effect（效果）"));
         if (const auto mods = j.find("mods"); mods != j.end())
             for (auto it = mods->begin(); it != mods->end();) {
                 const std::string id = it.key(), from = it->get<std::string>();
-                const std::string wrong = id.empty() || fs::path(id).filename() != id || id.starts_with('.') ? "不能用作 mod 的名称"
-                                          : !isSource(from) ? "应写明 git 仓库的地址，例如 https://…，可以加上 #子目录" : "";
+                const std::string wrong = id.empty() || fs::path(id).filename() != id || id.starts_with('.') ? say("不能用作 mod 的名称")
+                                          : !isSource(from) ? say("应写明 git 仓库的地址，例如 https://…，可以加上 #子目录") : "";
                 if (wrong.empty()) {
                     ++it;
                     continue;
                 }
-                problems.push_back("mods：" + id + " " + wrong);
+                problems.push_back(say("mods：{} {}", id, wrong));
                 it = mods->erase(it);
             }
         return j;
@@ -277,7 +278,7 @@ public:
     void images(const Json& node) {
         std::error_code ec;
         if (const std::string image = text(node, "image"); !image.empty() && !fs::is_regular_file(image, ec))
-            problem(out_.layoutFile, "找不到图片 " + image);
+            problem(out_.layoutFile, say("找不到图片 {}", image));
         for (const char* layer : {"row", "column"})
             if (const auto it = node.find(layer); it != node.end())
                 for (const Json& child : *it) images(child);
@@ -288,7 +289,7 @@ public:
     void effects(const std::vector<fs::path>& roots) {
         for (const Json& e : out_.layout.value("panel", Json::array())) {
             if (const Mod* m = out_.mod(text(e, "mod")); m && !m->canProvide(kTitleBar))
-                problem(out_.layoutFile, "panel 中的 " + m->id + " 不是标题栏。只影响样子的写作 effect");
+                problem(out_.layoutFile, say("panel 中的 {} 不是标题栏。只影响样子的写作 effect", m->id));
             const std::string path = text(e, "effect");
             if (path.empty()) continue;
             const fs::path file = fs::path(out_.besideLayout(path)).lexically_normal();
@@ -301,11 +302,11 @@ public:
             }
             std::error_code ec;
             if (m.id.empty() || !fs::is_regular_file(file, ec)) {
-                problem(out_.layoutFile, m.id.empty() ? "效果 " + path + " 应放在 layout 的文件夹中，见 docs/writing-mods.md" : "找不到效果 " + path);
+                problem(out_.layoutFile, m.id.empty() ? say("效果 {} 应放在 layout 的文件夹中，见 docs/writing-mods.md", path) : say("找不到效果 {}", path));
                 continue;
             }
             if (out_.mod(m.id)) continue;  // 写了两次
-            m.title = "效果 " + m.id;
+            m.title = say("效果 {}", m.id);
             m.main = file.lexically_relative(fs::path(m.dir).lexically_normal()).string();
             m.scope = "effect";
             m.revision = watchTree(m.dir);
@@ -318,10 +319,10 @@ public:
         try {
             Arrangement a = Arrangement::read(j);
             const auto contents = std::ranges::count_if(a.slots(), [](const auto* s) { return s->content; });
-            if (part == "window" && contents != 1) throw FormatError("应当有一处 content，用来显示工作区");
-            if (part != "window" && contents != 0) throw FormatError("不能有 content");
+            if (part == "window" && contents != 1) throw FormatError(say("应当有一处 content，用来显示工作区"));
+            if (part != "window" && contents != 0) throw FormatError(say("不能有 content"));
         } catch (const std::exception& e) {
-            throw FormatError(part + "：" + e.what());
+            throw FormatError(say("{}：{}", part, e.what()));
         }
     }
 
@@ -333,7 +334,7 @@ public:
         Json all;
         try {
             all = readJson(file);
-            if (!all.is_array()) throw FormatError("应为一个数组");
+            if (!all.is_array()) throw FormatError(say("应为一个数组"));
         } catch (const std::exception& e) {
             problem(file, e.what());
             if (const auto it = old_.triggerFiles.find(file.string()); it != old_.triggerFiles.end()) rules = it->second;
@@ -341,18 +342,18 @@ public:
         }
         for (std::size_t i = 0; i < all.size(); ++i) {
             try {
-                const Json t = known(ConfigFile::Trigger, file, all[i], "第 " + std::to_string(i + 1) + " 条：");
+                const Json t = known(ConfigFile::Trigger, file, all[i], say("第 {} 条：", i + 1));
                 std::string on = required(t, "on");
                 if (on.starts_with("key:"))
                     on = "key:" + keyName(on.substr(4));
                 else
                     check(on, {"button", "click.path", "click.folder", "click.url"}, "on");
                 // call 为 null 表示不使用这个快捷键，交给面板处理
-                if (!t.contains("call") || (!t["call"].is_null() && text(t, "call").empty())) throw FormatError("缺少 call");
+                if (!t.contains("call") || (!t["call"].is_null() && text(t, "call").empty())) throw FormatError(say("缺少 call"));
                 rules.push_back({{"on", on}, {"call", t["call"]}, {"input", t.value("input", Json::object())},
                                  {"match", text(t, "match")}});
             } catch (const std::exception& e) {
-                problem(file, "第 " + std::to_string(i + 1) + " 条：" + e.what());
+                problem(file, say("第 {} 条：{}", i + 1, e.what()));
             }
         }
     }
@@ -372,7 +373,7 @@ public:
                 const auto [it, isNew] = used.try_emplace(on, file == user);
                 if (isNew && !t["call"].is_null()) out_.triggers.push_back(t);
                 if (!isNew && byMod && !it->second)
-                    problem(file, "快捷键 " + on.substr(4) + " 已经用于其它功能，这一条不生效");
+                    problem(file, say("快捷键 {} 已经用于其它功能，这一条不生效", on.substr(4)));
             }
         };
         const auto others = [&](const fs::path& file) {
@@ -397,11 +398,12 @@ public:
             const std::string title = text(e, "title"), id = text(e, "mod");
             const Mod* m = out_.mod(id);
             if (title.empty())
-                problem(file, "newMenu 中的每一项都要有 title");
+                problem(file, say("newMenu 中的每一项都要有 title"));
             else if (!id.empty() && !m && !safe)
-                problem(file, "newMenu 中的“" + title + "”：没有安装名为 " + id + " 的 mod");
+                problem(file, say("newMenu 中的“{}”：没有安装名为 {} 的 mod", title, id));
             else if (m && !m->inWorkspace())
-                problem(file, "newMenu 中的“" + title + "”：" + id + (m->hasInterface() ? " 是窗口框架的一部分" : " 没有界面") + "，不能作为工作区的主体");
+                problem(file, m->hasInterface() ? say("newMenu 中的“{}”：{} 是窗口框架的一部分，不能作为工作区的主体", title, id)
+                                                 : say("newMenu 中的“{}”：{} 没有界面，不能作为工作区的主体", title, id));
             else if (id.empty() || m)
                 menu.push_back(e);
         }
@@ -414,7 +416,7 @@ public:
         if (!base.empty()) {
             const Json found = themeFile(dirs, base);
             if (found.is_object()) out_.theme = found;
-            else problem(file, "找不到名为 " + base + " 的主题");
+            else problem(file, say("找不到名为 {} 的主题", base));
         }
         if (from.is_object()) out_.theme = changedTheme(std::move(out_.theme), rightTheme(file, from));
     }
@@ -441,21 +443,21 @@ public:
             const fs::path sound = file.parent_path() / expandHome(v.get<std::string>());
             std::error_code ec;
             if (fs::is_regular_file(sound, ec)) out_.sounds[state] = sound.string();
-            else problem(file, "sounds 中的 " + state + "：没有文件 " + sound.string());
+            else problem(file, say("sounds 中的 {}：没有文件 {}", state, sound.string()));
         }
     }
 
     void checkLanguage(const fs::path& file) {
         const std::string language = text(out_.settings, "language", "zh");
         if (isLanguage(language)) return;
-        problem(file, std::format("language 不能是 {}，应为语言的编号，例如 en", language));
+        problem(file, say("language 不能是 {}，应为语言的编号，例如 en", language));
         out_.settings.erase("language");
     }
 
     void worktreeFolder(const fs::path& file) {
         const auto it = out_.settings.find("worktreeFolder");
         if (it == out_.settings.end() || expandHome(it->get<std::string>()).starts_with('/')) return;
-        problem(file, "worktreeFolder 应为绝对路径，或者以 ~/ 开头");
+        problem(file, say("worktreeFolder 应为绝对路径，或者以 ~/ 开头"));
         out_.settings.erase(it);
     }
 
@@ -495,7 +497,7 @@ private:
     Json rightTheme(const fs::path& file, Json theme) {
         const auto it = theme.find("terminalColors");
         if (it == theme.end() || it->size() == 16) return theme;
-        problem(file, "terminalColors 应有 16 种颜色，现在有 " + std::to_string(it->size()) + " 种");
+        problem(file, say("terminalColors 应有 16 种颜色，现在有 {} 种", it->size()));
         theme.erase(it);
         return theme;
     }
@@ -510,7 +512,7 @@ private:
         Json theme;
         try {
             theme = rightTheme(p, known(ConfigFile::Theme, p, readJson(p)));
-            if (theme.erase("base")) problem(p, "主题文件中不能写 base，它只用在 layout 和设置中");
+            if (theme.erase("base")) problem(p, say("主题文件中不能写 base，它只用在 layout 和设置中"));
         } catch (const std::exception& e) {
             problem(p, e.what());
             const auto before = old_.themeFiles.find(id);
@@ -548,7 +550,7 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     read.watch(config);
     read.triggers(bundled / "triggers.json");
     if (!safe) read.triggers(config / "triggers.json");
-    read.functions(bundled / "functions");
+    read.functions(bundled / "functions", true);
 
     Json controls = readJson(bundled / "controls.json");
     translate(controls, read.own());
@@ -568,14 +570,14 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
             if (std::ranges::find(out.installed, id) == out.installed.end()) out.installed.push_back(id);
         for (const auto& id : out.installed) read.mod(config / "mods" / id, false);
         std::ranges::rotate(out.mods, out.mods.begin() + static_cast<std::ptrdiff_t>(count));
-        read.functions(config / "functions");
+        read.functions(config / "functions", false);
     }
 
     const std::string wanted = safe ? "main" : !layout.empty() ? layout : text(out.settings, "layout", "main");
     read.layouts(bundled / "layouts");
     if (!safe) read.layouts(config / "layouts");
     if (!read.useLayout(wanted)) {
-        read.problem(config / "settings.json", "找不到名为 " + wanted + " 的 layout");
+        read.problem(config / "settings.json", say("找不到名为 {} 的 layout", wanted));
         read.useLayout("main");
     }
     read.effects({bundled / "layouts", config / "layouts"});

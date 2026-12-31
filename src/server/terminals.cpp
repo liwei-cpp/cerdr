@@ -7,6 +7,7 @@
 
 #include "common/paths.h"
 #include "common/process.h"
+#include "common/say.h"
 #include "server/resume.h"
 #include "server/themes.h"
 
@@ -70,7 +71,7 @@ Terminals::Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir)
         // 环境变量会被继承，要核对它真的在这个终端里
         const std::uint64_t terminal = program > 0 ? terminalOf(program) : 0;
         if (!terminal || s.ended() || terminalOf(s.pid()) != terminal)
-            throw RequestError("bad_request", "这个程序不在终端 " + text(r.params, "term") + " 里");
+            throw RequestError("bad_request", say("这个程序不在终端 {} 里", text(r.params, "term")));
         s.setResume(program, resumeFrom(r.params));
         r.ok();
     });
@@ -80,14 +81,14 @@ Terminals::Terminals(uv_loop_t* loop, Hub& hub, Files& files, std::string dir)
         Session& s = find(r.params);
         const pid_t program = num(r.params, "pid", 0);
         if (program <= 0 || s.ended() || !s.setAgent(program, std::move(about)))
-            throw RequestError("bad_request", "这个程序还没有用 term.resume 说明自己在终端 " + text(r.params, "term") + " 里");
+            throw RequestError("bad_request", say("这个程序还没有用 term.resume 说明自己在终端 {} 里", text(r.params, "term")));
         r.ok();
     });
     // 其中的程序说明它使用了一个 git worktree，而这个终端没有进入，例如交给子 agent 的。由工作区记录
     hub.onRequest("term.worktree", [this](const Request& r) {
         const std::string path = text(r.params, "path"), project = text(r.params, "project");
-        if (!owns(r.params)) throw RequestError("bad_request", "这个程序不在终端 " + text(r.params, "term") + " 里");
-        if (!path.starts_with('/') || !project.starts_with('/')) throw RequestError("bad_request", "path 和 project 应为绝对路径");
+        if (!owns(r.params)) throw RequestError("bad_request", say("这个程序不在终端 {} 里", text(r.params, "term")));
+        if (!path.starts_with('/') || !project.starts_with('/')) throw RequestError("bad_request", say("path 和 project 应为绝对路径"));
         hub_.broadcast({{"t", "term.worktree"}, {"term", find(r.params).addr().str()}, {"path", path}, {"project", project}});
         r.ok();
     });
@@ -147,7 +148,7 @@ Session& Terminals::find(const Json& p) const {
     const auto a = TermAddr::parse(text(p, "term"));
     const auto it = a ? sessions_.find(a->id()) : sessions_.end();
     if (it == sessions_.end() || it->second->starting())
-        throw RequestError("unknown_term", "没有终端 " + text(p, "term"));
+        throw RequestError("unknown_term", say("没有终端 {}", text(p, "term")));
     return *it->second;
 }
 

@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "common/paths.h"
+#include "common/say.h"
 
 namespace cerdr {
 namespace {
@@ -56,7 +57,7 @@ Json terminal(const std::string& term, const SendRequest& request) {
 int agentCommand(const std::vector<std::string>& args, const SendRequest& request) {
     const auto wanted = parse(args);
     if (!wanted) {
-        std::fprintf(stderr, "用法：%s\n", kAgentUsage);
+        std::fprintf(stderr, "%s\n", say("用法：cerdr agent <名字> <任务> [--worktree <新分支>] [--folder <目录>]").c_str());
         return 2;
     }
     // 名字也是会话的名字，其它 Claude 用它发消息
@@ -70,25 +71,25 @@ int agentCommand(const std::vector<std::string>& args, const SendRequest& reques
 
     // 开始以后才能给它发消息，因此等它报告自己的会话
     const auto end = std::chrono::steady_clock::now() + kLimit;
-    std::string state = "还没有准备好";
+    std::string state = say("还没有准备好");
     while (std::chrono::steady_clock::now() < end) {
         const Json t = terminal(term, request);
         if (t.is_null() || t.contains("exit")) {
             const std::string why = t.is_null() ? "" : request("term.read", {{"term", term}}).value("text", "");
-            std::fprintf(stderr, "没有启动成功%s%s\n", why.empty() ? "" : "：", why.c_str());
+            std::fprintf(stderr, "%s\n", (why.empty() ? say("没有启动成功") : say("没有启动成功：{}", why)).c_str());
             return 1;
         }
         if (t["status"].is_object() && t["status"].value("state", "") == "blocked") {
-            state = "正在等用户处理：" + t["status"].value("message", "");
+            state = say("正在等用户处理：{}", t["status"].value("message", ""));
             break;
         }
         if (!t["resume"].is_null()) {
-            state = "已经开始";
+            state = say("已经开始");
             break;
         }
         std::this_thread::sleep_for(200ms);
     }
-    std::printf("%s：%s（%s，%s）\n", wanted->name.c_str(), state.c_str(), term.c_str(), made.value("folder", "").c_str());
+    std::puts(say("{}：{}（{}，{}）", wanted->name, state, term, made.value("folder", "")).c_str());
     return 0;
 }
 

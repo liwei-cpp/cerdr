@@ -8,6 +8,7 @@
 
 #include "common/language.h"
 #include "common/paths.h"
+#include "common/say.h"
 
 namespace {
 
@@ -41,6 +42,7 @@ Translator::Translator(QObject* parent) : QTranslator(parent), language_(QString
         for (auto it = found.begin(); it != found.end(); ++it) own_[it.key()] = *it;
     }
     own_.remove(kName);
+    cerdr::setLanguage(language_.toStdString());  // 与后台程序共用的部分，例如启动它
     setMods({});
 }
 

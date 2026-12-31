@@ -14,6 +14,7 @@
 
 #include "common/address.h"
 #include "common/process.h"
+#include "common/say.h"
 #include "server/git_run.h"
 #include "server/text_file.h"
 
@@ -172,10 +173,10 @@ Use useOf(const Tree& t, const std::vector<Program>& running, const Closing& clo
     if (!t.lock) return use;
     bool known = false;
     const pid_t pid = lockedBy(*t.lock, known);
-    if (!known) use.lock = t.lock->empty() ? "没有写原因" : *t.lock;
+    if (!known) use.lock = t.lock->empty() ? say("没有写原因") : *t.lock;
     if (pid) {
         const auto p = std::ranges::find(running, pid, &Program::pid);
-        add(pid, p != running.end() ? p->name : "程序 " + std::to_string(pid));
+        add(pid, p != running.end() ? p->name : say("程序 {}", pid));
     }
     return use;
 }
@@ -184,7 +185,7 @@ std::string namesOf(const std::set<User>& users) {
     std::set<std::string> all;  // 几个终端里可能有同样的程序
     for (const User& u : users) all.insert(u.name);
     std::string out;
-    for (const std::string& one : all) out += (out.empty() ? "" : "、") + one;
+    for (const std::string& one : all) out += (out.empty() ? "" : sayText("、")) + one;
     return out;
 }
 
@@ -199,17 +200,17 @@ std::string removeOne(const Tree& t, const std::vector<Tree>& all, const std::st
     while (use(closing).programs.empty() && !use(nobody).programs.empty() && std::chrono::steady_clock::now() < end)
         std::this_thread::sleep_for(50ms);
     const Use left = use(nobody);
-    if (!left.programs.empty()) throw Failure("in_use", namesOf(left.programs) + " 还在使用它");
-    if (!left.lock.empty()) throw Failure("locked", "它已经锁住：" + left.lock);
+    if (!left.programs.empty()) throw Failure("in_use", say("{} 还在使用它", namesOf(left.programs)));
+    if (!left.lock.empty()) throw Failure("locked", say("它已经锁住：{}", left.lock));
 
     // 检查以后可能又有了变化，没有得到同意的不能丢
-    if (!discard && !t.gone && changesIn(t.path) > 0) throw Failure("changed", "其中有还没有提交的改动");
+    if (!discard && !t.gone && changesIn(t.path) > 0) throw Failure("changed", say("其中有还没有提交的改动"));
     Strings others;
     for (const Tree& o : all)
         if (o.path != t.path && !o.commit.empty()) others.push_back(o.commit);
     if (!discard && t.branch.empty() && onlyIn(t.project, t.commit, {}, others) > 0)
-        throw Failure("changed", "其中有不在任何分支上的提交");
-    if (!discard && unpushedIn(t.path) > 0) throw Failure("changed", "其中的子模块有还没有推送的提交");
+        throw Failure("changed", say("其中有不在任何分支上的提交"));
+    if (!discard && unpushedIn(t.path) > 0) throw Failure("changed", say("其中的子模块有还没有推送的提交"));
 
     const Maker maker = makerOf(t, under);
     if (t.lock) git(t.project, {"worktree", "unlock", t.path});
@@ -220,8 +221,8 @@ std::string removeOne(const Tree& t, const std::vector<Tree>& all, const std::st
 
     if (t.branch.empty() || maker.branch != t.branch) return {};  // 只删除一起新建的分支
     if (const int commits = onlyIn(t.project, "refs/heads/" + t.branch, {t.branch}, others); commits > 0)
-        return "worktree 已删除。分支 " + t.branch + " 有 " + std::to_string(commits) + " 个提交还没有合并，所以保留了这个分支";
-    if (const Result r = git(t.project, {"branch", "-D", t.branch}); r.code != 0) return "worktree 已删除，但没有删除分支 " + t.branch + "：" + reason(r);
+        return say("worktree 已删除。分支 {} 有 {} 个提交还没有合并，所以保留了这个分支", t.branch, commits);
+    if (const Result r = git(t.project, {"branch", "-D", t.branch}); r.code != 0) return say("worktree 已删除，但没有删除分支 {}：{}", t.branch, reason(r));
     return {};
 }
 
@@ -279,7 +280,7 @@ Json listWorktrees(const std::string& folder, const Json& p) {
     Json out = Json::array();
     if (!p.contains("worktrees")) {
         const GitPlace place = placeOf(folder);
-        if (place.repo.empty()) throw Failure("no_repo", "这个目录不在 git 仓库中");
+        if (place.repo.empty()) throw Failure("no_repo", say("这个目录不在 git 仓库中"));
         const std::vector<Tree> all = treesOf(place.project);
         if (!all.empty()) out = describe({all.begin() + 1, all.end()}, all, under, closing);
         return {{"project", place.project}, {"worktrees", out}};
@@ -303,20 +304,20 @@ Json removeWorktrees(const Json& p) {
     for (const auto& [project, asked] : byProject(p.value("worktrees", Json::array())))
         for (const Json& a : asked) {
             const std::string path = text(a, "path");
-            std::string say;
+            std::string told;
             try {
                 std::error_code ec;
-                if (!fs::is_directory(project, ec)) throw Failure("no_folder", "没有这个目录：" + project);
+                if (!fs::is_directory(project, ec)) throw Failure("no_folder", say("没有这个目录：{}", project));
                 // 每次重新读取：前一个删除以后，只在它的分支上的提交就没有别的地方了
                 const std::vector<Tree> all = treesOf(project);
                 const auto t = std::ranges::find(all, path, &Tree::path);
-                if (t == all.end() || t == all.begin()) throw Failure("unknown", "git 的记录中没有它");
-                say = removeOne(*t, all, text(p, "under"), flag(a, "discard"), closing);
+                if (t == all.end() || t == all.begin()) throw Failure("unknown", say("git 的记录中没有它"));
+                told = removeOne(*t, all, text(p, "under"), flag(a, "discard"), closing);
                 removed.push_back(path);
             } catch (const std::exception& e) {
-                say = "没有删除 " + fs::path(path).filename().string() + "：" + e.what();
+                told = say("没有删除 {}：{}", fs::path(path).filename().string(), e.what());
             }
-            if (!say.empty()) note += (note.empty() ? "" : "；") + say;
+            if (!told.empty()) note += (note.empty() ? "" : sayText("；")) + told;
         }
     return {{"removed", removed}, {"note", note}};
 }

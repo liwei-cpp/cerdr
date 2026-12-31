@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "common/paths.h"
+#include "common/say.h"
 #include "server/fields.h"
 #include "server/themes.h"
 
@@ -65,7 +66,7 @@ void apply(ConfigReader& read, const fs::path& file, const std::string& where, c
     const auto place = [&](const Json& path) {
         const fs::path p = (file.parent_path() / expandHome(path.get<std::string>())).lexically_normal();
         std::error_code ec;
-        if (!fs::is_regular_file(p, ec)) throw FormatError("找不到文件 " + path.get<std::string>());
+        if (!fs::is_regular_file(p, ec)) throw FormatError(say("找不到文件 {}", path.get<std::string>()));
         return p.string();
     };
     // 类型是 path 或者 path[] 时，换成绝对路径
@@ -82,7 +83,7 @@ void apply(ConfigReader& read, const fs::path& file, const std::string& where, c
         std::vector<std::string> ids;
         for (const Mod& one : out.mods) ids.push_back(one.id);
         if (const std::string near = nearName(id, ids); !near.empty() && !std::ranges::count(out.installed, id))
-            read.problem(file, "styles：没有安装 " + id + "，是不是 " + near);
+            read.problem(file, say("styles：没有安装 {}，是不是 {}", id, near));
         if (kept) (*kept)[id].update(given);
         return;
     }
@@ -92,20 +93,20 @@ void apply(ConfigReader& read, const fs::path& file, const std::string& where, c
         try {
             change();
         } catch (const std::exception& e) {
-            read.problem(file, where + name + e.what());
+            read.problem(file, where + name + sayText("：") + e.what());
         }
     };
     if (given.contains("icon"))
-        attempt("icon：", [&] {
-            if (id == CatalogData::kControls) throw FormatError(m->title + "没有图标");
+        attempt("icon", [&] {
+            if (id == CatalogData::kControls) throw FormatError(say("{}没有图标", m->title));
             s.icon = place(given["icon"]);
             s.iconRevision = revision;
             s.ownIcon = byUser;
             if (kept) (*kept)[id]["icon"] = s.icon;
         });
     for (const auto& [name, v] : given.value("options", Json::object()).items())
-        attempt("options：", [&, &name = name, &v = v] {
-            if (m->options.empty()) throw FormatError("“" + m->title + "”没有可以调整的选项");
+        attempt("options", [&, &name = name, &v = v] {
+            if (m->options.empty()) throw FormatError(say("“{}”没有可以调整的选项", m->title));
             const std::string type = m->options.contains(name) ? text(m->options[name], "type") : "";
             const Json value = checkedFields(m->options, {{name, placed(type, v)}}).at(name);
             s.options[name]["value"] = value;
@@ -113,18 +114,18 @@ void apply(ConfigReader& read, const fs::path& file, const std::string& where, c
             if (kept) (*kept)[id]["options"][name] = value;
         });
     for (const auto& [name, v] : given.value("parts", Json::object()).items())
-        attempt("parts：", [&, &name = name, &v = v] {
+        attempt("parts", [&, &name = name, &v = v] {
             if (!m->parts.contains(name) && !out.controls.parts.contains(name)) {
                 Json known = m->parts;
                 known.update(out.controls.parts);
                 std::string all;
-                for (const auto& [one, _] : known.items()) all += (all.empty() ? "" : "、") + one;
-                throw FormatError("不认识 " + name + "，可以使用：" + all);
+                for (const auto& [one, _] : known.items()) all += (all.empty() ? "" : sayText("、")) + one;
+                throw FormatError(say("不认识 {}，可以使用：{}", name, all));
             }
-            if (!v.is_object()) throw FormatError(name + " 应为一个对象");
+            if (!v.is_object()) throw FormatError(say("{} 应为一个对象", name));
             const auto look = [&](const Json& written, Json& now, Json* keep, const std::string& state) {
                 for (const auto& [field, value] : written.items())
-                    attempt("parts：" + name + "：" + state, [&, &field = field, &value = value] {
+                    attempt("parts" + sayText("：") + name + (state.empty() ? "" : sayText("：") + state), [&, &field = field, &value = value] {
                         if (state.empty() && isState(field)) return;
                         const Json known = state.empty() ? partFields() : stateFields();
                         const std::string type = known.contains(field) ? text(known[field], "type") : "";
@@ -139,8 +140,8 @@ void apply(ConfigReader& read, const fs::path& file, const std::string& where, c
             look(v, s.parts[name], keep, "");
             for (const char* state : kStates)
                 if (const auto it = v.find(state); it != v.end()) {
-                    if (!it->is_object()) throw FormatError(name + "：" + state + " 应为一个对象");
-                    look(*it, s.parts[name][state], keep ? &(*keep)[state] : nullptr, std::string(state) + "：");
+                    if (!it->is_object()) throw FormatError(say("{}：{} 应为一个对象", name, state));
+                    look(*it, s.parts[name][state], keep ? &(*keep)[state] : nullptr, state);
                 }
         });
 }
@@ -161,7 +162,7 @@ void likeControls(Json& all, const Json& parts) {
 void readWritten(ConfigReader& read, const fs::path& own, const fs::path& settings) {
     CatalogData& out = read.out();
     const auto each = [&](const fs::path& file, const Json& from, const std::string& revision, bool byUser, Json* kept) {
-        for (const auto& [id, style] : from.items()) apply(read, file, "styles：" + id + "：", id, style, revision, byUser, kept);
+        for (const auto& [id, style] : from.items()) apply(read, file, "styles" + sayText("：") + id + sayText("："), id, style, revision, byUser, kept);
     };
     each(out.layoutFile, out.layout.value("styles", Json::object()), out.layoutRevision, false, &out.layoutStyles);
     if (own.empty()) return;
@@ -191,13 +192,13 @@ void readWritten(ConfigReader& read, const fs::path& own, const fs::path& settin
 std::string optionsProblem(const Json& options) {
     if (const std::string wrong = fieldsProblem(options); !wrong.empty()) return wrong;
     for (const auto& [name, option] : options.items()) {
-        if (!option.contains("default")) return name + " 缺少 default";
+        if (!option.contains("default")) return say("{} 缺少 default", name);
         const std::string type = text(option, "type");
         if (type == "path" && option["default"] == "") continue;  // 默认没有
         try {
             checkedFields(options, {{name, option["default"]}});
         } catch (const std::invalid_argument& e) {
-            return std::string("default：") + e.what();
+            return "default" + sayText("：") + e.what();
         }
     }
     return {};
@@ -205,14 +206,14 @@ std::string optionsProblem(const Json& options) {
 
 std::string partsProblem(const Json& parts, const Json& controls) {
     for (const auto& [name, part] : parts.items()) {
-        if (!part.is_object()) return name + " 应为一个对象";
-        if (controls.contains(name)) return name + " 是公用控件的名称，换一个";
+        if (!part.is_object()) return say("{} 应为一个对象", name);
+        if (controls.contains(name)) return say("{} 是公用控件的名称，换一个", name);
         for (const auto& [field, v] : part.items()) {
             const bool right = field == "except" ? v.is_array() && std::ranges::all_of(v, [](const Json& one) { return one.is_string(); }) : v.is_string();
-            if (field != "description" && field != "like" && field != "except") return name + "：不认识 " + field + "，可以写的有 description、like、except";
-            if (!right) return name + " 的 " + field + (field == "except" ? " 应为文字的数组" : " 应为文字");
+            if (field != "description" && field != "like" && field != "except") return say("{}：不认识 {}，可以写的有 description、like、except", name, field);
+            if (!right) return field == "except" ? say("{} 的 except 应为文字的数组", name) : say("{} 的 {} 应为文字", name, field);
         }
-        if (const std::string like = text(part, "like"); !like.empty() && !controls.contains(like)) return name + " 的 like 应为公用控件的名称，没有 " + like;
+        if (const std::string like = text(part, "like"); !like.empty() && !controls.contains(like)) return say("{} 的 like 应为公用控件的名称，没有 {}", name, like);
     }
     return {};
 }

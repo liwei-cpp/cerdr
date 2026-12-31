@@ -521,6 +521,8 @@ new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); ce
 - 全部 mod 的译文放在一起查找，自带的优先。你的译文要与自带的不同时，把 mod 的 `id` 写在第二个参数里，这时只查你自己的文件：`qsTr("打开", "my-mod")`。
 - 查找时依次用：用户的语言，英文，原文。用户使用中文时不用英文的，直接显示原文；你的 mod 不是用中文写的，可以加上 `i18n/zh.json`。
 
+登记给 Claude Code 的功能说明总是用原文，不用译文，因为用户同意的是它。
+
 功能和 layout 的名称同样翻译：放在 `functions/i18n/en.json`、`layouts/i18n/en.json`，layout 是文件夹时放在它自己的 `i18n` 目录里。
 
 ## 标题栏

@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "common/say.h"
 #include "server/config_reader.h"
 #include "server/text_file.h"
 
@@ -51,7 +52,7 @@ std::string withSetting(const std::string& text, const std::string& name, const 
 std::string settingsWith(const fs::path& file, const std::string& name, const Json& value) {
     std::error_code ec;
     if (!fs::exists(file, ec)) return withSetting("{}\n", name, value);
-    if (!readJson(file).is_object()) throw FormatError("settings.json 应为一个对象");
+    if (!readJson(file).is_object()) throw FormatError(say("settings.json 应为一个对象"));
     return withSetting(readText(file.string()).value_or(""), name, value);
 }
 
@@ -67,7 +68,7 @@ std::string changeSetting(const CatalogDirs& dirs, const std::string& name, cons
         write(settings, settingsWith(settings, name, value));
         return {};
     } catch (const std::exception& e) {
-        return "没有写进 " + settings.string() + "：" + e.what();
+        return say("没有写进 {}：{}", settings.string(), e.what());
     }
 }
 
@@ -76,7 +77,7 @@ std::string writeLayout(const CatalogDirs& dirs, const std::string& id, const Js
     std::error_code ec;
     for (const fs::path& d : {fs::path(dirs.bundled), fs::path(dirs.config)})
         for (const fs::path& p : {d / "layouts" / (id + ".json"), d / "layouts" / id})
-            if (fs::exists(p, ec)) return "已经有名为 " + id + " 的 layout";
+            if (fs::exists(p, ec)) return say("已经有名为 {} 的 layout", id);
     try {
         const std::string next = settingsWith(settings, "layout", id);  // 有错误时什么都不写
         write(added, layout.dump(2) + "\n");
@@ -88,7 +89,7 @@ std::string writeLayout(const CatalogDirs& dirs, const std::string& id, const Js
         }
         return {};
     } catch (const std::exception& e) {
-        return std::string("没有保存：") + e.what();
+        return say("没有保存：{}", e.what());
     }
 }
 

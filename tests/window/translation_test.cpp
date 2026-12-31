@@ -269,6 +269,7 @@ private slots:
         QTRY_COMPARE(inBar("mine", "barTitle")->property("text").toString(), "My title");
         write("mods/mine/i18n/en.json", "{ 1 }");
         QTRY_VERIFY(problem().contains("i18n/en.json"));
+        QVERIFY2(problem().endsWith("Syntax error near line 1"), qPrintable(problem()));  // 后台程序的提示也是英文
         QVERIFY(QFile::remove(config() + "/mods/mine/i18n/en.json"));
         QTRY_COMPARE(textOf("mineText"), "还有 3 个");
     }
