@@ -73,6 +73,10 @@ public:
     // edge 为 center 时与 to 排成标签页，只用于做同一件事的面板
     bool move(const std::string& panel, const std::string& to, const std::string& edge);
 
+    // 收起某个位置所在的一列：describe() 中它的宽度换成 width 像素，不能拖动，原来的大小不变，也不写进 save()。
+    // 返回它在主体的哪一边，left 或 right；不在旁边单独的一列时为空，什么都不改变
+    std::string fold(const Slot* slot, double width);
+
     // 写成 layout 文件中的切分树：全部位置，不含面板，也不含只属于这个工作区的位置
     Json save() const;
     // 完整的内容，包括面板和只属于这个工作区的位置，供重启后恢复
@@ -89,6 +93,7 @@ private:
         Kind kind = Kind::Slot;
         Size size;
         bool line = true;  // 与后一个之间留一条线
+        double folded = 0;  // 收起时的宽度，0 表示没有收起
         Slot slot;
         std::vector<Node> children;
         Size* origin = nullptr;  // 只用于 shown 的结果：调整它的大小时应当修改哪里

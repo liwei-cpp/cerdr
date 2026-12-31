@@ -258,6 +258,13 @@ private slots:
         QTest::qWait(150);
         shot("looks-menu");
         QTest::keyClick(win_, Qt::Key_Escape);
+        press("Ctrl+Shift+B");
+        QTRY_VERIFY(item("create") && item("create")->isVisible());
+        QTest::mouseMove(win_, middle("number-" + workspaces_->order().constLast()->id()));
+        QTest::qWait(300);
+        shot("looks-fold");
+        QTest::mouseMove(win_, {700, 400});
+        press("Ctrl+Shift+B");
     }
 };
 

@@ -28,7 +28,7 @@ class AppearanceTest : public WindowTest {
         return n;
     }
     Icon* icon() const {  // 工具栏上的一个
-        for (QQuickItem* i : allItems(win_->contentItem()))
+        for (QQuickItem* i : item("button-review") ? allItems(item("button-review")) : QList<QQuickItem*>())
             if (auto* found = qobject_cast<Icon*>(i); found && found->ready() && found->isVisible()) return found;
         return nullptr;
     }

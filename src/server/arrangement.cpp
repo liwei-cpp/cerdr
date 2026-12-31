@@ -108,6 +108,7 @@ void Arrangement::normalize(Node& n) {
     if (n.size.height > 0) only.size.height = n.size.height;
     only.line = n.line;
     if (n.origin) only.origin = n.origin;  // 外层的大小优先
+    if (n.folded > 0) only.folded = n.folded;
     n = std::move(only);
 }
 
@@ -281,11 +282,34 @@ bool Arrangement::resize(const std::vector<std::size_t>& path, const std::vector
     // 有按像素的时，窗口最多给它们 60%（见 docs/protocol.md），用户要的更多时都按比例
     const bool keep = rest == parts.size() || whole - pixels[rest] <= whole * 0.6;
     for (std::size_t i = 0; i < parts.size(); ++i) {
-        if (i == rest) continue;
+        if (i == rest || parts[i].folded > 0) continue;
         const bool pixel = keep && extent(parts[i], layer->kind) > 1;
         side(*parts[i].origin, layer->kind) = pixel ? std::max(2.0, pixels[i]) : std::min(1.0, pixels[i] / whole);
     }
     return true;
+}
+
+std::string Arrangement::fold(const Slot* slot, double width) {
+    const std::function<bool(const Node&, bool)> holds = [&](const Node& n, bool content) {
+        return n.kind == Kind::Slot ? (content ? n.slot.content : &n.slot == slot)
+                                    : std::ranges::any_of(n.children, [&](const Node& c) { return holds(c, content); });
+    };
+    const auto one = [&](const Node& n) { return holds(n, false); };
+    const auto main = [&](const Node& n) { return holds(n, true); };
+    // 从外向里，直到它与主体分开的那一层
+    Node* n = &root_;
+    while (n->kind != Kind::Slot) {
+        const auto at = std::ranges::find_if(n->children, one), content = std::ranges::find_if(n->children, main);
+        if (at == n->children.end() || content == n->children.end()) return {};
+        if (at == content) {
+            n = &*at;
+            continue;
+        }
+        if (n->kind != Kind::Row) return {};
+        at->folded = width;
+        return at < content ? "left" : "right";
+    }
+    return {};
 }
 
 // 取出一个位置，留下的空层由 normalize 去掉
@@ -431,6 +455,7 @@ Arrangement::Node Arrangement::expand(Node& n) {
         }
     }
     out.origin = &n.size;
+    if ((out.folded = n.folded) > 0) out.size.width = n.folded;
     return out;
 }
 
@@ -438,7 +463,10 @@ Arrangement::Node Arrangement::expand(Node& n) {
 void Arrangement::settle(Node& n) {
     for (Node& c : n.children) settle(c);
     if (std::ranges::any_of(n.children, [&](const Node& c) { return extent(c, n.kind) == 0; })) return;
-    const auto it = std::ranges::find_if(n.children, [&](const Node& c) { return extent(c, n.kind) <= 1; });
+    auto it = std::ranges::find_if(n.children, [&](const Node& c) { return extent(c, n.kind) <= 1; });
+    // 收起的一列原来占用其余的空间时，由旁边的代替
+    if (it == n.children.end() && std::ranges::any_of(n.children, [](const Node& c) { return c.folded > 0; }))
+        it = std::ranges::find(n.children, 0, &Node::folded);
     if (it != n.children.end()) loosen(*it, n.kind);
 }
 
@@ -465,6 +493,7 @@ Json Arrangement::write(const Node& n, const std::function<Json(const Node&)>& s
     if (n.size.width > 0) j["width"] = n.size.width;
     if (n.size.height > 0) j["height"] = n.size.height;
     if (!n.line) j["line"] = false;
+    if (n.folded > 0 && n.origin) j["fixed"] = true;  // 只有 shown 的结果写有 origin
     return j;
 }
 

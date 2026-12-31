@@ -6,6 +6,9 @@ Panel {
     id: root
     background: Cerdr.theme.sidebar
 
+    readonly property bool narrow: width > 0 && width < 64  // 列表收起了
+    onNarrowChanged: aside.close()
+
     readonly property var titles: ({ waiting: qsTr("等你处理"), done: qsTr("已完成"), working: qsTr("工作中"), idle: qsTr("空闲") })
 
     Flickable {
@@ -30,7 +33,7 @@ Panel {
                     Part {
                         id: group
                         name: "group"
-                        visible: entry.before === null || entry.before.group !== entry.agent.group
+                        visible: !root.narrow && (entry.before === null || entry.before.group !== entry.agent.group)
                         width: parent.width
                         height: Math.max(20, look.height ?? 30) * row.unit
                         PartText {
@@ -55,6 +58,7 @@ Panel {
                         agent: entry.agent
                         grouped: true
                         pictures: root.options
+                        note: aside
                         side: (look.padding ?? 12) + 8  // 比标题缩进一些
                         onMenuRequested: (at, items) => menu.open(row, at, items)
                     }
@@ -64,15 +68,17 @@ Panel {
     }
     PartText {
         objectName: "noAgents"
-        visible: Cerdr.agents.count === 0
+        visible: Cerdr.agents.count === 0 && !root.narrow
         detail: true
         anchors { left: parent.left; right: parent.right; margins: 12; top: parent.top }
         wrapMode: Text.Wrap
         text: qsTr("agent 运行以后显示在这里。")
     }
+    SideNote { id: aside }
     PopupMenu {
         id: menu
         objectName: "agentMenu"
         anchors.fill: parent
+        onVisibleChanged: if (visible) aside.close()
     }
 }

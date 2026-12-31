@@ -49,7 +49,8 @@ class CerdrApi : public QObject {
     Q_PROPERTY(QVariantMap functions READ functions NOTIFY modsChanged)
     // 正在使用的 layout：id 是名称，安全模式下为空；adjusted 表示用户调整过面板的摆放；options 是它的参数，每项有
     // id、type、description、value 等，与 layout 文件中的相同，另有 texts（values 怎样显示）。改变用 call("layout.set", { name, value })，
-    // 全部恢复成默认的用 call("layout.reset")
+    // 全部恢复成默认的用 call("layout.reset")。foldSide 是工作区列表所在的一列在窗口的哪一边，left 或 right，为空时不能收起；
+    // folded 表示已经收起，用 call("layout.fold") 收起或展开
     Q_PROPERTY(QVariantMap layout READ layout NOTIFY modsChanged)
     // 可以选用的全部 layout，每项有 id、title、current、problem（不能使用的原因，能用时为空）和
     // missing（用到但没有安装的 mod，每项有 mod 和 from）。切换用 call("layout.use", { name: id })

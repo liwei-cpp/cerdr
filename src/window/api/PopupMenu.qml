@@ -1,9 +1,9 @@
 import QtQuick
 import Cerdr
 
-// 右键菜单和下拉列表。放在 mod 的最上层并充满它，平时隐藏；用 open 或 openBelow 打开。放不下时可以滚动。
-// 选了一项、点击别处、按 Esc 或者转到别的面板时关闭
-FocusScope {
+// 右键菜单和下拉列表。放在 mod 的最上层并充满它，平时隐藏；用 open 或 openBelow 打开。放不下时可以滚动，
+// 比面板宽时显示到面板外面。选了一项、点击别处、按 Esc 或者转到别的面板时关闭
+Outside {
     id: root
 
     property var items: []  // 每项有 text 和 run，还可以有 checked：是不是正在用的，写了时前面留出打勾的位置
@@ -18,12 +18,14 @@ FocusScope {
         for (let i = 0; i < rows.count; ++i) all = Math.max(all, rows.itemAt(i)?.implicitWidth ?? 0)
         return all
     }
+    readonly property real boxWidth: Math.max(140, widest + 8)
     readonly property bool marked: items.some(i => i.checked !== undefined)
 
     // at 是相对于 item 的位置，放不下时向里移动
     function open(item, at, list) {
-        place = mapFromItem(item, at.x, at.y)
         items = list
+        moveOut(boxWidth > home.width - 8)
+        place = mapFromItem(item, at.x, at.y)
         selected = -1
         leftward = false
         pointer = null
@@ -81,7 +83,7 @@ FocusScope {
         name: "menu"
         x: Math.max(4, Math.min(root.width - width - 4, root.place.x - (root.leftward ? width : 0)))
         y: Math.max(4, Math.min(root.height - height - 4, root.place.y))
-        width: Math.min(root.width - 8, Math.max(140, root.widest + 8))
+        width: Math.min(root.width - 8, root.boxWidth)
         height: Math.min(root.room, column.height + 8)
         corner: 6
         fill: Cerdr.theme.raised

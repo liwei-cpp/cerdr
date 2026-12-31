@@ -484,7 +484,7 @@ cerdr 自己不需要。每种语言需要它的语言服务器，装在**文件
 | macOS（没有核对） | Xcode 的命令行工具里有 | Qt 自带 |
 | Windows（没有核对） | LLVM 的安装程序 | Qt 自带 |
 
-没有核对的在做 Windows 和 macOS 版时检查（路线图第二阶段第 14 步）。另外还需要：
+没有核对的在做 Windows 和 macOS 版时检查（路线图第二阶段第 15 步）。另外还需要：
 
 - C++ 要有 `compile_commands.json`，在那台机器上编译时产生。其中是那台机器上的路径，不能从别处复制。CMake 项目要设置 `CMAKE_EXPORT_COMPILE_COMMANDS ON`（cerdr 自己已经设置），别的项目可以用 `bear`。
 - QML 要有项目自己的模块，编译时产生；只用 Qt 自己的模块时不需要。
@@ -1317,7 +1317,7 @@ mod 不能自己决定要不要标题栏。原来可以在 `mod.json` 中写 `"b
 
 ### cerdr 自己的操作
 
-切换工作区、关闭面板等由 cerdr 自己提供，也登记为功能，定义中有 `"builtin": true`。因此它们同样可以写在触发规则里。现有 `workspace.create`、`workspace.next`、`workspace.previous`、`workspace.waiting`、`panel.close`、`panel.maximize`、`layout.use`、`layout.set`、`layout.reset`、`layout.restore`、`layout.save`、`url.open`。`url.open` 只打开 http 和 https 网址，因为网址可能来自终端里的程序。
+切换工作区、关闭面板等由 cerdr 自己提供，也登记为功能，定义中有 `"builtin": true`。因此它们同样可以写在触发规则里。现有 `workspace.create`、`workspace.next`、`workspace.previous`、`workspace.waiting`、`panel.close`、`panel.maximize`、`layout.use`、`layout.set`、`layout.reset`、`layout.restore`、`layout.save`、`layout.fold`、`url.open`。`url.open` 只打开 http 和 https 网址，因为网址可能来自终端里的程序。
 - 设置界面列出所有规则及其来源，可以逐条关闭。
 - 没有规则匹配时，点击网址用系统浏览器打开，点击路径不做任何事。
 
@@ -1630,6 +1630,7 @@ hook 不写在用户的设置里，而是放在随 cerdr 提供的插件（`inte
 133. 改成“鼠标所在的面板”以后，鼠标移到另一个面板上就能输入；鼠标停着时打开一个面板，键盘仍在新打开的里面；移到列表上不影响输入。
 134. 只用一个 layout 做出 Traveler：旅店的图片在项目标题前面，人物在 agent 前面，工作和等你处理时换成动画；项目和它的工作区之间有连接线；右键菜单、改名和英文界面与默认的列表相同。换回默认后两个列表与原来完全相同。
 135. Traveler 只有一个 layout，在 layout 列表里按“调整…”，切换白天和黑夜，以及 agent 单独列表还是列在工作区下面，立即生效，界面不关。白天和黑夜的图片不同，字号可以直接写数字，“恢复默认”后回到原来的样子。拖动过分界线以后切换白天和黑夜，大小不变；换到别的 layout 再换回来，选择还在。写一条触发规则以后，一个快捷键就能切换白天和黑夜。
+136. 点列表最上面一行最右边的按钮，这一列收起，再点最上面的按钮展开，宽度与原来相同；Ctrl+Shift+B 也可以。收起后能看出每个工作区的编号和状态，鼠标放上去写明是哪一个，点击能转过去，右键菜单和改名完整地显示在旁边。关掉窗口再打开、换到 Traveler 或“夜”以后仍是收起的。点 cerdr 的图标打开设置。
 
 ## 11. 待定
 

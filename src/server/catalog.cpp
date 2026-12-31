@@ -91,6 +91,13 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
         announce(before);
         r.ok();
     });
+    hub.onLocalRequest("layout.fold", [this](const Request& r) {
+        const Json before = describe();
+        choices_.fold(flag(r.params, "folded"));
+        saveState();
+        announce(before);
+        r.ok();
+    });
     hub.onLocalRequest("layout.use", [this](const Request& r) { useLayout(r); });
     hub.onLocalRequest("layout.set", [this](const Request& r) { setOption(r); });
     hub.onLocalRequest("layout.reset", [this](const Request& r) {
@@ -264,6 +271,7 @@ Json Catalog::describe() const {
     for (const auto& [id, style] : data_.layoutStyles.items())
         if (!data_.styled(id)) layout["unused"].push_back(id);
     layout["adjusted"] = choices_.adjusted();
+    layout["folded"] = choices_.folded();
     layout["asks"] = choices_.asks();
     Json layouts = Json::array();
     for (const LayoutInfo& l : data_.layouts) {

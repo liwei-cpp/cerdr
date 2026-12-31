@@ -40,6 +40,10 @@ Window {
         })
         case "layout.set": return Shell.setLayoutOption(input.name || "", input.value, error => { if (error) win.problem = error })
         case "layout.reset": return Shell.resetLayoutOptions(error => { if (error) win.problem = error })
+        case "layout.fold":
+            if (Cerdr.layout.foldSide) Shell.fold(!Cerdr.layout.folded)
+            else problem = qsTr("这个 layout 的列表不在单独的一列，不能收起")
+            return
         case "layout.install": return missing.open(input.name || "")
         case "layout.save": return Shell.saveLayout(input.name || "", error => {
             win.problem = error || qsTr("已保存为“%1”，并改用它").arg(input.name)
@@ -161,7 +165,7 @@ Window {
     // 不需要键盘的面板（例如列表）被点击后，焦点仍回到原处；其中的输入框可以自己取得焦点。
 
     function hostOf(item) {
-        while (item && !(item instanceof PanelHost)) item = item.parent
+        while (item && !(item instanceof PanelHost)) item = item instanceof Outside ? item.home : item.parent
         return item
     }
     function giveFocus() {

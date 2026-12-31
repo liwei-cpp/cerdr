@@ -2,7 +2,7 @@ import QtQuick
 import Cerdr
 
 // agent 列表中的一项：名字，在等什么、多久了。点击后转到它，✕ 关闭它所在的面板。
-// name 是 mod 给它起的部件名；高度由内容决定
+// name 是 mod 给它起的部件名；高度由内容决定。列表收起、很窄的时候只有图片或者所在工作区的编号，加上状态的圆点
 Part {
     id: root
 
@@ -10,6 +10,7 @@ Part {
     property bool placed: true     // 写明在哪个工作区
     property var pictures: ({})    // 前面的图片，resting、working、blocked 各一组，figureSize 是高度。直接写 mod 的 options
     property bool grouped: false   // 上方的标题已经写明是等你处理、已完成、工作中还是空闲
+    property SideNote note: null   // 很窄的时候，在旁边写明是哪一个，也在那里改名
     property real side: look.padding ?? 12
     property real rightSide: look.padding ?? 12
     readonly property real unit: (Cerdr.theme.fontSize + look.larger) / 14  // 行高随字号变化
@@ -19,10 +20,13 @@ Part {
     property bool lit: agent.workspace === Cerdr.workspaces.current
     readonly property var moving: (waiting ? pictures.blocked : agent.group === "working" ? pictures.working : null) || []
     readonly property var figures: moving.length > 0 ? moving : pictures.resting || []
-    readonly property real textHeight: (Math.max(26, look.height ?? 30) + (placed ? 18 : 0) + (noted ? 18 : 0)) * unit
+    readonly property bool narrow: width > 0 && width < 64
+    readonly property real textHeight: (narrow ? 30 : Math.max(26, look.height ?? 30) + (placed ? 18 : 0) + (noted ? 18 : 0)) * unit
     readonly property real textLeft: side + (figure.visible ? figure.width + 8 : 0)
     readonly property real room: width - textLeft - rightSide  // 文字能用的宽度
-    readonly property bool bare: figure.visible && room < 48    // 太窄了，只显示图片
+    readonly property bool bare: narrow || figure.visible && room < 48  // 没有地方写文字
+    readonly property var says: ({ title: agent.panel.title, detail: agent.workspace.fullLabel, state: [words.name, words.elapsed].filter(s => s).join(" "),
+                                   color: words.color, text: noted ? agent.status.text : "" })
     // 右边的说明能用多宽：先给左边的名字留一些，剩下的太窄时不写
     function besides(name, wanted) {
         const free = room - 8 - Math.min(name.implicitWidth, 48)
@@ -30,7 +34,13 @@ Part {
     }
     signal menuRequested(point at, var items)  // 用户点了右键，items 交给 PopupMenu
 
-    function rename() { edit.open(agent.terminal ? agent.terminal.name : "") }
+    function rename() {
+        const name = agent.terminal ? agent.terminal.name : ""
+        if (narrow && root.note) root.note.rename(root, name, now => root.agent.terminal.rename(now))
+        else edit.open(name)
+    }
+    readonly property bool explained: narrow && mouse.hovered
+    onExplainedChanged: root.note?.point(root, explained)
 
     hovered: mouse.hovered || lit  // 正在使用的更深
     selected: agent.panel.active || (agent.asking !== null && agent.asking.active)
@@ -59,6 +69,25 @@ Part {
         mipmap: true
     }
 
+    PartText {
+        look: root.look
+        objectName: "agentNumber"
+        visible: root.narrow && !figure.visible
+        anchors.centerIn: parent
+        text: visible ? Cerdr.workspaces.order.indexOf(root.agent.workspace) + 1 : ""
+        ink: title.ink
+        font.weight: title.font.weight
+    }
+    Rectangle {
+        objectName: "agentMark"
+        visible: root.narrow
+        x: figure.visible ? Math.min(parent.width, figure.x + figure.width) - width : Math.round(parent.width / 2) + 8
+        y: figure.visible ? figure.y + figure.height - height : Math.round(parent.height / 2 - 9 * root.unit)
+        width: 8
+        height: 8
+        radius: 4
+        color: words.color
+    }
     PartText {
         id: title
         look: root.look

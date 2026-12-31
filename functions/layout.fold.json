@@ -1,0 +1,8 @@
+{
+  "id": "layout.fold",
+  "version": 1,
+  "title": "收起或展开列表",
+  "description": "把工作区列表所在的一列收起，只留很窄的一条，或者重新展开。",
+  "builtin": true,
+  "input": {}
+}

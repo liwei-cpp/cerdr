@@ -363,6 +363,69 @@ def test_effects(_):
         soon("不能写在一起", lambda: "effect" in layouts(c).get("bad", {"problem": ""})["problem"])
 
 
+def test_fold(_):
+    """收起列表所在的一列：宽度固定，展开后与原来相同，换 layout 和重新启动以后都还在"""
+    with OwnServer() as s:
+        c = s.client()
+
+        def now():
+            return c.req("catalog.get")["layout"]
+
+        def column():
+            return next(p for p in now()["window"]["tree"]["row"] if "column" in p and "content" not in str(p))
+
+        first = now()["window"]
+        assert first["side"] == "left" and now()["folded"] is False and column()["width"] == 250, first
+        c.req("layout.resize", path=[], sizes=[300, 900])
+        assert c.req("layout.fold", folded=True) == {}
+        soon("通知窗口", lambda: any(e["t"] == "catalog.changed" and e["layout"]["folded"] for e in c.events))
+        assert now()["folded"] is True and now()["window"]["side"] == "left"
+        assert column() == {"column": [{"panel": "0"}, {"panel": "1"}], "width": 48, "fixed": True, "line": False}, column()
+        assert now()["window"]["panels"] == first["panels"]
+        # 收起时调整别的分界线，不会把很窄的宽度记下来；其中上下两个列表的大小照常能调
+        c.req("layout.resize", path=[], sizes=[48, 1152])
+        c.req("layout.resize", path=[0], sizes=[100, 300])
+        assert round(column()["column"][1]["height"], 2) == 0.75 and column()["width"] == 48, column()
+        # 另存的是展开的
+        assert c.req("layout.save", name="mine") == {"layout": "mine"}
+        soon("改用它", lambda: now()["id"] == "mine")
+        with open(s.config + "/layouts/mine.json") as f:
+            saved = json.load(f)
+        assert "fixed" not in str(saved) and '"width": 300' in json.dumps(saved), saved["window"]
+        assert column()["width"] == 48
+
+        s.restart()
+        c = s.client()
+        assert column()["width"] == 48, "重新启动后还在"
+        c.req("layout.fold", folded=False)
+        assert column()["width"] == 300 and "fixed" not in column() and now()["folded"] is False, column()
+
+        # 列表在右边、没有写大小、不在旁边单独的一列，以及由指定的 mod 显示
+        lists, content = {"function": "workspace.list"}, {"content": True}
+        s.write("layouts/right.json", {"window": {"row": [content, {"mod": "workspaces", "size": 0.2}]}})
+        s.write("layouts/rest.json", {"window": {"row": [lists, {**content, "size": 900}]}})
+        s.write("layouts/top.json", {"window": {"column": [{**lists, "size": 60}, content]}})
+        s.write("layouts/none.json", {"window": content})
+        c.req("layout.fold", folded=True)
+        bar, narrow = {"panel": "toolbar", "height": 34}, {"panel": "workspaces", "width": 48, "fixed": True}  # 没有写工具栏的，自动补在上方
+
+        def tree_():  # 面板的次序换成 mod 的名称
+            window, text = now()["window"], json.dumps(now()["window"]["tree"])
+            for i, p in enumerate(window["panels"]):
+                text = text.replace(f'"panel": "{i}"', f'"panel": "{p["mod"]}"')
+            return json.loads(text)
+        for name, side, tree in (
+                ("right", "right", [bar, {"row": [content, narrow]}]),
+                ("rest", "left", [bar, {"row": [narrow, content]}]),
+                ("top", "", [bar, {"panel": "workspaces", "height": 60}, content]),
+                ("none", "", [bar, content])):
+            use(c, name)
+            assert (now()["window"]["side"], tree_()) == (side, {"column": tree}), (name, now()["window"])
+        use(c, "right")
+        c.req("layout.fold", folded=False)
+        assert tree_() == {"column": [bar, {"row": [content, {"panel": "workspaces", "width": 0.2}]}]}
+
+
 def test_install(_):
     """从 git 仓库安装，成功的立即可以使用"""
     with OwnServer() as s:

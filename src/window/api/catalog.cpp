@@ -131,7 +131,8 @@ void Catalog::apply(const QJsonObject& m) {
     bar_ = m["layout"].toObject()["bar"].toString();
     effects_ = m["layout"].toObject()["effects"].toVariant().toStringList();
     const QJsonObject layout = m["layout"].toObject();
-    layout_ = {{"id", layout["id"].toString()}, {"adjusted", layout["adjusted"].toBool()}, {"options", layout["options"].toArray().toVariantList()}};
+    layout_ = {{"id", layout["id"].toString()}, {"adjusted", layout["adjusted"].toBool()},
+               {"folded", layout["folded"].toBool()}, {"foldSide", window_["side"].toString()}, {"options", layout["options"].toArray().toVariantList()}};
     unusedStyles_ = layout["unused"].toVariant().toStringList();
     asks_ = layout["asks"].toBool();
     images_ = layout["images"].toObject().toVariantMap();

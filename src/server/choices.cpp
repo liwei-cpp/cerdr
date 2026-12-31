@@ -12,6 +12,7 @@ constexpr const char* kBar = "panel.bar";
 constexpr std::size_t kRecent = 3;  // 工具栏上最近使用的 mod 的个数
 constexpr std::size_t kChosen = 8;  // 每个功能记住几个选过的 mod
 constexpr std::size_t kShapes = 8;  // 每个 layout 记住几种摆法的调整
+constexpr double kFolded = 48;      // 列表所在的一列收起以后有多宽
 }
 
 // ---- 由哪个 mod 提供功能 ----
@@ -157,29 +158,34 @@ void Choices::restore(const std::string& layout) {
         std::erase_if(all, [now = source(part)](const Adjustment& one) { return one.from == now; });
 }
 
-Arrangement Choices::window(Json& panels) const {
+Arrangement Choices::window(Json& panels, std::string& side) const {
     Arrangement a = arrangement("window");
     panels = Json::array();
+    const Arrangement::Slot* list = nullptr;
     for (Arrangement::Slot* s : a.slots()) {
         if (s->content || !s->other.empty()) continue;
         s->panels = {std::to_string(panels.size())};
         const Mod* m = chosen({{"function", s->function}, {"mod", s->mod}});
+        if (!list && m && std::ranges::contains(m->provides, "workspace.list")) list = s;
         // 没有安装的也写出名称，窗口据此说明缺少哪个
         const std::string missing = data_.mod(s->mod) ? "" : s->mod;
         panels.push_back({{"function", s->function}, {"mod", m ? m->id : missing}, {"input", s->input}});
     }
+    side = list ? a.fold(list, folded_ ? kFolded : 0) : "";
     return a;
 }
 
 Json Choices::window() const {
     Json panels;
-    const Arrangement a = window(panels);
-    return {{"panels", panels}, {"tree", a.describe()}};
+    std::string side;
+    const Arrangement a = window(panels, side);
+    return {{"panels", panels}, {"tree", a.describe()}, {"side", side}};
 }
 
 bool Choices::resizeWindow(const std::vector<std::size_t>& path, const std::vector<double>& pixels) {
     Json panels;
-    Arrangement a = window(panels);
+    std::string side;
+    Arrangement a = window(panels, side);
     if (!a.resize(path, pixels, gap())) return false;
     adjust("window", a);
     return true;
@@ -360,6 +366,7 @@ void Choices::markUsed(const std::string& id) {
 // ---- 保存 ----
 
 void Choices::load(const Json& state) {
+    folded_ = flag(state, "folded");
     for (const Json& r : state.value("recent", Json::array()))
         if (r.is_object()) recent_.push_back({text(r, "mod"), num(r, "used", 0)});
     for (const auto& [function, mods] : state.value("chosen", Json::object()).items())
@@ -387,6 +394,7 @@ void Choices::save(Json& state) const {
     state["chosen"] = chosen_;
     state["pinned"] = pinned_;
     state["asked"] = asked_;
+    state["folded"] = folded_;
     for (const auto& [layout, parts] : adjusted_)
         for (const auto& [part, all] : parts)
             for (const Adjustment& a : all) state["layouts"][layout][part].push_back({{"from", a.from}, {"tree", a.tree}});

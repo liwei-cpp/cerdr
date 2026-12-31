@@ -82,7 +82,7 @@ Item {
                   path.concat(i), main && i === first, found)
             at += sizes[i]
             if (i < parts.length - 1)
-                found.dividers.push({ path: path, index: i, sizes: sizes, vertical: vertical,
+                found.dividers.push({ path: path, index: i, sizes: sizes, vertical: vertical, fixed: !!(n.fixed || parts[i + 1].fixed),
                                       shown: gaps[i] > 0 && Cerdr.theme.gap === 0,
                                       rect: vertical ? Qt.rect(r.x, r.y + at, r.width, Math.max(1, gaps[i])) : Qt.rect(r.x + at, r.y, Math.max(1, gaps[i]), r.height) })
             at += gaps[i]
@@ -174,6 +174,7 @@ Item {
             readonly property rect place: start ? start.place : wide
 
             objectName: "divider"
+            visible: !!line && !line.fixed  // 收起的一列宽度固定
             x: place.x
             y: place.y
             width: place.width

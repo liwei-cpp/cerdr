@@ -97,5 +97,7 @@
   "参数的名称，写在 layout 的 options 中": "The name of the parameter, as written in the options of the layout",
   "改成的值，也可以是数字、true 或 false。不写时换成下一个，只用于开关和几选一": "The new value, which can also be a number, true or false. Without it, the next value is used, only for switches and choices",
   "恢复 layout 的参数": "Restore the parameters of the layout",
-  "正在使用的 layout 的全部参数恢复成默认的。不影响面板的位置和大小。": "All parameters of the current layout go back to their defaults. Positions and sizes of panels stay as they are."
+  "正在使用的 layout 的全部参数恢复成默认的。不影响面板的位置和大小。": "All parameters of the current layout go back to their defaults. Positions and sizes of panels stay as they are.",
+  "收起或展开列表": "Collapse or expand the lists",
+  "把工作区列表所在的一列收起，只留很窄的一条，或者重新展开。": "Collapses the column with the workspace list to a narrow strip, or expands it again."
 }

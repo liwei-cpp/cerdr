@@ -19,5 +19,9 @@
   "agent 工作时的图片，没有时用平时的": "Pictures for agents that are working. Without them, the usual ones are used",
   "agent 等你处理时的图片，没有时用平时的": "Pictures for agents that need you. Without them, the usual ones are used",
   "agent 的图片的高度，像素": "Height of the agent pictures in pixels",
-  "从项目的标题连到各个工作区的线，表示它们属于这个项目。写了 border 才画，borderWidth 是粗细": "Lines from a project's heading to its workspaces, showing that they belong to it. Drawn only when border is set; borderWidth is the thickness"
+  "从项目的标题连到各个工作区的线，表示它们属于这个项目。写了 border 才画，borderWidth 是粗细": "Lines from a project's heading to its workspaces, showing that they belong to it. Drawn only when border is set; borderWidth is the thickness",
+  "展开": "Expand",
+  "收起": "Collapse",
+  "设置": "Settings",
+  "最上面的一行：收起或展开这一列的按钮，cerdr 的图标和名字": "The row at the top: the button that collapses or expands this column, and the icon and name of cerdr"
 }

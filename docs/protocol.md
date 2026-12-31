@@ -63,6 +63,7 @@
 | `settings.set` | `name`；`value`：为 `null` 时去掉这一项，即恢复默认 | 修改 `settings.json` 中的一项，不改动别的内容和注释，应答时已经生效。只能改 `language`、`focus` 和 `sounds`，后两项只能写固定的几种值；用户写的是具体内容（例如自己的声音文件）时不修改。这些情况，以及文件有错误或无法写入时，返回错误 `bad_request` |
 | `layout.set` | `name`：参数；`value`：改成的值，也可以是它的文字形式，省略时换成下一个，只用于开关和几选一 | `value`：现在的值。改变正在使用的 layout 的一个参数，写进 `styles/<layout>/options.json`，与默认相同时去掉；生效以后才应答。没有这个参数、值不能用、处于安全模式或无法写入时返回错误 `bad_request` |
 | `layout.reset` | | 正在使用的 layout 的参数全部恢复默认，去掉 `options.json`，生效以后才应答。不影响用户调整过的摆放，那用 `layout.restore`。处于安全模式或无法写入时返回错误 `bad_request` |
+| `layout.fold` | `folded` | 收起或者展开工作区列表所在的一列。各个 layout 共用，保存在后台的状态中，重新启动后还在。列表不在旁边单独的一列时，记下来，但是没有作用 |
 | `layout.asked` | | 已经问过用户要不要安装正在使用的 layout 缺少的 mod，以后不再询问 |
 | `layout.install` | `name`：哪个 layout；`mods`：用户选中的 mod | 用户同意以后，安装其中这个 layout 确实缺少、并且写明了从哪里取得的。`installed`：装好的名称；`failed`：每项有 `mod` 和 `message`。地址只用 layout 中写的 |
 | `style.start` | `mods`：mod 的名称，公用控件是 `controls`，以下几个请求相同；`fresh`：做新的，现在的先收起来，默认为修改现在的 | 准备请 AI 为正在使用的 layout 做样式，写好给它看的说明，不运行它。`command`、`cwd`：接着由窗口在终端里运行的命令；`message`：其中对 agent 说的话，做过样式的 agent 空闲时，窗口直接对它说这一句，不再打开终端；`job`：说明的文件，命令中有它的名称。只在用户点击时发出 |
@@ -176,6 +177,7 @@
 - `width`、`height` 是希望的大小：大于 1 是像素，否则是所在那一层的比例。只有所在那一层的方向上的起作用；没有写时，`row` 的高度、`column` 的宽度是其中最大的。
 - 没有指定大小的平分其余的空间；都指定了时，按比例占满（其中有按比例的时，后台会让它占用其余的空间，因此只有全部按像素时才会这样）。有没有指定大小的面板时，窗口给它留出地方：指定了大小的里有按像素的，它们合计最多占 60%；都按比例的，只保证其余的还能看见（宽 80 或高 28 像素）。
 - 相邻两项之间有一条 1 像素的线，前一项的 `line` 为 `false` 时没有。
+- `fixed` 为 `true` 的一项宽度固定，它两边的分界线不能拖动，例如收起的列表。`layout.resize` 不改变它。
 - 每一层至少有两项。方向相同的两层已经合并成一层，除非内层指定了自己的大小。
 - 同一个位置有几个面板时怎样排列，在打开时决定：`panel.open` 的 `sizes` 中有这个位置的全部面板时，按 mod 的 `minimum` 选择左右、上下或标签页；缺少时左右排列。规则见 [mod-design.md](mod-design.md) 第 5 节。
 - 怎样切分只由后台决定，窗口只计算像素。
@@ -222,7 +224,7 @@
 - `controls`：公用控件，有 `id`（总是 `controls`）、`title`、`parts`、`style`、`earlier`，与 `mods` 中的相同。它的 `parts` 也用于窗口自己的对话框。
 - `languages`：语言支持，各项与 `mod.json` 中 `languages` 的相同，另有 `mod`。每种文件（`extensions`，小写）只在优先的那个里面。
 - `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前；`pinned`：固定使用的 mod，没有时为空，可能已经卸载。
-- `layout`、`settings`：文件的内容，只包括认识的字段，layout 没有写的部分用自带的 `main` 的。没有工具栏的 layout 会补上；`layout.window` 换成整个窗口共用的面板 `panels`，每一项有 `function`、`mod`（由哪个 mod 显示，没有时为空；layout 指定的 mod 没有安装时仍是它的名称）和 `input`，以及切分树 `tree`，其中的面板用在 `panels` 中的次序表示，例如 `"0"`；`layout.bar` 是显示面板标题栏的 mod，`layout.effects` 是依次画在每个面板上层的效果，都已经去掉不能用的；`layout.unused` 是写了样式、但是没有安装的 mod；`layout.images` 中的 `window` 和 `workspace` 是整个窗口和整个工作区后面的图片，各有 `path`（绝对路径）和 `fit`（`cover`、`contain`、`stretch` 或 `tile`），没有时为空对象；`layout.revision`：它是文件夹时，其中的文件有变化时随之变化；效果也列在 `mods` 中，`scope` 为 `effect`，`id` 是 `<layout>/<文件>`，像 mod 一样加载和报告，但不能打开；`layout.id` 是它的名称，安全模式下为空；`layout.adjusted`：用户调整过，`layout.window` 已经是调整后的；`layout.options`：它的参数，次序与文件中的相同，每项有 `id`、`value`（现在的）、`texts`（`values` 的译文）以及文件中写的 `type`、`default`、`description` 等，其余的内容都已经按现在的值选好，安全模式下为空；`layout.asks`：它缺少 mod，还没有问过用户要不要安装；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
+- `layout`、`settings`：文件的内容，只包括认识的字段，layout 没有写的部分用自带的 `main` 的。没有工具栏的 layout 会补上；`layout.window` 换成整个窗口共用的面板 `panels`，每一项有 `function`、`mod`（由哪个 mod 显示，没有时为空；layout 指定的 mod 没有安装时仍是它的名称）和 `input`，以及切分树 `tree`，其中的面板用在 `panels` 中的次序表示，例如 `"0"`，另有 `side`：工作区列表所在的一列在窗口的哪一边，`left` 或 `right`，不在旁边单独的一列时为空，不能收起；`layout.folded`：用户把它收起了，这时 `tree` 中它的宽度已经是很窄的一条，并带有 `fixed`；`layout.bar` 是显示面板标题栏的 mod，`layout.effects` 是依次画在每个面板上层的效果，都已经去掉不能用的；`layout.unused` 是写了样式、但是没有安装的 mod；`layout.images` 中的 `window` 和 `workspace` 是整个窗口和整个工作区后面的图片，各有 `path`（绝对路径）和 `fit`（`cover`、`contain`、`stretch` 或 `tile`），没有时为空对象；`layout.revision`：它是文件夹时，其中的文件有变化时随之变化；效果也列在 `mods` 中，`scope` 为 `effect`，`id` 是 `<layout>/<文件>`，像 mod 一样加载和报告，但不能打开；`layout.id` 是它的名称，安全模式下为空；`layout.adjusted`：用户调整过，`layout.window` 已经是调整后的；`layout.options`：它的参数，次序与文件中的相同，每项有 `id`、`value`（现在的）、`texts`（`values` 的译文）以及文件中写的 `type`、`default`、`description` 等，其余的内容都已经按现在的值选好，安全模式下为空；`layout.asks`：它缺少 mod，还没有问过用户要不要安装；`settings.newMenu` 总是有内容，不能使用的项已经去掉。
 - `layouts`：可以选用的全部 layout，自带的在前，安全模式下只有自带的。每项有 `id`、`title`、`problem`（不能使用的原因，能用时为空）和 `missing`：用到但没有安装的 mod，每项有 `mod`、`from`（从哪里取得，layout 没有写时为空）和 `places`：用在哪里，每项有 `part`（`window`、`workspace`、`panel` 或 `toolbar`）和 `instead`（没有安装时由哪个 mod 代替，是它的 `title`，没有时为空）。
 - `theme`：合并并推算以后的主题，有全部的颜色（`#rrggbb` 或 `#rrggbbaa`）、字体，以及面板的间距 `gap` 和圆角 `radius`（像素），窗口直接使用。`dark`：背景是深色的；`terminalCursor` 和 `terminalColors` 可能没有，表示与文字相同和使用终端库自带的。
 - `toolbar`：按钮，每项有 `mod`、`function`（layout 按功能指定时）和 `icon`（layout 为这个按钮指定的图标，绝对路径，为空时用 mod 的）。先是 layout 指定的，然后是最近使用的三个。

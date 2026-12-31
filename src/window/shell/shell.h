@@ -78,6 +78,7 @@ public:
     // 正在使用的 layout 的一个参数，value 为空时换成下一个。done 同上
     Q_INVOKABLE void setLayoutOption(const QString& name, const QVariant& value, const QJSValue& done);
     Q_INVOKABLE void resetLayoutOptions(const QJSValue& done);
+    Q_INVOKABLE void fold(bool on) { api_->link()->request("layout.fold", {{"folded", on}}, {}); }  // 列表所在的一列
     Q_INVOKABLE void markAsked() { api_->link()->request("layout.asked", {}, {}); }
     // done 得到装好的 mod、没有装上的（mod 和 message），以及都没有进行时的错误
     Q_INVOKABLE void installMods(const QString& layout, const QStringList& mods, const QJSValue& done);

@@ -292,7 +292,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.toolbar` | 工具栏上的按钮，每项有 `mod`、`function`、`title`、`icon`、`multiple` |
 | `Cerdr.functions` | 全部功能，例如 `Cerdr.functions["diff.view"]`，其中有 `title`、`providers`（能提供它的 mod，下次会使用的在前）和 `pinned`（固定使用的，没有时为空） |
 | `Cerdr.shortcuts` | 功能对应的快捷键，用来显示，例如 `Cerdr.shortcuts["workspace.new"]` 为 `Ctrl+Shift+N`；没有时为空 |
-| `Cerdr.layout` | 正在使用的 layout：`id` 是名称，安全模式下为空；`adjusted` 表示用户调整过面板的摆放，可以用 `Cerdr.call("layout.restore")` 恢复，用 `Cerdr.call("layout.save", { name })` 另存；`options` 是它的参数，每项有 `id`、`value`（现在的）和 `texts`（`values` 怎样显示），其余的与 layout 文件中的相同，用 `Cerdr.call("layout.set", { name: id, value })` 改变，用 `Cerdr.call("layout.reset")` 全部恢复默认 |
+| `Cerdr.layout` | 正在使用的 layout：`id` 是名称，安全模式下为空；`adjusted` 表示用户调整过面板的摆放，可以用 `Cerdr.call("layout.restore")` 恢复，用 `Cerdr.call("layout.save", { name })` 另存；`options` 是它的参数，每项有 `id`、`value`（现在的）和 `texts`（`values` 怎样显示），其余的与 layout 文件中的相同，用 `Cerdr.call("layout.set", { name: id, value })` 改变，用 `Cerdr.call("layout.reset")` 全部恢复默认；`foldSide` 是工作区列表所在的一列在窗口的哪一边，`left` 或 `right`，不能收起时为空，`folded` 表示已经收起，用 `Cerdr.call("layout.fold")` 收起或展开 |
 | `Cerdr.layouts` | 可以选用的全部 layout，每项有 `id`、`title`、`current`（正在使用）、`problem`（不能使用的原因，能用时为空）和 `missing`（用到但没有安装的 mod，每项有 `mod` 和 `from`）。用 `Cerdr.call("layout.use", { name: id })` 切换，用 `Cerdr.call("layout.install", { name: id })` 请用户决定要不要安装缺少的 |
 | `Cerdr.open(mod)` | 在当前工作区中打开。只能打开一个的，已经打开时转到它；它能做的事已经有另一个 mod 在做时，换成它 |
 | `Cerdr.toggle(mod, 功能)` | 与按下工具栏按钮相同：没有显示时打开，已经显示时关闭 |
@@ -411,6 +411,7 @@ layout 决定面板怎样摆放、什么样子，例子见自带的 [main.json](
 }
 ```
 
+- 用户可以收起工作区列表所在的一列（Ctrl+Shift+B），layout 不用另外写什么：列表在旁边单独的一列里就可以。这时只有 48 像素宽，自带的列表显示编号、状态和 layout 给它写的图片。自己写的列表宽度不到 64 像素时，也应当换成只有图标或编号的样子。
 - layout 不带 mod。用到不是自带的 mod 时，在 `mods` 中写明从哪里取得，没有安装的用户第一次使用时会看到，可以选择安装哪几个：
 
 ```json
@@ -506,7 +507,7 @@ layout 决定面板怎样摆放、什么样子，例子见自带的 [main.json](
 
 | mod | 选项 | 自己的部件 |
 |---|---|---|
-| `workspaces`（工作区列表） | `detail`、`branch`、`mark`；`projectPictures`、`projectSize`（项目的图片）；`resting`、`working`、`blocked`、`figureSize`（agent 的图片） | `row`（一个工作区）、`agent`（工作区下面的一个 agent）、`group`（各组的标题）、`line`（从标题连到各个工作区的线，写了 `border` 才画）、`action`（最下面的两项） |
+| `workspaces`（工作区列表） | `detail`、`branch`、`mark`；`projectPictures`、`projectSize`（项目的图片）；`resting`、`working`、`blocked`、`figureSize`（agent 的图片） | `header`（最上面收起和打开设置的一行）、`row`（一个工作区）、`agent`（工作区下面的一个 agent）、`group`（各组的标题）、`line`（从标题连到各个工作区的线，写了 `border` 才画）、`action`（最下面的两项） |
 | `agents`（agent 列表） | `resting`、`working`、`blocked`、`figureSize`（agent 的图片） | `row`（一个 agent）、`group`（各组的标题） |
 | `toolbar`（工具栏） | `location`、`iconSize` | 用公用控件的 `bar`、`iconButton` |
 | `panel-bar`（标题栏） | `centered` | 用公用控件的 `bar`（`selected` 是正在使用的面板的）、`tab`、`iconButton` |
@@ -581,8 +582,9 @@ layout 决定面板怎样摆放、什么样子，例子见自带的 [main.json](
 | `ChoiceRow` | 几项里选一个，排成一行：`options`（每项有 `value` 和 `text`）、`value`（现在的）；用户选了另一个时发出 `chosen(value)`，由 mod 修改 `value` |
 | `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`line` 和 `lineWidth`（边框，默认没有）、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
 | `PopupBox` | 弹出的框：后面变暗，框在中间，写在里面的元素从上到下排列，高度随内容变化。`boxWidth`、`padding`、`verticalPadding`、`spacing`，`shade`（后面的颜色）；`inCorner: true` 时在右上角，后面不变暗，用于列表；点击时发出 `pressedInside()`（框里的空白处）或 `pressedOutside()`。后面的界面收不到鼠标，不用时设 `visible: false` |
-| `PopupMenu` | 右键菜单和下拉列表，放在 mod 的最上层并充满它。右键菜单用 `open(元素, 位置, 各项)` 打开，位置相对于这个元素，每项有 `text` 和 `run`；下拉列表用 `openBelow(按钮, 各项)`，在按钮下面展开，每项另有 `checked`：是不是正在用的。放不下时可以滚动；选了一项、点击别处、按 Esc 或者转到别的面板时关闭 |
-| `AgentRow` | agent 列表中的一项，`agent` 是要显示的。名字、在等什么和多久了，点击后转到它，✕ 关闭它所在的面板。`name` 是 mod 给它起的部件名；`placed` 写明在哪个工作区、使用的模型和上下文用了多少（默认写明）；`grouped` 上方的标题已经写明状态；`pictures` 前面的图片，直接写 mod 的 `options`，其中有 `resting`、`working`、`blocked`（各一组图片，见 `workspaces` 的 `mod.json`）和 `figureSize`（高度）；`lit` 所在的工作区正在显示，不需要变亮时设为 `false`。用户点右键时发出 `menuRequested(位置, 各项)`，交给 `PopupMenu` |
+| `PopupMenu` | 右键菜单和下拉列表，放在 mod 的最上层并充满它。右键菜单用 `open(元素, 位置, 各项)` 打开，位置相对于这个元素，每项有 `text` 和 `run`；下拉列表用 `openBelow(按钮, 各项)`，在按钮下面展开，每项另有 `checked`：是不是正在用的。放不下时可以滚动，比面板宽时显示到面板外面；选了一项、点击别处、按 Esc 或者转到别的面板时关闭 |
+| `AgentRow` | agent 列表中的一项，`agent` 是要显示的。名字、在等什么和多久了，点击后转到它，✕ 关闭它所在的面板。`name` 是 mod 给它起的部件名；`placed` 写明在哪个工作区、使用的模型和上下文用了多少（默认写明）；`grouped` 上方的标题已经写明状态；`pictures` 前面的图片，直接写 mod 的 `options`，其中有 `resting`、`working`、`blocked`（各一组图片，见 `workspaces` 的 `mod.json`）和 `figureSize`（高度）；`lit` 所在的工作区正在显示，不需要变亮时设为 `false`。用户点右键时发出 `menuRequested(位置, 各项)`，交给 `PopupMenu`。宽度不到 64 像素时只显示图片或者所在工作区的编号，加上状态的圆点，这时用 `note` 指定的 `SideNote` 写明是哪一个 |
+| `SideNote` | 很窄的列表旁边的说明，显示在面板外面，写在 mod 的最后。每一项有属性 `says`，内容是 `title`、`detail`、`state`、`color`（状态的颜色）和 `text`，都可以没有；鼠标移上去和离开时调用 `point(这一项, 在不在上面)`。`rename(这一项, 现在的名字, 做法)` 在那里改名，回车后用新的名字调用最后一个参数。`close()` 收起 |
 | `StateWords` | 不显示的元素，把 `status` 变成文字和颜色：`name`（例如“等你许可”）、`elapsed`（例如“2 分钟”，不需要时为空）、`color`（不需要处理也不在工作时是透明的） |
 | `NameEdit` | 改名用的输入框，盖在原来的文字 `over` 上，平时隐藏。`open(现在的名字)` 打开，回车后发出 `renamed(名字)` |
 | `WorktreeList` | 列出几个 worktree 供用户选择：`items`（`Cerdr.worktrees.list` 得到的 `worktrees`）、`chosen`（选中的，默认是删除后不会丢失内容的）、`detailed`（也显示路径和“打开”，点击时发出 `opened(worktree)`）、`maximumHeight`。按键用 `move(±1)` 和 `toggle(current)` 处理 |

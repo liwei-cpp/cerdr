@@ -363,7 +363,7 @@ private slots:
                     QTest::qWait(200);  // 移到位
                     struct Shown { QString name; QRectF rect; };
                     QList<Shown> all;
-                    for (const char* name : {"group", "projectPicture", "name-" , "actionName", "actionKeys", "agentGroup", "agentFigure", "agentName", "agentState", "agentPlace", "agentAbout"})
+                    for (const char* name : {"cerdr", "fold", "group", "projectPicture", "name-" , "actionName", "actionKeys", "agentGroup", "agentFigure", "agentName", "agentState", "agentPlace", "agentAbout"})
                         for (QQuickItem* i : name == std::string("name-") ? QList<QQuickItem*>{item("name-" + shell), item("name-" + first)} : items(name)) {
                             const QVariant painted = i->property("contentWidth");
                             double w = painted.isValid() ? std::max(painted.toDouble(), 0.0) : i->width();
@@ -383,6 +383,195 @@ private slots:
         write("settings.json", "{}");
         QTRY_VERIFY(item("noAgents"));
         workspaces_->closeNow(workspace(first));
+        QTRY_COMPARE(current(), shell);
+    }
+
+    // 收起列表所在的一列。按钮在最上面一行的最右边，收起后在最上面，编号和圆点代替名字，说明、菜单和改名显示在旁边
+    void fold() {
+        const QString shell = current();
+        const auto wide = [&] { return qRound(item("row-" + shell)->width()); };
+        const auto shown = [&](const QString& name) { return item(name) && item(name)->isVisible(); };
+        const auto away = [&] { QTest::mouseMove(win_, {700, 400}); };
+        QTRY_VERIFY(findView() && shown("header") && shown("fold") && !shown("create"));
+        const int before = wide(), cells = view_->width();
+        QCOMPARE(before, 250);
+        run(named("改名", "state=blocked:kind=permission:app=demo:msg=cm0gLXJmIGJ1aWxk"));
+        const QString second = current();
+        QTRY_COMPARE(workspace(second)->agents().size(), 1);
+        const QString panel = panelOf(workspace(second)->agents().constFirst());
+        const QPoint button = middle("fold");
+        QVERIFY2(button.x() == before - 24 && button.y() < 34, "最上面一行的最右边");
+        QVERIFY(middle("cerdr").x() < 60 && middle("cerdr").y() == button.y());
+        const QColor waiting = api()->theme()->waiting();
+
+        // 说明写在同一行
+        QTest::mouseMove(win_, button);
+        QTRY_VERIFY(shown("headerHint"));
+        QCOMPARE(textOf("headerHint"), "收起");
+        QTest::qWait(50);
+        shot("fold-before");
+        QTest::mouseClick(win_, Qt::LeftButton, {}, button);
+        QTRY_COMPARE(wide(), 48);
+        QTRY_COMPARE(middle("fold"), QPoint(24, button.y()));
+        QTRY_COMPARE(qRound(view_->width()), cells + before - 48);
+        QVERIFY(shown("create") && !shown("name-" + shell) && !shown("actionName") && !shown("group") && !shown("agentGroup") && !shown("agentName"));
+        QCOMPARE(item("number-" + shell)->property("text").toString(), "1");
+        QCOMPARE(item("number-" + second)->property("text").toString(), "2");
+        QVERIFY(shown("projectLine") == (workspace(shell)->property("project") != workspace(second)->property("project")));
+        QCOMPARE(dot(second), waiting);
+        QQuickItem* mark = item("agent-" + panel)->findChild<QQuickItem*>("agentMark");
+        QVERIFY(mark && mark->isVisible() && mark->property("color").value<QColor>() == waiting);
+        QCOMPARE(item("agent-" + panel)->findChild<QQuickItem*>("agentNumber")->property("text").toString(), "2");
+
+        // 鼠标放上去时，旁边写明是哪一个
+        const auto note = [&] {
+            QStringList lines;
+            for (const char* part : {"sideTitle", "sideDetail", "sideState"})
+                for (QQuickItem* i : items(part))
+                    if (i->isVisible() && !i->property("text").toString().isEmpty()) lines << i->property("text").toString();
+            return lines.join("|");
+        };
+        const auto box = [&] {
+            for (QQuickItem* i : items("sideNote"))
+                if (i->isVisible()) return i->mapRectToScene(i->boundingRect());
+            return QRectF();
+        };
+        QCOMPARE(note(), "");
+        away();
+        QTest::qWait(50);
+        QTest::mouseMove(win_, middle("fold"));
+        QTRY_COMPARE(note(), "展开|Ctrl+Shift+B");
+        QTest::mouseMove(win_, middle("cerdr"));
+        QTRY_COMPARE(note(), "设置");
+        QTest::mouseMove(win_, middle("create"));
+        QTRY_COMPARE(note(), "新建|Ctrl+Shift+N");
+        QTest::mouseMove(win_, middle("number-" + second));
+        QTRY_COMPARE(note(), workspace(second)->label() + "|等你许可");  // 名字与项目的相同，只写一遍
+        QTest::mouseMove(win_, middle("number-" + shell));
+        QTRY_COMPARE(note(), workspace(shell)->label() + "|" + workspace(shell)->projectLabel());
+        QTest::mouseMove(win_, middle("number-" + second));
+        QTRY_VERIFY(note().contains("等你许可"));
+        QVERIFY(box().left() >= 48 && box().right() < 400 && qAbs(box().center().y() - middle("number-" + second).y()) < 3);
+        QTest::qWait(100);
+        shot("fold-workspace");
+        const QColor popup = api()->theme()->popup();
+        QCOMPARE(screenshot().pixelColor(box().topLeft().toPoint() + QPoint(5, int(box().height() / 2))), popup);  // 没有被旁边的面板盖住
+        QTest::mouseMove(win_, middle("agent-" + panel));
+        QTRY_COMPARE(note(), "改名|" + workspace(second)->fullLabel() + "|等你许可  ·  rm -rf build");
+        away();
+        QTRY_COMPARE(note(), "");
+
+        // 点击
+        click("number-" + shell);
+        QTRY_VERIFY(current() == shell && findView());
+        QTRY_COMPARE(screenshot().pixelColor(4, middle("number-" + shell).y()), api()->theme()->selected());
+        click("agent-" + panel);
+        QTRY_VERIFY(current() == second && findView());
+
+        // 菜单比这一列宽，完整地显示在旁边
+        const auto menu = [&](const QString& name) {
+            QTest::mouseClick(win_, Qt::RightButton, {}, middle(name));
+            return QTest::qWaitFor([&] { return shown("menuItem") && note().isEmpty(); });
+        };
+        const auto choose = [&](const QString& text) {
+            QTest::qWait(50);
+            for (QQuickItem* i : items("menuItem"))
+                if (i->isVisible() && i->property("modelData").toMap()["text"] == text) {
+                    const QRectF r = i->mapRectToScene(i->boundingRect());
+                    if (r.left() < 0 || r.right() > win_->width() || r.width() < i->implicitWidth()) return false;
+                    QTest::mouseClick(win_, Qt::LeftButton, {}, r.center().toPoint());
+                    return true;
+                }
+            return false;
+        };
+        const auto editor = [&] { return win_->activeFocusItem() && win_->activeFocusItem()->inherits("QQuickTextInput"); };
+        QVERIFY(menu("number-" + second));
+        QTest::qWait(100);
+        QVERIFY2(shown("menuItem"), "菜单没有自己关上");
+        shot("fold-menu");
+        QVERIFY(choose("改名"));
+        QTRY_VERIFY(editor());
+        QTest::qWait(150);
+        shot("fold-rename");
+        QVERIFY(editor() && box().left() >= 48);
+        for (const char c : {'n', 'e', 'w'}) QTest::keyClick(win_, c);
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(workspace(second)->label(), "new");
+        QTRY_VERIFY(findView());
+        QVERIFY(menu("agent-" + panel) && choose("改名"));
+        QTRY_VERIFY(editor());
+        QTest::keyClick(win_, 'x');
+        QTest::keyClick(win_, Qt::Key_Escape);  // 取消
+        QTRY_VERIFY(findView());
+        QCOMPARE(agent(panel)->panel()->title(), "改名");
+        QVERIFY(menu("agent-" + panel) && choose("改名"));
+        QTRY_VERIFY(editor());
+        QTest::keyClick(win_, 'y');
+        QTest::keyClick(win_, Qt::Key_Return);
+        QTRY_COMPARE(agent(panel)->panel()->title(), "y");
+        QVERIFY(menu("number-" + shell));
+        QTest::mouseClick(win_, Qt::LeftButton, {}, {700, 400});  // 点别处关闭
+        QTRY_VERIFY(!shown("menuItem") && findView());
+
+        // 其余两个按钮
+        click("create");
+        QTRY_VERIFY(shown("newWorkspace") && !findView());
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(findView());
+        click("cerdr");
+        QTRY_VERIFY(shown("settings") && !findView());
+        QTest::keyClick(win_, Qt::Key_Escape);
+        QTRY_VERIFY(findView());
+
+        // 宽度固定，不能拖
+        const int y = 400;
+        QTest::mousePress(win_, Qt::LeftButton, {}, {48, y});
+        for (int x = 50; x < 200; x += 25) QTest::mouseMove(win_, {x, y});
+        QTest::mouseRelease(win_, Qt::LeftButton, {}, {200, y});
+        QTest::qWait(100);
+        QCOMPARE(wide(), 48);
+
+        // 快捷键展开，正在改名也不影响；再按一次收起
+        QVERIFY(menu("number-" + second) && choose("改名"));
+        QTRY_VERIFY(editor());
+        press("Ctrl+Shift+B");
+        QTRY_COMPARE(wide(), before);
+        QTRY_COMPARE(note(), "");
+        QTRY_VERIFY(findView() && shown("name-" + second) && shown("agentName") && !shown("create"));
+        QCOMPARE(middle("fold"), button);
+        press("Ctrl+Shift+B");
+        QTRY_COMPARE(wide(), 48);
+
+        // 列表在右边时，按钮在最右边，说明在左边。写了图片时显示图片
+        write("layouts/faces/home.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='72' height='96'><rect width='72' height='96' fill='#33aa11'/></svg>");
+        write("layouts/faces/rest.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='72' height='96'><rect width='72' height='96' fill='#aa3311'/></svg>");
+        write("layouts/faces/layout.json", R"({ "title": "右边", "window": { "row": [{ "content": true }, { "function": "workspace.list", "size": 220 }] },
+              "styles": { "workspaces": { "options": { "projectPictures": ["home.svg"], "resting": ["rest.svg"] } } } })");
+        write("settings.json", R"({ "layout": "faces" })");
+        QTRY_VERIFY(!item("noAgents") && shown("fold") && wide() == 48);
+        QTRY_VERIFY(items("workspaceMenu").size() == 1 && items("agentMenu").isEmpty() && items("sideNote").size() == 1);  // 移到外面的也随面板一起删除
+        QTRY_VERIFY(middle("fold").x() == win_->width() - 24);
+        QTRY_VERIFY(shown("projectPicture") && shown("agentFigure"));
+        const QPoint right = middle("fold");
+        QTest::mouseMove(win_, middle("number-" + second));
+        QTRY_VERIFY(!note().isEmpty() && box().right() <= win_->width() - 48 && box().left() > 600);
+        QTest::qWait(150);
+        shot("fold-right");
+        QTest::mouseClick(win_, Qt::LeftButton, {}, right);
+        QTRY_COMPARE(wide(), 220);
+        QTRY_COMPARE(middle("fold"), right);
+        QTRY_VERIFY(shown("name-" + second) && !shown("create"));
+        QTest::qWait(150);
+        shot("fold-right-open");
+
+        // 列表在上方时没有这个按钮，快捷键只提示
+        write("layouts/faces/layout.json", R"({ "title": "上方", "window": { "column": [{ "function": "workspace.list", "size": 200 }, { "content": true }] } })");
+        QTRY_VERIFY(wide() > 1000 && !shown("fold") && shown("cerdr"));
+        press("Ctrl+Shift+B");
+        QTRY_VERIFY(problem().contains("不能收起"));
+        write("settings.json", "{}");
+        QTRY_VERIFY(item("noAgents") && wide() == before);
+        workspaces_->closeNow(workspace(second));
         QTRY_COMPARE(current(), shell);
     }
 };

@@ -55,8 +55,11 @@ public:
     // layout 已经为它指定了按钮。它的功能都有按钮时也算，换用它在标题栏上进行，不需要第二个按钮
     bool hasButton(const Mod& mod) const;
     // 整个窗口共用的面板：panels 中每一项有 function 和 mod（没有时为空），tree 是怎样摆放，
-    // 其中的面板用在 panels 中的次序表示
+    // 其中的面板用在 panels 中的次序表示；side 是工作区列表所在的一列在哪一边，为空时不能收起
     Json window() const;
+    // 列表所在的一列收起，只留很窄的一条。各个 layout 共用
+    void fold(bool on) { folded_ = on; }
+    bool folded() const { return folded_; }
 
     // 每个面板上都有的：标题栏，以及依次画在面板上层的
     const Mod* bar() const;
@@ -106,7 +109,7 @@ private:
     Json source(const std::string& part) const;
     const Json* adjustment(const std::string& part) const;
     void adjust(const std::string& part, const Arrangement& a);
-    Arrangement window(Json& panels) const;
+    Arrangement window(Json& panels, std::string& side) const;
 
     const CatalogData& data_;
     std::vector<Recent> recent_;
@@ -119,6 +122,7 @@ private:
     // layout → 其中的部分 → 各种摆法的调整，最近的在后
     std::map<std::string, std::map<std::string, std::vector<Adjustment>>> adjusted_;
     std::map<std::string, std::vector<std::string>> asked_;  // layout → 问过要不要安装的，以及装过的 mod
+    bool folded_ = false;
 };
 
 }  // namespace cerdr

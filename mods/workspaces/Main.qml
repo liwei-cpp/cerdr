@@ -3,11 +3,16 @@ import Cerdr
 
 // 工作区列表，按项目分组，位置不随状态变化。圆点表示其中最需要处理的面板的状态。
 // 没有另外的 agent 列表时（输入 agents），在每个工作区下面列出其中的 agent。
+// 所在的一列可以收起，这时很窄，只有编号、圆点和 layout 写的图片。
 Panel {
     id: root
     background: Cerdr.theme.sidebar
 
-    readonly property bool listing: input.agents !== false
+    readonly property bool narrow: width > 0 && width < 64
+    readonly property bool listing: input.agents !== false && (!narrow || options.resting.length > 0)  // 只有编号时不重复列出
+    readonly property bool rightward: Cerdr.layout.foldSide === "right"  // 列表在窗口的右边
+    property Item pointed: null  // 鼠标所在的按钮，在最上面的一行
+    onNarrowChanged: aside.close()
 
     // 每一项的位置和各组的标题。order 中同一项目的已经排在一起
     readonly property var places: {
@@ -20,8 +25,9 @@ Panel {
         for (const w of Cerdr.workspaces.order) {
             const group = w.machine + w.project
             if (group !== last) {
-                headers.push({ y: next, text: w.projectLabel, folder: canBranch(w) ? w.project : "", picture: pictureOf(w.project) })
-                next += headerHeight
+                const height = !narrow || options.projectPictures.length > 0 ? headerHeight : last === null ? 0 : 9  // 很窄时是一条线
+                headers.push({ y: next, height: height, text: w.projectLabel, folder: canBranch(w) ? w.project : "", picture: pictureOf(w.project) })
+                next += height
                 above = next
             }
             last = group
@@ -43,6 +49,7 @@ Panel {
     readonly property real lineX: (groupLook.padding ?? 12) + 10
     readonly property bool lined: lineLook.border !== undefined && width - lineX - side > 96  // 样式写了才画连接线，太窄时把地方让给名字
     readonly property real indent: lined ? lineX + 18 : side + 8  // 名字从哪里开始
+    readonly property int rowSize: narrow ? 30 : 34 + more  // 每一项没有说明时的高度
     readonly property int middle: Math.round((17 + more / 2) * unit)  // 名字的中间
     // 有需要处理的，而且现在看不到
     readonly property bool elsewhere: Cerdr.workspaces.waiting.some(
@@ -77,8 +84,115 @@ Panel {
         return [options.detail && place !== w.branch ? place : "", options.branch ? w.branch : ""].filter(s => s).join("  ·  ")
     }
 
+    // 最上面的一行：左边是 cerdr 的图标和名字，打开设置；最右边收起这一列。收起后从上到下排列，展开的按钮在最上面
+    Part {
+        id: header
+        name: "header"
+        objectName: "header"
+        width: root.width
+        height: root.narrow ? create.y + create.height + 9 : 34
+
+        component HeaderButton: IconButton {
+            id: button
+            property var says
+            around: header.look
+            onMouseOverChanged: root.over(button, mouseOver)
+            Component.onDestruction: root.over(button, false)
+        }
+        HeaderButton {
+            id: fold
+            objectName: "fold"
+            visible: Cerdr.layout.foldSide !== ""
+            x: root.width - width - 9
+            y: Math.round((34 - height) / 2)
+            rotation: root.rightward ? 180 : 0
+            icon: "fold.svg"
+            says: ({ title: Cerdr.layout.folded ? qsTr("展开") : qsTr("收起"), detail: Cerdr.shortcuts["layout.fold"] || "" })
+            onClicked: Cerdr.call("layout.fold")
+        }
+        Part {
+            id: app
+            readonly property real end: fold.visible ? fold.x : root.width  // 右边到哪里为止
+            readonly property bool named: !root.narrow && x + brand.x + brand.implicitWidth + 11 <= end  // 放不下时只有图标
+            readonly property var says: ({ title: qsTr("设置"), detail: Cerdr.shortcuts["settings.show"] || "" })
+            objectName: "cerdr"
+            name: "iconButton"
+            hovered: appMouse.hovered
+            x: 9
+            y: root.narrow && fold.visible ? fold.y + 32 : fold.y
+            width: !named ? fold.width : brand.x + brand.implicitWidth + 7
+            height: fold.height
+            corner: 4
+            fill: hovered ? Cerdr.theme.raised : "transparent"
+            HoverHandler {
+                id: appMouse
+                onHoveredChanged: root.over(app, hovered)
+            }
+            TapHandler { onTapped: Cerdr.call("settings.show") }
+            Icon {
+                x: 7
+                anchors.verticalCenter: parent.verticalCenter
+                width: 16
+                height: 16
+                source: "cerdr.svg"
+                color: app.look.text ?? header.look.text ?? Cerdr.theme.accent
+            }
+            PartText {
+                id: brand
+                look: header.look
+                visible: app.named
+                x: 29
+                anchors.verticalCenter: parent.verticalCenter
+                text: "cerdr"
+                font.weight: Font.DemiBold
+            }
+        }
+        HeaderButton {
+            id: create
+            objectName: "create"
+            visible: root.narrow
+            x: 9
+            y: app.y + 32
+            icon: "new.svg"
+            says: ({ title: qsTr("新建"), detail: Cerdr.shortcuts["workspace.new"] || "" })
+            onClicked: Cerdr.call("workspace.new")
+        }
+        // 鼠标所在的按钮做什么。收起后写在旁边
+        Row {
+            readonly property real room: app.end - app.x - app.width - 16
+            anchors { right: fold.visible ? fold.left : parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+            visible: !root.narrow && root.pointed !== null && what.implicitWidth <= room
+            spacing: 8
+            PartText {
+                id: what
+                look: header.look
+                detail: true
+                ink: Cerdr.theme.text
+                objectName: "headerHint"
+                text: root.pointed?.says.title ?? ""
+            }
+            PartText {
+                look: header.look
+                detail: true
+                visible: text !== "" && what.implicitWidth + 8 + implicitWidth <= parent.room  // 放不下时不写
+                text: root.pointed?.says.detail ?? ""
+            }
+        }
+        Rectangle {
+            visible: root.narrow
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8; bottomMargin: 3 }
+            height: 1
+            color: Cerdr.theme.border
+        }
+    }
+    function over(button, on) {
+        if (on) pointed = button
+        else if (pointed === button) pointed = null
+        aside.point(button, on && narrow)
+    }
+
     Flickable {
-        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: footer.top }
+        anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: root.narrow ? parent.bottom : footer.top }
         contentHeight: root.places.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -91,7 +205,14 @@ Panel {
                 name: "group"
                 y: modelData.y
                 width: root.width
-                height: root.headerHeight
+                height: modelData.height
+                Rectangle {  // 不同的项目之间
+                    objectName: "projectLine"
+                    visible: root.narrow && !picture.visible && group.height > 0
+                    anchors { left: parent.left; right: parent.right; margins: 8; verticalCenter: parent.verticalCenter }
+                    height: 1
+                    color: Cerdr.theme.border
+                }
                 Image {
                     id: picture
                     objectName: "projectPicture"
@@ -109,7 +230,7 @@ Panel {
                     objectName: "group"
                     look: group.look
                     detail: true
-                    visible: !picture.visible || width > 32  // 太窄时只有图片
+                    visible: !root.narrow && (!picture.visible || width > 32)  // 太窄时只有图片
                     x: side + (picture.visible ? picture.width + 10 : 0)
                     y: picture.visible ? (parent.height - height) / 2 : parent.height - height  // 没有图片时靠近下面的内容
                     width: parent.width - x - side
@@ -134,11 +255,18 @@ Panel {
                 required property Workspace workspace
                 readonly property bool current: Cerdr.workspaces.current === workspace
                 readonly property bool waiting: workspace.urgency > 0
-                readonly property string about: root.detail(workspace)
-                function rename() { edit.open(workspace.name) }
+                readonly property string about: root.narrow ? "" : root.detail(workspace)
+                readonly property var says: ({ title: workspace.label, detail: [workspace.projectLabel, root.detail(workspace)].filter(s => s && s !== workspace.label).join("  ·  "),
+                                               state: [words.name, words.elapsed].filter(s => s).join(" "), color: words.color })
+                function rename() {
+                    if (root.narrow) aside.rename(row, workspace.name, name => row.workspace.rename(name))
+                    else edit.open(workspace.name)
+                }
+                readonly property bool explained: root.narrow && mouse.hovered && mouse.point.position.y < inside.y
+                onExplainedChanged: aside.point(row, explained)
                 objectName: "row-" + workspace.id
                 width: root.width
-                height: Math.round((34 + root.more + (about ? 18 : 0)) * root.unit) + inside.height
+                height: Math.round((root.rowSize + (about ? 18 : 0)) * root.unit) + inside.height
                 y: root.places.y[workspace.id] || 0
                 hovered: mouse.hovered
                 selected: current
@@ -170,10 +298,22 @@ Panel {
                     Rectangle { x: line.thick; y: parent.height - height; width: parent.width - x; height: line.thick; color: lineLook.border ?? "transparent" }
                 }
                 PartText {
+                    look: row.look
+                    objectName: "number-" + row.workspace.id
+                    visible: root.narrow
+                    width: parent.width
+                    height: Math.round(root.rowSize * root.unit)
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: Cerdr.workspaces.order.indexOf(row.workspace) + 1
+                    ink: title.ink
+                    font.weight: title.font.weight
+                }
+                PartText {
                     id: title
                     look: row.look
                     objectName: "name-" + row.workspace.id
-                    visible: !edit.visible
+                    visible: !edit.visible && !root.narrow
                     anchors { left: parent.left; leftMargin: root.indent; right: close.left; rightMargin: 8 }
                     y: (6 + root.more / 2) * root.unit
                     height: 22 * root.unit
@@ -194,16 +334,16 @@ Panel {
                     objectName: "mark-" + row.workspace.id
                     readonly property bool bar: root.options.mark === "bar"
                     visible: bar || !close.shown
-                    x: bar ? 0 : parent.width - root.side - width
-                    y: bar ? 0 : Math.round(title.y + (title.height - height) / 2 + 1)
-                    width: bar ? 4 : 9
-                    height: bar ? row.height : 9
+                    x: bar ? 0 : root.narrow ? Math.round(parent.width / 2) + 8 : parent.width - root.side - width
+                    y: bar ? 0 : root.narrow ? Math.round((root.rowSize / 2 - 9) * root.unit) : Math.round(title.y + (title.height - height) / 2 + 1)
+                    width: bar ? 4 : root.narrow ? 8 : 9
+                    height: bar ? row.height : width
                     radius: bar ? 0 : 4.5
                     color: words.color
                 }
                 PartText {
                     id: close
-                    readonly property bool shown: mouse.hovered && mouse.point.position.y < inside.y && !edit.visible
+                    readonly property bool shown: !root.narrow && mouse.hovered && mouse.point.position.y < inside.y && !edit.visible
                     look: row.look
                     detail: true
                     objectName: "close-" + row.workspace.id
@@ -243,6 +383,7 @@ Panel {
                             agent: modelData
                             placed: false
                             pictures: root.options
+                            note: aside
                             lit: false
                             side: root.indent + 12
                             onMenuRequested: (at, items) => menu.open(member, at, items)
@@ -255,6 +396,7 @@ Panel {
 
     Column {
         id: footer
+        visible: !root.narrow
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         Rectangle { width: parent.width; height: 1; color: Cerdr.theme.border }
         Repeater {
@@ -296,9 +438,11 @@ Panel {
         }
     }
 
+    SideNote { id: aside }
     PopupMenu {
         id: menu
         objectName: "workspaceMenu"
         anchors.fill: parent
+        onVisibleChanged: if (visible) aside.close()
     }
 }

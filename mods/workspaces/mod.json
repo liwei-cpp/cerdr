@@ -17,6 +17,7 @@
     "figureSize": { "type": "int", "default": 40, "min": 16, "max": 160, "description": "agent 的图片的高度，像素" }
   },
   "parts": {
+    "header": { "description": "最上面的一行：收起或展开这一列的按钮，cerdr 的图标和名字" },
     "row": { "description": "一个工作区。height 是只有名字时的高度，下面还有说明和 agent 时相应增加。selected 是当前的工作区", "like": "item" },
     "agent": { "description": "工作区下面的一个 agent，在没有 agent 列表的 layout 中。selected 是正在使用的", "like": "item" },
     "group": { "description": "各组的标题，即项目的名称" },

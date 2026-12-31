@@ -122,5 +122,6 @@
   "弹出的列表和对话框的框": "The frame of popup lists and dialogs",
   "右键菜单和下拉列表的框": "The box of context menus and drop-down lists",
   "内容上方的一条说明，例如文件已经被别的程序修改": "A notice above the content, for example that another program changed the file",
-  "列表和菜单中的一项。selected 是用键盘或鼠标选中的": "An item in a list or menu. selected is the one chosen with the keyboard or mouse"
+  "列表和菜单中的一项。selected 是用键盘或鼠标选中的": "An item in a list or menu. selected is the one chosen with the keyboard or mouse",
+  "这个 layout 的列表不在单独的一列，不能收起": "The list has no column of its own in this layout, so it cannot be collapsed"
 }
