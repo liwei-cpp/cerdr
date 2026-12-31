@@ -246,7 +246,7 @@ QString PanelHost::load(const ModInfo& mod) {
     QQmlComponent component(engine, mod.main);
     const auto problem = [&component, &mod] {
         if (!component.isError()) return tr("%1 的根元素必须是 Panel").arg(component.url().fileName());
-        const QQmlError e = component.errors().constFirst();
+        const QQmlError e = component.errors().constLast();  // 前面的只说明它使用的哪个文件不能用，最后才是原因
         return plugins::explain(mod, QStringLiteral("%1 第 %2 行：%3").arg(e.url().fileName()).arg(e.line()).arg(e.description()));
     };
     if (component.isError()) return problem();

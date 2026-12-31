@@ -208,10 +208,12 @@ private slots:
         QVERIFY(!item("panelBar") || !item("panelBar")->isVisible());
         CerdrApi::of(engine_.get())->call("layout.restore");
 
-        installMod("plain", "\"area\": \"right\"", "Panel { oops: 1 }\n");  // 第一次打开就有错误
+        // 第一次打开就有错误。错误在它使用的另一个文件里时，说明是那里
+        write("mods/plain/Helper.qml", "import QtQuick\nItem { oops: 1 }\n");
+        installMod("plain", "\"area\": \"right\"", "Panel { Helper {} }\n");
         QTest::qWait(300);
         CerdrApi::of(engine_.get())->open("plain");
-        QTRY_VERIFY2(problem().contains("oops"), qPrintable(problem()));
+        QTRY_VERIFY2(problem().contains("Helper.qml 第 2 行") && problem().contains("oops"), qPrintable(problem()));
         QTRY_VERIFY(inBar("plain", "barTitle") && inBar("plain", "barTitle")->property("text") == "plain");
         QTest::qWait(50);
         clickBar("plain", "closePanel");
