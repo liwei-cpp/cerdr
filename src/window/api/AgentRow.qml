@@ -20,6 +20,14 @@ Part {
     readonly property var moving: (waiting ? pictures.blocked : agent.group === "working" ? pictures.working : null) || []
     readonly property var figures: moving.length > 0 ? moving : pictures.resting || []
     readonly property real textHeight: (Math.max(26, look.height ?? 30) + (placed ? 18 : 0) + (noted ? 18 : 0)) * unit
+    readonly property real textLeft: side + (figure.visible ? figure.width + 8 : 0)
+    readonly property real room: width - textLeft - rightSide  // 文字能用的宽度
+    readonly property bool bare: figure.visible && room < 48    // 太窄了，只显示图片
+    // 右边的说明能用多宽：先给左边的名字留一些，剩下的太窄时不写
+    function besides(name, wanted) {
+        const free = room - 8 - Math.min(name.implicitWidth, 48)
+        return wanted <= free ? wanted : free >= 30 ? free : 0
+    }
     signal menuRequested(point at, var items)  // 用户点了右键，items 交给 PopupMenu
 
     function rename() { edit.open(agent.terminal ? agent.terminal.name : "") }
@@ -42,9 +50,9 @@ Part {
         id: figure
         objectName: "agentFigure"
         visible: root.figures.length > 0
-        x: root.side
+        x: root.bare ? Math.round((root.width - width) / 2) : root.side
         anchors.verticalCenter: parent.verticalCenter
-        height: root.pictures.figureSize ?? 40
+        height: Math.min(root.pictures.figureSize ?? 40, implicitWidth > 0 ? (root.width - 8) * implicitHeight / implicitWidth : Infinity)
         width: implicitHeight > 0 ? height * implicitWidth / implicitHeight : 0
         source: visible ? root.agent.panel.pick(root.figures) : ""
         paused: root.moving.length === 0 || !root.visible  // 平时不动，否则窗口要不停地重画
@@ -55,8 +63,8 @@ Part {
         id: title
         look: root.look
         objectName: "agentName"
-        visible: !edit.visible
-        anchors { left: parent.left; leftMargin: root.side + (figure.visible ? figure.width + 8 : 0); right: state.left; rightMargin: 8 }
+        visible: !edit.visible && !root.bare
+        anchors { left: parent.left; leftMargin: root.textLeft; right: state.left; rightMargin: state.width > 0 ? 8 : 0 }
         y: (root.height - root.textHeight) / 2 + (Math.max(26, look.height ?? 30) - 26) * root.unit / 2 + 2 * root.unit
         height: 22 * root.unit
         verticalAlignment: Text.AlignVCenter
@@ -77,7 +85,9 @@ Part {
         detail: true
         meaning: words.status.urgency > 0 && !mouse.hovered ? words.color : undefined
         objectName: "agentState"
-        visible: !edit.visible
+        visible: !edit.visible && !root.bare
+        width: root.besides(title, implicitWidth)
+        elide: Text.ElideRight
         anchors { right: parent.right; rightMargin: root.rightSide; baseline: title.baseline }
         readonly property string short: {
             const s = root.agent.status, said = ["done", "working", "idle"].includes(s.state) || (s.state === "blocked" && !s.kind)
@@ -96,8 +106,8 @@ Part {
         look: root.look
         objectName: "agentPlace"
         detail: true
-        visible: root.placed
-        anchors { left: title.left; right: about.left; rightMargin: about.text ? 8 : 0; top: title.bottom }
+        visible: root.placed && !root.bare
+        anchors { left: title.left; right: about.left; rightMargin: about.width > 0 ? 8 : 0; top: title.bottom }
         height: 18 * root.unit
         text: root.agent.workspace.fullLabel
         elide: Text.ElideRight
@@ -108,9 +118,9 @@ Part {
         look: root.look
         objectName: "agentAbout"
         detail: true
-        visible: root.placed
+        visible: root.placed && !root.bare
         anchors { right: parent.right; rightMargin: root.rightSide; top: title.bottom }
-        width: Math.min(implicitWidth, root.width * 0.6)  // 不认识的模型名字可能很长
+        width: root.besides(place, Math.min(implicitWidth, root.room * 0.6))  // 不认识的模型名字可能很长
         height: 18 * root.unit
         elide: Text.ElideRight
         text: [root.agent.model, root.agent.contextUsed < 0 ? "" : Math.round(root.agent.contextUsed / 1000) + "k"].filter(s => s).join(" · ")
@@ -120,7 +130,7 @@ Part {
         look: root.look
         detail: true
         ink: Cerdr.theme.textNote
-        visible: root.noted
+        visible: root.noted && !root.bare
         anchors { left: title.left; right: parent.right; rightMargin: root.rightSide; top: root.placed ? place.bottom : title.bottom }
         height: 18 * root.unit
         text: root.agent.status.text

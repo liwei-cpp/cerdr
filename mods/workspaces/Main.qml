@@ -40,8 +40,8 @@ Panel {
     readonly property int headerHeight: Math.max(Math.max(20, groupLook.height ?? 30) * unit, options.projectPictures.length > 0 ? options.projectSize + 8 : 0)
     readonly property int more: Math.max(26, rowLook.height ?? 34) - 34  // 每一项比原来高多少，内容放在中间
     readonly property real side: rowLook.padding ?? 12  // 左右的空白
-    readonly property bool lined: lineLook.border !== undefined  // 样式写了才画连接线
     readonly property real lineX: (groupLook.padding ?? 12) + 10
+    readonly property bool lined: lineLook.border !== undefined && width - lineX - side > 96  // 样式写了才画连接线，太窄时把地方让给名字
     readonly property real indent: lined ? lineX + 18 : side + 8  // 名字从哪里开始
     readonly property int middle: Math.round((17 + more / 2) * unit)  // 名字的中间
     // 有需要处理的，而且现在看不到
@@ -96,20 +96,23 @@ Panel {
                     id: picture
                     objectName: "projectPicture"
                     visible: source != ""
-                    x: group.look.padding ?? 12
+                    x: caption.visible ? caption.side : Math.round((parent.width - width) / 2)
                     anchors.verticalCenter: parent.verticalCenter
-                    height: root.options.projectSize
+                    height: Math.min(root.options.projectSize, implicitWidth > 0 ? (parent.width - 8) * implicitHeight / implicitWidth : Infinity)
                     width: implicitHeight > 0 ? height * implicitWidth / implicitHeight : 0
                     source: group.modelData.picture
                     mipmap: true
                 }
                 PartText {
+                    id: caption
+                    readonly property real side: group.look.padding ?? 12
                     objectName: "group"
                     look: group.look
                     detail: true
-                    x: (group.look.padding ?? 12) + (picture.visible ? picture.width + 10 : 0)
+                    visible: !picture.visible || width > 32  // 太窄时只有图片
+                    x: side + (picture.visible ? picture.width + 10 : 0)
                     y: picture.visible ? (parent.height - height) / 2 : parent.height - height  // 没有图片时靠近下面的内容
-                    width: parent.width - x - (group.look.padding ?? 12)
+                    width: parent.width - x - side
                     height: 20 * root.unit
                     verticalAlignment: Text.AlignVCenter
                     text: group.modelData.text
@@ -272,14 +275,20 @@ Panel {
                 HoverHandler { id: area }
                 TapHandler { onTapped: if (button.modelData.on) button.modelData.run() }
                 PartText {
+                    id: what
+                    objectName: "actionName"
                     look: button.look
                     ink: Cerdr.theme.text
                     anchors { left: parent.left; leftMargin: button.look.padding ?? 12; verticalCenter: parent.verticalCenter }
+                    width: Math.min(implicitWidth, parent.width - 2 * anchors.leftMargin)
                     text: button.modelData.text
+                    elide: Text.ElideRight
                 }
                 PartText {
+                    objectName: "actionKeys"
                     look: button.look
                     detail: true
+                    visible: what.implicitWidth + implicitWidth + 8 <= parent.width - 2 * what.anchors.leftMargin  // 放不下时不写
                     anchors { right: parent.right; rightMargin: button.look.padding ?? 12; verticalCenter: parent.verticalCenter }
                     text: button.modelData.keys
                 }

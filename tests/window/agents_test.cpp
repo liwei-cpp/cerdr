@@ -27,6 +27,13 @@ class AgentsTest : public WindowTest {
     void answer(const QString& panel, const QString& text) {
         view_->link()->send({{"t", "term.text"}, {"term", agent(panel)->terminal()->address()}, {"text", text}});
     }
+    // 像 Claude Code 那样运行 cerdr hook，每次读入一行“事件 模型”
+    QString hooks() {
+        const QString in = dir_.path() + "/in.json", log = dir_.path() + "/log.jsonl";
+        write("../log.jsonl", R"({"type":"assistant","message":{"model":"m","usage":{"input_tokens":4,"cache_creation_input_tokens":900,"cache_read_input_tokens":37000}}})" "\n");
+        return QString("while read event model; do printf '{\"hook_event_name\":\"%s\",\"session_id\":\"abc\",\"transcript_path\":\"%1\",\"model\":\"%s\"}' "
+                       "$event $model > '%2'; \"$CERDR_CLI\" hook < '%2'; done").arg(log, in);
+    }
 
 private slots:
     void init() { QTest::mouseMove(win_, {700, 400}); }
@@ -118,11 +125,8 @@ private slots:
 
     // 使用的模型，上下文用了多少
     void about() {
-        const QString shell = current(), in = dir_.path() + "/in.json", log = dir_.path() + "/log.jsonl";
-        write("../log.jsonl", R"({"type":"assistant","message":{"model":"m","usage":{"input_tokens":4,"cache_creation_input_tokens":900,"cache_read_input_tokens":37000}}})" "\n");
-        run(named("分析", "state=working:app=demo", "")
-            + QString("while read event model; do printf '{\"hook_event_name\":\"%s\",\"session_id\":\"abc\",\"transcript_path\":\"%1\",\"model\":\"%s\"}' "
-                      "$event $model > '%2'; \"$CERDR_CLI\" hook < '%2'; done").arg(log, in));
+        const QString shell = current();
+        run(named("分析", "state=working:app=demo", "") + hooks());
         const QString id = current();
         QTRY_COMPARE(workspace(id)->agents().size(), 1);
         const QString panel = panelOf(workspace(id)->agents().constFirst());
@@ -325,6 +329,59 @@ private slots:
         QVERIFY(!item("line-" + shell)->isVisible());
         QCOMPARE(item("name-" + shell)->x(), indent);
         QVERIFY(!figure(panel)->isVisible() && !item("projectPicture")->isVisible());
+        workspaces_->closeNow(workspace(first));
+        QTRY_COMPARE(current(), shell);
+    }
+
+    // 左边拖得很窄时：文字不重叠，也不伸到面板外面
+    void narrow() {
+        const QString shell = current();
+        for (const char* name : {"home", "rest"})
+            write(QString("layouts/faces/%1.svg").arg(name), "<svg xmlns='http://www.w3.org/2000/svg' width='72' height='96'><rect width='72' height='96' fill='#33aa11'/></svg>");
+        run(named("修改登录页面", "state=blocked:kind=permission:app=demo:msg=cm0gLXJmIGJ1aWxk", "") + hooks());
+        const QString first = current();
+        QTRY_COMPARE(workspace(first)->agents().size(), 1);
+        const QString panel = panelOf(workspace(first)->agents().constFirst());
+        answer(panel, "SessionStart claude-opus-5-6\n");
+        QTRY_COMPARE(agent(panel)->model(), "Opus 5.6");
+        answer(panel, "Stop claude-opus-5-6\n");
+        QTRY_COMPARE(agent(panel)->contextUsed(), 37904);
+        const QString faces = "\"resting\": [\"rest.svg\"], \"figureSize\": 96", home = "\"projectPictures\": [\"home.svg\"], \"projectSize\": 64";
+        const QString both = "{ \"column\": [{ \"function\": \"workspace.list\", \"input\": { \"agents\": false } }, { \"function\": \"agent.list\" }], \"size\": %1 }";
+        const QString one = "{ \"function\": \"workspace.list\", \"size\": %1 }";
+        const QString styled = "\"workspaces\": { \"options\": {" + home + ", " + faces + "}, \"parts\": { \"line\": { \"border\": \"#22ccdd\" } } }, \"agents\": { \"options\": {" + faces + "} }";
+        int n = 0;
+        for (const QString& lists : {both, one})
+            for (const QString& styles : {QString(), styled})
+                for (const int width : {80, 110, 150, 200, 268}) {
+                    write("layouts/faces/layout.json", QString("{ \"title\": \"窄 %1\", \"window\": { \"row\": [").arg(++n) + lists.arg(width) + ", { \"content\": true }] }, \"styles\": {" + styles + "} }");
+                    write("settings.json", "{ \"layout\": \"faces\" }");
+                    const QString where = QString("%1 %2 %3").arg(lists == both ? "两个列表" : "一个列表", styles.isEmpty() ? "没有图片" : "有图片").arg(width);
+                    QTRY_VERIFY2(item("row-" + first) && qRound(item("row-" + first)->width()) == width && bool(item("noAgents")) == (lists == both)
+                                 && item("agent-" + panel) && item("agent-" + panel)->isVisible()
+                                 && item("agent-" + panel)->findChild<QQuickItem*>("agentFigure")->isVisible() == !styles.isEmpty(), qPrintable(where));
+                    QTest::qWait(200);  // 移到位
+                    struct Shown { QString name; QRectF rect; };
+                    QList<Shown> all;
+                    for (const char* name : {"group", "projectPicture", "name-" , "actionName", "actionKeys", "agentGroup", "agentFigure", "agentName", "agentState", "agentPlace", "agentAbout"})
+                        for (QQuickItem* i : name == std::string("name-") ? QList<QQuickItem*>{item("name-" + shell), item("name-" + first)} : items(name)) {
+                            const QVariant painted = i->property("contentWidth");
+                            double w = painted.isValid() ? std::max(painted.toDouble(), 0.0) : i->width();
+                            if (!i->isVisible() || w < 1 || (painted.isValid() && i->property("text").toString().isEmpty())) continue;
+                            QRectF r = i->mapRectToScene(QRectF(0, 0, w, i->height()));
+                            if (i->property("horizontalAlignment").toInt() == Qt::AlignRight) r.moveRight(i->mapToScene({i->width(), 0}).x());
+                            all.append({name, r.adjusted(0.5, 3, -0.5, -3)});
+                        }
+                    QVERIFY(all.size() > 4);
+                    for (qsizetype a = 0; a < all.size(); ++a) {
+                        QVERIFY2(all[a].rect.left() >= 0 && all[a].rect.right() <= width, qPrintable(where + " 伸到外面：" + all[a].name));
+                        for (qsizetype b = 0; b < a; ++b)
+                            QVERIFY2(!all[a].rect.intersects(all[b].rect), qPrintable(where + " 重叠：" + all[a].name + " 和 " + all[b].name));
+                    }
+                    shot(qPrintable(QString("narrow-%1-%2-%3").arg(lists == both ? "two" : "one", styles.isEmpty() ? "plain" : "pictures").arg(width)));
+                }
+        write("settings.json", "{}");
+        QTRY_VERIFY(item("noAgents"));
         workspaces_->closeNow(workspace(first));
         QTRY_COMPARE(current(), shell);
     }
