@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <regex>
 #include <set>
 #include <sstream>
 #include <stdexcept>
 
+#include "common/language.h"
 #include "common/paths.h"
 #include "server/arrangement.h"
 #include "server/config_reader.h"
@@ -67,13 +69,19 @@ std::string keyName(const std::string& written) {
 
 class Reader : public ConfigReader {
 public:
-    using ConfigReader::ConfigReader;
+    // language 见 CatalogDirs，own 是 cerdr 自己的译文
+    Reader(const CatalogData& previous, CatalogData& out, std::string language, const fs::path& bundled)
+        : ConfigReader(previous, out), language_(std::move(language)), own_(ConfigReader::texts(bundled, language_)) {}
 
-    void functions(const fs::path& root, const fs::path& dir) {
+    Json texts(const fs::path& dir) { return ConfigReader::texts(dir, language_); }
+    const Json& own() const { return own_; }
+
+    void functions(const fs::path& dir) { functions(dir, dir, texts(dir)); }
+    void functions(const fs::path& root, const fs::path& dir, const Json& texts) {
         for (const fs::path& p : list(dir)) {
             std::error_code ec;
             if (fs::is_directory(p, ec)) {
-                functions(root, p);
+                if (p.filename() != "i18n") functions(root, p, texts);
                 continue;
             }
             if (p.extension() != ".json") continue;
@@ -92,12 +100,14 @@ public:
                             throw FormatError(std::string(part) + " 中的 " + wrong);
             } catch (const std::exception& e) {
                 problem(p, e.what());
-                const auto it = old_.functions.find(id);
-                if (it == old_.functions.end()) continue;
-                f = it->second;
+                if (const auto it = old_.functions.find(id); it != old_.functions.end()) out_.functions.insert(*it);
+                if (const auto it = old_.originals.find(id); it != old_.originals.end()) out_.originals.insert(*it);
+                continue;
             }
-            const auto [it, isNew] = out_.functions.try_emplace(id, f);
+            const auto [it, isNew] = out_.originals.try_emplace(id, f);  // 比较原文，各处的译文可能不同
             if (!isNew && it->second != f) problem(p, "功能 " + id + " 已有不同的定义，忽略这一份");
+            translate(f, texts);
+            out_.functions.try_emplace(id, std::move(f));
         }
     }
 
@@ -105,7 +115,9 @@ public:
         Mod m;
         const std::string id = dir.filename().string();
         try {
-            const Json j = known(ConfigFile::Mod, dir / "mod.json", readJson(dir / "mod.json"));
+            Json j = known(ConfigFile::Mod, dir / "mod.json", readJson(dir / "mod.json"));
+            m.texts = texts(dir);
+            translate(j, m.texts);
             m.id = required(j, "id");
             if (m.id != id) throw FormatError("id 应与目录名相同，写作 " + id);
             if (id == CatalogData::kControls) throw FormatError("controls 是公用控件的名称，mod 不能使用");
@@ -152,7 +164,7 @@ public:
         m.revision = watchTree(dir);
         if (!m.plugin.empty()) m.pluginRevision = watchTree(dir / m.plugin);
         if (out_.mod(id)) return problem(dir / "mod.json", "已有名为 " + id + " 的 mod，忽略这一份");
-        functions(dir / "functions", dir / "functions");
+        functions(dir / "functions", dir / "functions", m.texts);
         triggers(dir / "triggers.json");
         out_.mods.push_back(std::move(m));
     }
@@ -170,6 +182,7 @@ public:
 
     // 列出一个目录中的 layout。正在使用的以外，写错了只在列表中说明
     void layouts(const fs::path& dir) {
+        const Json shared = texts(dir);
         for (const fs::path& p : list(dir)) {
             std::error_code ec;
             const bool folder = fs::is_directory(p, ec);
@@ -188,6 +201,7 @@ public:
                 read.content = layout(readJson(file), read.problems);
                 for (const char* part : {"window", "workspace"})
                     if (read.content.contains(part)) placeImages(read.content[part], file.parent_path());
+                translate(read.content, folder ? texts(p) : shared);
                 l.title = text(read.content, "title", id);
                 findMods(read.content, l);
             } catch (const std::exception& e) {
@@ -377,7 +391,7 @@ public:
 
     // 新建菜单的内容，去掉不能使用的项。没有设置时只有终端：agent 是在终端里运行的程序，不预先指定某一个
     void newMenu(const fs::path& file, bool safe) {
-        const Json normal = Json::array({{{"title", "终端"}}});
+        const Json normal = Json::array({{{"title", text(own_, "终端", "终端")}}});
         Json menu = Json::array();
         for (const Json& e : out_.settings.value("newMenu", Json::array())) {
             const std::string title = text(e, "title"), id = text(e, "mod");
@@ -429,6 +443,13 @@ public:
             if (fs::is_regular_file(sound, ec)) out_.sounds[state] = sound.string();
             else problem(file, "sounds 中的 " + state + "：没有文件 " + sound.string());
         }
+    }
+
+    void checkLanguage(const fs::path& file) {
+        const std::string language = text(out_.settings, "language", "zh");
+        if (isLanguage(language)) return;
+        problem(file, std::format("language 不能是 {}，应为语言的编号，例如 en", language));
+        out_.settings.erase("language");
     }
 
     void worktreeFolder(const fs::path& file) {
@@ -502,6 +523,8 @@ private:
         return (sounds_ / (state == "done" || state == "notice" ? "done.wav" : "blocked.wav")).string();
     }
 
+    std::string language_;
+    Json own_;
     fs::path sounds_;  // 自带的声音所在的目录
     std::map<std::string, Layout> contents_;  // out_.layouts 中每一个的内容
 };
@@ -510,8 +533,8 @@ private:
 
 CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bool safe, const std::string& layout) {
     CatalogData out;
-    Reader read(previous, out);
     const fs::path bundled = dirs.bundled, config = dirs.config;
+    Reader read(previous, out, dirs.language, bundled);
 
     std::error_code ec;
     if (fs::exists(config / "settings.json", ec)) {
@@ -525,9 +548,10 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     read.watch(config);
     read.triggers(bundled / "triggers.json");
     if (!safe) read.triggers(config / "triggers.json");
-    read.functions(bundled / "functions", bundled / "functions");
+    read.functions(bundled / "functions");
 
-    const Json controls = readJson(bundled / "controls.json");
+    Json controls = readJson(bundled / "controls.json");
+    translate(controls, read.own());
     out.controls.id = CatalogData::kControls;
     out.controls.title = text(controls, "title");
     out.controls.parts = controls.value("parts", Json::object());
@@ -544,7 +568,7 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
             if (std::ranges::find(out.installed, id) == out.installed.end()) out.installed.push_back(id);
         for (const auto& id : out.installed) read.mod(config / "mods" / id, false);
         std::ranges::rotate(out.mods, out.mods.begin() + static_cast<std::ptrdiff_t>(count));
-        read.functions(config / "functions", config / "functions");
+        read.functions(config / "functions");
     }
 
     const std::string wanted = safe ? "main" : !layout.empty() ? layout : text(out.settings, "layout", "main");
@@ -581,6 +605,7 @@ CatalogData readCatalog(const CatalogDirs& dirs, const CatalogData& previous, bo
     read.mergeTriggers(safe ? fs::path() : config / "triggers.json", bundled / "triggers.json");
     read.newMenu(config / "settings.json", safe);
     read.worktreeFolder(config / "settings.json");
+    read.checkLanguage(config / "settings.json");
     // 后面的优先：自带的，layout，用户的设置
     std::vector<fs::path> themes{bundled / "themes"};
     if (!safe) themes.insert(themes.begin(), config / "themes");  // 可以复制自带的 dark 来修改

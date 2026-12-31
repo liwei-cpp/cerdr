@@ -14,7 +14,8 @@ CLEANUP = []  # server 停止后才能删除的目录
 
 # 使用简单的 shell，不受用户自己的设置影响
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CERDR", "CLAUDE")) and k != "ENV"} | {
-    "LC_ALL": "C.UTF-8", "SHELL": "/bin/sh", "PS1": "$ "}
+    "LC_ALL": "C.UTF-8", "LANGUAGE": "zh",  # 检查的是中文的提示，与电脑用什么语言无关
+    "SHELL": "/bin/sh", "PS1": "$ "}
 # 不能碰用户真正的 Claude Code 设置
 ENV["CLAUDE_CONFIG_DIR"] = "/nonexistent/cerdr-test"
 

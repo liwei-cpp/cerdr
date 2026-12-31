@@ -382,7 +382,7 @@ function options() {
     return {
         theme: "cerdr", fontFamily: font, fontSize: size,
         automaticLayout: true, fixedOverflowWidgets: true, scrollBeyondLastLine: false, minimap: { enabled: false },
-        readOnlyMessage: { value: "这个文件不能写入" },
+        readOnlyMessage: { value: qsTr("这个文件不能写入") },
         unicodeHighlight: { ambiguousCharacters: false },  // 中文的标点不是可疑字符
         unusualLineTerminators: "off",  // 不改动，也不询问
         dropIntoEditor: { enabled: false },

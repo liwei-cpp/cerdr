@@ -1,0 +1,98 @@
+"""自带的界面文字是否都有译文，见 docs/translation.md。只对照源文件，不运行程序。用法：translation_check.py <源文件的目录>"""
+import json, os, re, sys
+
+ROOT = sys.argv[1]
+HAN = re.compile(r"[\u3400-\u9fff\u3000-\u303f\uff00-\uffef]")
+CODE = (".qml", ".js", ".cpp", ".h", ".html")
+SHOWN = ("title", "description", "unbuilt")  # 与 config_reader.cpp 的 translate 相同
+problems = []
+
+
+def files(*places, ends=CODE):
+    for place in places:
+        for folder, inside, names in os.walk(f"{ROOT}/{place}"):
+            inside[:] = [i for i in inside if i != "i18n"]
+            yield from (f"{folder}/{n}" for n in sorted(names) if n.endswith(ends))
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def in_code(path):
+    """qsTr 和 tr 中的文字，相邻的几段连在一起"""
+    text = re.sub(r"(?m)^\s*//.*$", "", read(path))
+    literal = r'"(?:[^"\\\n]|\\.)*"'
+    for m in re.finditer(rf"\b(?:qsTr|tr)\(\s*((?:{literal}\s*\+?\s*)+)", text):
+        yield "".join(json.loads(s) for s in re.findall(literal, m[1]))
+    for m in re.finditer(r"\b(?:qsTr|tr)\(\s*[^\"\s)][^)]*\)", text):
+        if "const char*" not in m[0]:  # 不是在定义 tr
+            problems.append(f"{path}：不能检查，应直接写文字：{m[0]}")
+
+
+def in_json(value):
+    """名称和说明"""
+    if isinstance(value, list):
+        for v in value:
+            yield from in_json(v)
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            if isinstance(v, str):
+                if k in SHOWN and HAN.search(v):
+                    yield v
+            else:
+                yield from in_json(v)
+
+
+def once(pairs):
+    d = {}
+    for k, v in pairs:
+        if k in d:
+            problems.append(f"写了两次：{k}")
+        d[k] = v
+    return d
+
+
+def data(path):
+    return json.loads(re.sub(r"(?m)^\s*//.*$", "", read(path)), object_pairs_hook=once)
+
+
+def check(where, wanted):
+    path = f"{ROOT}/{where}/en.json"
+    have = data(path) if os.path.exists(path) else {}
+    for text in dict.fromkeys(wanted):
+        if text not in have:
+            problems.append(f"{where}/en.json 缺少：{json.dumps(text, ensure_ascii=False)}")
+    if where == "i18n" and not have.pop("@name", ""):
+        problems.append("i18n/en.json 缺少 @name：这种语言自己的名称，显示在设置中")
+    for text, english in have.items():
+        if text not in wanted:
+            problems.append(f"{where}/en.json 多余：{json.dumps(text, ensure_ascii=False)}")
+        if sorted(re.findall(r"%\d", text)) != sorted(re.findall(r"%\d", english)):
+            problems.append(f"{where}/en.json 填入的内容不一致：{text} → {english}")
+        if re.search("[‘’“”]", english):  # 在中文字体里有两格宽，会变成 cerdr’ s
+            problems.append(f"{where}/en.json 应使用直引号：{english}")
+        if HAN.search(english) or not english.strip(" "):
+            problems.append(f"{where}/en.json 不是英文：{text} → {english}")
+        # 全部自带的放在一起查找，因此同样的原文要有同样的译文
+        if where != "functions/i18n" and seen.setdefault(text, english) != english:
+            problems.append(f"同样的原文有不同的译文：{text} → {seen[text]}，{english}")
+    return len(have)
+
+
+seen = {}
+count = check("i18n", [t for f in files("src/window", "web") for t in in_code(f)] + list(in_json(data(f"{ROOT}/controls.json"))))
+for mod in sorted(os.listdir(f"{ROOT}/mods")):
+    count += check(f"mods/{mod}/i18n", [t for f in files(f"mods/{mod}") for t in in_code(f)]
+                   + [t for f in files(f"mods/{mod}", ends=".json") for t in in_json(data(f))])
+seen = {}  # 示例由用户自己安装，不与自带的比较
+for mod in sorted(os.listdir(f"{ROOT}/examples/mods")):
+    if os.path.exists(f"{ROOT}/examples/mods/{mod}/i18n"):
+        count += check(f"examples/mods/{mod}/i18n", [t for f in files(f"examples/mods/{mod}") for t in in_code(f)] + list(in_json(data(f"{ROOT}/examples/mods/{mod}/mod.json"))))
+seen = {}
+for place in ("functions", "layouts"):
+    count += check(f"{place}/i18n", [t for f in files(place, ends=".json") for t in in_json(data(f))])
+print(f"{count} 句译文")
+print("\n".join(problems))
+sys.exit(bool(problems))

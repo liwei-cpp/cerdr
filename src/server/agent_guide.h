@@ -23,7 +23,9 @@ public:
 
 private:
     struct Function {
-        std::string id, title, description, mod, example;
+        std::string id, title, description;    // 写进文件的，是原文，这样换了界面的语言也不用重新询问
+        std::string shownTitle, shownDescription;  // 给用户看的，是现在的语言
+        std::string mod, example;
         std::string text() const { return title + '\n' + description; }  // 用户同意的内容
     };
     using Step = std::function<void()>;

@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QUrl>
 #include <QVariantMap>
+#include <functional>
 
 class ServerLink;
 
@@ -32,7 +33,7 @@ class Catalog : public QObject {
     Q_OBJECT
 public:
     Catalog(ServerLink* link, QObject* parent);
-    void load(bool safe);
+    void load(bool safe, std::function<void()> then);  // then 在读到以后执行
 
     bool safe() const { return safe_; }
     const ModInfo* mod(const QString& id) const;

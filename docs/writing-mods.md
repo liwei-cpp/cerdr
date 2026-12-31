@@ -261,7 +261,8 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.shortPath(路径)` | 用来显示的路径，用户目录写成 `~` |
 | `Cerdr.theme` | 现在的主题。颜色 `background`、`canvas`（面板后面的）、`sidebar`、`popup`（菜单等盖在别的内容上面的，不透明）、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`icon`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`addedBackground`、`removedBackground`、`scrollbar`，终端的 `terminalBackground`、`terminalText`、`terminalSelection`；`dark`（背景是深色的，需要自己选择颜色时使用）；`terminalFont`、`terminalFontSize`（点）；`fontSize`、`smallFontSize`（像素）；`gap`、`radius`（面板之间的距离和圆角，像素，由 cerdr 处理，mod 通常不需要）。用户随时可能换主题，写成绑定就会跟着变化 |
 | `Cerdr.settings` | 用户的 `settings.json`，见下文 |
-| `Cerdr.changeSetting(名称, 值)` | 用户在界面上选择以后，写进 `settings.json`，立即生效，其中的注释不变。值为 `null` 时去掉这一项，即恢复默认。只能改 `focus` 和 `sounds`，不能修改时在窗口底部说明 |
+| `Cerdr.interfaceLanguages` | 界面可以使用的语言，每项有 `id`（写进 `language` 的）和 `name`（用这种语言自己的文字写） |
+| `Cerdr.changeSetting(名称, 值)` | 用户在界面上选择以后，写进 `settings.json`，立即生效，其中的注释不变。值为 `null` 时去掉这一项，即恢复默认。只能改 `language`、`focus` 和 `sounds`，不能修改时在窗口底部说明 |
 | `Cerdr.worktrees` | git worktree。`look(目录, r => …)` 查看一个目录，`r` 中有 `repo`（不在 git 仓库中时为空）、`branch`、`project`、`changes`（还没有提交的改动有几处）。`list(目录, r => …)`：所在项目的全部 worktree，`r` 中有 `project` 和 `worktrees`，每一项的内容见 [protocol.md](protocol.md) 的“worktree”。`remove(其中的几个, r => …)` 删除它们，有些没有删除时 `r.note` 说明原因；还没有提交的改动会丢失，要先让用户看到并同意。新建用 `Cerdr.workspaces.create({ folder: 目录, worktree: { branch: "" } }, …)`，分支名为空时自动取名 |
 | `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, r => …)` |
 | `Cerdr.styles` | 正在使用的 layout 中各个 mod 的样式，用来代替自带的列表。`mods`：能调整的，第一项总是公用控件（`id` 是 `controls`，没有图标），每项有 `id`、`title`、`icon`、`from`（现在的写在哪里：`layout`、`user`、`settings`，原样时为空）和 `earlier`（以前用过的，每项有 `version`、`icon`）；`unused`：layout 写了样式但没有安装的。`generate([mod…], r => …)` 请 AI 生成，做过样式的 agent 空闲时交给它，否则打开终端，会使用用户的额度，只在用户点击时调用；`adjust(mod, r => …)` 按要求修改；`reset(mod, r => …)` 恢复原样；`use(mod, version, r => …)` 换回以前的 |
@@ -277,11 +278,12 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 
 ## 用户的设置
 
-`~/.config/cerdr/settings.json`，可以写注释，保存后立即生效。`layout`、`focus` 和 `sounds` 也可以在 `⋯` 菜单的“设置…”中选择。没有写的用默认值：
+`~/.config/cerdr/settings.json`，可以写注释，保存后立即生效。`layout`、`language`、`focus` 和 `sounds` 也可以在 `⋯` 菜单的“设置…”中选择。没有写的用默认值：
 
 | 字段 | 说明 |
 |---|---|
 | `layout` | 使用哪个 layout，默认 `main`。按 Ctrl+Shift+L 选择时写在这里 |
+| `language` | 界面的语言，例如 `en`、`zh`。没有写时跟随系统。重新打开窗口后生效，见“翻译” |
 | `newMenu` | 新建菜单中的各项，每项有 `title`，以及 `command`（在终端里运行）或 `mod`（以它为主体），还可以写 `input` |
 | `worktreeFolder` | 在哪里新建 git worktree，默认 `~/.local/share/cerdr/worktrees` |
 | `theme` | 使用哪个主题，见下文。layout 中也能写，用户的设置优先 |
@@ -437,7 +439,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 | `ChoiceRow` | 几项里选一个，排成一行：`options`（每项有 `value` 和 `text`）、`value`（现在的）；用户选了另一个时发出 `chosen(value)`，由 mod 修改 `value` |
 | `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`line` 和 `lineWidth`（边框，默认没有）、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
 | `PopupBox` | 弹出的框：后面变暗，框在中间，写在里面的元素从上到下排列，高度随内容变化。`boxWidth`、`padding`、`verticalPadding`、`spacing`，`shade`（后面的颜色）；点击时发出 `pressedInside()`（框里的空白处）或 `pressedOutside()`。后面的界面收不到鼠标，不用时设 `visible: false` |
-| `PopupMenu` | 右键菜单，放在 mod 的最上层并充满它。用 `open(元素, 位置, 各项)` 打开，位置相对于这个元素，每项有 `text` 和 `run`；选了一项、点击别处、按 Esc 或者转到别的面板时关闭 |
+| `PopupMenu` | 右键菜单和下拉列表，放在 mod 的最上层并充满它。右键菜单用 `open(元素, 位置, 各项)` 打开，位置相对于这个元素，每项有 `text` 和 `run`；下拉列表用 `openBelow(按钮, 各项)`，在按钮下面展开，每项另有 `checked`：是不是正在用的。放不下时可以滚动；选了一项、点击别处、按 Esc 或者转到别的面板时关闭 |
 | `AgentRow` | agent 列表中的一项，`agent` 是要显示的。名字、在等什么和多久了，点击后转到它，✕ 关闭它所在的面板。`name` 是 mod 给它起的部件名；`placed` 写明在哪个工作区、使用的模型和上下文用了多少（默认写明）；`grouped` 上方的标题已经写明状态；`lit` 所在的工作区正在显示，不需要变亮时设为 `false`。用户点右键时发出 `menuRequested(位置, 各项)`，交给 `PopupMenu` |
 | `StateWords` | 不显示的元素，把 `status` 变成文字和颜色：`name`（例如“等你许可”）、`elapsed`（例如“2 分钟”，不需要时为空）、`color`（不需要处理也不在工作时是透明的） |
 | `NameEdit` | 改名用的输入框，盖在原来的文字 `over` 上，平时隐藏。`open(现在的名字)` 打开，回车后发出 `renamed(名字)` |
@@ -502,6 +504,24 @@ new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); ce
 - `view`：其中 Qt 的 `WebEngineView`，还没有启动时为空。
 - 主题是网页中的 CSS 变量，名称与 `Cerdr.theme` 相同，从一开始就有，换主题时随之变化：`color: var(--text)`、`font: var(--fontSize) var(--font)`、`var(--terminalFont)`、`var(--terminalFontSize)`；`--dark` 是 1 或 0。颜色写作 `#rrggbb` 或 `#rrggbbaa`。脚本需要知道换了主题时，用 `window` 的 `cerdrstyle` 事件。
 - 只写了一部分内容的网页，没有画到的地方是 `background` 的颜色，总是不透明。
+
+## 翻译
+
+用你习惯的语言写 mod，再为别的语言加上译文。没有译文时显示原文，不会出错。
+
+- QML 和它的 JS 中，给人看的文字写成 `qsTr("…")`，变化的部分用 `.arg()` 填入，不要拼接，因为各种语言的次序不同：`qsTr("还有 %1 个").arg(n)`。
+- 译文放在 mod 目录的 `i18n/en.json`，文件名是语言的编号：
+
+```json
+{ "还有 %1 个": "%1 left", "我的 mod": "My mod" }
+```
+
+- `mod.json` 中的 `title`、`description` 和选项的说明也查这个文件，不用另写。完整的例子见 `examples/mods/pdf-reader`。
+- `WebPage` 的网页里也有 `qsTr`，但是没有 `arg`，写成 `qsTr("找不到 %1").replace("%1", () => name)`。
+- 全部 mod 的译文放在一起查找，自带的优先。你的译文要与自带的不同时，把 mod 的 `id` 写在第二个参数里，这时只查你自己的文件：`qsTr("打开", "my-mod")`。
+- 查找时依次用：用户的语言，英文，原文。用户使用中文时不用英文的，直接显示原文；你的 mod 不是用中文写的，可以加上 `i18n/zh.json`。
+
+功能和 layout 的名称同样翻译：放在 `functions/i18n/en.json`、`layouts/i18n/en.json`，layout 是文件夹时放在它自己的 `i18n` 目录里。
 
 ## 标题栏
 

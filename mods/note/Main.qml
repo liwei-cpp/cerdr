@@ -166,7 +166,7 @@ Panel {
         return pasteImage(folder + "/images", r => {
             note = r.error
             if (r.error !== "" || at !== path) return
-            const put = r.paths.map(p => `![图片](images/${p.split("/").pop()})`).join("\n")
+            const put = r.paths.map(p => `![${qsTr("图片")}](images/${p.split("/").pop()})`).join("\n")
             swap({ from: box.selectionStart, to: box.selectionEnd, put, select: [put.length, put.length] })
             if (editing) return
             save()  // 期间已经回到预览

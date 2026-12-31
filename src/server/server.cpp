@@ -7,6 +7,7 @@
 
 #include <stdexcept>
 
+#include "common/language.h"
 #include "common/paths.h"
 #include "server/themes.h"
 
@@ -23,7 +24,7 @@ uv_loop_t* initLoop(uv_loop_t* loop) {
 Server::Server(std::string dir, std::vector<MachineSpec> machines)
     : dir_(std::move(dir)), files_(initLoop(&loop_)), machines_(&loop_, hub_, std::move(machines)),
       terminals_(&loop_, hub_, files_, dir_),
-      catalog_(&loop_, hub_, {bundledDir(), configDir()}, stateDir() + "/state.json"),
+      catalog_(&loop_, hub_, {bundledDir(), configDir(), interfaceLanguage()}, stateDir() + "/state.json"),
       workspaces_(hub_, catalog_, files_), calls_(&loop_, hub_, catalog_, workspaces_, dir_), commands_(&loop_, hub_), languages_(&loop_, hub_), documents_(&loop_, hub_),
       worktrees_(&loop_, hub_, catalog_, dir_), installs_(hub_, catalog_), styles_(&loop_, hub_, catalog_),
       guide_(&loop_, hub_, catalog_, claudeDir(), stateDir() + "/agent-guide.json"),

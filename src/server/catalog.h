@@ -50,7 +50,7 @@ private:
 
     uv_loop_t* loop_;
     Hub& hub_;
-    const CatalogDirs dirs_;
+    CatalogDirs dirs_;
     const std::string stateFile_;
     CatalogData data_;
     Choices choices_{data_};

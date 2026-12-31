@@ -21,6 +21,7 @@ struct Mod {
     Json options = Json::object();  // 能调整的选项：名称 → 定义，都有 default
     Json parts = Json::object();    // 能调整的部件：名称 → 说明，见 style_files.h
     Json languages = Json::array();  // 语言支持，内容与 mod.json 中的相同
+    Json texts = Json::object();     // 它的界面用的译文：原文 → 译文。上面的名称和说明已经换成译文
     // 至少要多大才好用，决定同时打开几个时怎样排列。按像素，或者按终端的列数和行数，后者不为 0 时优先
     double minWidth = 0, minHeight = 0;
     int minColumns = 0, minRows = 0;
@@ -69,11 +70,13 @@ struct ModStyle {
 
 struct CatalogDirs {
     std::string bundled, config;
+    std::string language;  // 名称和说明用哪种语言的译文，见 common/language.h
 };
 
 struct CatalogData {
     std::vector<Mod> mods;                  // 按安装顺序，自带的在最后，然后是 layout 的效果
     std::map<std::string, Json> functions;  // id → 定义
+    std::map<std::string, Json> originals;  // 相同，但名称和说明是原文，不随界面的语言变化
     // layout 总有 window 和 workspace 两部分，都是切分树
     Json layout = {{"window", {{"content", true}}}, {"workspace", {{"other", true}}}}, settings = Json::object();
     std::string layoutId;                  // 正在使用的 layout。安全模式下为空，不使用也不保存用户的调整

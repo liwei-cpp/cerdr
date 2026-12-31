@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "translator.h"
+
 void copyImage(const QImage& image, const QString& text) {
     auto* data = new QMimeData;
     data->setImageData(image);
@@ -204,6 +206,7 @@ QImage WindowTest::screenshot() const {
 void WindowTest::checkPicture() { QVERIFY2(isPicture(screenshot()), "截不到窗口的画面"); }
 
 void WindowTest::openWindow(bool safe) {
+    Translator::start();  // 与真正的程序相同，每次打开时重新决定用哪种语言
     engine_ = std::make_unique<QQmlApplicationEngine>();
     engine_->setInitialProperties({{"safe", safe}, {"folder", QDir::currentPath()}, {"width", size_.width()}, {"height", size_.height()}});
     engine_->loadFromModule("Cerdr.Shell", "Main");
@@ -375,6 +378,7 @@ void WindowTest::initTestCase() {
     qputenv("PS1", "$ ");
     qputenv("ENV", "");
     qputenv("LC_ALL", "C.UTF-8");
+    qputenv("LANGUAGE", "zh");  // 测试中查找的是中文，与电脑用什么语言无关
     openWindow();
     if (QTest::currentTestFailed()) return;
     QTRY_VERIFY2(shows("$"), qPrintable(state()));

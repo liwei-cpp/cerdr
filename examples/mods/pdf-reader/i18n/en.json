@@ -1,0 +1,13 @@
+{
+  "阅读 PDF 文件，记住上次看到第几页。": "Reads PDF files and remembers the page you were on.",
+  "上一页和下一页": "Previous and next page",
+  "第一页和最后一页": "First and last page",
+  "放大和缩小": "Zoom in and out",
+  "打开另一个文件": "Open another file",
+  "打开 PDF": "Open PDF",
+  "PDF 文件 (*.pdf)": "PDF files (*.pdf)",
+  "打开…": "Open…",
+  "适合宽度": "Fit width",
+  "无法打开 %1：%2": "Cannot open %1: %2",
+  "按 O 打开一个 PDF 文件": "Press O to open a PDF file"
+}

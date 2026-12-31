@@ -1,0 +1,14 @@
+{
+  "管理 worktree": "Manage worktrees",
+  "%1 的 worktree": "Worktrees of %1",
+  "worktree": "Worktrees",
+  "除了主目录，没有别的 worktree。": "There are no worktrees besides the main folder.",
+  "正在查看…": "Checking…",
+  "正在使用的不能删除，关闭使用它的工作区时可以一起删除。": "Worktrees in use cannot be deleted here. You can delete one when closing the workspace that uses it.",
+  "正在使用的不能删除。": "Worktrees in use cannot be deleted.",
+  "正在删除…": "Deleting…",
+  "空格 选择   回车 打开": "Space select   Enter open",
+  "删除选中的 %1 个": "Delete %1 selected",
+  "删除选中的": "Delete selected",
+  "关闭": "Close"
+}

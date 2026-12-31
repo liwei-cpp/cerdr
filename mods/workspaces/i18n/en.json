@@ -1,0 +1,16 @@
+{
+  "工作区列表": "Workspace list",
+  "不在项目的目录里时，名字下面写明在哪里": "Below the name, show where the workspace is when it is outside the project folder",
+  "名字下面总是写明分支。没有起名的用分支作为名字，因此默认不写": "Always show the branch below the name. Unnamed workspaces use the branch as their name, so this is off by default",
+  "状态用右边的圆点，还是最左边的竖条表示": "Whether the status is a dot on the right or a bar at the far left",
+  "一个工作区。height 是只有名字时的高度，下面还有说明和 agent 时相应增加。selected 是当前的工作区": "A workspace. height is the height with only a name; it grows when details and agents go below. selected is the current workspace",
+  "工作区下面的一个 agent，在没有 agent 列表的 layout 中。selected 是正在使用的": "An agent below its workspace, in layouts without an agent list. selected is the active one",
+  "各组的标题，即项目的名称": "Group headings, which are the project names",
+  "最下面的“跳到等待处理的”和“新建”": "\"Go to one that needs you\" and \"New\" at the bottom",
+  "新的 worktree…": "New worktree…",
+  "管理 worktree…": "Manage worktrees…",
+  "改名": "Rename",
+  "关闭": "Close",
+  "跳到等待处理的": "Go to one that needs you",
+  "新建": "New"
+}

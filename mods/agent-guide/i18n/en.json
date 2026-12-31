@@ -1,0 +1,20 @@
+{
+  "agent 说明": "Agent guide",
+  "开启": "Turn on",
+  "不开启": "Leave off",
+  "更新": "Update",
+  "安装": "Install",
+  "暂不": "Not now",
+  "不再询问": "Don't ask again",
+  "以后可以运行 cerdr skill install 安装": "You can install it later with cerdr skill install",
+  "以后可以运行 cerdr confirm on 开启": "You can turn it on later with cerdr confirm on",
+  "%1 写入文件之前，先让你看过？": "Review files before %1 writes them?",
+  "让 %1 使用 cerdr 的功能？": "Let %1 use cerdr's functions?",
+  "它准备修改文件时，旁边会显示修改前后的对比，代替终端里的询问。你可以同意，也可以在某一行写下意见，让它改好再来。\n\n只在 cerdr 的终端里起作用，在其它地方使用 %1 时与原来完全一样。自动模式下它不需要你同意，也就不会显示。": "When it is about to change a file, a before-and-after comparison opens next to it instead of the question in the terminal. You can approve it, or comment on a line so that it revises the change.\n\nThis only works in cerdr's terminals. Elsewhere %1 behaves exactly as before. In auto mode it does not need your approval, so nothing is shown.",
+  "安装一份说明后，它就知道可以使用下面的功能。例如你说“改完让我看一下”，它会打开相应的面板，等你处理完再继续；你说“另开一个来做这件事”，它会在新的工作区里再启动一个。": "Once this guide is installed, it knows it can use the functions below. Say \"let me look at it when you're done\" and it opens the right panel and waits for you; say \"start another one for this\" and it launches another agent in a new workspace.",
+  "新增 · ": "New · ",
+  "由“%1”提供": "Provided by \"%1\"",
+  "不改动 %1 的设置。以后可以运行 cerdr confirm off 关闭。": "%1's settings are not changed. You can turn this off later with cerdr confirm off.",
+  "只写入 %1，不改动 %2 的其它设置。已经在运行的 %2 要重新打开才会生效。": "Only %1 is written; %2's other settings are not changed. Restart any running %2 for it to take effect.",
+  "这个文件已经存在，并且不是 cerdr 写入的内容，安装会覆盖它。": "This file already exists and was not written by cerdr. Installing will overwrite it."
+}

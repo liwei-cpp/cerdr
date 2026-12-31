@@ -1,0 +1,23 @@
+{
+  "笔记": "Note",
+  "每个 worktree 一份的笔记，自动保存，不放在项目里面。": "One note per worktree, saved automatically and kept outside the project.",
+  "回到预览": "Back to preview",
+  "编辑": "Edit",
+  "查找": "Find",
+  "笔记还没有保存": "The note is not saved yet",
+  "没有下载预览需要的库，因此不能预览。运行 scripts/setup.sh 以后重新构建": "The libraries needed for the preview were not downloaded. Run scripts/setup.sh and build again",
+  "加粗": "Bold",
+  "链接": "Link",
+  "标题": "Heading",
+  "列表": "List",
+  "任务": "Task",
+  "代码": "Code",
+  "预览  Esc": "Preview  Esc",
+  "编辑  e": "Edit  e",
+  "笔记在别处改过了，你的修改还没有保存。": "The note was changed elsewhere, and your changes are not saved.",
+  "使用别处的": "Use the other version",
+  "用我的覆盖": "Overwrite with mine",
+  "知道了": "OK",
+  "还没有笔记，按 e 开始写": "No note yet. Press e to start writing",
+  "图片": "image"
+}

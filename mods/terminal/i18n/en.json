@@ -1,0 +1,18 @@
+{
+  "终端": "Terminal",
+  "运行命令行程序，agent 也在其中运行。关掉窗口以后，其中的程序继续运行。": "Runs command-line programs, including agents. They keep running after the window is closed.",
+  "agent 的头像，一组图片。每个 agent 固定使用其中一张，显示在标题栏上；没有时不显示": "Avatars for agents, a set of images. Each agent keeps one of them, shown in the title bar; nothing is shown if there are none",
+  "程序结束以后，最下面的一条说明": "The notice at the bottom after the program has ended",
+  "重新运行": "Run again",
+  "打开网址或文件": "Open a link or file",
+  "复制选中的文字": "Copy the selected text",
+  "粘贴": "Paste",
+  "粘贴刚才选中的文字，不需要先复制": "Paste the text you just selected, no need to copy it first",
+  "全选": "Select all",
+  "翻看以前的输出": "Scroll through earlier output",
+  "放大和缩小文字": "Make the text larger or smaller",
+  "%1 正在运行，关闭后会结束": "%1 is running and will end if you close this",
+  "程序": "A program",
+  "程序已结束（代码 %1）。回车重新运行": "The program has ended (code %1). Press Enter to run it again",
+  "，%1 关闭": ", %1 to close"
+}

@@ -1,0 +1,23 @@
+{
+  "设置": "Settings",
+  "外观": "Appearance",
+  "layout": "Layout",
+  "更换…": "Change…",
+  "面板的摆放，你调整过": "Panel arrangement, changed by you",
+  "恢复": "Restore",
+  "另存为新的 layout…": "Save as a new layout…",
+  "新 layout 的名称，按回车保存": "Name of the new layout, press Enter to save",
+  "mod 的样式": "Mod styles",
+  "调整…": "Adjust…",
+  "使用": "Behavior",
+  "界面的语言": "Language",
+  "跟随系统": "System",
+  "重新打开窗口后生效": "Takes effect after reopening the window",
+  "键盘给哪个面板": "Keyboard goes to the panel",
+  "单击的": "Clicked",
+  "鼠标所在的": "Under the mouse",
+  "声音": "Sounds",
+  "写在 settings.json 中": "Set in settings.json",
+  "开": "On",
+  "关": "Off"
+}

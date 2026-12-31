@@ -19,6 +19,7 @@
 #include "server_link.h"
 #include "terminals.h"
 #include "theme.h"
+#include "translator.h"
 #include "watchdog.h"
 #include "workspaces.h"
 #include "worktrees.h"
@@ -38,6 +39,8 @@ class CerdrApi : public QObject {
     Q_PROPERTY(EditConfirm* confirm READ confirm CONSTANT)
     Q_PROPERTY(Styles* styles READ styles CONSTANT)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)  // 用户的 settings.json
+    // 界面可以使用的语言，每项有 id 和 name（用这种语言自己的文字写）
+    Q_PROPERTY(QVariantList interfaceLanguages READ interfaceLanguages CONSTANT)
     // 用户能打开的全部 mod，每项有 id、title、description（可能为空）、icon（可能为空）、multiple（能同时打开几个）和 scope
     Q_PROPERTY(QVariantList mods READ mods NOTIFY modsChanged)
     // 工具栏上的按钮：layout 指定的，然后是最近使用的。每项有 mod、function、title、icon、multiple
@@ -70,7 +73,9 @@ public:
     Q_INVOKABLE void toggle(const QString& mod, const QString& function = {});
     // 以后总用这个 mod 提供某个功能，为空时取消
     Q_INVOKABLE void pin(const QString& function, const QString& mod);
-    // 修改用户的 settings.json 中的一项，value 为 null 时去掉它，即恢复默认。只能改 focus 和 sounds
+    // 现在的语言的全部译文，WebPage 交给网页
+    Q_INVOKABLE QJsonObject translations() const;
+    // 修改用户的 settings.json 中的一项，value 为 null 时去掉它，即恢复默认。只能改 language、focus 和 sounds
     Q_INVOKABLE void changeSetting(const QString& name, const QVariant& value);
     // 按触发规则处理一次点击。on 为 click.url 时 values 中是 url，click.path（文件）时是 path 和 line，
     // click.folder（目录）时是 path
@@ -94,6 +99,7 @@ public:
     EditConfirm* confirm() { return &confirm_; }
     Styles* styles() { return &styles_; }
     QVariantMap settings() const { return settings_; }
+    QVariantList interfaceLanguages() const { return Translator::languages(); }
     QVariantList mods() const { return catalog_.openable(); }
     QVariantList toolbar() const { return catalog_.toolbar(); }
     QVariantMap functions() const { return catalog_.functions(); }

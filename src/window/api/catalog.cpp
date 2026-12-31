@@ -2,6 +2,7 @@
 
 #include "server_link.h"
 #include "theme.h"
+#include "translator.h"
 
 Catalog::Catalog(ServerLink* link, QObject* parent) : QObject(parent), link_(link) {
     connect(link, &ServerLink::message, this, [this](const QJsonObject& m) {
@@ -9,9 +10,12 @@ Catalog::Catalog(ServerLink* link, QObject* parent) : QObject(parent), link_(lin
     });
 }
 
-void Catalog::load(bool safe) {
-    link_->request("catalog.get", {{"safe", safe}}, [this](const QJsonObject& ok, const QString& error) {
+void Catalog::load(bool safe, std::function<void()> then) {
+    QJsonObject p{{"safe", safe}};
+    if (const auto* t = Translator::current()) p["language"] = t->language();
+    link_->request("catalog.get", p, [this, then = std::move(then)](const QJsonObject& ok, const QString& error) {
         if (error.isEmpty()) apply(ok);
+        then();
     });
 }
 
@@ -88,6 +92,13 @@ void Catalog::apply(const QJsonObject& m) {
         const ModInfo* before = mod(i.id);
         replaced |= before && (before->revision != i.revision || before->main != i.main);
         mods.insert(i.id, i);
+    }
+    if (auto* t = Translator::current()) {
+        QList<QPair<QString, QJsonObject>> own, others;  // 自带的在前
+        for (const QJsonValue v : m["mods"].toArray())
+            if (const QJsonObject texts = v["texts"].toObject(); !texts.isEmpty())
+                (v["bundled"].toBool() ? own : others).append({v["id"].toString(), texts});
+        t->setMods(own + others);
     }
     if (replaced) emit aboutToReplace();
     mods_ = mods;

@@ -83,7 +83,7 @@ function startJumps() {
     });
     // 引用列表旁边的预览只能看：没有打开的文件改了也不会保存
     monaco.editor.onDidCreateEditor(e => {
-        if (e.getParentEditor) queueMicrotask(() => e.updateOptions({ readOnly: true, readOnlyMessage: { value: "这里只能看，双击列表中的一行就打开它" } }));
+        if (e.getParentEditor) queueMicrotask(() => e.updateOptions({ readOnly: true, readOnlyMessage: { value: qsTr("这里只能看，双击列表中的一行就打开它") } }));
     });
     // 引用的列表中，方向键显示走到的一处，回车打开它。Monaco 自己的方向键只移动焦点，回车只是显示
     document.addEventListener("keydown", e => {

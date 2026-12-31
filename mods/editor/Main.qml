@@ -378,7 +378,7 @@ Panel {
         function pasteImage(path) {
             root.pasteImage(path.replace(/[^/]*$/, "images"), r => {
                 if (r.error !== "") root.note = r.error
-                else web.tell("insert", path, r.paths.map(p => `![图片](images/${p.split("/").pop()})`).join("\n"))
+                else web.tell("insert", path, r.paths.map(p => `![${qsTr("图片")}](images/${p.split("/").pop()})`).join("\n"))
             })
         }
         // 语法检查
@@ -526,9 +526,10 @@ Panel {
         visible: root.files.length === 0 && root.call === ""
         anchors.centerIn: parent
         width: Math.min(420, parent.width - 48)
-        readonly property string keys: Cerdr.shortcuts["file.open"] || ""
+        readonly property string finding: Cerdr.shortcuts["file.open"] || ""
         text: root.note !== "" ? root.note
-            : (keys ? qsTr("按 %1 按名称查找文件，或者").arg(keys) : "") + qsTr("按住 Ctrl 点击终端里的文件名，就在这里打开它。")
+            : finding ? qsTr("按 %1 按名称查找文件，或者按住 Ctrl 点击终端里的文件名，就在这里打开它。").arg(finding)
+            : qsTr("按住 Ctrl 点击终端里的文件名，就在这里打开它。")
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         horizontalAlignment: Text.AlignHCenter

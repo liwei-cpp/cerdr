@@ -2,6 +2,7 @@
 #include <QQmlApplicationEngine>
 #include <QStandardPaths>
 
+#include "translator.h"
 #include "watchdog.h"
 
 int main(int argc, char** argv) {
@@ -10,6 +11,7 @@ int main(int argc, char** argv) {
     // 没有安装桌面文件时不能报这个名字，否则系统的门户服务会拒绝，并输出一条警告
     if (!QStandardPaths::locate(QStandardPaths::ApplicationsLocation, "cerdr.desktop").isEmpty())
         QGuiApplication::setDesktopFileName("cerdr");
+    Translator::start();
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);

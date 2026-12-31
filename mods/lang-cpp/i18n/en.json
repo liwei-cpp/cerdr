@@ -1,0 +1,4 @@
+{
+  "C++ 语言支持": "C++ language support",
+  "没有找到 compile_commands.json，其中写着每个文件怎样编译。它在编译时产生，放在项目的目录或者其中的 build 目录里。CMake 项目要设置 CMAKE_EXPORT_COMPILE_COMMANDS，别的项目可以用 bear 产生。": "compile_commands.json was not found. It says how each file is compiled, is created during a build, and belongs in the project folder or its build folder. CMake projects need CMAKE_EXPORT_COMPILE_COMMANDS; other projects can create it with bear."
+}

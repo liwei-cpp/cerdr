@@ -3,8 +3,11 @@
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <format>
 #include <fstream>
 #include <sstream>
+
+#include "common/language.h"
 
 namespace fs = std::filesystem;
 
@@ -27,10 +30,43 @@ Json readJson(const fs::path& file) {
     }
 }
 
+void translate(Json& j, const Json& texts) {
+    if (texts.empty() || !j.is_structured()) return;
+    if (j.is_array()) {
+        for (Json& v : j) translate(v, texts);
+        return;
+    }
+    for (const auto& [name, v] : j.items()) {
+        if (!v.is_string()) translate(v, texts);
+        else if (name == "title" || name == "description" || name == "unbuilt") v = text(texts, v.get<std::string>().c_str(), v.get<std::string>());
+    }
+}
+
 std::string required(const Json& j, const char* key) {
     const std::string v = text(j, key);
     if (v.empty()) throw FormatError(std::string("缺少 ") + key);
     return v;
+}
+
+Json ConfigReader::texts(const fs::path& dir, const std::string& language) {
+    Json all = Json::object();
+    watch(dir / "i18n");
+    for (const std::string& name : translationsFor(language)) {
+        const fs::path file = dir / "i18n" / (name + ".json");
+        std::error_code ec;
+        if (!fs::exists(file, ec)) continue;
+        try {
+            const Json found = readJson(file);
+            if (!found.is_object()) throw FormatError("应为一个对象，左边是原文，右边是译文");
+            for (const auto& [from, to] : found.items()) {
+                if (to.is_string()) all[from] = to;
+                else problem(file, std::format("“{}”的译文应为文字", from));
+            }
+        } catch (const std::exception& e) {
+            problem(file, e.what());
+        }
+    }
+    return all;
 }
 
 std::vector<fs::path> ConfigReader::list(const fs::path& dir) {

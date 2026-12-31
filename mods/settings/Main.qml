@@ -42,14 +42,27 @@ Panel {
     component Entry: Item {
         id: entry
         property string text
+        property string note  // 名称下面的说明，可以没有
         default property alias controls: side.data
         width: parent.width
-        height: 38
-        PartText {
-            look: popup.box.look
+        height: note ? 58 : 38
+        Column {
             anchors { left: parent.left; right: side.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
-            text: entry.text
-            elide: Text.ElideRight
+            spacing: 2
+            PartText {
+                look: popup.box.look
+                width: parent.width
+                text: entry.text
+                elide: Text.ElideRight
+            }
+            PartText {
+                look: popup.box.look
+                detail: true
+                visible: entry.note !== ""
+                width: parent.width
+                text: entry.note
+                elide: Text.ElideRight
+            }
         }
         Row {
             id: side
@@ -130,6 +143,21 @@ Panel {
 
         Heading { text: qsTr("使用") }
         Entry {
+            text: qsTr("界面的语言")
+            note: qsTr("重新打开窗口后生效")
+            TextButton {
+                id: language
+                objectName: "chooseLanguage"
+                // 每种语言用它自己的文字写，选错了也能找回来
+                readonly property var all: [{ id: "", name: qsTr("跟随系统") }].concat(Cerdr.interfaceLanguages)
+                readonly property string now: Cerdr.settings.language || ""
+                readonly property var used: all.find(l => l.id === now)
+                text: (used ? used.name : now) + "  ▾"
+                onClicked: languages.openBelow(language, all.map(l => (
+                    { text: l.name, checked: l.id === now, run: () => Cerdr.changeSetting("language", l.id || null) })))
+            }
+        }
+        Entry {
             text: qsTr("键盘给哪个面板")
             ChoiceRow {
                 options: [{ value: "click", text: qsTr("单击的"), name: "focus-click" }, { value: "hover", text: qsTr("鼠标所在的"), name: "focus-hover" }]
@@ -153,5 +181,9 @@ Panel {
                 onChosen: value => Cerdr.changeSetting("sounds", value ? null : false)
             }
         }
+    }
+    PopupMenu {
+        id: languages
+        anchors.fill: parent
     }
 }

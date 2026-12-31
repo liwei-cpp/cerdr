@@ -18,6 +18,8 @@ struct FormatError : std::runtime_error {
 };
 
 Json readJson(const std::filesystem::path& file);
+// 把 j 中给人看的名称和说明换成译文，没有译文的不变
+void translate(Json& j, const Json& texts);
 // 必须写的文字，没有写时抛出 FormatError
 std::string required(const Json& j, const char* key);
 
@@ -29,6 +31,8 @@ public:
     const CatalogData& old() const { return old_; }
     CatalogData& out() { return out_; }
 
+    // dir 的 i18n 目录中的译文：原文 → 译文。language 见 common/language.h
+    Json texts(const std::filesystem::path& dir, const std::string& language);
     // 目录按名称排列，结果与文件系统的顺序无关
     std::vector<std::filesystem::path> list(const std::filesystem::path& dir);
     // 只留下认识的字段，其余的告诉用户。where 说明在文件的什么地方

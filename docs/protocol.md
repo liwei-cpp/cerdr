@@ -43,7 +43,7 @@
 | `window.leaving` | | 由窗口发出：正常关闭。没有发出就断开时算作意外退出，加载同一个 mod 后连续两次时停用它 |
 | `mod.failed` | `mod`、`revision`、`message`、`function`；`kept`：仍在显示它的上一个版本 | 由窗口发出：打不开一个 mod。`mod`：应当换成哪个，可能为空。文件修改之前不再选它，`kept` 时除外；`message` 列入 `problems` |
 | `mod.retry` | `mod` | 用户要求再试一次打不开的或停用的 mod：忘掉失败的记录，用到它的面板换回来并重新加载。再次失败时由窗口报告 |
-| `catalog.get` | `safe`：是否只使用自带的内容，省略时不改变 | 见“mod 和 layout” |
+| `catalog.get` | `safe`：是否只使用自带的内容；`language`：名称和说明用哪种语言，例如 `en`。省略时都不改变 | 见“mod 和 layout”。换了语言时重新读取以后才应答 |
 | `workspace.create` | `folder`、`name`、`command` 或 `argv`、`machine`、尺寸、`attach`；后几项用于其中的第一个终端。指定 `mod` 或 `function`（以及 `input`）时以它为主体，不使用 layout，没有终端。指定 `worktree`（`{branch}`，可以为空）时，先用 `worktree.create` 从 `folder` 新建一个，在其中打开；不能新建时返回它的错误，没有新建工作区 | 工作区信息；`note` 同 `worktree.create`，没有要告诉用户的时没有这一项 |
 | `worktree.look` | `folder`、`machine` | 目录在 git 仓库中的位置：`repo`（所在的工作目录）、`branch`、`project`（主仓库），不在仓库中时都为空；`changes`：有几处还没有提交的改动。目录不存在时返回错误 `no_folder` |
 | `worktree.list` | `folder`、`machine`；或者 `worktrees`：只查看这几个，每一项是 `{path, project}`；`terms`：即将关闭的终端的编号，不包括机器名，其中的程序不算正在使用 | `project`；`worktrees`：项目的全部 worktree，不包括主目录，见下文 |
@@ -59,7 +59,7 @@
 | `layout.restore` | `workspace`：也重新摆放这个工作区，可以为空 | 放弃用户的调整，恢复成 layout 写的样子。其它工作区中已经打开的面板不动 |
 | `layout.save` | `name` | `layout`：新的名称。把现在的摆放写成 `layouts/<name>.json`，并在 `settings.json` 中改用它；原来的 layout 恢复成没有调整过的样子。名称不能用或已经存在、处于安全模式、无法写入时返回错误 `bad_request`，这时什么都没有改变 |
 | `layout.use` | `name` | 在 `settings.json` 中改用另一个 layout，不改动别的内容和注释，立即生效；安全模式下到正常打开时才生效。已经打开的工作区重新摆放，不关闭也不新开面板。没有这个 layout、它不能使用或无法写入时返回错误 `bad_request` |
-| `settings.set` | `name`；`value`：为 `null` 时去掉这一项，即恢复默认 | 修改 `settings.json` 中的一项，不改动别的内容和注释，应答时已经生效。只能改 `focus` 和 `sounds`，而且只能写固定的几种值；用户写的是具体内容（例如自己的声音文件）时不修改。这些情况，以及文件有错误或无法写入时，返回错误 `bad_request` |
+| `settings.set` | `name`；`value`：为 `null` 时去掉这一项，即恢复默认 | 修改 `settings.json` 中的一项，不改动别的内容和注释，应答时已经生效。只能改 `language`、`focus` 和 `sounds`，后两项只能写固定的几种值；用户写的是具体内容（例如自己的声音文件）时不修改。这些情况，以及文件有错误或无法写入时，返回错误 `bad_request` |
 | `layout.asked` | | 已经问过用户要不要安装正在使用的 layout 缺少的 mod，以后不再询问 |
 | `layout.install` | `name`：哪个 layout；`mods`：用户选中的 mod | 用户同意以后，安装其中这个 layout 确实缺少、并且写明了从哪里取得的。`installed`：装好的名称；`failed`：每项有 `mod` 和 `message`。地址只用 layout 中写的 |
 | `style.start` | `mods`：mod 的名称，公用控件是 `controls`，以下几个请求相同；`fresh`：做新的，现在的先收起来，默认为修改现在的 | 准备请 AI 为正在使用的 layout 做样式，写好给它看的说明，不运行它。`command`、`cwd`：接着由窗口在终端里运行的命令；`message`：其中对 agent 说的话，做过样式的 agent 空闲时，窗口直接对它说这一句，不再打开终端；`job`：说明的文件，命令中有它的名称。只在用户点击时发出 |
@@ -197,7 +197,7 @@
 `guide.get` 的结果和 `guide.changed` 事件内容相同：
 
 - `agent`：名称，目前只有 Claude Code；`available`：是否已经安装；`file`：说明的位置。
-- `functions`：适合 agent 使用的功能，每项有 `id`、`title`、`description`、`mod`（提供它的 mod 的名称）、`approved`（用户已经同意）。
+- `functions`：适合 agent 使用的功能，每项有 `id`、`title`、`description`（这两项是现在的语言，写进文件的是原文）、`mod`（提供它的 mod 的名称）、`approved`（用户已经同意）。
 - `ask`：需要询问用户；`installed`：文件存在；`edited`：文件中不是 cerdr 写入的内容。
 - `revision`：回答时交回。这期间功能有变化时，`guide.answer` 返回错误 `changed`。
 
@@ -215,6 +215,7 @@
 `catalog.get` 的结果和 `catalog.changed` 事件内容相同：
 
 - `mods`：`id`、`title`、`description`（没有时为空）、`icon`（绝对路径，没有时为空，已经是 layout 和用户选用的）、`iconRevision`（图标的内容可能有变化时随之变化）、`options`（能调整的选项，内容与 `mod.json` 中相同，另有 `value`：现在的值；是文件时为绝对路径，并有 `revision`）、`parts`（部件的名称 → 样式写明的样子，包括公用控件的，没有写的不在其中；颜色和图片的路径都已经换成能直接使用的，图片另有 `imageRevision`；`hover` 和 `selected` 是这两种状态下的）、`adjustable`（能不能调整样式：能显示图标，或者有选项或部件）、`style`（现在的样式写在哪里，取最优先的一处：`layout`、`user`（用户为这个 layout 选用的）、`settings`，都没有时为空）、`earlier`（用户为这个 layout 用过、已经收起来的，新的在前，最多 12 个，每项有 `version` 和 `icon`）、`main`、`dir`、`scope`、`provides`、`multiple`、`bundled`（自带的）、`openable`（用户能否从工具栏和菜单打开）、`problem`（打不开或者已经停用的原因，能用时为空，窗口不加载这样的 mod）、`plugin`（C++ 部分所在的子目录，没有时为空），以及 `revision` 和 `pluginRevision`，文件或者 C++ 部分有变化时随之变化。
+  名称和说明已经换成现在的语言；`texts` 是它的界面用的译文（原文 → 译文），没有时为空。
 - `controls`：公用控件，有 `id`（总是 `controls`）、`title`、`parts`、`style`、`earlier`，与 `mods` 中的相同。它的 `parts` 也用于窗口自己的对话框。
 - `languages`：语言支持，各项与 `mod.json` 中 `languages` 的相同，另有 `mod`。每种文件（`extensions`，小写）只在优先的那个里面。
 - `functions`：功能定义，另有 `providers`：能提供它的 mod，应当优先使用的在前；`pinned`：固定使用的 mod，没有时为空，可能已经卸载。

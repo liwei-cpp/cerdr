@@ -65,11 +65,11 @@ function parse(out) {
         }
         if (!inside) {
             if (full.startsWith("deleted file ") || /^(index|new file mode) .*\b160000$/.test(full)) file.gone = true
-            if (full.startsWith("Binary files ")) rows.push({ kind: "note", text: "二进制文件，不显示内容" })
+            if (full.startsWith("Binary files ")) rows.push({ kind: "note", text: qsTr("二进制文件，不显示内容") })
             continue
         }
         const sign = full[0]
-        if (sign === "\\") rows.push({ kind: "note", text: "文件末尾没有换行" })
+        if (sign === "\\") rows.push({ kind: "note", text: qsTr("文件末尾没有换行") })
         if (sign !== " " && sign !== "+" && sign !== "-") continue
         const text = full.slice(1, longest + 1).replace(/\r$/, "") + (full.length > longest + 1 ? "…" : "")
         rows.push({ kind: "line", file: file.path, sign: sign, text: text, side: sign === "-" ? "old" : "new",
@@ -106,7 +106,10 @@ function relocate(comments, rows) {
 }
 
 function asText(comments, summary) {
-    const list = comments.map(c => `- ${c.file} 第 ${c.line} 行${c.side === "old" ? "（已删除）" : ""} \`${c.code.trim()}\`：${c.text}`)
-    if (summary) list.push("- 总体：" + summary)
-    return "审阅意见：\n" + list.join("\n") + "\n"
+    // 一次填入全部内容：代码和意见里可能也有 %1 这样的文字
+    const fill = (text, ...values) => text.replace(/%(\d)/g, (all, n) => values[n - 1] ?? all)
+    const list = comments.map(c => fill(c.side === "old" ? qsTr("- %1 第 %2 行（已删除） `%3`：%4") : qsTr("- %1 第 %2 行 `%3`：%4"),
+                                        c.file, c.line, c.code.trim(), c.text))
+    if (summary) list.push(fill(qsTr("- 总体：%1"), summary))
+    return qsTr("审阅意见：") + "\n" + list.join("\n") + "\n"
 }

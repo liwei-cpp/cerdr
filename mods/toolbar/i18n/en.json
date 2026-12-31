@@ -1,0 +1,6 @@
+{
+  "工具栏": "Toolbar",
+  "左边显示当前工作区的名称、目录和分支": "Show the current workspace's name, folder and branch on the left",
+  "图标的大小，像素。工具栏的高度由 layout 决定": "Icon size in pixels. The toolbar's height is set by the layout",
+  "全部 mod": "All mods"
+}

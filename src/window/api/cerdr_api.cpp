@@ -8,18 +8,20 @@
 #include <QRegularExpression>
 
 #include "common/paths.h"
+#include "translator.h"
 
 CerdrApi::CerdrApi(QObject* parent)
     : QObject(parent), link_(this), catalog_(&link_, this), terminals_(&link_, this),
       workspaces_(&link_, &terminals_, this), worktrees_(&link_, this), theme_(this), guide_(&link_, this), confirm_(&link_, this),
       watchdog_(this) {
-    // 依次请求，工作区的内容到达时，它用到的终端和 mod 都已经就绪
+    // 依次请求，工作区的内容到达时，它用到的终端和 mod 都已经就绪。换了语言时后台程序要重新读取 mod，因此先等它
     connect(&link_, &ServerLink::readyChanged, this, [this] {
         if (!link_.ready()) return;
-        catalog_.load(safe_);
-        terminals_.load();
-        workspaces_.load();
-        guide_.load([this] { confirm_.load(); });  // 两件事都要询问时，先问前一件
+        catalog_.load(safe_, [this] {
+            terminals_.load();
+            workspaces_.load();
+            guide_.load([this] { confirm_.load(); });  // 两件事都要询问时，先问前一件
+        });
     });
     connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &CerdrApi::clipboardChanged);
     connect(&terminals_, &Terminals::failed, this, &CerdrApi::notified);
@@ -146,6 +148,11 @@ void CerdrApi::pin(const QString& function, const QString& mod) {
     link_.request("function.pin", {{"function", function}, {"mod", mod}}, [this](const QJsonObject&, const QString& error) {
         if (!error.isEmpty()) emit notified(error);
     });
+}
+
+QJsonObject CerdrApi::translations() const {
+    const Translator* t = Translator::current();
+    return t ? t->all() : QJsonObject();
 }
 
 void CerdrApi::changeSetting(const QString& name, const QVariant& value) {

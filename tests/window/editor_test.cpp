@@ -561,7 +561,7 @@ private slots:
     void withoutFile() {
         openPanel({{"mod", "editor"}});
         QTRY_VERIFY(editor());
-        QTRY_VERIFY(textOf("editorHint").contains("按住 Ctrl"));
+        QTRY_VERIFY(textOf("editorHint").startsWith("按 Ctrl+") && textOf("editorHint").contains("按住 Ctrl"));
         shot("editor-empty");
         open("none.txt");
         QTRY_VERIFY2(textOf("editorHint").contains("没有这个文件"), qPrintable(textOf("editorHint")));

@@ -121,8 +121,8 @@ class MarkdownView {
         };
         if (/^(https?:)?\/\//i.test(src)) return instead("图片：" + label, src.startsWith("//") ? "https:" + src : src);
         if (/^data:/i.test(src)) return;
-        image.addEventListener("error", () => instead("找不到图片：" + decode(src)));
-        try { image.src = new URL(src, this.base).href; } catch { instead("找不到图片：" + src); }
+        image.addEventListener("error", () => instead(qsTr("找不到图片：%1").replace("%1", () => decode(src))));
+        try { image.src = new URL(src, this.base).href; } catch { instead(qsTr("找不到图片：%1").replace("%1", () => src)); }
     }
     // 流程图画在 <pre> 里面，画好以后隐藏原文；写错时留着原文，下面是错误。一个一个地画，期间内容又变了时不再画旧的
     async draw() {
@@ -246,7 +246,7 @@ function loadMermaid() {
         const script = document.createElement("script");
         script.src = new URL("lib/mermaid.min.js", kHere).href;
         script.onload = done;
-        script.onerror = () => failed(new Error("不能载入画流程图的库"));
+        script.onerror = () => failed(new Error(qsTr("不能载入画流程图的库")));
         document.head.append(script);
     });
 }
@@ -269,6 +269,6 @@ async function drawDiagram(text) {
         });
         return { svg: (await mermaid.render("diagram-" + ++diagramCount, text)).svg };
     } catch (e) {
-        return { error: "流程图有错误：" + (e?.message ?? e) };
+        return { error: qsTr("流程图有错误：%1").replace("%1", () => e?.message ?? e) };
     }
 }

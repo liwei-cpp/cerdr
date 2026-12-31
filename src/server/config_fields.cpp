@@ -73,6 +73,7 @@ const std::map<std::string, Fields>& tables() {
 
         {"settings",
          {{"layout", "string", "main"},
+          {"language", "string"},  // 界面的语言，例如 en。没有写时跟随系统
           {"newMenu", "choice[]"},
           {"worktreeFolder", "string"},
           {"theme", "string|theme"},

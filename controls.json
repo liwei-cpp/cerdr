@@ -14,7 +14,7 @@
     "input": { "description": "输入框。selected 是正在输入时" },
     "check": { "description": "勾选框。selected 是勾上以后" },
     "popup": { "description": "弹出的列表和对话框的框" },
-    "menu": { "description": "右键菜单的框", "like": "popup" },
+    "menu": { "description": "右键菜单和下拉列表的框", "like": "popup" },
     "noticeBar": { "description": "内容上方的一条说明，例如文件已经被别的程序修改" },
     "item": { "description": "列表和菜单中的一项。selected 是用键盘或鼠标选中的" }
   }

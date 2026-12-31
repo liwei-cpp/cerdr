@@ -108,7 +108,8 @@ std::vector<AgentGuide::Function> AgentGuide::functions() const {
         std::string example = "cerdr call " + id;
         for (const auto& [name, input] : f["input"].items())
             if (flag(input, "required")) example += " --" + name + " <" + text(input, "type") + ">";
-        out.push_back({id, text(f, "title"), text(f, "description"), providers[0]->title, example + (f.contains("output") ? " --wait" : "")});
+        const Json& own = data.originals.at(id);
+        out.push_back({id, text(own, "title"), text(own, "description"), text(f, "title"), text(f, "description"), providers[0]->title, example + (f.contains("output") ? " --wait" : "")});
     }
     return out;
 }
@@ -135,7 +136,7 @@ std::string AgentGuide::revision() const {
 Json AgentGuide::describe() const {
     Json list = Json::array();
     for (const Function& f : functions())
-        list.push_back({{"id", f.id}, {"title", f.title}, {"description", f.description}, {"mod", f.mod},
+        list.push_back({{"id", f.id}, {"title", f.shownTitle}, {"description", f.shownDescription}, {"mod", f.mod},
                         {"approved", agreed(f, "approved")}});
     return {{"agent", "Claude Code"}, {"available", installed_}, {"file", file_}, {"ask", ask_}, {"functions", list},
             {"installed", current_.has_value()}, {"edited", current_ && *current_ != text(state_, "written")},

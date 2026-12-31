@@ -1,0 +1,15 @@
+{
+  "新建工作区": "New workspace",
+  "更多…": "More…",
+  "查找 mod": "Find a mod",
+  "没有找到": "Nothing found",
+  "在 %1": "In %1",
+  "换目录  Tab": "Change folder  Tab",
+  "直接使用": "Use this folder",
+  "新的 worktree": "New worktree",
+  "切换  W": "Switch  W",
+  "分支名，空着时自动取名": "Branch name, chosen for you if left empty",
+  "正在新建…": "Creating…",
+  "从 %1 现在的提交开始。": "Starts from the current commit of %1.",
+  "%1 处还没有提交的改动不会带过去。": "Uncommitted changes that will not be carried over: %1."
+}

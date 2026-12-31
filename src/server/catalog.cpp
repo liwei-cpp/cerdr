@@ -1,3 +1,4 @@
+#include "common/language.h"
 #include "common/paths.h"
 #include "server/catalog.h"
 
@@ -41,8 +42,13 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
     apply(readCatalog(dirs_, data_, safe_));
 
     hub.onLocalRequest("catalog.get", [this](const Request& r) {
+        // 语言与窗口的相同：窗口打开时决定，之后不变。同时打开几个时，由最近打开的决定
+        const std::string language = text(r.params, "language", dirs_.language);
+        const bool same = language == dirs_.language || !isLanguage(language);
+        if (!same) dirs_.language = language;
         if (r.params.contains("safe")) setSafe(flag(r.params, "safe"));
-        r.ok(describe());
+        if (same) return r.ok(describe());
+        refresh([this, r] { r.ok(describe()); });
     });
     hub.onLocalRequest("mod.used", [this](const Request& r) {
         const Json before = describe();
@@ -139,9 +145,11 @@ void Catalog::setSetting(const Request& r) {
     const std::string name = text(r.params, "name");
     const Json value = r.params.value("value", Json()), now = data_.settings.value(name, Json());
     std::vector<std::string> problems;
-    if (name != "focus" && name != "sounds") throw RequestError("bad_request", std::format("不能这样修改设置 {}", name));
+    if (name != "language" && name != "focus" && name != "sounds") throw RequestError("bad_request", std::format("不能这样修改设置 {}", name));
     if (!value.is_null()) knownFields(ConfigFile::Settings, {{name, value}}, problems);
     if (!problems.empty()) throw RequestError("bad_request", problems.front());
+    if (name == "language" && value.is_string() && !isLanguage(value.get<std::string>()))
+        throw RequestError("bad_request", std::format("{} 不是语言的编号，应写作 en 这样", value.get<std::string>()));
     // 不能丢掉用户写好的内容
     if (value.is_structured() || now.is_structured())
         throw RequestError("bad_request", std::format("settings.json 中的 {} 写的是具体内容，请直接修改这个文件", name));
@@ -196,7 +204,7 @@ Json Catalog::describe() const {
                         {"revision", m.revision}, {"scope", m.scope}, {"provides", m.provides},
                         {"multiple", m.multiple}, {"bundled", m.bundled},
                         {"openable", openable}, {"problem", choices_.problem(m.id)},
-                        {"plugin", m.plugin}, {"pluginRevision", m.pluginRevision}});
+                        {"plugin", m.plugin}, {"pluginRevision", m.pluginRevision}, {"texts", m.texts}});
     }
     for (const auto& [id, definition] : data_.functions) {
         Json f = definition;

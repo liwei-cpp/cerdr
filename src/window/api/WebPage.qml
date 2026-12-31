@@ -11,6 +11,8 @@ import Cerdr
 //
 // 主题的颜色和字体是网页中的 CSS 变量，名称与 Cerdr.theme 相同，例如 var(--text)，另有界面的字体 --font；
 // --dark 是 1 或 0。换主题时它们随之变化，脚本需要知道时用 window 的 cerdrstyle 事件。
+//
+// 脚本中给人看的文字写成 qsTr("…")，与 QML 中的相同，但是没有 arg，变化的部分用 replace 填入。
 FocusScope {
     id: root
 
@@ -116,7 +118,9 @@ FocusScope {
                 // 在网页自己的内容之前，因此一开始就是主题的颜色
                 userScripts.collection = [{
                     name: "cerdr", injectionPoint: WebEngineScript.DocumentCreation, worldId: WebEngineScript.MainWorld,
-                    sourceCode: `window.cerdrStyle = new CSSStyleSheet(); cerdrStyle.replaceSync(${JSON.stringify(root.style)});
+                    sourceCode: `const cerdrTexts = ${JSON.stringify(Cerdr.translations())};
+                                 window.qsTr = text => cerdrTexts[text] ?? text;
+                                 window.cerdrStyle = new CSSStyleSheet(); cerdrStyle.replaceSync(${JSON.stringify(root.style)});
                                  document.adoptedStyleSheets = [cerdrStyle];`
                 }]
                 url = root.page
