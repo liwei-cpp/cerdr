@@ -284,6 +284,7 @@ QString PanelHost::load(const ModInfo& mod) {
 
     if (plugins::outdated(mod)) emit api_->notified(tr("“%1”的 C++ 部分有更新，重新打开窗口后生效").arg(mod.title));
     connect(panel, &Panel::closeRequested, this, &PanelHost::closeRequested);
+    connect(panel, &Panel::aboveRequested, this, [this](const QString& function, const QVariantMap& input) { api_->start(function, input, {}, info_); });
     connect(panel, &Panel::restartRequested, this, &PanelHost::restartRequested);
     connect(panel, &Panel::completeRequested, this, [this](const QVariantMap& output) {
         if (!answer("call.finish", "output", QJsonObject::fromVariantMap(output))) emit closeRequested();

@@ -41,6 +41,8 @@ private:
     void reloadAfter(std::uint64_t ms);
     void failed(const Request& r);
     void useLayout(const Request& r);
+    void setSetting(const Request& r);
+    void writeSetting(const Request& r, const std::string& name, const Json& value);
     void saveLayout(const Request& r);
     void saveState() const;
     void announce(const Json& before);

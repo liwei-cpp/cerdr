@@ -103,14 +103,7 @@ private slots:
         QTest::mouseClick(win_, Qt::LeftButton, {}, {300, 600});  // 别处
         QTRY_VERIFY(!item("layoutList"));
 
-        // 从 mod 菜单打开
-        QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
-        QTRY_VERIFY(shown("layout-choose"));
-        QTest::qWait(50);
-        shot("layouts-mod-menu");
-        click("layout-choose");
-        QTRY_VERIFY(shown("layoutList"));
-        QTRY_VERIFY(!item("modFilter"));
+        openList();
         QTRY_VERIFY2(item("layoutKeys")->hasActiveFocus(), qPrintable(win_->activeFocusItem() ? win_->activeFocusItem()->objectName() + win_->activeFocusItem()->metaObject()->className() : "没有"));
         QTest::keyClick(win_, Qt::Key_Escape);
         QTRY_VERIFY(!item("layoutList"));
@@ -284,11 +277,12 @@ private slots:
         shot("parts-image");
         QTest::keyClick(win_, Qt::Key_Escape);
         QTRY_VERIFY(!item("modFilter"));
+        write("layouts/below.json", "{ \"title\": \"下方\", \"workspace\": { \"column\": [{ \"function\": \"terminal.open\", \"open\": true }, { \"other\": true, \"size\": 300 }] } }");
         openList();
+        QTRY_VERIFY(shown("layoutRow-below"));
         QTest::mouseMove(win_, {5, 5});
         QTest::qWait(50);
-        QCOMPARE(pixel(rectOf("layoutStyles"), 250, 17), QColor("#102030"));
-        QCOMPARE(rectOf("layoutStyles").height(), 34);
+        for (const int y : {2, 17}) QCOMPARE(pixel(rectOf("layoutRow-below"), 200, y), QColor("#102030"));  // 不是菜单，只用公用控件的，没有图片
         QTest::keyClick(win_, Qt::Key_Escape);
         QTRY_VERIFY(!item("layoutList"));
 
@@ -426,11 +420,8 @@ private slots:
             QTest::qWait(50);
         };
 
-        // 从 layout 列表打开。没有安装 Claude Code 时不能生成
-        QTest::keyClick(win_, Qt::Key_L, kCtrlShift);
-        QTRY_VERIFY(shown("layoutStyles"));
-        QTest::qWait(50);
-        click("layoutStyles");
+        // 没有安装 Claude Code 时不能生成
+        api()->call("style.adjust");
         QTRY_VERIFY(shown("styleList") && shown("styleRow-review") && shown("styleRow-workspaces"));
         QVERIFY(!item("styleRow-layouts") && !item("styleRow-styles"));
         QVERIFY(shown("styleRow-controls") && item("styleRow-controls")->y() == 0);  // 公用控件在最前面

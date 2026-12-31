@@ -78,15 +78,22 @@ PanelArea {
         spot = null
         shadow = Qt.rect(0, 0, 0, 0)
     }
+    function panelAt(p) {
+        return workspace.panels.items.find(x => {
+            const r = places.rects[x.id]
+            return r && !x.hidden && p.x >= r.x && p.y >= r.y && p.x < r.x + r.width && p.y < r.y + r.height
+        })
+    }
+    function hostAt(scene) {  // 窗口中的这个位置上是哪个面板，没有时为空
+        const info = panelAt(mapFromItem(null, scene.x, scene.y))
+        return info ? hosts().find(h => h.info === info) || null : null
+    }
     function nearest(edges) { return Object.keys(edges).reduce((a, b) => edges[b] < edges[a] ? b : a) }
     function spotAt(p) {
         const edges = { left: p.x, top: p.y, right: width - p.x, bottom: height - p.y }, edge = nearest(edges)
         if (edges[edge] < 0) return null
         if (edges[edge] < 16) return { to: "", edge: edge }
-        const over = workspace.panels.items.find(x => {
-            const r = places.rects[x.id]
-            return r && !x.hidden && p.x >= r.x && p.y >= r.y && p.x < r.x + r.width && p.y < r.y + r.height
-        })
+        const over = panelAt(p)
         if (!over || over === moving && moving.tabs.length === 0) return null
         const r = places.rects[over.id], x = (p.x - r.x) / r.width, y = (p.y - r.y) / r.height
         // 做同一件事的放到中间，排成标签页

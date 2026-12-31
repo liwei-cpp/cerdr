@@ -1,24 +1,20 @@
 import QtQuick
 import Cerdr
 
-// 列出能打开的全部 mod，后面是切换 layout、调整样式和快捷键的列表；用户调整过面板的摆放时，还可以恢复或另存。
+// 列出能打开的全部 mod，后面是设置和快捷键的列表。
 // 输入文字可以筛选，上下键选择，回车执行。
 Panel {
     id: root
     objectName: "modMenu"
 
     readonly property Workspace workspace: Cerdr.workspaces.current
-    property bool naming: false  // 正在输入新 layout 的名称
     readonly property string wanted: field.text.trim().toLowerCase()
-    readonly property var found: naming ? [] : Cerdr.mods.filter(m => (m.title + " " + m.id).toLowerCase().includes(wanted))
+    readonly property var found: Cerdr.mods.filter(m => (m.title + " " + m.id).toLowerCase().includes(wanted))
     // 排在 mod 的后面
-    readonly property var actions: naming ? [] : [
-        { id: "choose", title: qsTr("切换 layout…"), on: true },
-        { id: "styles", title: qsTr("调整 mod 的样式…"), on: true },
-        { id: "restore", title: qsTr("恢复原来的摆放"), on: Cerdr.layout.adjusted || (workspace !== null && workspace.adjusted) },
-        { id: "save", title: qsTr("另存为新的 layout…"), on: Cerdr.layout.adjusted },
-        { id: "help", title: qsTr("说明和快捷键"), on: true, keys: Cerdr.shortcuts["help.show"] || "" }
-    ].filter(a => a.on && a.title.toLowerCase().includes(wanted))
+    readonly property var actions: [
+        { id: "settings.show", title: qsTr("设置…") },
+        { id: "help.show", title: qsTr("说明和快捷键") }
+    ].filter(a => a.title.toLowerCase().includes(wanted))
     property int selected: 0
 
     focusItem: field
@@ -26,22 +22,11 @@ Panel {
     onSelectedChanged: if (selected < found.length) list.positionViewAtIndex(selected, ListView.Contain)
 
     function run(index) {
-        if (naming) {
-            if (field.text.trim() === "") return
-            const name = field.text.trim()
-            close()
-            return Cerdr.call("layout.save", { name: name })
-        }
         const mod = found[index], action = actions[index - found.length]
-        if (action && action.id === "save") {
-            field.text = ""
-            naming = true
-            return
-        }
         if (!mod && !action) return
         close()
         if (mod) Cerdr.open(mod.id)
-        else Cerdr.call({ styles: "style.adjust", help: "help.show" }[action.id] || "layout." + action.id)
+        else Cerdr.call(action.id)
     }
     // 右边的说明，即选择它以后会怎样。没有打开时不写
     function note(mod) {
@@ -79,7 +64,7 @@ Panel {
                 objectName: "modFilter"
                 width: parent.width
                 height: 32
-                hint: root.naming ? qsTr("新 layout 的名称") : qsTr("查找 mod")
+                hint: qsTr("查找 mod")
                 Keys.onUpPressed: root.selected = Math.max(0, root.selected - 1)
                 Keys.onDownPressed: root.selected = Math.min(root.found.length + root.actions.length - 1, root.selected + 1)
                 Keys.onEscapePressed: root.close()
@@ -154,7 +139,7 @@ Panel {
                         required property var modelData
                         required property int index
                         readonly property int place: root.found.length + index
-                        objectName: "layout-" + modelData.id
+                        objectName: "action-" + modelData.id
                         width: extra.width
                         selected: root.selected === place
                         TapHandler { onTapped: root.run(action.place) }
@@ -167,7 +152,7 @@ Panel {
                             look: action.look
                             detail: true
                             anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                            text: action.modelData.keys || ""
+                            text: Cerdr.shortcuts[action.modelData.id] || ""
                         }
                     }
                 }
@@ -177,7 +162,7 @@ Panel {
                 width: parent.width
                 wrapMode: Text.Wrap
                 padding: 10
-                text: root.naming ? qsTr("按回车保存。以后使用新的 layout，原来的恢复成没有调整过的样子。") : qsTr("没有找到")
+                text: qsTr("没有找到")
                 color: Cerdr.theme.textDim
                 font.pixelSize: Cerdr.theme.fontSize
             }

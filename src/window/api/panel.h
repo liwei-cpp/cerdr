@@ -66,6 +66,8 @@ public:
 
     // 关闭面板，不再询问用户
     Q_INVOKABLE void close() { emit closeRequested(); }
+    // 与 Cerdr.call 相同，但是打开的临时界面盖在这一个的上面，关掉以后回到这里。只用于 scope 是 window 的临时界面
+    Q_INVOKABLE void openAbove(const QString& function, const QVariantMap& input = {}) { emit aboveRequested(function, input); }
     // 工作完成，关闭面板（keepOpen 时留着）。output 按功能定义中的 output 填写，交给正在等待的一方
     Q_INVOKABLE void complete(const QVariantMap& output = {}) { emit completeRequested(output); }
     // 无法完成，把原因告诉正在等待的一方。没有人在等时不起作用
@@ -194,6 +196,7 @@ signals:
     void keepOpenChanged();
     void savedStateChanged();
     void closeRequested();
+    void aboveRequested(const QString& function, const QVariantMap& input);
     void completeRequested(const QVariantMap& output);
     void failRequested(const QString& message);
     void restartRequested();

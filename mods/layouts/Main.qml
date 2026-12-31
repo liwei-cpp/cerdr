@@ -62,7 +62,7 @@ Panel {
             ListView {
                 id: list
                 width: parent.width
-                height: Math.min(contentHeight, root.height - 60 - styles.height)  // 放不下时可以滚动
+                height: Math.min(contentHeight, root.height - 60)  // 放不下时可以滚动
                 clip: true
                 spacing: items.spacing ?? 0
                 boundsBehavior: Flickable.StopAtBounds
@@ -126,28 +126,6 @@ Panel {
                             }
                         }
                     }
-                }
-            }
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: Cerdr.theme.border
-            }
-            ListRow {
-                id: styles
-                objectName: "layoutStyles"
-                width: parent.width
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        root.close()
-                        Cerdr.call("style.adjust")
-                    }
-                }
-                PartText {
-                    look: styles.look
-                    anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
-                    text: qsTr("调整 mod 的样式…")
                 }
             }
         }

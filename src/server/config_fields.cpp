@@ -77,6 +77,7 @@ const std::map<std::string, Fields>& tables() {
           {"worktreeFolder", "string"},
           {"theme", "string|theme"},
           {"sounds", "bool|sounds"},
+          {"focus", "=click|=hover"},  // 键盘给哪个面板：单击的，或者鼠标所在的
           {"styles", "style{}"}}},
         {"choice", {{"title", "string"}, {"command", "string"}, {"mod", "string"}, {"input", "object"}}},
         // layout、设置和主题文件都能写。颜色的名称与 Cerdr.theme 中的相同，没有写的由 themes 推算
@@ -213,6 +214,7 @@ public:
 private:
     static bool fits(const std::string& type, const Json& v) {
         if (type.ends_with("[]")) return v.is_array();
+        if (type.starts_with('=')) return v == type.substr(1);  // 只能写这一个
         if (type == "string") return v.is_string();
         if (type == "bool") return v.is_boolean();
         if (type == "number") return v.is_number();
@@ -225,6 +227,7 @@ private:
             {"string", "文字"}, {"bool", "true 或 false"}, {"number", "数字"}, {"null", "null"},
             {"color", "颜色，例如 #1e1e1e"}};
         if (type.ends_with("[]")) return "数组";
+        if (type.starts_with('=')) return "“" + type.substr(1) + "”";
         const auto it = kNames.find(type);
         return it != kNames.end() ? it->second : "一个对象";
     }

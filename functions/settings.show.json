@@ -1,0 +1,7 @@
+{
+  "id": "settings.show",
+  "version": 1,
+  "title": "设置",
+  "description": "打开设置窗口：外观，以及怎样使用。",
+  "input": {}
+}

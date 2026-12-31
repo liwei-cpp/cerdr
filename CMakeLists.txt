@@ -114,7 +114,7 @@ if(CERDR_WINDOW)
     agents.h agents.cpp agent_guide.h agent_guide.cpp edit_confirm.h edit_confirm.cpp styles.h styles.cpp worktrees.h worktrees.cpp compare.h compare.cpp panel.h panel.cpp terminal_view.h terminal_view.cpp
     terminal_painter.h terminal_painter.cpp catalog.h catalog.cpp server_link.h server_link.cpp keys.h keys.cpp
     callback.h callback.cpp clipboard_image.h clipboard_image.cpp links.h links.cpp path_kinds.h path_kinds.cpp file_watch.h file_watch.cpp language_servers.h language_servers.cpp show_file.h show_file.cpp watchdog.h watchdog.cpp
-    QML Part PartLayers PartText ListRow TextButton IconButton CheckMark InputField PopupBox PopupMenu WorktreeList StateWords NameEdit AgentRow NoticeBar WebPage WebFind)
+    QML Part PartLayers PartText ListRow TextButton IconButton CheckMark InputField PopupBox PopupMenu ChoiceRow WorktreeList StateWords NameEdit AgentRow NoticeBar WebPage WebFind)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
   if(TARGET Qt6::DBus)  # 用来在文件管理器中显示文件
     target_link_libraries(cerdr_api PRIVATE Qt6::DBus)
@@ -122,7 +122,7 @@ if(CERDR_WINDOW)
   endif()
   # 窗口框架，mod 不能使用
   cerdr_qml_module(cerdr_shell Cerdr.Shell src/window/shell SOURCES
-    shell.h shell.cpp panel_host.h panel_host.cpp plugins.h plugins.cpp
+    shell.h shell.cpp panel_host.h panel_host.cpp plugins.h plugins.cpp pointer_watch.h pointer_watch.cpp
     QML Main PanelArea PanelSlot Backdrop DialogBox Question MissingMods Disconnected Unusable WorkspaceView)
   target_link_libraries(cerdr_shell PUBLIC cerdr_api)
   set(window_libraries cerdr_shell cerdr_shellplugin cerdr_api cerdr_apiplugin)
@@ -133,7 +133,7 @@ if(CERDR_WINDOW)
   set_target_properties(cerdr-window PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 
   # 窗口测试。每个程序启动自己的 server，可以同时运行；speed 测量速度，要单独运行
-  set(window_tests terminal workspaces agents layouts worktrees mods review editor language note help appearance spacing speed)
+  set(window_tests terminal workspaces agents layouts worktrees mods review editor language note help settings appearance spacing speed)
   qt_add_library(window_test STATIC tests/window/window_test.h tests/window/window_test.cpp)
   target_link_libraries(window_test PUBLIC ${window_libraries} Qt6::Test)
   target_compile_definitions(window_test PUBLIC CERDR_EXAMPLES="${CMAKE_SOURCE_DIR}/examples"
@@ -157,7 +157,7 @@ add_test(NAME no-qt-in-server COMMAND ${CMAKE_SOURCE_DIR}/tests/no_qt.sh
   $<TARGET_FILE:cerdr-server> $<TARGET_FILE:cerdr>)
 # 终端在本机，以及在有延迟的“模拟远程”上，各运行一遍（docs/architecture.md 第 5 节）
 foreach(where local remote)
-  foreach(topic protocol worktree document language sound theme layout style)
+  foreach(topic protocol worktree document language sound theme layout style settings)
     add_test(NAME ${topic}-${where} COMMAND python3 -I ${CMAKE_SOURCE_DIR}/tests/${topic}_test.py
       $<TARGET_FILE:cerdr-server> ${where})
   endforeach()

@@ -583,11 +583,18 @@ private slots:
         const auto shown = [&](const char* name) { return item(name) && item(name)->isVisible(); };
         api->call("layout.restore");  // 前面的测试移动过面板
         QTRY_VERIFY(!api->layout()["adjusted"].toBool() && !workspaces_->current()->adjusted());
-        QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
-        QTRY_VERIFY(shown("modFilter") && item("modFilter")->hasActiveFocus());
-        QVERIFY(!item("layout-restore") && !item("layout-save"));  // 没有调整过
-        QTest::keyClick(win_, Qt::Key_Escape);
-        QTRY_VERIFY(!item("modFilter"));
+        const auto settings = [&] {
+            api->call("settings.show");
+            QTRY_VERIFY(item("settings") && item("settings")->hasActiveFocus());
+            QTest::qWait(100);
+        };
+        const auto leave = [&] {
+            QTest::keyClick(win_, Qt::Key_Escape);
+            QTRY_VERIFY(!item("settings"));
+        };
+        settings();
+        QVERIFY(!shown("restoreLayout") && !shown("saveLayout"));  // 没有调整过
+        leave();
 
         QCOMPARE(width(), 250.0);
         widen(60);
@@ -600,13 +607,13 @@ private slots:
         api = CerdrApi::of(engine_.get());
         QTRY_COMPARE(width(), 310.0);
 
-        QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
-        QTRY_VERIFY(shown("layout-restore") && shown("layout-save"));
-        QTest::qWait(50);
-        shot("mod-menu-layout");
-        click("layout-restore");
+        settings();
+        QVERIFY(shown("restoreLayout") && shown("saveLayout"));
+        shot("settings-adjusted");
+        click("restoreLayout");
         QTRY_COMPARE(width(), 250.0);
-        QTRY_VERIFY(!item("modFilter"));
+        QTRY_VERIFY(!shown("restoreLayout"));  // 设置还开着
+        leave();
 
         // 工具栏拖高以后还能缩回来
         const auto top = [&] {  // 工具栏的下边，即那条横的分界线
@@ -635,13 +642,13 @@ private slots:
         widen(-50);
         QTRY_COMPARE(width(), 200.0);
         QTRY_VERIFY(api->layout()["adjusted"].toBool());
-        QTest::keyClick(win_, Qt::Key_P, kCtrlShift);
-        QTRY_VERIFY(shown("layout-save") && item("modFilter")->hasActiveFocus());
-        for (int k = 0; k < 20; ++k) QTest::keyClick(win_, Qt::Key_Down);  // 用键盘选“说明和快捷键”的前一项
-        QTest::keyClick(win_, Qt::Key_Up);
-        QTest::keyClick(win_, Qt::Key_Return);
-        QTRY_VERIFY(!item("layout-save"));
-        QVERIFY(shown("modFilter"));
+        settings();
+        click("saveLayout");
+        QTRY_VERIFY(shown("layoutName") && item("layoutName")->hasActiveFocus());
+        QTest::keyClick(win_, Qt::Key_Escape);  // 不另存了
+        QTRY_VERIFY(!shown("layoutName") && shown("settings"));
+        click("saveLayout");
+        QTRY_VERIFY(shown("layoutName") && item("layoutName")->hasActiveFocus());
         for (const char c : {'m', 'i', 'n', 'e'}) QTest::keyClick(win_, c);
         QTest::qWait(50);
         shot("naming-layout");
@@ -654,6 +661,7 @@ private slots:
         QVERIFY(QFile::remove(config() + "/settings.json"));
         QTRY_COMPARE(api->layout()["id"].toString(), "main");
         QTRY_COMPARE(width(), 250.0);  // 原来的 layout 没有变
+        leave();
         QTRY_VERIFY(findView());
     }
 

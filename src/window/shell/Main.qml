@@ -26,7 +26,7 @@ Window {
     function operate(name, input) {
         if (name === "panel.close") return closeActive()
         if (name === "edit.accept") return acceptEdit()
-        closeOverlay()
+        if (!name.startsWith("layout.")) closeOverlay()  // 从设置里换 layout、恢复摆放以后，设置还开着
         switch (name) {
         case "workspace.create": return Cerdr.workspaces.create(input)
         case "workspace.next": return Cerdr.workspaces.selectNext(1)
@@ -180,6 +180,20 @@ Window {
         asking = null
         const view = host.info && viewOf(host.info.workspace)
         if (view && view.hosts().includes(host)) view.use(host)
+    }
+    // 键盘给鼠标所在的面板。只在鼠标从一个面板移到另一个时才换，面板自己打开或者移动到鼠标下面不算
+    PointerWatch {
+        window: Cerdr.settings.focus === "hover" ? win : null
+        onMoved: (from, to) => win.followMouse(from, to)
+    }
+    function followMouse(from, to) {
+        const view = viewOf(Cerdr.workspaces.current)
+        if (!active || !view || asking || disconnected.shown || missing.shown || Shell.overlays.count > 0) return
+        const now = hostOf(activeFocusItem), next = view.hostAt(to)
+        if (now && !view.hosts().includes(now)) return  // 正在列表里改名
+        if (!next || next === now || next === view.hostAt(from) || !next.panel || !next.panel.focusItem) return
+        view.use(next)
+        giveFocus()
     }
     onActiveFocusItemChanged: Qt.callLater(checkFocus)
     Connections {  // 隐藏的元素仍会保留焦点，例如改名用的输入框

@@ -1,0 +1,8 @@
+{
+  "id": "settings",
+  "title": "设置",
+  "main": "Main.qml",
+  "provides": ["settings.show"],
+  "area": "main",
+  "scope": "window"
+}

@@ -59,6 +59,7 @@
 | `layout.restore` | `workspace`：也重新摆放这个工作区，可以为空 | 放弃用户的调整，恢复成 layout 写的样子。其它工作区中已经打开的面板不动 |
 | `layout.save` | `name` | `layout`：新的名称。把现在的摆放写成 `layouts/<name>.json`，并在 `settings.json` 中改用它；原来的 layout 恢复成没有调整过的样子。名称不能用或已经存在、处于安全模式、无法写入时返回错误 `bad_request`，这时什么都没有改变 |
 | `layout.use` | `name` | 在 `settings.json` 中改用另一个 layout，不改动别的内容和注释，立即生效；安全模式下到正常打开时才生效。已经打开的工作区重新摆放，不关闭也不新开面板。没有这个 layout、它不能使用或无法写入时返回错误 `bad_request` |
+| `settings.set` | `name`；`value`：为 `null` 时去掉这一项，即恢复默认 | 修改 `settings.json` 中的一项，不改动别的内容和注释，应答时已经生效。只能改 `focus` 和 `sounds`，而且只能写固定的几种值；用户写的是具体内容（例如自己的声音文件）时不修改。这些情况，以及文件有错误或无法写入时，返回错误 `bad_request` |
 | `layout.asked` | | 已经问过用户要不要安装正在使用的 layout 缺少的 mod，以后不再询问 |
 | `layout.install` | `name`：哪个 layout；`mods`：用户选中的 mod | 用户同意以后，安装其中这个 layout 确实缺少、并且写明了从哪里取得的。`installed`：装好的名称；`failed`：每项有 `mod` 和 `message`。地址只用 layout 中写的 |
 | `style.start` | `mods`：mod 的名称，公用控件是 `controls`，以下几个请求相同；`fresh`：做新的，现在的先收起来，默认为修改现在的 | 准备请 AI 为正在使用的 layout 做样式，写好给它看的说明，不运行它。`command`、`cwd`：接着由窗口在终端里运行的命令；`message`：其中对 agent 说的话，做过样式的 agent 空闲时，窗口直接对它说这一句，不再打开终端；`job`：说明的文件，命令中有它的名称。只在用户点击时发出 |

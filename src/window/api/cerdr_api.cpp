@@ -54,7 +54,7 @@ void CerdrApi::connectServer(bool safe) {
 void CerdrApi::call(const QString& function, const QVariantMap& input) { start(function, input, {}); }
 
 // mod 为空时由后台选择
-void CerdrApi::start(const QString& function, const QVariantMap& input, const QString& mod) {
+void CerdrApi::start(const QString& function, const QVariantMap& input, const QString& mod, PanelInfo* above) {
     const FunctionInfo* f = catalog_.function(function);
     if (f && f->builtin) {
         if (function != "url.open") return emit operationRequested(function, input);
@@ -66,7 +66,7 @@ void CerdrApi::start(const QString& function, const QVariantMap& input, const QS
     if (f && f->providers.isEmpty()) return emit notified(tr("还没有安装能“%1”的 mod").arg(f->title));
     QJsonObject p{{"function", function}, {"input", QJsonObject::fromVariantMap(input)}};
     if (!mod.isEmpty()) p["mod"] = mod;
-    openPanel(p);
+    openPanel(p, above);
 }
 
 void CerdrApi::runInTerminal(const QString& command, const QString& cwd) {
@@ -104,7 +104,7 @@ void CerdrApi::open(const QString& mod) {
     openPanel({{"mod", mod}});
 }
 
-void CerdrApi::openPanel(QJsonObject p) {
+void CerdrApi::openPanel(QJsonObject p, PanelInfo* above) {
     const QVariantMap size = terminals_.newSize();
     for (auto it = size.begin(); it != size.end(); ++it) p[it.key()] = it->toJsonValue();
     if (WorkspaceInfo* w = workspaces_.current()) {
@@ -115,10 +115,10 @@ void CerdrApi::openPanel(QJsonObject p) {
                 sizes[x->id()] = QJsonObject{{"width", x->size.width()}, {"height", x->size.height()}};
         p["sizes"] = sizes;
     }
-    link_.request("panel.open", p, [this](const QJsonObject& ok, const QString& error) {
+    link_.request("panel.open", p, [this, above = QPointer(above)](const QJsonObject& ok, const QString& error) {
         if (!error.isEmpty()) return emit notified(error);
         if (ok["scope"] == "window")
-            emit windowPanelOpened(ok);
+            emit windowPanelOpened(ok, above);
         else
             emit panelOpened(ok["panel"].toString());
     });
@@ -144,6 +144,12 @@ void CerdrApi::press(const QString& function, const QString& mod) {
 
 void CerdrApi::pin(const QString& function, const QString& mod) {
     link_.request("function.pin", {{"function", function}, {"mod", mod}}, [this](const QJsonObject&, const QString& error) {
+        if (!error.isEmpty()) emit notified(error);
+    });
+}
+
+void CerdrApi::changeSetting(const QString& name, const QVariant& value) {
+    link_.request("settings.set", {{"name", name}, {"value", QJsonValue::fromVariant(value)}}, [this](const QJsonObject&, const QString& error) {
         if (!error.isEmpty()) emit notified(error);
     });
 }

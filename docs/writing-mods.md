@@ -216,6 +216,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `keepOpen` | 设为 `true` 时，`complete()`、`fail()` 或者取消调用以后面板留着。面板里还有别的内容时使用，例如用户自己打开的文件 |
 | `savedState` | 可以保存为 JSON 的状态，重新打开窗口或 mod 更新后交还。修改时要整个重新赋值，例如 `savedState = { text: "…" }`。用户换用别的 mod 再换回来时也会交还；不会收到别的 mod 保存的内容 |
 | `close()` | 关闭面板。有人在等结果时，对方得到“已取消” |
+| `openAbove(功能, 输入)` | 与 `Cerdr.call` 相同，但是打开的临时界面盖在这一个的上面，关掉以后回到这里，例如从设置里打开 layout 列表。只用于 `scope` 为 `window` 的临时界面；用 `Cerdr.call` 时，新打开的代替现在的 |
 | `call` | agent 或脚本在等结果时，是这次调用的编号，否则为空。面板已经打开时可能接到新的调用，内容也许已经变化，在 `onCallChanged` 中重新读取 |
 | `complete(结果)` | 工作完成，按功能定义的 `output` 填写结果；面板随之关闭 |
 | `fail(原因)` | 无法完成，把原因告诉等待的一方。没有人在等时不起作用 |
@@ -260,6 +261,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `Cerdr.shortPath(路径)` | 用来显示的路径，用户目录写成 `~` |
 | `Cerdr.theme` | 现在的主题。颜色 `background`、`canvas`（面板后面的）、`sidebar`、`popup`（菜单等盖在别的内容上面的，不透明）、`input`、`raised`、`hover`、`selected`、`border`、`accent`、`accentBackground`、`text`、`textStrong`、`textDim`、`textNote`、`icon`、`working`、`waiting`、`done`、`error`、`noticeBackground`、`warningBackground`、`addedBackground`、`removedBackground`、`scrollbar`，终端的 `terminalBackground`、`terminalText`、`terminalSelection`；`dark`（背景是深色的，需要自己选择颜色时使用）；`terminalFont`、`terminalFontSize`（点）；`fontSize`、`smallFontSize`（像素）；`gap`、`radius`（面板之间的距离和圆角，像素，由 cerdr 处理，mod 通常不需要）。用户随时可能换主题，写成绑定就会跟着变化 |
 | `Cerdr.settings` | 用户的 `settings.json`，见下文 |
+| `Cerdr.changeSetting(名称, 值)` | 用户在界面上选择以后，写进 `settings.json`，立即生效，其中的注释不变。值为 `null` 时去掉这一项，即恢复默认。只能改 `focus` 和 `sounds`，不能修改时在窗口底部说明 |
 | `Cerdr.worktrees` | git worktree。`look(目录, r => …)` 查看一个目录，`r` 中有 `repo`（不在 git 仓库中时为空）、`branch`、`project`、`changes`（还没有提交的改动有几处）。`list(目录, r => …)`：所在项目的全部 worktree，`r` 中有 `project` 和 `worktrees`，每一项的内容见 [protocol.md](protocol.md) 的“worktree”。`remove(其中的几个, r => …)` 删除它们，有些没有删除时 `r.note` 说明原因；还没有提交的改动会丢失，要先让用户看到并同意。新建用 `Cerdr.workspaces.create({ folder: 目录, worktree: { branch: "" } }, …)`，分支名为空时自动取名 |
 | `Cerdr.guide` | 供 agent 阅读的说明，用来代替自带的询问界面：`agent`、`file`、`functions`、`installed`、`edited`、`answer(选择, r => …)` |
 | `Cerdr.styles` | 正在使用的 layout 中各个 mod 的样式，用来代替自带的列表。`mods`：能调整的，第一项总是公用控件（`id` 是 `controls`，没有图标），每项有 `id`、`title`、`icon`、`from`（现在的写在哪里：`layout`、`user`、`settings`，原样时为空）和 `earlier`（以前用过的，每项有 `version`、`icon`）；`unused`：layout 写了样式但没有安装的。`generate([mod…], r => …)` 请 AI 生成，做过样式的 agent 空闲时交给它，否则打开终端，会使用用户的额度，只在用户点击时调用；`adjust(mod, r => …)` 按要求修改；`reset(mod, r => …)` 恢复原样；`use(mod, version, r => …)` 换回以前的 |
@@ -275,7 +277,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 
 ## 用户的设置
 
-`~/.config/cerdr/settings.json`，可以写注释，保存后立即生效。没有这个文件时都用默认值：
+`~/.config/cerdr/settings.json`，可以写注释，保存后立即生效。`layout`、`focus` 和 `sounds` 也可以在 `⋯` 菜单的“设置…”中选择。没有写的用默认值：
 
 | 字段 | 说明 |
 |---|---|
@@ -285,6 +287,7 @@ cmake -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build .build
 | `theme` | 使用哪个主题，见下文。layout 中也能写，用户的设置优先 |
 | `styles` | 各个 mod 的图标和选项，用于所有的 layout，见下文 |
 | `sounds` | agent 做完（`done`）、等用户处理（`blocked`）、出错（`error`）和普通的通知（`notice`）时的声音。每一项是声音文件、`true`（自带的）或 `false`（不播放）；`"sounds": false` 全部关闭。layout 中也能写，用户的设置优先 |
+| `focus` | 键盘给哪个面板：`"click"`（默认）是单击的，`"hover"` 是鼠标所在的，鼠标从一个面板移到另一个时就换 |
 
 ### 主题
 
@@ -388,7 +391,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 
 逐项决定，优先的次序是：`settings.json`，用户为这个 layout 写的，layout，`mod.json`。
 
-也可以请 AI 来写：在 `⋯` 菜单或者 layout 列表中选“调整 mod 的样式…”。列表的第一项是公用控件，其它 mod 会照着它的样子，因此先做它。写完后运行 `cerdr styles` 检查，它列出各个 mod 现在用的样式和写错的地方，后面加上 layout 的名称可以检查没有在用的；`cerdr styles reset <mod>`（公用控件是 `controls`）把用户为这个 layout 写的收起来，以后能在同一个列表中换回去。
+也可以请 AI 来写：打开 `⋯` 菜单中的“设置…”，在“mod 的样式”后面按“调整…”。列表的第一项是公用控件，其它 mod 会照着它的样子，因此先做它。写完后运行 `cerdr styles` 检查，它列出各个 mod 现在用的样式和写错的地方，后面加上 layout 的名称可以检查没有在用的；`cerdr styles reset <mod>`（公用控件是 `controls`）把用户为这个 layout 写的收起来，以后能在同一个列表中换回去。
 
 ### 背景图片
 
@@ -431,6 +434,7 @@ layout 决定面板怎样摆放、什么样子，写法见 [mod-design.md](mod-d
 | `IconButton` | 平时没有底色的图标按钮：`icon`、`label`（没有图标时显示的文字）、`iconSize`、`selected`（已经打开），`tint`（有特别含义的颜色，样式不改变它），`around`（所在横条的 `look`，图标跟着其中文字的颜色），`mouseOver`，按下时发出 `clicked()` |
 | `CheckMark` | 勾选框的样子：`checked`，`enabled: false` 时变淡。点击和按键由 mod 处理 |
 | `Icon` | 图标，填满自己的大小，默认 16×16：`source`、`color`（代替 SVG 中的 `currentColor`，默认是 `Cerdr.theme.icon`）、`relativeTo`（自己写控件时用：`source` 是相对的路径时，从这个元素写在哪个文件里算起）、`ready`（读到了图片）。其它图片照原样显示 |
+| `ChoiceRow` | 几项里选一个，排成一行：`options`（每项有 `value` 和 `text`）、`value`（现在的）；用户选了另一个时发出 `chosen(value)`，由 mod 修改 `value` |
 | `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`line` 和 `lineWidth`（边框，默认没有）、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
 | `PopupBox` | 弹出的框：后面变暗，框在中间，写在里面的元素从上到下排列，高度随内容变化。`boxWidth`、`padding`、`verticalPadding`、`spacing`，`shade`（后面的颜色）；点击时发出 `pressedInside()`（框里的空白处）或 `pressedOutside()`。后面的界面收不到鼠标，不用时设 `visible: false` |
 | `PopupMenu` | 右键菜单，放在 mod 的最上层并充满它。用 `open(元素, 位置, 各项)` 打开，位置相对于这个元素，每项有 `text` 和 `run`；选了一项、点击别处、按 Esc 或者转到别的面板时关闭 |

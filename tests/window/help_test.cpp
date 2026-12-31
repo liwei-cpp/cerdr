@@ -62,10 +62,10 @@ private slots:
 
         // “...”菜单里的一项，后面写着按键
         press("Ctrl+Shift+P");
-        QTRY_VERIFY(item("layout-help"));
+        QTRY_VERIFY(item("action-help.show"));
         QTest::qWait(150);
         shot("help-menu");
-        click("layout-help");
+        click("action-help.show");
         QTRY_VERIFY(open() && !item("modMenu"));
 
         // 用户改过的快捷键，正显示着也跟着变
@@ -202,6 +202,7 @@ private slots:
     }
 
     void terminalKeys() {
+        QTRY_VERIFY(!offered().isEmpty());  // 窗口刚重新打开
         QStringList left = offered();
         const auto use = [&](const char* keys) {
             QVERIFY2(left.removeOne(keys), keys);

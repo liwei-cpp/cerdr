@@ -906,7 +906,7 @@ def test_saved_arrangement(_):
         c.req("layout.resize", path=[], sizes=[280, 920])
         assert c.req("layout.save", name="second") == {"layout": "second"}
         r = settled(c, lambda e: e["layout"]["id"] == "second")
-        assert json.load(open(s.config + "/settings.json"))["other"] == {"layout": "x"}, "只改 layout 这一项"
+        assert open(s.config + "/settings.json").read() == '{"other": {"layout": "x"}, "layout": "second" /* 改回来 */ }', "只改 layout 这一项"
         # layout 文件改过以后，以文件为准
         c.req("layout.resize", path=[], sizes=[290, 910])
         content = json.load(open(s.config + "/layouts/second.json"))

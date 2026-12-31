@@ -70,6 +70,8 @@ public:
     Q_INVOKABLE void toggle(const QString& mod, const QString& function = {});
     // 以后总用这个 mod 提供某个功能，为空时取消
     Q_INVOKABLE void pin(const QString& function, const QString& mod);
+    // 修改用户的 settings.json 中的一项，value 为 null 时去掉它，即恢复默认。只能改 focus 和 sounds
+    Q_INVOKABLE void changeSetting(const QString& name, const QVariant& value);
     // 按触发规则处理一次点击。on 为 click.url 时 values 中是 url，click.path（文件）时是 path 和 line，
     // click.folder（目录）时是 path
     Q_INVOKABLE void trigger(const QString& on, const QVariantMap& values);
@@ -108,7 +110,8 @@ public:
     void connectServer(bool safe);
     // 执行一条触发规则
     void run(const QJsonObject& trigger, const QVariantMap& values, const QString& mod = {});
-    void start(const QString& function, const QVariantMap& input, const QString& mod);
+    // above 是临时界面，新打开的盖在它上面，关掉以后回到它。为空时代替现在的临时界面
+    void start(const QString& function, const QVariantMap& input, const QString& mod, PanelInfo* above = nullptr);
     void press(const QString& function, const QString& mod);
     void runInTerminal(const QString& command, const QString& cwd);  // 在当前工作区中打开一个终端，没有工作区时新建
     bool hasButton(const QString& function) const;
@@ -123,10 +126,10 @@ signals:
     void notified(const QString& message);
     void operationRequested(const QString& function, const QVariantMap& input);  // cerdr 自己提供的功能
     void panelOpened(const QString& panel);           // 用户在工作区中打开了一个面板
-    void windowPanelOpened(const QJsonObject& info);  // 打开了整个窗口共用的面板
+    void windowPanelOpened(const QJsonObject& info, PanelInfo* above);  // 打开了整个窗口共用的面板，见 start
 
 private:
-    void openPanel(QJsonObject params);
+    void openPanel(QJsonObject params, PanelInfo* above = nullptr);
     std::optional<QJsonObject> ruleFor(const QString& on, const QVariantMap& values) const;
     QVariant variable(const QString& name, const QVariantMap& values) const;
 

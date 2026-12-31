@@ -3,12 +3,14 @@
 
 #include "server/background.h"
 #include "server/catalog_files.h"
+#include "server/config_fields.h"
 #include "server/layout_files.h"
 #include "server/status.h"
 #include "server/text_file.h"
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <memory>
 #include <utility>
@@ -80,6 +82,7 @@ Catalog::Catalog(uv_loop_t* loop, Hub& hub, CatalogDirs dirs, std::string stateF
     });
     hub.onLocalRequest("layout.use", [this](const Request& r) { useLayout(r); });
     hub.onLocalRequest("layout.save", [this](const Request& r) { saveLayout(r); });
+    hub.onLocalRequest("settings.set", [this](const Request& r) { setSetting(r); });
     hub.onLocalRequest("layout.asked", [this](const Request& r) {
         const Json before = describe();
         choices_.markAsked();
@@ -128,13 +131,31 @@ void Catalog::useLayout(const Request& r) {
     if (l == data_.layouts.end()) throw RequestError("bad_request", "没有名为 " + id + " 的 layout");
     if (!l->problem.empty()) throw RequestError("bad_request", "不能使用“" + l->title + "”：" + l->problem);
     if (id == data_.layoutId && text(data_.settings, "layout", "main") == id) return r.ok();
+    writeSetting(r, "layout", id);
+}
+
+// 用户在设置窗口里选的。只能改有固定几种选择的，别的要写内容，由用户修改文件
+void Catalog::setSetting(const Request& r) {
+    const std::string name = text(r.params, "name");
+    const Json value = r.params.value("value", Json()), now = data_.settings.value(name, Json());
+    std::vector<std::string> problems;
+    if (name != "focus" && name != "sounds") throw RequestError("bad_request", std::format("不能这样修改设置 {}", name));
+    if (!value.is_null()) knownFields(ConfigFile::Settings, {{name, value}}, problems);
+    if (!problems.empty()) throw RequestError("bad_request", problems.front());
+    // 不能丢掉用户写好的内容
+    if (value.is_structured() || now.is_structured())
+        throw RequestError("bad_request", std::format("settings.json 中的 {} 写的是具体内容，请直接修改这个文件", name));
+    if (value == now) return r.ok();
+    writeSetting(r, name, value);
+}
+
+void Catalog::writeSetting(const Request& r, const std::string& name, const Json& value) {
     auto error = std::make_shared<std::string>();
     inBackground(
-        loop_, [error, dirs = dirs_, id] { *error = chooseLayout(dirs, id); },
+        loop_, [error, dirs = dirs_, name, value] { *error = changeSetting(dirs, name, value); },
         [this, r, error] {
             if (!error->empty()) return r.fail("bad_request", *error);
-            reload();  // 不等发现文件的变化
-            r.ok();
+            refresh([r] { r.ok(); });  // 不等发现文件的变化，生效以后才应答
         });
 }
 
