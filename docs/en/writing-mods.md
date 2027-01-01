@@ -693,6 +693,16 @@ A mod that provides `panel.bar` with the `scope` `panel` replaces the bundled ti
 - If the window quits unexpectedly within 10 seconds after a mod was loaded, twice in a row, the mod is disabled and the window opens as usual.
 - If no other mod can take over, the panel says why. Changing any file of the mod loads it again; if there is nothing to change, click "Reload" there.
 
+## Letting others install it
+
+Put the folder of the mod or layout into a git repository. Others enter the address of the repository in "Install and update" (opened from the settings window) and tick what they want.
+
+- A folder with a `mod.json` or `layout.json` is a mod or layout. It can be at the top of the repository or up to three levels down, so one repository can hold several. A layout is named after its folder, or after the repository when it is at the top.
+- The list shows `title` and `description`, so make clear what it does.
+- Only the files are fetched and nothing in them is run, so anything that has to be built or downloaded must be in the repository too.
+- Only its own folder is compared: others see an update when something in this folder has changed.
+- The version before an update is kept and can be switched back to, so a new version must be able to read what the old one saved, and ideally the other way round.
+
 ## Interface version
 
 Mods and layouts depend on what this guide describes: the fields you can write, the `Cerdr` module, the controls, the look of the parts and the bundled functions. Together they are the interface. It has its own version, now `1.0`, which has nothing to do with the version of cerdr:

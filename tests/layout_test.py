@@ -461,7 +461,7 @@ def test_install(_):
         assert "不能取得" in failed["gone"] and s.base + "/gone" in failed["gone"], failed
         soon("可以使用", lambda: set(missing(c, "full")) == {"wrong", "none", "up", "gone", "nowhere"})
         assert sorted(os.listdir(s.config + "/mods")) == ["one", "two"], "不留下没有做完的"
-        assert os.path.exists(s.config + "/mods/one/.git") and not os.path.exists(s.config + "/mods/two/.git")
+        assert all(os.listdir(f"{s.config}/mods/{m}").count(".source.json") == 1 and not os.path.exists(f"{s.config}/mods/{m}/.git") for m in ("one", "two"))
         c.req("panel.open", workspace=w, mod="one")
         assert shape(c, w) == {"row": [TERM, {"panel": "one", "width": 0.25}]}, shape(c, w)
         assert c.req("layout.install", name="main", mods=every) == {"installed": [], "failed": []}

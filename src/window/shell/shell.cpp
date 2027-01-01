@@ -104,6 +104,12 @@ void Shell::installMods(const QString& layout, const QStringList& mods, const QJ
     });
 }
 
+void Shell::packages(const QString& what, const QJsonObject& given, const QJSValue& done) {
+    api_->link()->request("package." + what, given, [this, done](const QJsonObject& ok, const QString& error) {
+        if (QJSEngine* js = qjsEngine(this)) done.call({js->toScriptValue(ok), error});
+    });
+}
+
 void Shell::closePanel(PanelInfo* p) {
     if (p->workspace()) return api_->workspaces()->closePanel(p);
     for (ObjectList* list : {&panels_, &overlays_}) list->take(p);

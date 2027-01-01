@@ -1,0 +1,8 @@
+{
+  "id": "package.manage",
+  "version": 1,
+  "title": "安装和更新",
+  "description": "从 git 仓库安装 mod 和 layout，更新、退回或者卸载已经安装的。",
+  "builtin": true,
+  "input": {}
+}

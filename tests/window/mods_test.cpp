@@ -818,7 +818,7 @@ private slots:
         type("cd " + QStringLiteral(CERDR_EXAMPLES));
         QTRY_VERIFY(info(shell)->repo() == QFileInfo(CERDR_EXAMPLES).path());
         QTest::keyClick(win_, Qt::Key_U, kCtrlShift);
-        QVERIFY2(problem().contains("还没有安装能“没人会做”的 mod"), qPrintable(problem()));
+        QVERIFY2(problem().contains("还没有安装能“没人会做”的 mod，可以在设置中安装"), qPrintable(problem()));
         QTest::keyClick(win_, Qt::Key_Y, kCtrlShift);
         QTRY_VERIFY(current() != shell && findView());
         QTRY_VERIFY(shows("from-key"));

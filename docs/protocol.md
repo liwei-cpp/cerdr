@@ -66,6 +66,11 @@
 | `layout.fold` | `folded` | 收起或者展开工作区列表所在的一列。各个 layout 共用，保存在后台的状态中，重新启动后还在。列表不在旁边单独的一列时，记下来，但是没有作用 |
 | `layout.asked` | | 已经问过用户要不要安装正在使用的 layout 缺少的 mod，以后不再询问 |
 | `layout.install` | `name`：哪个 layout；`mods`：用户选中的 mod | 用户同意以后，安装其中这个 layout 确实缺少、并且写明了从哪里取得的。`installed`：装好的名称；`failed`：每项有 `mod` 和 `message`。地址只用 layout 中写的 |
+| `package.list` | | 用户的设置目录中的 mod 和 layout。`packages`：每项有 `kind`（`mod` 或 `layout`）、`id`、`title`、`description`、`problem`（不能用的原因，没有时省略）；从仓库安装的还有 `from`（地址，可以带 `#目录`）、`commit` 和 `date`；留着上一版时有 `previous`，其中是 `date` 和 `problem` |
+| `package.look` | `from`：地址的数组；`cached`：只看已经下载的，不联网 | 各个仓库里有什么。`found`：每项同 `package.list`，另有 `state`：`new` 没有安装，`same` 与已经安装的相同，`update` 有更新，`other` 有同名的，但不是从这里安装的；`failed`：不能取得的，每项有 `from` 和 `message` |
+| `package.install` | `items`：每项有 `kind`、`id`、`from` 和 `commit`，与 `package.look` 返回的相同 | 用户同意以后，安装或者更新。仓库里已经不是 `commit` 时不安装，因为用户看到的不是它。原来的留作上一版。`installed`：每项有 `kind` 和 `id`；`failed`：另有 `message` |
+| `package.swap` | `kind`、`id` | 与上一版对调，再做一次就换回来。没有上一版，或者它不能用时返回错误 `failed` |
+| `package.remove` | `kind`、`id` | 卸载，连同上一版。不是从仓库安装的返回错误 `failed`，正在使用的 layout 返回错误 `in_use` |
 | `style.start` | `mods`：mod 的名称，公用控件是 `controls`，以下几个请求相同；`fresh`：做新的，现在的先收起来，默认为修改现在的 | 准备请 AI 为正在使用的 layout 做样式，写好给它看的说明，不运行它。`command`、`cwd`：接着由窗口在终端里运行的命令；`message`：其中对 agent 说的话，做过样式的 agent 空闲时，窗口直接对它说这一句，不再打开终端；`job`：说明的文件，命令中有它的名称。只在用户点击时发出 |
 | `style.reset` | `mod`；`layout`：默认是正在使用的 | 把用户为这个 layout 选用的样式收起来，恢复原样。没有选用时返回错误 `failed` |
 | `style.use` | `mod`、`version`：`earlier` 中的一个 | 换回以前的，现在的收起来 |

@@ -82,6 +82,8 @@ public:
     Q_INVOKABLE void markAsked() { api_->link()->request("layout.asked", {}, {}); }
     // done 得到装好的 mod、没有装上的（mod 和 message），以及都没有进行时的错误
     Q_INVOKABLE void installMods(const QString& layout, const QStringList& mods, const QJSValue& done);
+    // 安装、更新、退回和卸载：what 是 list、look、install、swap 或 remove，见 docs/protocol.md 的 package.*。done 得到应答和错误
+    Q_INVOKABLE void packages(const QString& what, const QJsonObject& given, const QJSValue& done);
     Q_INVOKABLE void movePanel(PanelInfo* p, const QString& to, const QString& edge) { api_->workspaces()->move(p, to, edge); }
     Q_INVOKABLE void tryMove(PanelInfo* p, const QString& to, const QString& edge, const QJSValue& done) {
         api_->workspaces()->tryMove(p, to, edge, [this, done](const QJsonObject& tree) {

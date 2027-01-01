@@ -45,6 +45,7 @@ Window {
             else problem = qsTr("这个 layout 的列表不在单独的一列，不能收起")
             return
         case "layout.install": return missing.open(input.name || "")
+        case "package.manage": return packages.open()
         case "layout.save": return Shell.saveLayout(input.name || "", error => {
             win.problem = error || qsTr("已保存为“%1”，并改用它").arg(input.name)
         })
@@ -173,13 +174,14 @@ Window {
         const host = overlay ? overlay.host : view ? view.activeHost() : null
         if (disconnected.shown) disconnected.forceActiveFocus()
         else if (missing.shown) missing.forceActiveFocus()
+        else if (packages.shown) packages.takeFocus()
         else if (asking) question.forceActiveFocus()
         else if (host) host.takeFocus()
     }
     function checkFocus() {
         if (!active) return
         if (disconnected.shown || missing.shown) return giveFocus()
-        if (activeFocusItem === question) return
+        if (activeFocusItem === question || packages.shown && packages.activeFocus) return
         const host = hostOf(activeFocusItem)
         const inside = host && activeFocusItem.visible && activeFocusItem !== host && activeFocusItem !== host.panel
         if (!inside) return giveFocus()
@@ -194,7 +196,7 @@ Window {
     }
     function followMouse(from, to) {
         const view = viewOf(Cerdr.workspaces.current)
-        if (!active || !view || asking || disconnected.shown || missing.shown || Shell.overlays.count > 0) return
+        if (!active || !view || asking || disconnected.shown || missing.shown || packages.shown || Shell.overlays.count > 0) return
         const now = hostOf(activeFocusItem), next = view.hostAt(to)
         if (now && !view.hosts().includes(now)) return  // 正在列表里改名
         if (!next || next === now || next === view.hostAt(from) || !next.panel || !next.panel.focusItem) return
@@ -252,7 +254,7 @@ Window {
             const now = n === 0 ? "" : Shell.problems[0] + (n > 1 ? qsTr("（另有 %1 个问题）").arg(n - 1) : "")
             if (now || win.problem === shown) win.problem = now  // 文件改好后不再提示
             shown = now
-            if (Shell.asks && !missing.shown) missing.open(Cerdr.layout.id)
+            if (Shell.asks && !missing.shown && !packages.shown) missing.open(Cerdr.layout.id)
         }
     }
     Connections {
@@ -369,6 +371,13 @@ Window {
         id: question
         anchors.fill: parent
     }
+    Packages {
+        id: packages
+        anchors.fill: parent
+        onShownChanged: Qt.callLater(win.giveFocus)
+        onFinished: message => win.problem = message
+        onIncomplete: layout => missing.open(layout)
+    }
     MissingMods {
         id: missing
         anchors.fill: parent
@@ -389,7 +398,7 @@ Window {
         model: Shell.shortcuts
         Shortcut {
             required property var modelData
-            enabled: !disconnected.shown && !missing.shown
+            enabled: !disconnected.shown && !missing.shown && !packages.shown
             sequence: modelData.keys
             autoRepeat: false  // 按住关闭的快捷键时，不能连询问也一起同意了
             onActivated: Shell.press(modelData.index)

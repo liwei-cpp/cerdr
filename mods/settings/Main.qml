@@ -136,6 +136,14 @@ Panel {
                 onClicked: root.openAbove("style.adjust")
             }
         }
+        Entry {
+            text: qsTr("另外的 mod 和 layout")
+            TextButton {
+                objectName: "managePackages"
+                text: qsTr("安装和更新…")
+                onClicked: Cerdr.call("package.manage")
+            }
+        }
 
         Item { width: 1; height: 8 }
         Rectangle { width: parent.width; height: 1; color: Cerdr.theme.border }

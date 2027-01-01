@@ -35,7 +35,7 @@ add_executable(cerdr-server
   src/server/terminal.cpp src/server/pty.cpp src/server/status.cpp
   src/server/hub.cpp src/server/machines.cpp src/server/terminals.cpp src/server/session.cpp
   src/server/files.cpp src/server/documents.cpp src/server/image_files.cpp src/server/catalog.cpp src/server/catalog_data.cpp src/server/catalog_files.cpp src/server/config_reader.cpp src/server/style_files.cpp src/server/layout_files.cpp src/server/layout_options.cpp src/server/config_fields.cpp src/server/interface_version.cpp src/server/themes.cpp src/server/choices.cpp src/server/arrangement.cpp src/server/workspace.cpp src/server/workspaces.cpp
-  src/server/calls.cpp src/server/commands.cpp src/server/languages.cpp src/server/worktrees.cpp src/server/worktree_job.cpp src/server/worktree_clean.cpp src/server/job.cpp src/server/installs.cpp src/server/styles.cpp src/server/mod_install.cpp src/server/git_run.cpp src/server/fields.cpp
+  src/server/calls.cpp src/server/commands.cpp src/server/languages.cpp src/server/worktrees.cpp src/server/worktree_job.cpp src/server/worktree_clean.cpp src/server/job.cpp src/server/installs.cpp src/server/styles.cpp src/server/package_job.cpp src/server/git_run.cpp src/server/fields.cpp
   src/server/agent_guide.cpp src/server/claude_hook.cpp src/server/crashes.cpp src/server/sounds.cpp src/server/resume.cpp src/server/restore.cpp src/server/background.cpp src/server/text_file.cpp)
 target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV util)
 
@@ -94,7 +94,7 @@ if(CERDR_WINDOW)
   qt_standard_project_setup(REQUIRES 6.7)
   # 每个 QML 模块是一个库，程序和测试使用同一份。模块划分见 docs/architecture.md 第 1 节
   function(cerdr_qml_module target uri dir)
-    cmake_parse_arguments(ARG "" "" "SOURCES;QML" ${ARGN})
+    cmake_parse_arguments(ARG "" "" "SOURCES;QML;ICONS" ${ARGN})
     string(REPLACE "." "/" path ${uri})
     set(sources ${ARG_SOURCES})
     list(TRANSFORM sources PREPEND ${dir}/)
@@ -103,9 +103,14 @@ if(CERDR_WINDOW)
       list(APPEND qml ${dir}/${name}.qml)
       set_source_files_properties(${dir}/${name}.qml PROPERTIES QT_RESOURCE_ALIAS ${name}.qml)
     endforeach()
+    set(icons)
+    foreach(name ${ARG_ICONS})
+      list(APPEND icons ${dir}/${name}.svg)
+      set_source_files_properties(${dir}/${name}.svg PROPERTIES QT_RESOURCE_ALIAS ${name}.svg)
+    endforeach()
     qt_add_library(${target} STATIC)
     qt_add_qml_module(${target} URI ${uri} VERSION 1.0 RESOURCE_PREFIX /qt/qml
-      OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/${path} SOURCES ${sources} QML_FILES ${qml})
+      OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/${path} SOURCES ${sources} QML_FILES ${qml} RESOURCES ${icons})
     target_include_directories(${target} PUBLIC ${dir})
   endfunction()
 
@@ -124,7 +129,8 @@ if(CERDR_WINDOW)
   # 窗口框架，mod 不能使用
   cerdr_qml_module(cerdr_shell Cerdr.Shell src/window/shell SOURCES
     shell.h shell.cpp panel_host.h panel_host.cpp plugins.h plugins.cpp pointer_watch.h pointer_watch.cpp
-    QML Main PanelArea PanelSlot Backdrop DialogBox Question MissingMods Disconnected Unusable WorkspaceView)
+    QML Main PanelArea PanelSlot Backdrop DialogBox Question MissingMods Packages Disconnected Unusable WorkspaceView
+    ICONS mod layout)
   target_link_libraries(cerdr_shell PUBLIC cerdr_api)
   set(window_libraries cerdr_shell cerdr_shellplugin cerdr_api cerdr_apiplugin)
 
@@ -134,7 +140,7 @@ if(CERDR_WINDOW)
   set_target_properties(cerdr-window PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 
   # 窗口测试。每个程序启动自己的 server，可以同时运行；speed 测量速度，要单独运行
-  set(window_tests terminal workspaces agents layouts worktrees mods review editor language note help settings translation appearance spacing speed)
+  set(window_tests terminal workspaces agents layouts worktrees mods review editor language note help settings packages translation appearance spacing speed)
   qt_add_library(window_test STATIC tests/window/window_test.h tests/window/window_test.cpp)
   target_link_libraries(window_test PUBLIC ${window_libraries} Qt6::Test)
   target_compile_definitions(window_test PUBLIC CERDR_EXAMPLES="${CMAKE_SOURCE_DIR}/examples"
@@ -160,7 +166,7 @@ add_test(NAME no-qt-in-server COMMAND ${CMAKE_SOURCE_DIR}/tests/no_qt.sh
   $<TARGET_FILE:cerdr-server> $<TARGET_FILE:cerdr>)
 # 终端在本机，以及在有延迟的“模拟远程”上，各运行一遍（docs/architecture.md 第 5 节）
 foreach(where local remote)
-  foreach(topic protocol worktree document language sound theme layout layout_options style settings translation version)
+  foreach(topic protocol worktree document language sound theme layout layout_options style settings translation version package)
     add_test(NAME ${topic}-${where} COMMAND python3 -I ${CMAKE_SOURCE_DIR}/tests/${topic}_test.py
       $<TARGET_FILE:cerdr-server> ${where})
   endforeach()

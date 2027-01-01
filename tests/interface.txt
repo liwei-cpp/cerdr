@@ -50,6 +50,7 @@
 功能 layout.use 输入 name string 必须写
 功能 mod.bar
 功能 mod.menu
+功能 package.manage
 功能 panel.bar
 功能 panel.close
 功能 panel.maximize

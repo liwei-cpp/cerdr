@@ -6,7 +6,7 @@
 #include "common/paths.h"
 #include "common/say.h"
 #include "server/git_run.h"
-#include "server/mod_install.h"
+#include "server/package_job.h"
 #include "server/worktree_job.h"
 
 namespace cerdr {
@@ -18,7 +18,7 @@ int jobMain(const std::string& given) {
     try {
         const Json p = Json::parse(given);
         setLanguage(text(p, "language"));
-        answer["ok"] = text(p, "do") == "install" ? installMods(p) : worktreeJob(p);
+        answer["ok"] = text(p, "do").starts_with("package.") ? packageJob(p) : worktreeJob(p);
     } catch (const Failure& e) {
         answer["err"] = {{"code", e.code}, {"message", e.what()}};
     } catch (const std::exception& e) {

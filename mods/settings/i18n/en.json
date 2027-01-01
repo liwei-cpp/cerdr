@@ -19,5 +19,7 @@
   "声音": "Sounds",
   "写在 settings.json 中": "Set in settings.json",
   "开": "On",
-  "关": "Off"
+  "关": "Off",
+  "安装和更新…": "Install and update…",
+  "另外的 mod 和 layout": "Additional mods and layouts"
 }

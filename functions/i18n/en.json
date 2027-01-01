@@ -99,5 +99,7 @@
   "恢复 layout 的参数": "Restore the parameters of the layout",
   "正在使用的 layout 的全部参数恢复成默认的。不影响面板的位置和大小。": "All parameters of the current layout go back to their defaults. Positions and sizes of panels stay as they are.",
   "收起或展开列表": "Collapse or expand the lists",
-  "把工作区列表所在的一列收起，只留很窄的一条，或者重新展开。": "Collapses the column with the workspace list to a narrow strip, or expands it again."
+  "把工作区列表所在的一列收起，只留很窄的一条，或者重新展开。": "Collapses the column with the workspace list to a narrow strip, or expands it again.",
+  "安装和更新": "Install and update",
+  "从 git 仓库安装 mod 和 layout，更新、退回或者卸载已经安装的。": "Installs mods and layouts from git repositories, and updates, rolls back or uninstalls installed ones."
 }

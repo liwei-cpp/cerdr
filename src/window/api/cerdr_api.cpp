@@ -72,7 +72,7 @@ void CerdrApi::start(const QString& function, const QVariantMap& input, const QS
         if (url.scheme() == "http" || url.scheme() == "https") QDesktopServices::openUrl(url);
         return;
     }
-    if (f && f->providers.isEmpty()) return emit notified(tr("还没有安装能“%1”的 mod").arg(f->title));
+    if (f && f->providers.isEmpty()) return emit notified(tr("还没有安装能“%1”的 mod，可以在设置中安装").arg(f->title));
     QJsonObject p{{"function", function}, {"input", QJsonObject::fromVariantMap(input)}};
     if (!mod.isEmpty()) p["mod"] = mod;
     openPanel(p, above);

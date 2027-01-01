@@ -35,7 +35,7 @@
 | `catalog` | 登记功能、mod、layout、触发规则和设置。其中 `catalog_data` 是读到的内容，只有数据，`catalog_files` 读取和检查文件，`style_files` 决定每个 mod 的图标、选项和部件，两者共同的部分在 `config_reader`；`layout_files` 替用户写 layout 和设置；`layout_options` 按用户选的参数得到 layout 的内容，其它模块不知道有参数；`config_fields` 登记用户和 mod 能写的全部字段，`themes` 推算主题中没有写的颜色；`choices` 记录用户的选择和对摆放的调整，并决定由哪个 mod 提供功能；`arrangement` 是面板的摆放规则（切分树） |
 | `workspaces` | 全部工作区：新建、打开和关闭面板、移动、跟随终端的变化。其中 `workspace` 是一个工作区的内容，以及怎样保存和读回 |
 | `worktrees` | 查看、新建、列出和删除 git worktree。实际的工作是 `worktree_job`，其中 `worktree_clean` 列出和删除，并决定能不能删、默认删除哪些 |
-| `installs` | 用户同意以后，安装 layout 缺少的 mod。实际的工作是 `mod_install` |
+| `installs` | 用户同意以后，安装、更新、退回和卸载 mod 与 layout。实际的工作是 `package_job` |
 | `job` | 在单独的进程中做很慢的工作：运行 git、复制文件。供 `worktrees` 和 `installs` 使用 |
 | `restore` | 重启后恢复：什么时候把工作区写入文件，启动时读取并检查目录和对话记录还在不在 |
 | `calls` | 一次功能调用从发起到返回结果的过程；窗口关着时打开它 |
