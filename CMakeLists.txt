@@ -44,31 +44,10 @@ target_link_libraries(cerdr-server PRIVATE cerdr_common ghostty_vt PkgConfig::UV
 set(bundled ${CMAKE_BINARY_DIR}/share/cerdr)
 file(GLOB_RECURSE bundled_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/mods/* ${CMAKE_SOURCE_DIR}/functions/*
   ${CMAKE_SOURCE_DIR}/layouts/* ${CMAKE_SOURCE_DIR}/themes/* ${CMAKE_SOURCE_DIR}/integrations/*
-  ${CMAKE_SOURCE_DIR}/sounds/* ${CMAKE_SOURCE_DIR}/guides/* ${CMAKE_SOURCE_DIR}/web/* ${CMAKE_SOURCE_DIR}/i18n/* ${CMAKE_SOURCE_DIR}/triggers.json ${CMAKE_SOURCE_DIR}/controls.json)
-# 自带的编辑器使用 Monaco，由 scripts/setup.sh 下载。没有下载时不带这个 mod
-set(monaco ${CMAKE_SOURCE_DIR}/third_party/monaco)
-if(EXISTS ${monaco}/version)
-  set(with_monaco copy_directory ${monaco} ${bundled}.new/mods/editor/monaco)
-  list(APPEND bundled_files ${monaco}/version)
-else()
-  message(STATUS "没有 Monaco，因此不包括编辑器。运行 scripts/setup.sh 下载")
-  set(with_monaco rm -rf ${bundled}.new/mods/editor)
-endif()
-# 预览 Markdown 的库，同样由 scripts/setup.sh 下载。没有时编辑器不能预览
-set(web_libraries ${CMAKE_SOURCE_DIR}/third_party/web)
-if(EXISTS ${web_libraries}/version)
-  set(with_web copy_directory ${web_libraries} ${bundled}.new/web/lib)
-  list(APPEND bundled_files ${web_libraries}/version)
-else()
-  message(STATUS "没有预览 Markdown 的库，因此编辑器不能预览。运行 scripts/setup.sh 下载")
-  set(with_web true)
-endif()
+  ${CMAKE_SOURCE_DIR}/sounds/* ${CMAKE_SOURCE_DIR}/guides/* ${CMAKE_SOURCE_DIR}/i18n/* ${CMAKE_SOURCE_DIR}/triggers.json ${CMAKE_SOURCE_DIR}/controls.json)
 add_custom_command(OUTPUT ${bundled}/.copied
   COMMAND ${CMAKE_COMMAND} -E rm -rf ${bundled}.new
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/mods ${bundled}.new/mods
-  COMMAND ${CMAKE_COMMAND} -E ${with_monaco}
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/web ${bundled}.new/web
-  COMMAND ${CMAKE_COMMAND} -E ${with_web}
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/functions ${bundled}.new/functions
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/layouts ${bundled}.new/layouts
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/themes ${bundled}.new/themes
@@ -86,6 +65,8 @@ add_dependencies(cerdr-server bundled)
 
 add_executable(cerdr src/cli/main.cpp src/cli/agent.cpp src/cli/functions.cpp src/cli/hook.cpp)
 target_link_libraries(cerdr PRIVATE cerdr_common)
+
+enable_testing()
 
 # 没有图形界面的机器可以关闭，只构建 server 和命令行
 option(CERDR_WINDOW "构建窗口程序" ON)
@@ -122,6 +103,20 @@ if(CERDR_WINDOW)
     callback.h callback.cpp clipboard_image.h clipboard_image.cpp links.h links.cpp path_kinds.h path_kinds.cpp file_watch.h file_watch.cpp language_servers.h language_servers.cpp show_file.h show_file.cpp translator.h translator.cpp watchdog.h watchdog.cpp
     QML Part PartLayers PartText ListRow TextButton IconButton CheckMark InputField PopupBox Outside PopupMenu SideNote ScrollMark ChoiceRow WorktreeList StateWords NameEdit AgentRow NoticeBar WebPage WebFind)
   target_link_libraries(cerdr_api PUBLIC cerdr_common Qt6::Quick Qt6::Network)
+  # mod 的网页也能使用的部分，网址是 qrc:///cerdr/<文件名>。markdown.js 中包括它用到的几个库
+  set(web ${CMAKE_SOURCE_DIR}/web)
+  set(web_libraries ${CMAKE_SOURCE_DIR}/third_party/web)
+  if(NOT EXISTS ${web_libraries}/version)
+    message(FATAL_ERROR "没有找到显示 Markdown 的库，请先运行 scripts/setup.sh")
+  endif()
+  set(web_parts ${web_libraries}/markdown-it.min.js ${web_libraries}/purify.min.js ${web_libraries}/highlight.min.js ${web}/markdown.js)
+  set(web_joined ${CMAKE_BINARY_DIR}/web/markdown.js)
+  add_custom_command(OUTPUT ${web_joined} COMMAND ${CMAKE_COMMAND} -DTO=${web_joined} -P ${web}/join.cmake ${web_parts}
+    DEPENDS ${web_parts} ${web}/join.cmake)
+  set_source_files_properties(${web_joined} PROPERTIES QT_RESOURCE_ALIAS markdown.js)
+  set_source_files_properties(${web}/markdown.css PROPERTIES QT_RESOURCE_ALIAS markdown.css)
+  set_source_files_properties(${web_libraries}/mermaid.min.js PROPERTIES QT_RESOURCE_ALIAS mermaid.min.js)
+  qt_add_resources(cerdr_api web PREFIX /cerdr FILES ${web_joined} ${web}/markdown.css ${web_libraries}/mermaid.min.js)
   if(TARGET Qt6::DBus)  # 用来在文件管理器中显示文件
     target_link_libraries(cerdr_api PRIVATE Qt6::DBus)
     target_compile_definitions(cerdr_api PRIVATE CERDR_DBUS)
@@ -140,10 +135,12 @@ if(CERDR_WINDOW)
   set_target_properties(cerdr-window PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 
   # 窗口测试。每个程序启动自己的 server，可以同时运行；speed 测量速度，要单独运行
-  set(window_tests terminal workspaces agents layouts worktrees mods review editor language note help settings packages translation appearance spacing speed)
+  set(window_tests terminal workspaces agents layouts worktrees mods review help settings packages translation appearance spacing speed)
   qt_add_library(window_test STATIC tests/window/window_test.h tests/window/window_test.cpp)
   target_link_libraries(window_test PUBLIC ${window_libraries} Qt6::Test)
+  target_include_directories(window_test PUBLIC tests/window)
   target_compile_definitions(window_test PUBLIC CERDR_EXAMPLES="${CMAKE_SOURCE_DIR}/examples"
+    CERDR_DOCS="${CMAKE_SOURCE_DIR}/docs" CERDR_SCRIPTS="${CMAKE_SOURCE_DIR}/scripts"
     CERDR_PLUGINS="${CMAKE_BINARY_DIR}/plugins")
   # 带有 C++ 部分的 mod：示例，以及一个会使窗口崩溃的
   add_subdirectory(examples/mods/code-view ${CMAKE_BINARY_DIR}/plugins/code-view)
@@ -152,14 +149,24 @@ if(CERDR_WINDOW)
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins/crash-mod/CrashMod SOURCES tests/window/crash_mod/crash.h)
   target_include_directories(crash_mod PRIVATE tests/window/crash_mod)
   target_link_libraries(crash_mod PRIVATE Qt6::Quick)
-  foreach(name ${window_tests})
-    qt_add_executable(${name}_test tests/window/${name}_test.cpp)
+  function(cerdr_window_test name source)
+    qt_add_executable(${name}_test ${source})
     target_link_libraries(${name}_test PRIVATE window_test)
     set_target_properties(${name}_test PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+    add_test(NAME window-${name} COMMAND ${name}_test)
+    set_tests_properties(window-${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+  endfunction()
+  foreach(name ${window_tests})
+    cerdr_window_test(${name} tests/window/${name}_test.cpp)
   endforeach()
+  set_tests_properties(window-speed PROPERTIES RUN_SERIAL TRUE)
+  # 仓库 cerdr-mods 中的 mod 也用这里的公共部分测试：cmake -DCERDR_MODS=<它的目录>
+  set(CERDR_MODS "" CACHE PATH "cerdr-mods 的目录，同时编译它的测试")
+  if(CERDR_MODS)
+    add_subdirectory(${CERDR_MODS}/tests ${CMAKE_BINARY_DIR}/cerdr-mods)
+  endif()
 endif()
 
-enable_testing()
 add_test(NAME translations COMMAND python3 -I ${CMAKE_SOURCE_DIR}/tests/translation_check.py ${CMAKE_SOURCE_DIR})
 add_test(NAME interface COMMAND python3 -I ${CMAKE_SOURCE_DIR}/tests/interface_check.py ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR})
 add_test(NAME no-qt-in-server COMMAND ${CMAKE_SOURCE_DIR}/tests/no_qt.sh
@@ -171,10 +178,3 @@ foreach(where local remote)
       $<TARGET_FILE:cerdr-server> ${where})
   endforeach()
 endforeach()
-if(CERDR_WINDOW)
-  foreach(name ${window_tests})
-    add_test(NAME window-${name} COMMAND ${name}_test)
-    set_tests_properties(window-${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
-  endforeach()
-  set_tests_properties(window-speed PROPERTIES RUN_SERIAL TRUE)
-endif()

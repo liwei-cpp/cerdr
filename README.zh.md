@@ -11,8 +11,7 @@
 - **关掉窗口以后 agent 继续运行。**重启以后，工作区和 Claude Code 的对话都会恢复。
 - **工作区**按 git 项目分组，可以各用一个 git worktree。
 - **审阅和确认修改**：在面板里对具体的行写意见，意见交回给 agent。
-- **编辑器、Markdown 预览和笔记**，C++ 和 QML 有错误提示、跳转和补全。
-- **窗口里看得见的都是 mod**，用 QML 和 JavaScript 写，也可以加上 C++，能够替换和增加。
+- **窗口里看得见的都是 mod**，用 QML 和 JavaScript 写，也可以加上 C++，能够替换和增加。编辑器（支持 C++ 和 QML）、Markdown 预览、笔记和 PDF 阅读器在 [cerdr-mods](https://github.com/liwei-cpp/cerdr-mods)，从设置里安装。
 - **layout** 决定面板怎样摆放、什么样子，包括图片、颜色和声音。
 
 ## 需要什么
@@ -21,13 +20,13 @@
 
 ```sh
 sudo dnf install git curl cmake ninja-build gcc-c++ libuv-devel \
-  qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg qt6-qtwebengine
+  qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg qt6-qtwebengine qt6-qtpdf
 ```
 
 ## 编译和运行
 
 ```sh
-scripts/setup.sh        # 首次运行：把 Zig、libghostty-vt、Monaco 和几个库下载到本目录
+scripts/setup.sh        # 首次运行：把 Zig、libghostty-vt 和几个库下载到本目录
 cmake -S . -B build -G Ninja
 cmake --build build
 build/bin/cerdr

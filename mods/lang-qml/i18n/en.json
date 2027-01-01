@@ -1,4 +1,0 @@
-{
-  "QML 语言支持": "QML language support",
-  "没有找到这个文件用到的 QML 模块。项目自己的模块在编译时产生，cerdr 在 build/qml 和 build 目录里找。": "The QML modules this file uses were not found. A project's own modules are created during a build; cerdr looks for them in the build/qml and build folders."
-}

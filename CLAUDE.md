@@ -7,7 +7,7 @@
 ## 构建和测试
 
 ```sh
-scripts/setup.sh                      # 首次：在本目录内准备 Zig、libghostty-vt、编辑器使用的 Monaco 和预览 Markdown 的库
+scripts/setup.sh                      # 首次：在本目录内准备 Zig、libghostty-vt 和显示 Markdown 的库
 cmake -S . -B build -G Ninja
 cmake --build build
 ctest --test-dir build -j4 --output-on-failure
@@ -15,6 +15,7 @@ build/bin/cerdr                       # 打开窗口
 ```
 
 - 用 `CERDR_DIR`、`CERDR_CONFIG_DIR`、`CERDR_STATE_DIR` 三个环境变量指向临时目录来隔离，避免影响用户正在使用的后台程序和设置。不要对默认目录运行 `cerdr stop`。同时把 `CLAUDE_CONFIG_DIR` 指向临时目录，不能改动用户真正的 `~/.claude`。
+- 编辑器、语言支持、按名称打开文件、笔记和 PDF 阅读器在另一个仓库 `cerdr-mods`（本机是 `~/cerdr-mods`），它们的测试用这里的公共部分编译：`cmake -S . -B build -DCERDR_MODS=<它的目录>`，测试名以 `mods_` 开头。修改公开接口、`WebPage`、`documents`、`languages` 这些它们用到的内容以后，两边的测试都要运行。
 - 窗口测试不显示窗口。设置 `CERDR_SHOTS=<目录>` 保存截图；再设置 `CERDR_TEST_COMMAND=claude`、`CERDR_TEST_WAIT=6000`，运行 `terminal_test otherProgram`，可以查看其它程序的界面。
 
 ## 代码
@@ -28,7 +29,7 @@ build/bin/cerdr                       # 打开窗口
 | `src/window/shell` | QML 模块 `Cerdr.Shell`，窗口框架：`Main` 焦点、cerdr 自己的操作和提示，`PanelArea` 摆放面板，`PanelSlot` 一个面板、它的底色、边框、圆角、标题栏和画在上层的效果，`Backdrop` 面板后面的图片，`DialogBox` 窗口自己的对话框，`Question` 关闭前请用户确认，`MissingMods` 询问要不要安装 layout 缺少的 mod，`Packages` 安装和更新 mod 与 layout，`Disconnected` 断开后重新连接，`Unusable` 面板里没有能用的 mod，`panel_host` 加载 mod，`plugins` mod 的 C++ 部分，`pointer_watch` 鼠标在窗口里移动，键盘跟着它时使用 |
 | `mods`、`functions`、`layouts`、`themes`、`sounds`、`triggers.json`、`controls.json` | 自带的 mod、功能、layout、主题、声音（由 `scripts/make_sounds.py` 生成）、触发规则（包括全部快捷键）和公用控件的部件，构建时复制到 `build/share/cerdr` |
 | `i18n` | 窗口自己的译文，`i18n/programs` 是后台程序和命令行的，`mods/*/i18n`、`functions/i18n`、`layouts/i18n` 是其余的；构建时一起复制 |
-| `web` | 网页中公用的部分：`markdown.js` 和 `markdown.css` 显示 Markdown 和流程图，编辑器的预览和笔记使用。用到的库由 `scripts/setup.sh` 下载，构建时一起复制到 `build/share/cerdr/web` |
+| `web` | 网页中公用的部分：`markdown.js` 和 `markdown.css` 显示 Markdown 和流程图，任何 mod 的网页都能使用。构建时与 `scripts/setup.sh` 下载的库合成一个文件，编译进窗口程序，网址是 `qrc:///cerdr/markdown.js` |
 | `guides` | cerdr 写给 agent 的说明，`skill.md` 登记给 Claude Code，`style.md` 是做样式的规则，`en` 中是英文的，修改时两份一起改；构建时复制到 `build/share/cerdr` |
 | `integrations` | 只在 cerdr 的终端里加载的 Claude Code 插件，其中的 hook 运行 `cerdr hook`：`claude-code` 写入之前确认，`claude-code-session` 报告会话编号，重启后用来恢复，以及子 agent 使用的 git worktree、使用的模型、思考强度和上下文用了多少。`en` 中是英文的，除了文字以外要相同 |
 | `examples/mods`、`examples/layouts` | 示例 mod 和 layout，由窗口测试检查能否使用 |
@@ -37,7 +38,7 @@ build/bin/cerdr                       # 打开窗口
 
 - 模块的划分和依赖方向见 `docs/architecture.md` 第 1 节。增加请求或事件时，在所属模块中向 `hub` 登记，不修改 `hub`。
 - server 的主循环不读取用户的目录和文件，它们可能没有响应；使用工作线程，见 `files.cpp`。
-- 窗口里看得见的都是 mod（底部提示、关闭前确认、安装 mod 和 layout、断开时和“无法使用”的对话框除外）。mod 只引用 `Cerdr` 和 Qt 自己的模块，使用 `Cerdr.theme` 的颜色和字体，图标用 `Icon` 显示，SVG 中的颜色写作 `currentColor`。增加一种颜色时，同时写进 `config_fields.cpp`、`themes.cpp`、`themes/dark.json` 和 `theme.h`，测试会检查是否一致。公开接口有变化时，同时更新 `docs/writing-mods.md`。
+- 窗口里看得见的都是 mod（底部提示、关闭前确认、安装 mod 和 layout、断开时和“无法使用”的对话框除外）。mod 只引用 `Cerdr` 和 `scripts/qt-modules.txt` 中 Qt 的模块（发布时按它打包），使用 `Cerdr.theme` 的颜色和字体，图标用 `Icon` 显示，SVG 中的颜色写作 `currentColor`。增加一种颜色时，同时写进 `config_fields.cpp`、`themes.cpp`、`themes/dark.json` 和 `theme.h`，测试会检查是否一致。公开接口有变化时，同时更新 `docs/writing-mods.md`。
 - 有名字的部件用 `Part` 和 `PartText` 画，不直接写 `color`、`radius` 和 `border`，否则样式不起作用。部件能写的内容增加时，同时改 `style_files.cpp` 的 `partFields` 和 `look.h`，测试会检查是否一致。
 - 面板的底色由 `PanelSlot` 画，mod 用 `Panel` 的 `background` 说明，不自己铺满一层，否则透明时会叠两层。
 - 能打开或者提供功能的是 mod；只影响样子的是 layout 的效果（`effect`），不做成 mod。
@@ -79,19 +80,15 @@ build/bin/cerdr                       # 打开窗口
 - 只设 `enabled: false` 的界面仍会收到“鼠标经过”，而且 Qt 只告诉最上面的一个，下面的就不知道鼠标在上面。layout 的效果因此放在高度为 0、`clip` 为真的元素里，见 `PanelHost::cover`。
 - Qt 从 JSON 取得文字时会丢掉开头的 BOM，因此由后台的 `documents` 去掉和补上。
 - 只要建立了 `WebEngineView`，没有内容也会启动网页进程，占用一百多 MB。mod 用 `WebPage`，它在看见时才建立。
-- 看语法检查对一个文件的结果和用的时间：设置 `CERDR_TEST_DOCUMENT=<文件>`，运行 `language_test otherFile`。
-- `clangd` 找到 `build/compile_commands.json` 时，会把索引写在项目的目录里，开始一分钟左右以后才告诉 git 忽略，所以用 `--compile-commands-dir` 说明位置。测试中说明（鼠标停下时出现的）用鼠标真的移过去，刚点击过时用命令打开会被晚到的鼠标移动收起来。
-- 编辑器的网页里有 Monaco 的 `loader.js`，它定义了 `define`，之后载入的库会当成它的模块，因此其它的库写在它前面。
 - 网页中的查找（`findText`）从选中的地方往后找，而找到的就是选中的；边输入边找时要先取消选中，否则每输入一个字就跳到下一处。
 - 网页中写了 `color-scheme: dark` 时，浏览器自己铺一层近黑的底色，盖住 `WebEngineView` 的 `backgroundColor`。
-- 看一个文档预览的样子和速度：设置 `CERDR_TEST_DOCUMENT=<文件>`，运行 `editor_test otherDocument`。
 - 网页（Qt WebEngine）里的内容只能异步取得。测试中先等 mod 的 `ready`，再执行 JS；按键和 JS 走不同的路，先发的按键可能后生效，要等文字出现；网页的 `onNavigationRequested` 也会收到第一次载入。
-- 网页准备好之前收不到按键。需要按键的 mod 在 `WebPage` 的 `ready` 变成真之前，把 `focusItem` 设为自己的元素，见 `mods/note`。
+- 网页准备好之前收不到按键。需要按键的 mod 在 `WebPage` 的 `ready` 变成真之前，把 `focusItem` 设为自己的元素，见 `cerdr-mods` 中的 `note`。
 - `TextEdit` 第一次放入内容用 `text = …`，它清除撤销的记录；以后用 `remove` 和 `insert`，光标和撤销都还在。
 - 测试中点击没有反应时，先看窗口底部有没有错误提示盖住它（`problem()`）。
 - 隐藏的 QML 元素仍会保留键盘焦点。焦点归谁由 `Main.qml` 的 `checkFocus` 统一处理。
 - 删除 mod 的界面前先删除它的 QQmlContext，否则删除过程中绑定会读到空的 `parent`，输出大量警告。
-- 没有显示的窗口不排列其中的界面，因此不能推迟显示窗口，否则 mod 恢复到原来的位置会失败（`pdfReader` 会发现，要多跑几次）。
+- 没有显示的窗口不排列其中的界面，因此不能推迟显示窗口，否则 mod 恢复到原来的位置会失败（`cerdr-mods` 的 `mods_pdf_test` 会发现，要多跑几次）。
 - 刚建立的界面要到下一帧才排好位置，这之前各项都在同一个地方，测试点击前要等。
 - `Text` 的宽度为 0 时不会截断，而是全部画出来。算出来没有地方写时，要同时把 `visible` 设为假。
 - QML 的 JS 引擎里，`Set` 和 `Map` 是逐个比较的，2 万项要 3.5 秒。数量多时用 `Object.create(null)`。Node 中没有这个问题，因此速度要用 `/usr/lib64/qt6/bin/qml` 测量；其中 `console.log` 不显示，用 `console.warn`。

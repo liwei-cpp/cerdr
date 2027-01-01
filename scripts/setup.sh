@@ -1,5 +1,5 @@
 #!/bin/sh
-# 准备编译 cerdr 所需的 libghostty-vt，以及自带的编辑器使用的 Monaco 和预览 Markdown 的几个库。只写入本项目目录，不影响系统。
+# 准备编译 cerdr 所需的 libghostty-vt，以及显示 Markdown 的几个库。只写入本项目目录，不影响系统。
 # 已经完成的步骤会自动跳过；更换版本时只需修改下面的常量。
 set -eu
 cd "$(dirname "$0")/.."
@@ -8,10 +8,7 @@ ZIG_VERSION=0.16.0
 ZIG_SHA256=70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00
 # 与 herdr-core 使用的版本相同，支持 OSC 7501
 GHOSTTY_COMMIT=1e5cdb865807abc990181efb8ebfa9122955cce2
-# VS Code 使用的编辑器组件，见 docs/mod-design.md 第 4 节“代码编辑器与语言支持”
-MONACO_VERSION=0.58.0
-MONACO_SHA256=253af1cef64c21ada6743ab7b6786116fa00e30a0a42107f860e7a745d0ebfde
-# 预览 Markdown：解析，去掉不安全的内容，代码着色，流程图。见 docs/mod-design.md 第 4 节“文件预览”
+# 显示 Markdown：解析，去掉不安全的内容，代码着色，流程图。见 docs/mod-design.md 第 4 节“文件预览”
 MARKDOWN_IT_VERSION=15.3.0
 MARKDOWN_IT_SHA256=f3991d2a0d1032410565d3340fbce5ea4529490f230a94dc5554ec9e6faa2710
 DOMPURIFY_VERSION=3.5.2
@@ -55,21 +52,7 @@ if [ "$(cat $built 2>/dev/null || true)" != "$GHOSTTY_COMMIT" ]; then
       -Demit-lib-vt -Doptimize=ReleaseFast --prefix "$root/.toolchain/ghostty-vt")
   echo "$GHOSTTY_COMMIT" > $built
 fi
-monaco=third_party/monaco
-if [ "$(cat $monaco/version 2>/dev/null || true)" != "$MONACO_VERSION" ]; then
-  echo "下载 Monaco $MONACO_VERSION"
-  rm -rf $monaco
-  mkdir -p $monaco
-  curl -fL -o $monaco/package.tgz "https://registry.npmjs.org/monaco-editor/-/monaco-editor-$MONACO_VERSION.tgz"
-  echo "$MONACO_SHA256  $monaco/package.tgz" | sha256sum -c -
-  # 只要编译好的部分和许可
-  tar -xzf $monaco/package.tgz -C $monaco --strip-components=1 package/LICENSE package/ThirdPartyNotices.txt package/min/vs
-  mv $monaco/min/vs $monaco/vs
-  rmdir $monaco/min
-  rm $monaco/package.tgz
-  echo "$MONACO_VERSION" > $monaco/version
-fi
-# 预览 Markdown 的库。每个只要编译好的一个文件和许可
+# 显示 Markdown 的库。每个只要编译好的一个文件和许可
 web=third_party/web
 fetch() {  # 名称 地址 校验值 压缩包中的文件
   curl -fL -o $web/package.tgz "https://registry.npmjs.org/$2"
@@ -79,7 +62,7 @@ fetch() {  # 名称 地址 校验值 压缩包中的文件
 }
 web_version="$MARKDOWN_IT_VERSION $DOMPURIFY_VERSION $HIGHLIGHT_VERSION $MERMAID_VERSION"
 if [ "$(cat $web/version 2>/dev/null || true)" != "$web_version" ]; then
-  echo "下载预览 Markdown 的库"
+  echo "下载显示 Markdown 的库"
   rm -rf $web
   mkdir -p $web
   fetch markdown-it "markdown-it/-/markdown-it-$MARKDOWN_IT_VERSION.tgz" $MARKDOWN_IT_SHA256 dist/browser/markdown-it.umd.min.js
@@ -89,4 +72,4 @@ if [ "$(cat $web/version 2>/dev/null || true)" != "$web_version" ]; then
   mv $web/markdown-it.umd.min.js $web/markdown-it.min.js
   echo "$web_version" > $web/version
 fi
-echo "准备完成。第一次下载 Monaco 和预览 Markdown 的库以后，要重新运行一次 cmake -S . -B build，它们才会加入"
+echo "准备完成"

@@ -1,0 +1,13 @@
+# mod 可以使用的 Qt 的 QML 模块，见 docs/writing-mods.md“能使用的 Qt 模块”。发布的文件要全部带上，测试逐个检查能否载入
+QtCore
+QtQml
+QtQml.Models
+QtQuick
+QtQuick.Controls
+QtQuick.Dialogs
+QtQuick.Effects
+QtQuick.Layouts
+QtQuick.Particles
+QtQuick.Pdf
+QtQuick.Shapes
+QtQuick.Window

@@ -9,7 +9,6 @@ SERVER, WHERE = os.path.abspath(sys.argv[1]), sys.argv[2]
 HERE = os.path.dirname(os.path.abspath(__file__))
 MACHINE = "local" if WHERE == "local" else "fake"
 # 自带的编辑器，没有下载 Monaco 时没有
-EDITOR = {"editor"} & set(os.listdir(os.path.dirname(SERVER) + "/../share/cerdr/mods"))
 CLEANUP = []  # server 停止后才能删除的目录
 
 # 使用简单的 shell，不受用户自己的设置影响

@@ -1,4 +1,16 @@
 接口 1.0
+Qt 模块 QtCore
+Qt 模块 QtQml
+Qt 模块 QtQml.Models
+Qt 模块 QtQuick
+Qt 模块 QtQuick.Controls
+Qt 模块 QtQuick.Dialogs
+Qt 模块 QtQuick.Effects
+Qt 模块 QtQuick.Layouts
+Qt 模块 QtQuick.Particles
+Qt 模块 QtQuick.Pdf
+Qt 模块 QtQuick.Shapes
+Qt 模块 QtQuick.Window
 公用控件 bar
 公用控件 button
 公用控件 check
@@ -513,3 +525,7 @@
 类型 WorktreeList.move()
 类型 WorktreeList.opened()
 类型 WorktreeList.toggle()
+网页 MarkdownView.constructor()
+网页 MarkdownView.scrollTo()
+网页 MarkdownView.show()
+网页 MarkdownView.topLine()

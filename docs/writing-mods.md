@@ -36,7 +36,7 @@ Panel {
 }
 ```
 
-可以运行的例子：[compact-list](../examples/mods/compact-list)（代替自带的列表）、[pdf-reader](../examples/mods/pdf-reader)（独立的阅读器，带有自己的功能和触发规则）、[side-by-side](../examples/mods/side-by-side)（左右对照地显示代码改动，与自带的审阅提供同一个功能，可以在标题栏上切换）、[code-view](../examples/mods/code-view)（查看代码，用 C++ 着色，要先编译），以及自带的 [mods](../mods)。复制到上面的目录就能使用，换一个 `id` 就能修改：
+可以运行的例子：[compact-list](../examples/mods/compact-list)（代替自带的列表）、[pdf-reader](https://github.com/liwei-cpp/cerdr-mods/blob/main/mods/pdf-reader)（独立的阅读器，带有自己的功能和触发规则）、[side-by-side](../examples/mods/side-by-side)（左右对照地显示代码改动，与自带的审阅提供同一个功能，可以在标题栏上切换）、[code-view](../examples/mods/code-view)（查看代码，用 C++ 着色，要先编译），以及自带的 [mods](../mods)。复制到上面的目录就能使用，换一个 `id` 就能修改：
 
 ```sh
 mkdir -p ~/.config/cerdr/mods     # 后台程序第一次启动时也会建立
@@ -213,7 +213,11 @@ cerdr call diff.view --repo . --wait  # 打开面板，等待结果
 | `unbuilt` | 还没有编译过时，告诉用户缺少什么、怎样得到 |
 | `install` | 没有安装时，告诉用户怎样安装。cerdr 不替用户安装 |
 
-用于检查、说明、跳转和补全，能做哪些由语言服务器自己报告；着色由编辑器完成。几个 mod 都写了同一种文件时，用户安装的优先，其次是先安装的。自带的见 [mods/lang-cpp](../mods/lang-cpp/mod.json) 和 [mods/lang-qml](../mods/lang-qml/mod.json)。
+用于检查、说明、跳转和补全，能做哪些由语言服务器自己报告；着色由编辑器完成。几个 mod 都写了同一种文件时，用户安装的优先，其次是先安装的。例子见 [lang-cpp](https://github.com/liwei-cpp/cerdr-mods/blob/main/mods/lang-cpp/mod.json) 和 [lang-qml](https://github.com/liwei-cpp/cerdr-mods/blob/main/mods/lang-qml/mod.json)。
+
+### 能使用的 Qt 模块
+
+除了 `Cerdr`，还可以使用 Qt 的这些 QML 模块，发布的 cerdr 中都有：`QtCore`、`QtQml`、`QtQml.Models`、`QtQuick`、`QtQuick.Controls`、`QtQuick.Dialogs`、`QtQuick.Effects`、`QtQuick.Layouts`、`QtQuick.Particles`、`QtQuick.Pdf`、`QtQuick.Shapes`、`QtQuick.Window`。网页用 `WebPage` 显示，不直接使用 `QtWebEngine`。用了别的，在没有安装它的电脑上打不开。
 
 ## C++ 部分
 
@@ -618,7 +622,7 @@ PopupMenu { id: menu; anchors.fill: parent }  // 写在最后，盖住其它内�
 
 ### 网页
 
-QML 不方便做的，例如代码编辑器，可以写成网页，用 `WebPage` 显示，例子见自带的 [editor](../mods/editor)。需要安装 Qt WebEngine 的 QML 模块。每个网页要占用几十到几百 MB 内存，因此第一次看见时才启动，看不见 5 分钟以后释放，再看时重新载入；网页的进程意外结束时窗口不受影响，也会重新载入。
+QML 不方便做的，例如代码编辑器，可以写成网页，用 `WebPage` 显示，例子见 [editor](https://github.com/liwei-cpp/cerdr-mods/blob/main/mods/editor)。需要安装 Qt WebEngine 的 QML 模块。每个网页要占用几十到几百 MB 内存，因此第一次看见时才启动，看不见 5 分钟以后释放，再看时重新载入；网页的进程意外结束时窗口不受影响，也会重新载入。
 
 ```qml
 WebPage {
@@ -653,6 +657,32 @@ new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); ce
 - 主题是网页中的 CSS 变量，名称与 `Cerdr.theme` 相同，从一开始就有，换主题时随之变化：`color: var(--text)`、`font: var(--fontSize) var(--font)`、`var(--terminalFont)`、`var(--terminalFontSize)`；`--dark` 是 1 或 0。颜色写作 `#rrggbb` 或 `#rrggbbaa`。脚本需要知道换了主题时，用 `window` 的 `cerdrstyle` 事件。
 - 只写了一部分内容的网页，没有画到的地方是 `background` 的颜色，总是不透明。
 
+### 显示 Markdown
+
+cerdr 提供显示 Markdown 的部分，包括表格、代码的颜色、流程图（`mermaid`）和本机的图片，网页中可以直接使用：
+
+```html
+<meta http-equiv="Content-Security-Policy" content="default-src file: qrc: data: 'unsafe-inline'; script-src file: qrc:">
+<link rel="stylesheet" href="qrc:///cerdr/markdown.css">
+<div id="reader" tabindex="-1" style="position: absolute; inset: 0; overflow: auto"></div>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="qrc:///cerdr/markdown.js"></script>
+<script src="page.js"></script>
+```
+
+```js
+let host, cerdr
+const view = new MarkdownView(document.getElementById("reader"),
+    link => host.follow(link.url ?? "", link.path ?? "", link.line ?? 0), () => cerdr.find())
+const page = { show(text, folder, base) { view.show(text, folder, base) } }
+new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); cerdr.ready() })
+```
+
+- `new MarkdownView(element, open, find)`：在 `element` 中显示，由它滚动。用户点击链接时调用 `open({ url })` 或者 `open({ path, line })`，文档里面的跳转不会调用；按 Ctrl+F 时调用 `find()`。
+- `show(text, folder, base)`：显示一段文字。`folder` 是文档所在的目录，用来找链接；`base` 是它的网址（`fileUrl(folder + "/")`），用来找图片。内容变化时再调用一次，没有变的部分不重画，停在原来的地方。
+- `topLine()`：最上面显示的是原文的第几行，可以是小数；`scrollTo(line, margin)`：使这一行在最上面，或者往下 `margin` 像素处。
+- 文档可能是别人写的：其中的 HTML 不能运行脚本，网上的图片换成链接。网页也应像上面那样写明 `Content-Security-Policy`，不联网，自己的脚本写在单独的文件里。
+
 ## 翻译
 
 用你习惯的语言写 mod，再为别的语言加上译文。没有译文时显示原文，不会出错。
@@ -664,7 +694,7 @@ new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); ce
 { "还有 %1 个": "%1 left", "我的 mod": "My mod" }
 ```
 
-- `mod.json` 中的 `title`、`description` 和选项的说明也查这个文件，不用另写。完整的例子见 `examples/mods/pdf-reader`。
+- `mod.json` 中的 `title`、`description` 和选项的说明也查这个文件，不用另写。完整的例子见 [pdf-reader](https://github.com/liwei-cpp/cerdr-mods/blob/main/mods/pdf-reader)。
 - `WebPage` 的网页里也有 `qsTr`，但是没有 `arg`，写成 `qsTr("找不到 %1").replace("%1", () => name)`。
 - 全部 mod 的译文放在一起查找，自带的优先。你的译文要与自带的不同时，把 mod 的 `id` 写在第二个参数里，这时只查你自己的文件：`qsTr("打开", "my-mod")`。
 - 查找时依次用：用户的语言，英文，原文。用户使用中文时不用英文的，直接显示原文；你的 mod 不是用中文写的，可以加上 `i18n/zh.json`。
@@ -717,7 +747,7 @@ mod 和 layout 依靠的是这份说明中的内容：能写的字段、模块 `
 ## 注意
 
 - 由 `workspace.new` 等功能临时打开、盖住工作区的面板，背景是透明的，需要自己画背景并接住点击，通常使用 `PopupBox`。
-- 只引用 `Cerdr` 和 Qt 的模块，不引用 `Cerdr.Shell`。颜色和字体使用 `Cerdr.theme`。加粗写 `font.weight: Font.DemiBold`，写 `font.bold` 时有些字体的汉字会糊成一团。
+- 只引用 `Cerdr` 和[能使用的 Qt 模块](#能使用的-qt-模块)，不引用 `Cerdr.Shell`。颜色和字体使用 `Cerdr.theme`。加粗写 `font.weight: Font.DemiBold`，写 `font.bold` 时有些字体的汉字会糊成一团。
 - Repeater 或 ListView 直接使用 `Cerdr.workspaces` 时，项目增减不会重建其余的项；使用 `.order` 时顺序变化会重建全部。
 - `cerdr --safe` 只加载自带的 mod。
 - 还不能取得 `Cerdr.call` 的结果。

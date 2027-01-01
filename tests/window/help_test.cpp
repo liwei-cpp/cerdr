@@ -246,28 +246,6 @@ private slots:
         press("Enter");
         QTRY_VERIFY(offered() != QStringList("Enter"));  // 正在重新运行
     }
-
-    void noteKeys() {
-        api()->open("note");
-        QTRY_VERIFY(item("note") && item("note")->property("loaded").toBool() && item("note")->hasActiveFocus());
-        const auto editing = [this] { return item("note")->property("editing").toBool(); };
-        QCOMPARE(offered(), QStringList("e"));  // 还没有内容，不能查找
-        press("e");
-        QTRY_VERIFY(editing() && item("noteText")->hasActiveFocus());
-        QCOMPARE(offered(), QStringList("Esc"));
-        for (const char c : QByteArray("some words")) QTest::keyClick(win_, c);
-        press("Esc");
-        QTRY_VERIFY(!editing());
-        QCOMPARE(offered(), QStringList({"e", "Ctrl+F"}));
-        QTRY_COMPARE(askPage("notePage", "document.getElementById('reader').textContent").toString().trimmed(), "some words");
-        press("Ctrl+F");
-        QTRY_VERIFY(shown("webFind"));
-        press("Esc");
-        QTRY_VERIFY(!shown("webFind"));
-        QTest::qWait(100);
-        press("e");
-        QTRY_VERIFY(editing());
-    }
 };
 
 CERDR_TEST_MAIN(HelpTest)

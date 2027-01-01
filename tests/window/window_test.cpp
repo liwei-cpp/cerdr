@@ -6,6 +6,7 @@
 #include <QMimeData>
 #include <QQmlContext>
 #include <QQmlExpression>
+#include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
 
@@ -111,6 +112,21 @@ QList<QQuickItem*> WindowTest::allItems(QQuickItem* from) {
 QString WindowTest::textOf(const char* name) const {
     const QQuickItem* i = item(name);
     return i && i->isVisible() ? i->property("text").toString() : QString();
+}
+
+QStringList WindowTest::untranslated() const {
+    static const QRegularExpression han("[\\x{3000}-\\x{303f}\\x{3400}-\\x{9fff}\\x{ff00}-\\x{ffef}]");
+    QStringList all;
+    for (QQuickItem* i : allItems(win_->contentItem())) {
+        if (!i->isVisible() || i->width() <= 0) continue;
+        const QString text = i->property("text").toString();
+        if (text.isEmpty() || text == "中文") continue;  // 设置中每种语言用它自己的文字写
+        if (text.contains("QMLTYPE") || text.contains("undefined")) all += "填错了内容：" + text;
+        else if (text.contains(han)) all += "没有翻译：" + text;
+        else if (i->property("truncated").toBool() && !text.contains('/')) all += "放不下：" + text;
+    }
+    all.removeDuplicates();
+    return all;
 }
 
 // 新出现的元素到绘制时才排好位置，因此先绘制一次。列表的各行还会移动一小段时间，等它停下来

@@ -1,6 +1,7 @@
 """接口有没有变化，见 docs/mod-design.md“接口的版本”。用法：interface_check.py <源码目录> <构建目录> [--write]
 
-别人写的 mod 和 layout 依靠这些：模块 Cerdr 中写进 docs/writing-mods.md 的类型和成员，能写的字段，部件的样子，自带的功能。
+别人写的 mod 和 layout 依靠这些：模块 Cerdr 中写进 docs/writing-mods.md 的类型和成员，能写的字段，部件的样子，
+自带的功能，能用的 Qt 模块，以及网页中显示 Markdown 的部分。
 与 tests/interface.txt 比较，它是上一次发布时的。增加了内容，小号要加一；去掉或者改变了已有的，大号要加一。
 版本在 src/server/interface_version.h。发布时用 --write 更新 interface.txt。
 没有类型的内容（例如 Cerdr.mods 的每一项里有什么）查不出来，修改时自己留意。
@@ -60,6 +61,10 @@ def components(folder):
     return found
 
 
+def qt_modules(source):
+    return [line for line in open(source + "/scripts/qt-modules.txt", encoding="utf-8").read().split("\n") if line and line[0] != "#"]
+
+
 def current(source, build):
     read = lambda path: open(os.path.join(source, path), encoding="utf-8").read()
     written = set(re.findall(r"\w+", " ".join(re.findall(r"```.*?```|`[^`\n]+`", read("docs/writing-mods.md"), re.S))))
@@ -76,6 +81,11 @@ def current(source, build):
     parts = json.loads("{" + re.search(r'kFields = Json::parse\(R"\(\{(.*?)\}\)"', read("src/server/style_files.cpp"), re.S)[1] + "}")
     lines |= {f"样子 {name} {f['type']}{' 能随状态变化' if f.get('state') else ''}" for name, f in parts.items()}
     lines |= {f"公用控件 {name}" for name in json.loads(read("controls.json"))["parts"]}
+    lines |= {f"Qt 模块 {name}" for name in qt_modules(source)}
+    view = read("web/markdown.js")
+    for name in re.findall(r"^    (\w+)\(", view[:view.index("\n}\n")], re.M):  # 类 MarkdownView 在最前面
+        if f"`{name}(" in read("docs/writing-mods.md") or name == "constructor":
+            lines.add(f"网页 MarkdownView.{name}()")
     for path in glob.glob(source + "/functions/*.json"):
         f = json.loads(open(path, encoding="utf-8").read())
         lines.add(f"功能 {f['id']}")
@@ -111,8 +121,11 @@ def main(source, build, write):
     first, *was = open(record, encoding="utf-8").read().splitlines()
     wrong = judge(version, tuple(map(int, first.split()[1].split("."))), set(was), now)
     for path in ("docs/writing-mods.md", "docs/en/writing-mods.md"):
-        if f'"cerdr": "{name}"' not in open(f"{source}/{path}", encoding="utf-8").read():
+        text = open(f"{source}/{path}", encoding="utf-8").read()
+        if f'"cerdr": "{name}"' not in text:
             wrong.append(f"{path} 中没有写明现在的版本 {name}")
+        if missing := [m for m in qt_modules(source) if f"`{m}`" not in text]:
+            wrong.append(f"{path} 中没有写明能用的 Qt 模块 {missing}")
     for path in glob.glob(source + "/examples/mods/*/mod.json") + glob.glob(source + "/examples/layouts/*/layout.json"):
         found = re.search(r'"cerdr": "(\d+)\.(\d+)"', open(path, encoding="utf-8").read())
         if not found or int(found[1]) != version[0] or int(found[2]) > version[1]:

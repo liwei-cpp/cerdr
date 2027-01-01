@@ -55,7 +55,7 @@ def test_declare(_):
         assert values(c) == {k: o["default"] for k, o in OPTIONS.items()}
         assert mod(c, "m")["options"]["size"] == {**OPTIONS["size"], "value": 20}, mod(c, "m")["options"]
         assert mod(c, "m")["icon"] == s.config + "/mods/m/own.svg" and mod(c, "terminal")["icon"].startswith("/")
-        assert mod(c, "toolbar")["options"]["location"]["value"] is True and mod(c, "file-finder")["options"] == {}
+        assert mod(c, "toolbar")["options"]["location"]["value"] is True and mod(c, "mod-menu")["options"] == {}
         assert problems(s, c) == [], problems(s, c)
         for wrong, why in (({"a": {"type": "int"}}, "a 缺少 default"), ({"a": {"type": "size", "default": 1}}, "a 的 type 不能是 size"),
                            ({"a": {"type": "int", "default": "1"}}, "default：a 应为整数"),
@@ -93,7 +93,7 @@ def test_layers(_):
 
         # 写错的只影响这一项
         s.settings({"m": {"icon": "no.svg", "options": {"size": 51, "shape": "oval", "colour": 1, "ratio": 1, "faces": ["mine.svg", "gone.svg"]}},
-                    "file-finder": {"options": {"x": 1}},
+                    "mod-menu": {"options": {"x": 1}},
                     "toolbr": {"icon": "mine.svg"}, "somebody": {"icon": "mine.svg"}})
         soon("写错的", lambda: values(c)["ratio"] == 1)
         assert values(c)["faces"] == [look + "pic.png", look + "a.svg"], values(c)
@@ -101,7 +101,7 @@ def test_layers(_):
         assert sorted(problems(s, c)) == sorted("settings.json：styles：" + p for p in (
             "m：icon：找不到文件 no.svg", "m：options：size 不能大于 50", "m：options：shape 不能是 oval，可以用 round、square",
             "m：options：不认识 colour，可以使用：faces、on、picture、ratio、shape、size、tint", "m：options：找不到文件 gone.svg",
-            f"file-finder：options：“{mod(c, 'file-finder')['title']}”没有可以调整的选项",
+            f"mod-menu：options：“{mod(c, 'mod-menu')['title']}”没有可以调整的选项",
             "没有安装 toolbr，是不是 toolbar")), "\n".join(problems(s, c))
 
         # 删除以后恢复

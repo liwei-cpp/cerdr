@@ -75,10 +75,10 @@ private slots:
         QTRY_VERIFY(ready("styleList") && !shown("settings"));
         press("Esc");
         QTRY_VERIFY(!item("styleList") && open());
-        press("Ctrl+Shift+O");  // 用快捷键打开的代替它
-        QTRY_VERIFY(ready("fileFinder") && !item("settings"));
+        press("Ctrl+Shift+P");  // 用快捷键打开的代替它
+        QTRY_VERIFY(ready("modFilter") && !item("settings"));
         press("Esc");
-        QTRY_VERIFY(!item("fileFinder"));
+        QTRY_VERIFY(!item("modMenu"));
         QTRY_VERIFY(findView());
 
         openSettings();

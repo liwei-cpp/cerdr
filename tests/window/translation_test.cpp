@@ -1,6 +1,4 @@
 // 英文界面：看得见的文字都已经翻译，而且放得下；没有译文的 mod 显示原文。规则见 docs/translation.md。
-#include <QRegularExpression>
-
 #include "translator.h"
 #include "window_test.h"
 
@@ -9,25 +7,10 @@ class TranslationTest : public WindowTest {
     CerdrApi* api() const { return CerdrApi::of(engine_.get()); }
     bool shown(const char* name) const { return item(name) && item(name)->isVisible(); }
     bool ready(const char* name) const { return shown(name) && item(name)->hasActiveFocus(); }
-    // 看得见的文字中，还是中文的，以及显示不全的
-    QStringList wrong() const {
-        static const QRegularExpression han("[\\x{3000}-\\x{303f}\\x{3400}-\\x{9fff}\\x{ff00}-\\x{ffef}]");
-        QStringList all;
-        for (QQuickItem* i : allItems(win_->contentItem())) {
-            if (!i->isVisible() || i->width() <= 0) continue;
-            const QString text = i->property("text").toString();
-            if (text.isEmpty() || text == "中文") continue;  // 设置中每种语言用它自己的文字写
-            if (text.contains("QMLTYPE") || text.contains("undefined")) all += "填错了内容：" + text;
-            else if (text.contains(han)) all += "没有翻译：" + text;
-            else if (i->property("truncated").toBool() && !text.contains('/')) all += "放不下：" + text;
-        }
-        all.removeDuplicates();
-        return all;
-    }
     void check(const char* name) {
         QTest::qWait(250);
         shot(qPrintable(QStringLiteral("english-") + name));
-        QVERIFY2(wrong().isEmpty(), qPrintable(QString(name) + "：" + wrong().join("；")));
+        QVERIFY2(untranslated().isEmpty(), qPrintable(QString(name) + "：" + untranslated().join("；")));
     }
     void reopen(const char* system) {
         engine_.reset();
@@ -109,7 +92,7 @@ private slots:
         QTRY_VERIFY(!item("settings"));
         reopen("zh");
         QCOMPARE(Translator::current()->language(), "en");
-        QCOMPARE(api()->catalog()->mod("note")->title, "Note");
+        QCOMPARE(api()->catalog()->mod("review")->title, "Review");
         api()->call("settings.show");
         QTRY_VERIFY(ready("settings"));
         QCOMPARE(textOf("chooseLayout"), "Change…");
@@ -127,7 +110,7 @@ private slots:
         press("Esc");
         QTRY_VERIFY(!item("settings"));
         reopen("zh");
-        QCOMPARE(api()->catalog()->mod("note")->title, "笔记");
+        QCOMPARE(api()->catalog()->mod("review")->title, "审阅");
         QCOMPARE(problem(), QString());
     }
 
@@ -197,7 +180,7 @@ private slots:
     void otherLanguage() {
         reopen("de_DE.UTF-8");
         QCOMPARE(Translator::current()->language(), "de");
-        QCOMPARE(api()->catalog()->mod("note")->title, "Note");
+        QCOMPARE(api()->catalog()->mod("review")->title, "Review");
         QCOMPARE(QCoreApplication::translate("Main", "新建"), "New");
     }
 
@@ -206,7 +189,7 @@ private slots:
         check("terminal");
         const QList<QPair<const char*, const char*>> all = {
             {"mod.menu", "modMenu"}, {"settings.show", "settings"}, {"help.show", "help"}, {"layout.choose", "layoutList"},
-            {"style.adjust", "styleList"}, {"workspace.new", "newWorkspace"}, {"file.open", "fileFinder"}, {"worktree.manage", nullptr}, {"agent.guide", nullptr}};
+            {"style.adjust", "styleList"}, {"workspace.new", "newWorkspace"}, {"worktree.manage", nullptr}, {"agent.guide", nullptr}};
         for (const auto& [function, name] : all) {
             QVariantMap input;
             if (QString(function) == "worktree.manage" || QString(function) == "workspace.new") input["folder"] = QDir::currentPath();
@@ -232,22 +215,22 @@ private slots:
         workspaces_->create({{"folder", folder}});
         QTRY_VERIFY(workspaces_->current() && workspaces_->current()->folder() == folder);
         QTRY_VERIFY(findView());
-        for (const char* mod : {"editor", "review", "note"}) {
-            api()->open(mod);
-            QTRY_VERIFY2(inBar(mod, "barTitle"), mod);
-            QTest::qWait(600);
-            check(mod);
-            if (QTest::currentTestFailed()) return;
-        }
-        api()->call("text.edit", {{"file", folder + "/readme.md"}});
-        QTRY_VERIFY(shown("editorMode-1"));
-        QTRY_COMPARE_WITH_TIMEOUT(askPage("editorPage", "qsTr('这个文件不能写入')").toString(), "This file cannot be written", 15000);
-        click("editorMode-1");
-        QTRY_VERIFY(askPage("editorPage", "document.body.innerText").toString().contains("Image not found: none.png"));
-        check("preview");
+        api()->open("review");
+        QTRY_VERIFY(inBar("review", "barTitle"));
+        QTest::qWait(600);
+        check("review");
+        // 网页中显示 Markdown 的部分
+        write("mods/doc/page.html", "<!DOCTYPE html><meta charset=\"utf-8\"><div id=\"reader\"></div><script src=\"qrc:///qtwebchannel/qwebchannel.js\"></script>"
+              "<script src=\"qrc:///cerdr/markdown.js\"></script><script>const view = new MarkdownView(document.getElementById('reader'), () => {}, () => {});"
+              "const page = { show(text) { view.show(text, '/', 'file:///') } }; new QWebChannel(qt.webChannelTransport, c => c.objects.cerdr.ready())</script>");
+        installMod("doc", "\"area\": \"right\"", "Panel { WebPage { objectName: \"docPage\"; anchors.fill: parent; page: Qt.resolvedUrl(\"page.html\");"
+                   " Component.onCompleted: tell(\"show\", \"# Title\\n\\n![x](none.png)\") } }\n");
+        QTRY_VERIFY(api()->catalog()->mod("doc"));
+        api()->open("doc");
+        QTRY_VERIFY_WITH_TIMEOUT(askPage("docPage", "document.body.innerText").toString().contains("Image not found: none.png"), 15000);
         api()->call("help.show");
         QTRY_VERIFY(shown("help"));
-        check("help-editor");
+        check("help");
         press("Esc");
         QCOMPARE(problem(), QString());
     }

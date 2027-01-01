@@ -1,9 +1,8 @@
 // mod：加载和替换、layout、工具栏、触发规则、示例。
 #include <QDesktopServices>
 #include <QDirIterator>
-#include <QPageSize>
-#include <QPainter>
-#include <QPdfWriter>
+#include <QImage>
+#include <QQmlComponent>
 #include <csignal>
 #include <ctime>
 
@@ -14,8 +13,7 @@ class ModsTest : public WindowTest {
     Q_OBJECT
     QUrl opened_;  // 最近一次交给浏览器的网址
 
-    // 自带的 mod 中能单独打开的：终端、审阅，以及编辑器，它在没有下载 Monaco 时没有
-    int bundled() const { return CerdrApi::of(engine_.get())->catalog()->mod("editor") ? 4 : 3; }
+    static constexpr int kBundled = 2;  // 自带的 mod 中能单独打开的：终端和审阅
 
     // 关闭它的面板并删除，键盘回到终端
     void uninstall(const QString& mod) {
@@ -316,6 +314,78 @@ private slots:
         QCOMPARE(heard(), "");
         QCOMPARE(problem(), "");
         uninstall("my-page");
+    }
+
+    // 别人的 mod 也能显示 Markdown：代码的颜色、流程图、图片和链接，文档中的脚本不运行。网页与 docs/writing-mods.md 中的例子相同
+    void markdownPage() {
+        QFile doc(QStringLiteral(CERDR_DOCS "/writing-mods.md"));
+        QVERIFY(doc.open(QIODevice::ReadOnly));
+        const QString all = QString::fromUtf8(doc.readAll());
+        const qsizetype from = all.indexOf("### 显示 Markdown");
+        const auto example = [&](const QString& kind) {
+            const qsizetype at = all.indexOf("```" + kind + "\n", from) + kind.size() + 4;
+            return all.mid(at, all.indexOf("```", at) - at);
+        };
+        QVERIFY(from > 0 && example("html").contains("markdown.js"));
+        write("mods/my-doc/page.html", "<!DOCTYPE html><meta charset=\"utf-8\">" + example("html"));
+        write("mods/my-doc/page.js", example("js"));
+        QImage picture(80, 40, QImage::Format_RGB32);
+        picture.fill(QColor("#e53935"));
+        QVERIFY(QDir().mkpath(dir_.path() + "/docs") && picture.save(dir_.path() + "/docs/红 1.png"));
+        installMod("my-doc", "\"area\": \"right\"",
+                   "Panel {\n  id: root\n  objectName: \"myDoc\"\n  property string went\n"
+                   "  function show(text, folder) { web.tell(\"show\", text, folder, root.fileUrl(folder + \"/\")) }\n"
+                   "  QtObject { id: backend; function follow(url, path, line) { root.went = [url, path, line].join() } }\n"
+                   "  WebPage { id: web; objectName: \"docPage\"; anchors.fill: parent; page: Qt.resolvedUrl(\"page.html\"); host: backend }\n}\n");
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("my-doc"));
+        openPanel({{"mod", "my-doc"}});
+        QTRY_VERIFY(item("myDoc"));
+        QString text = "# 标题\n\n[代码](src/x.cpp#L3) [网址](https://example.com/?q=1)\n\n```cpp\nint x;  // 注释\n```\n\n"
+                       "```mermaid\nflowchart LR\n  A[开始] --> B[结束]\n```\n\n![红色](<红 1.png>) ![没有](none.png)\n\n"
+                       "<script>window.hacked = 1</script><img src=x onerror=\"window.hacked = 2\">\n\n";
+        for (int i = 0; i < 60; ++i) text += "一段\n\n";
+        const QString folder = QFileInfo(dir_.path()).canonicalFilePath() + "/docs";
+        QMetaObject::invokeMethod(item("myDoc"), "show", QVariant(text), QVariant(folder));
+        const auto page = [&](const QString& code) { return askPage("docPage", code).toString(); };
+        QTRY_COMPARE_WITH_TIMEOUT(page("document.querySelector('h1')?.textContent"), "标题", 15000);
+        QVERIFY(page("document.querySelectorAll('.hljs-comment').length") != "0");
+        QTRY_COMPARE_WITH_TIMEOUT(page("document.querySelector('.diagramPicture svg')?.textContent.includes('开始') ? 1 : 0"), "1", 10000);
+        QTRY_COMPARE(page("document.querySelector('img[alt=\"红色\"]').naturalWidth"), "80");
+        QTRY_COMPARE(page("document.querySelectorAll('span.noImage').length"), "2");
+        QCOMPARE(page("String(window.hacked)"), "undefined");
+        QTest::qWait(200);
+        shot("markdown-page");
+        const auto follow = [&](int n) {
+            const QVariantList at = askPage("docPage", QStringLiteral("(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelectorAll('p a')[%1].getBoundingClientRect())").arg(n)).toList();
+            QTest::mouseClick(win_, Qt::LeftButton, {}, item("docPage")->mapToScene({at.value(0).toDouble(), at.value(1).toDouble()}).toPoint());
+        };
+        follow(0);
+        QTRY_COMPARE(item("myDoc")->property("went").toString(), "," + folder + "/src/x.cpp,3");
+        follow(1);
+        QTRY_COMPARE(item("myDoc")->property("went").toString(), "https://example.com/?q=1,,0");
+        QCOMPARE(page("view.topLine()"), "0");
+        page("view.scrollTo(41); 1");
+        QTRY_COMPARE(page("Math.round(view.topLine())"), "41");
+        press("Ctrl+F");
+        QTRY_VERIFY(item("webFind") && item("webFind")->isVisible());
+        press("Esc");
+        QCOMPARE(problem(), "");
+        uninstall("my-doc");
+    }
+
+    // 写明可以使用的 Qt 模块都能载入
+    void qtModules() {
+        QFile list(QStringLiteral(CERDR_SCRIPTS "/qt-modules.txt"));
+        QVERIFY(list.open(QIODevice::ReadOnly));
+        int n = 0;
+        for (const QString& name : QString::fromUtf8(list.readAll()).split('\n', Qt::SkipEmptyParts)) {
+            if (name.startsWith('#')) continue;
+            QQmlComponent one(engine_.get());
+            one.setData("import QtQml\nimport " + name.toUtf8() + "\nQtObject {}\n", QUrl());
+            QVERIFY2(one.isReady(), qPrintable(one.errorString()));
+            ++n;
+        }
+        QVERIFY(n > 8);
     }
 
     // 显示终端的 mod 重新加载时，新的已经打开，旧的才离开。终端仍然显示在窗口里，输入、大小和颜色都继续更新
@@ -731,7 +801,7 @@ private slots:
         const QString shell = current();
         for (const QString& id : QDir(config() + "/mods").entryList(QDir::Dirs | QDir::NoDotAndDotDot))
             QVERIFY(QDir(config() + "/mods/" + id).removeRecursively());  // 之前的测试装上的
-        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), bundled());
+        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), kBundled);
         QTRY_VERIFY(item("button-terminal") && item("button-more"));
         const auto place = [&](const QString& name) { return middle(name).x(); };
 
@@ -835,7 +905,7 @@ private slots:
             installMod(QStringLiteral("many-%1").arg(i), "\"area\": \"right\"",
                        QStringLiteral("Panel { objectName: \"many-%1\" }\n").arg(i));
         installMod("shared", "\"scope\": \"window\"", "Panel {}\n");
-        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 40 + bundled() + 1);  // 还有 shared
+        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), 40 + kBundled + 1);  // 还有 shared
         QTRY_VERIFY(findView());
         const auto inside = [&](const QString& name) {  // 在窗口之内，没有被截掉
             const QPoint p = middle(name);
@@ -893,118 +963,79 @@ private slots:
         QTRY_VERIFY(!item("modMenu") && findView());
         for (const QString& id : QDir(config() + "/mods").entryList(QDir::Dirs | QDir::NoDotAndDotDot))
             QVERIFY(QDir(config() + "/mods/" + id).removeRecursively());
-        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), bundled());
+        QTRY_COMPARE(CerdrApi::of(engine_.get())->mods().size(), kBundled);
     }
 
-    // 用 PDF 阅读器验收：从新建菜单打开，没有终端；重新打开窗口后还在原来那一页；点击终端里的文件名打开
-    void pdfReader() {
-        const QString shell = current(), file = QFileInfo(dir_.path()).canonicalFilePath() + "/说明 1.pdf";
-        const QString other = QFileInfo(dir_.path()).canonicalFilePath() + "/other.pdf";
-        for (const QString& f : {file, other}) {
-            QPdfWriter pdf(f);
-            pdf.setPageSize(QPageSize(QPageSize::A5));
-            QPainter p(&pdf);
-            p.setFont(QFont("Noto Sans CJK SC", 40));
-            for (int i = 1; i <= 5; ++i) {
-                if (i > 1) pdf.newPage();
-                p.drawText(QRect(0, 0, pdf.width(), pdf.height()), Qt::AlignCenter, QStringLiteral("第 %1 页").arg(i));
-            }
-        }
+    // 独立的阅读器，与别人写的 mod 相同：自己的功能和触发规则，新建工作区时以它为主体，位置在重新打开窗口以后还在
+    void readerMod() {
+        const QString shell = current(), folder = QFileInfo(dir_.path()).canonicalFilePath() + "/reader";
+        write("../reader/a.demo", "a\n");
+        write("../reader/b.demo", "b\n");
+        write("../reader/c.txt", "c\n");
         if (!problem().isEmpty()) click("notice");  // 前一个测试留下的，点一下就关闭
         QCOMPARE(problem(), QString());
-        const QString from = QStringLiteral(CERDR_EXAMPLES "/mods/pdf-reader");
-        for (QDirIterator all(from, QDir::Files, QDirIterator::Subdirectories); all.hasNext();) {
-            QFile f(all.next());
-            QVERIFY(f.open(QIODevice::ReadOnly));
-            write("mods/pdf-reader" + f.fileName().mid(from.size()), QString::fromUtf8(f.readAll()));
-        }
-        write("settings.json", "{ \"newMenu\": [{ \"title\": \"终端\" }, { \"title\": \"PDF\", \"mod\": \"pdf-reader\" }] }");
+        write("mods/reader/functions/demo.view.json", R"({ "id": "demo.view", "version": 1, "title": "查看示例", "description": "查看", "input": { "file": { "type": "path", "required": true } } })");
+        write("mods/reader/triggers.json", R"([{ "on": "click.path", "match": "*.demo", "call": "demo.view", "input": { "file": "$path" } }])");
+        installMod("reader", "\"area\": \"right\", \"provides\": [\"demo.view\"]",
+                   "Panel {\n  id: root\n  objectName: \"reader\"\n  property string file\n  property int page: 1\n  title: file.split('/').pop()\n  focusItem: keys\n"
+                   "  Component.onCompleted: { if (savedState) { file = savedState.file; page = savedState.page } else if (input.file) file = input.file }\n"
+                   "  onInputChanged: if (input.file) file = input.file\n"
+                   "  onPageChanged: savedState = { file, page }\n"
+                   "  Item { id: keys; focus: true; Keys.onPressed: e => { if (e.key === Qt.Key_PageDown) ++root.page } }\n}\n");
+        write("settings.json", "{ \"newMenu\": [{ \"title\": \"终端\" }, { \"title\": \"阅读\", \"mod\": \"reader\" }] }");
         QTRY_COMPARE(CerdrApi::of(engine_.get())->settings()["newMenu"].toList().size(), 2);
-        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("pdf-reader"));
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->catalog()->mod("reader"));
         QTRY_VERIFY(findView());
         QTest::keyClick(win_, Qt::Key_N, kCtrlShift);
         QTRY_VERIFY(item("newWorkspace") && !view_->hasActiveFocus());
-        shot("new-pdf");
+        shot("new-reader");
         QTest::keyClick(win_, Qt::Key_2);
-        QTRY_VERIFY(current() != shell && item("pdfReader"));
+        QTRY_VERIFY(current() != shell && item("reader"));
         QVERIFY2(problem().isEmpty(), qPrintable(problem()));
         const QString reader = current();
         QCOMPARE(workspace(reader)->terminals().size(), 0);
-        QCOMPARE(workspace(reader)->label(), "PDF");
-
-        QMetaObject::invokeMethod(item("pdfReader"), "openFile", QVariant(file), QVariant(1));
-        QTRY_COMPARE(item("pdfReader")->property("pages").toInt(), 5);
-        QTRY_COMPARE(workspace(reader)->label(), "说明 1.pdf");
-        QTRY_COMPARE(item("pdfReader")->property("wanted").toInt(), 0);
-        const auto page = [&] { return item("pdfReader") ? item("pdfReader")->property("page").toInt() : -1; };
-        // 画面上方实际是哪一页，不只看显示的页码
-        const auto shownPage = [&] {
-            QPoint cell(-1, -1);
-            for (QQuickItem* i : allItems(item("pdfReader")))
-                if (i->inherits("QQuickTableView"))
-                    QMetaObject::invokeMethod(i, "cellAtPos", Q_RETURN_ARG(QPoint, cell),
-                                              Q_ARG(QPointF, QPointF(i->width() / 2, 60)), Q_ARG(bool, true));
-            return cell.y() + 1;
-        };
+        QCOMPARE(workspace(reader)->label(), "reader");
+        item("reader")->setProperty("file", folder + "/a.demo");
+        QTRY_COMPARE(workspace(reader)->label(), "a.demo");
+        QTRY_VERIFY(item("reader")->hasActiveFocus());
         for (int i = 2; i <= 3; ++i) {
             QTest::keyClick(win_, Qt::Key_PageDown);
-            QTRY_COMPARE(page(), i);
-            QTRY_COMPARE(shownPage(), i);
+            QTRY_COMPARE(item("reader")->property("page").toInt(), i);
         }
-        QTest::qWait(600);  // 等画面完成，并保存位置
-        shot("pdf");
+        QTest::qWait(600);  // 等它保存位置
         engine_.reset();
         openWindowAt(reader);
-        QTRY_COMPARE(page(), 3);
-        QTRY_COMPARE(shownPage(), 3);
-        QTest::qWait(300);
-        QCOMPARE(page(), 3);
-        QCOMPARE(shownPage(), 3);
+        QTRY_VERIFY(item("reader"));
+        QCOMPARE(item("reader")->property("page").toInt(), 3);
+        QCOMPARE(item("reader")->property("file").toString(), folder + "/a.demo");
 
         // 在终端里按住 Ctrl 点击文件名和网址
         workspace(shell)->select();
         QTRY_VERIFY(findView());
-        type("cd " + QFileInfo(other).path() + " && clear && echo other.pdf https://example.com/a");
-        QTRY_COMPARE(info(shell)->cwd(), QFileInfo(other).path());
-        QTRY_VERIFY(view_->plainText().startsWith("other.pdf https://example.com/a"));
+        type("cd " + folder + " && clear && echo b.demo https://example.com/a c.txt");
+        QTRY_COMPARE(info(shell)->cwd(), folder);
+        QTRY_VERIFY(view_->plainText().startsWith("b.demo https://example.com/a"));
         clickLink(3, 0);
         QTRY_VERIFY(workspaces_->current()->panels()->count() == 2);
-        QTRY_VERIFY(std::ranges::any_of(items("pdfReader"), [&](QQuickItem* i) {
-            return i->isVisible() && i->property("file") == other && i->property("pages") == 5; }));
-        QTest::qWait(300);
-        const auto beside = [&]() -> QQuickItem* {
-            for (QQuickItem* i : items("pdfReader"))
-                if (i->isVisible()) return i;
-            return nullptr;
-        };
-        // 显示出来的每一页，左右都在面板之内
-        const auto inside = [&] {
-            const QQuickItem* const reader = beside();
-            int shown = 0;
-            for (const QQuickItem* c : allItems(beside())) {
-                if ((!c->inherits("QQuickPdfPageImage") && !c->inherits("QQuickImage")) || c->height() < 200) continue;
-                const QRectF r = c->mapRectToItem(reader, c->boundingRect());
-                if (r.bottom() < 0 || r.top() > reader->height()) continue;  // 看不到的，或者留着备用的
-                if (r.left() < 0 || r.right() > reader->width()) return 0;
-                ++shown;
-            }
-            return shown;
-        };
-        QVERIFY(inside() > 0);
-        shot("pdf-beside");
-        for (int i = 2; i <= 3; ++i) QMetaObject::invokeMethod(beside(), "move", Q_ARG(QVariant, 1));
-        QTRY_COMPARE(beside()->property("page").toInt(), 3);
-        QTest::qWait(100);
-        QVERIFY(inside() > 0);
+        QTRY_VERIFY(std::ranges::any_of(items("reader"), [&](QQuickItem* i) { return i->isVisible() && i->property("file") == folder + "/b.demo"; }));
         QDesktopServices::setUrlHandler("https", this, "openedUrl");
         clickLink(15, 0);
         QTRY_COMPARE(opened_, QUrl("https://example.com/a"));
         // 没有从菜单打开过，但已经显示，因此工具栏上有按钮，按一下关闭
-        QTRY_VERIFY(item("button-pdf-reader"));
-        click("button-pdf-reader");
+        QTRY_VERIFY(item("button-reader"));
+        click("button-reader");
         QTRY_COMPARE(workspaces_->current()->panels()->count(), 1);
-        QTRY_VERIFY(!item("button-pdf-reader"));
-        QTRY_VERIFY(textOf("buttonHint") != "PDF");  // 按钮的提示也一起消失
+        QTRY_VERIFY(!item("button-reader"));
+        QTRY_VERIFY(textOf("buttonHint") != "reader");  // 按钮的提示也一起消失
+        // 没有装编辑器，因此代码文件不能点；用快捷键打开文件时，提示在哪里安装
+        QTRY_VERIFY(findView());
+        QTest::mouseMove(win_, view_->mapToScene(view_->cellRect(31, 0).center()).toPoint());
+        QTest::qWait(300);
+        QVERIFY(!underlined(view_, 31, 0));
+        press("Ctrl+Shift+O");
+        QTRY_COMPARE(problem(), "还没有安装能“按名称打开文件”的 mod，可以在设置中安装");
+        click("notice");
+        QTRY_COMPARE(problem(), QString());
 
         // 折成几行的网址，点击其中任何一行都是完整的
         const QString longUrl = "https://example.com/" + QString(view_->columns() * 2, 'b');
@@ -1018,6 +1049,10 @@ private slots:
         workspaces_->closeNow(workspace(reader));
         QTRY_COMPARE(order(), QStringList{shell});
         QTRY_VERIFY(findView());
+        write("settings.json", "{}");  // 菜单中不再提到它
+        QTRY_VERIFY(CerdrApi::of(engine_.get())->settings()["newMenu"].toList().size() != 2);
+        uninstall("reader");
+        QCOMPARE(problem(), QString());
     }
 
     // 没有响应的 mod：中断它，一再发生时不再使用，其它部分照常

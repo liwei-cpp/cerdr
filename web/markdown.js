@@ -1,12 +1,10 @@
-// 在网页中显示 Markdown，编辑器的预览使用，不依赖 Monaco。需要先载入 lib 中的 markdown-it、DOMPurify 和
-// highlight.js（由 scripts/setup.sh 下载）；有流程图时才载入 mermaid。样子见 markdown.css。
+// 在网页中显示 Markdown，mod 的网页都可以使用，见 docs/writing-mods.md“显示 Markdown”。编译时把 markdown-it、DOMPurify 和
+// highlight.js（由 scripts/setup.sh 下载）放在它前面，合成 qrc:///cerdr/markdown.js；有流程图时才载入 mermaid。样子见 markdown.css。
 //
 // 文档可能是别人写的：其中的 HTML 先经过 DOMPurify，不能运行脚本；网上的图片换成链接。
 "use strict";
 
 class MarkdownView {
-    static available() { return Boolean(window.markdownit && window.DOMPurify && window.hljs); }
-
     // 在 place 中显示，它自己滚动。用户点击链接时调用 open({ url }) 或 open({ path, line })，按 Ctrl+F 时调用 find()
     constructor(place, open, find) {
         this.place = place;
@@ -238,13 +236,12 @@ function around(marks, fits) {
 
 // ---- 流程图 ----
 
-const kHere = new URL(".", document.currentScript.src);
 let mermaidLoaded = null, diagramCount = 0;
 
 function loadMermaid() {
     return mermaidLoaded ??= new Promise((done, failed) => {
         const script = document.createElement("script");
-        script.src = new URL("lib/mermaid.min.js", kHere).href;
+        script.src = "qrc:///cerdr/mermaid.min.js";
         script.onload = done;
         script.onerror = () => failed(new Error(qsTr("不能载入画流程图的库")));
         document.head.append(script);

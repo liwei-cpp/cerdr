@@ -729,7 +729,7 @@ private slots:
         // 它在等用户同意时不能替用户按回车，打开新的
         type("slow");
         QTRY_VERIFY2(shows("waiting"), qPrintable(state()));
-        open("editor");
+        open("agents");
         click("styleGenerate");
         QTRY_COMPARE(terminals(), before + 2);
         QTRY_VERIFY(focused() && view_ != made && shows("made"));

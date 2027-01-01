@@ -170,10 +170,7 @@ private slots:
         CerdrApi* api = CerdrApi::of(engine_.get());
         api->call("diff.view", {{"repo", repo}});
         QTRY_VERIFY(item("changes"));
-        api->call("text.edit", {{"file", repo + "/main.py"}, {"line", 3}});
-        QTRY_VERIFY(item("editorPage"));
-        QTRY_VERIFY_WITH_TIMEOUT(item("editorPage")->property("ready").toBool(), 20000);  // 几个网页内核同时启动时很慢
-        QTest::qWait(1200);
+        QTest::qWait(600);
         save("work");
         QTest::keyClick(win_, Qt::Key_N, kCtrlShift);
         save("new");

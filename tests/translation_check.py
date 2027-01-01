@@ -1,4 +1,6 @@
-"""自带的界面文字是否都有译文，见 docs/translation.md。只对照源文件，不运行程序。用法：translation_check.py <源文件的目录>"""
+"""自带的界面文字是否都有译文，见 docs/translation.md。只对照源文件，不运行程序。用法：translation_check.py <源文件的目录> [cerdr-mods 的目录]
+
+写了第二个时只报告那里的 mod。窗口先查自带的译文，因此同样的原文也要与自带的一致。"""
 import json, os, re, sys
 
 ROOT = sys.argv[1]
@@ -108,9 +110,20 @@ def check(where, wanted):
 
 seen = {}
 count = check("i18n", [t for f in files("src/window", "web") for t in in_code(f)] + list(in_json(data(f"{ROOT}/controls.json"))))
-for mod in sorted(os.listdir(f"{ROOT}/mods")):
-    count += check(f"mods/{mod}/i18n", [t for f in files(f"mods/{mod}") for t in in_code(f)]
-                   + [t for f in files(f"mods/{mod}", ends=".json") for t in in_json(data(f))])
+
+
+def mods():
+    return sum(check(f"mods/{mod}/i18n", [t for f in files(f"mods/{mod}") if "/monaco/" not in f for t in in_code(f)]
+                     + [t for f in files(f"mods/{mod}", ends=".json") if "/monaco/" not in f for t in in_json(data(f))])
+               for mod in sorted(os.listdir(f"{ROOT}/mods")))
+
+
+count += mods()
+if len(sys.argv) > 2:
+    ROOT, problems = sys.argv[2], []
+    print(f"{mods()} 句译文")
+    print("\n".join(problems))
+    sys.exit(bool(problems))
 for folder in ("claude-code", "claude-code-session"):  # 整个插件有英文的一份，只有文字不同
     for part in (".claude-plugin/plugin.json", "hooks/hooks.json"):
         one, other = read(f"{ROOT}/integrations/{folder}/{part}"), read(f"{ROOT}/integrations/en/{folder}/{part}")
@@ -127,7 +140,7 @@ def outline(path):
     for part in re.split(r"\n(?=```)|\n", re.sub(r"(?s)\n```(\w+)\n.*?\n```", r"\n```\1", read(path))):
         plain = re.sub(r"i18n/\w+\.json", "i18n/", re.sub(r"<[^<>`]*>", "<>", part))  # 例子中的语言和名称可以不同
         names = {n for n in re.findall(r"`([^`\s({:]*)[^`]*`", plain) if not HAN.search(n)}
-        links = {os.path.normpath(f"{os.path.dirname(path)}/{to}") for to in re.findall(r"\]\(([^)#]+)\)", part)}
+        links = {to if to.startswith("http") else os.path.normpath(f"{os.path.dirname(path)}/{to}") for to in re.findall(r"\]\(([^)#]+)\)", part)}
         kind = re.match(r"#+ |\||- |\d\. |```\w*|", part)[0]
         if part and "writing-mods.md" not in str(links):  # 第一行互相链接
             yield part, (kind, names, links)

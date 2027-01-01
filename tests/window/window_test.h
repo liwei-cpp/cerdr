@@ -69,6 +69,7 @@ protected:
     QQuickItem* item(const QString& name) const;  // 有几个时取看得见的
     static QList<QQuickItem*> allItems(QQuickItem* from);
     QString textOf(const char* name) const;
+    QStringList untranslated() const;  // 看得见的文字中，还是中文的，以及显示不全的
     QPoint middle(const QString& name);
     // 标题栏中的元素。mod 是标题栏所属的面板显示的，在当前的工作区中
     QQuickItem* inBar(const QString& mod, const QString& name) const;

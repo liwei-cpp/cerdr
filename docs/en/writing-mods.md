@@ -36,7 +36,7 @@ Panel {
 }
 ```
 
-Examples you can run: [compact-list](../../examples/mods/compact-list) (replaces the bundled list), [pdf-reader](../../examples/mods/pdf-reader) (a standalone reader with its own function and trigger rule), [side-by-side](../../examples/mods/side-by-side) (shows code changes side by side; it provides the same function as the bundled Review, and you can switch between them in the title bar), [code-view](../../examples/mods/code-view) (views code, colored by C++; compile it first), and the bundled [mods](../../mods). Copy one to the folder above to use it, or give it another `id` to change it:
+Examples you can run: [compact-list](../../examples/mods/compact-list) (replaces the bundled list), [pdf-reader](https://github.com/liwei-cpp/cerdr-mods/blob/main/mods/pdf-reader) (a standalone reader with its own function and trigger rule), [side-by-side](../../examples/mods/side-by-side) (shows code changes side by side; it provides the same function as the bundled Review, and you can switch between them in the title bar), [code-view](../../examples/mods/code-view) (views code, colored by C++; compile it first), and the bundled [mods](../../mods). Copy one to the folder above to use it, or give it another `id` to change it:
 
 ```sh
 mkdir -p ~/.config/cerdr/mods     # the background program also creates it when it first starts
@@ -213,7 +213,11 @@ To let the editor check a language, jump to definitions and complete code, just 
 | `unbuilt` | Tells the user what is missing and how to get it when the project is not built yet |
 | `install` | Tells the user how to install the server when it is missing. cerdr does not install it |
 
-It is used for checking, hover information, jumping and completion; the language server itself reports which of them it can do. Coloring is done by the editor. If several mods cover the same kind of file, those installed by the user come first, then the one installed earlier. For the bundled ones see [mods/lang-cpp](../../mods/lang-cpp/mod.json) and [mods/lang-qml](../../mods/lang-qml/mod.json).
+It is used for checking, hover information, jumping and completion; the language server itself reports which of them it can do. Coloring is done by the editor. If several mods cover the same kind of file, those installed by the user come first, then the one installed earlier. For examples see [lang-cpp](https://github.com/liwei-cpp/cerdr-mods/blob/main/mods/lang-cpp/mod.json) and [lang-qml](https://github.com/liwei-cpp/cerdr-mods/blob/main/mods/lang-qml/mod.json).
+
+### Modules of Qt you can use
+
+Besides `Cerdr` you can use these QML modules of Qt, which every released cerdr includes: `QtCore`, `QtQml`, `QtQml.Models`, `QtQuick`, `QtQuick.Controls`, `QtQuick.Dialogs`, `QtQuick.Effects`, `QtQuick.Layouts`, `QtQuick.Particles`, `QtQuick.Pdf`, `QtQuick.Shapes`, `QtQuick.Window`. Show web pages with `WebPage`; do not use `QtWebEngine` directly. A mod that uses anything else does not open on computers where it is not installed.
 
 ## The C++ part
 
@@ -618,7 +622,7 @@ PopupMenu { id: menu; anchors.fill: parent }  // written last, so that it covers
 
 ### Web pages
 
-What is awkward in QML, such as a code editor, can be written as a web page and shown with `WebPage`; for an example see the bundled [editor](../../mods/editor). It needs the QML module of Qt WebEngine. Each page uses tens to hundreds of MB of memory, so it is started only when first seen, released after being out of sight for 5 minutes, and loaded again when it is next seen. If the process of a page ends unexpectedly, the window is not affected, and the page is loaded again too.
+What is awkward in QML, such as a code editor, can be written as a web page and shown with `WebPage`; for an example see [editor](https://github.com/liwei-cpp/cerdr-mods/blob/main/mods/editor). It needs the QML module of Qt WebEngine. Each page uses tens to hundreds of MB of memory, so it is started only when first seen, released after being out of sight for 5 minutes, and loaded again when it is next seen. If the process of a page ends unexpectedly, the window is not affected, and the page is loaded again too.
 
 ```qml
 WebPage {
@@ -653,6 +657,32 @@ new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); ce
 - The theme is available as CSS variables with the names of `Cerdr.theme`, from the start and following every change: `color: var(--text)`, `font: var(--fontSize) var(--font)`, `var(--terminalFont)`, `var(--terminalFontSize)`; `--dark` is 1 or 0. Colors are written as `#rrggbb` or `#rrggbbaa`. If a script has to know that the theme changed, use the event `cerdrstyle` of `window`.
 - Where a page draws nothing, it has the color of `background`, always opaque.
 
+### Showing Markdown
+
+cerdr provides a part that shows Markdown, including tables, colored code, flowcharts (`mermaid`) and local images. Pages can use it directly:
+
+```html
+<meta http-equiv="Content-Security-Policy" content="default-src file: qrc: data: 'unsafe-inline'; script-src file: qrc:">
+<link rel="stylesheet" href="qrc:///cerdr/markdown.css">
+<div id="reader" tabindex="-1" style="position: absolute; inset: 0; overflow: auto"></div>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="qrc:///cerdr/markdown.js"></script>
+<script src="page.js"></script>
+```
+
+```js
+let host, cerdr
+const view = new MarkdownView(document.getElementById("reader"),
+    link => host.follow(link.url ?? "", link.path ?? "", link.line ?? 0), () => cerdr.find())
+const page = { show(text, folder, base) { view.show(text, folder, base) } }
+new QWebChannel(qt.webChannelTransport, c => { ({ host, cerdr } = c.objects); cerdr.ready() })
+```
+
+- `new MarkdownView(element, open, find)`: shows it in `element`, which does the scrolling. When the user clicks a link, `open({ url })` or `open({ path, line })` is called, but not for jumps within the document; on Ctrl+F, `find()` is called.
+- `show(text, folder, base)`: shows a text. `folder` is the folder of the document, used to find links; `base` is its address (`fileUrl(folder + "/")`), used to find images. Call it again when the content changes: parts that have not changed are not redrawn, and the position stays the same.
+- `topLine()`: which line of the source is shown at the top; it can be a fraction. `scrollTo(line, margin)`: puts this line at the top, or `margin` pixels below it.
+- The document may have been written by someone else: HTML in it cannot run scripts, and images from the internet become links. The page should also have a `Content-Security-Policy` as above, not use the internet, and keep its own scripts in a separate file.
+
 ## Translation
 
 Write your mod in the language you are used to, then add translations for others. Without a translation the original text is shown, and nothing breaks.
@@ -664,7 +694,7 @@ Write your mod in the language you are used to, then add translations for others
 { "%1 left": "还有 %1 个", "My mod": "我的 mod" }
 ```
 
-- `title`, `description` and the descriptions of options in `mod.json` are looked up in this file too; there is nothing else to write. For a complete example see `examples/mods/pdf-reader`.
+- `title`, `description` and the descriptions of options in `mod.json` are looked up in this file too; there is nothing else to write. For a complete example see [pdf-reader](https://github.com/liwei-cpp/cerdr-mods/blob/main/mods/pdf-reader).
 - Pages in `WebPage` have `qsTr` as well, but without `arg`; write `qsTr("Cannot find %1").replace("%1", () => name)`.
 - The translations of all mods are looked up together, the bundled ones first. If yours should differ from a bundled one, give the `id` of your mod as the second argument, and only your own file is used: `qsTr("Open", "my-mod")`.
 - The order is: the user's language, English, the original text. For users of Chinese, English is skipped and the original is shown directly, so if your mod is not written in Chinese, you may want to add `i18n/zh.json`.
@@ -717,7 +747,7 @@ If the versions do not match, cerdr does not use the mod or layout, and says at 
 ## Notes
 
 - Panels that open temporarily and cover the workspace, such as the one for `workspace.new`, have a transparent background. They have to draw their own background and catch clicks, usually with `PopupBox`.
-- Import only `Cerdr` and the modules of Qt, not `Cerdr.Shell`. Use the colors and fonts of `Cerdr.theme`. For bold text write `font.weight: Font.DemiBold`; with `font.bold`, Chinese characters are smeared in some fonts.
+- Import only `Cerdr` and the [modules of Qt you can use](#modules-of-qt-you-can-use), not `Cerdr.Shell`. Use the colors and fonts of `Cerdr.theme`. For bold text write `font.weight: Font.DemiBold`; with `font.bold`, Chinese characters are smeared in some fonts.
 - When a Repeater or ListView uses `Cerdr.workspaces` directly, adding or removing an item does not rebuild the others; with `.order`, a change of order rebuilds all of them.
 - `cerdr --safe` only loads the bundled mods.
 - The result of `Cerdr.call` is not available yet.

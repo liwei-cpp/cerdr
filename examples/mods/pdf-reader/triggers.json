@@ -1,3 +1,0 @@
-[
-  { "on": "click.path", "match": "*.pdf", "call": "pdf.view", "input": { "file": "$path" } }
-]

@@ -1,9 +1,0 @@
-{
-  "id": "editor",
-  "title": "编辑器",
-  "description": "编辑文本文件，预览 Markdown。可以同时打开几个文件，C++ 和 QML 会检查错误。",
-  "main": "Main.qml",
-  "icon": "editor.svg",
-  "provides": ["text.edit", "file.preview"],
-  "area": "right"
-}

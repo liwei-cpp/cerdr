@@ -3,7 +3,7 @@ import base64, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 sys.dont_write_bytecode = True
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from protocol_lab import CLEANUP, EDITOR, ENV, MACHINE, SERVER, WHERE, Lab, OwnServer, in_terminal, main, mod_panels, panels, shape, soon
+from protocol_lab import CLEANUP, ENV, MACHINE, SERVER, WHERE, Lab, OwnServer, in_terminal, main, mod_panels, panels, shape, soon
 
 SHIFT, CTRL, ALT = 1, 2, 4
 
@@ -975,7 +975,7 @@ def test_toolbar(_):
         names = {*"abcde", "list"}
         r = settled(c, lambda e: names <= {m["id"] for m in e["mods"]} and e["settings"].get("layout") == "mine")
         assert r["toolbar"] == [{"mod": "e", "function": "x/view", "icon": s.config + "/layouts/eye.svg"}], r["toolbar"]
-        assert {m["id"] for m in r["mods"] if m["openable"]} == set("abcde") | {"terminal", "review", "note"} | EDITOR, r["mods"]
+        assert {m["id"] for m in r["mods"] if m["openable"]} == set("abcde") | {"terminal", "review"}, r["mods"]
         assert [e["function"] for e in r["layout"]["window"]["panels"]] == ["mod.bar"], "自动补上工具栏"
         assert r["layout"]["window"]["tree"] == {"column": [{"panel": "0", "height": 34}, {"content": True}]}
         assert (r["layout"]["bar"], r["layout"]["effects"]) == ("panel-bar", []), r["layout"]
@@ -1551,8 +1551,7 @@ def test_agent_guide(_):
                 return None
 
         def titles(g):
-            # 自带的编辑器不一定有
-            return {f["id"]: f["approved"] for f in g["functions"] if f["id"] not in ("text.edit", "file.preview")}
+            return {f["id"]: f["approved"] for f in g["functions"]}
 
         def guide(check, what):
             soon(what, lambda: check(c.req("guide.get")))
@@ -1574,8 +1573,8 @@ def test_agent_guide(_):
         assert not g["ask"] and g["installed"] and not g["edited"], g
         text = read()
         assert text.startswith("---\nname: cerdr\ndescription: \"") and "审阅代码改动（`diff.view`）" in text, text
-        assert "cerdr call diff.view --repo <path> --wait" in text and "review" not in text.replace("file.preview", ""), "不提到具体的 mod"
-        assert not EDITOR or "`cerdr call file.preview --file <path>`" in text, "没有结果的功能不用等"
+        assert "cerdr call diff.view --repo <path> --wait" in text and "review" not in text, "不提到具体的 mod"
+        assert "file.preview" not in text, "没有 mod 能提供的不列出"
         description = json.loads(text.split("\n")[2].removeprefix("description: "))
         assert "审阅代码改动" in description and len(description) < 1536
         assert sorted(os.listdir(claude)) == ["settings.json", "skills"] and os.listdir(claude + "/skills/cerdr") == ["SKILL.md"]

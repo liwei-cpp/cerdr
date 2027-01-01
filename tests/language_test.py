@@ -211,21 +211,24 @@ def test_forgotten(new):
 
 
 def test_declared(new):
-    """mod 声明的语言。用户安装的优先，一种文件只有一个；没有界面的不能打开"""
+    """mod 声明的语言。一种文件只有一个，先安装的优先；没有界面的不能打开"""
     if MACHINE != "local":
         return  # 只与本机的设置有关
     with OwnServer() as s:
         c = s.client()
-        languages = {l["id"]: l for l in c.req("catalog.get")["languages"]}
-        assert languages["cpp"]["server"][0] == "clangd" and languages["cpp"]["mod"] == "lang-cpp" and languages["qml"]["unbuiltSign"]
-        cpp = languages["cpp"]["extensions"]
+        assert c.req("catalog.get")["languages"] == [], "没有自带的"
+        s.write("mods/lang-cpp/mod.json", json.dumps({"id": "lang-cpp", "title": "C++", "languages": [
+            {"id": "cpp", "extensions": [".cpp", ".h"], "server": ["clangd", "--dir={needs}"], "needs": ["a.json"], "unbuiltSign": "x"}]}))
+        soon("读到第一个", lambda: c.req("catalog.get")["languages"])
+        cpp = c.req("catalog.get")["languages"][0]
+        assert cpp["server"][0] == "clangd" and cpp["mod"] == "lang-cpp" and cpp["unbuiltSign"] == "x", cpp
         s.write("mods/my-c/mod.json", json.dumps({"id": "my-c", "title": "我的", "languages": [
             {"id": "c", "extensions": [".C", ".h"], "server": ["ccls"]}]}))
 
         def now():
             return {l["id"]: l for l in c.req("catalog.get")["languages"]}
         soon("读到新的 mod", lambda: "c" in now())
-        assert now()["c"]["extensions"] == [".c", ".h"] and now()["cpp"]["extensions"] == [e for e in cpp if e not in (".c", ".h")]
+        assert now()["c"]["extensions"] == [".c"] and now()["cpp"]["extensions"] == [".cpp", ".h"], now()
         mod = next(m for m in c.req("catalog.get")["mods"] if m["id"] == "my-c")
         assert not mod["openable"] and not mod["adjustable"], mod
         w = c.req("workspace.create", folder="/")["workspace"]
