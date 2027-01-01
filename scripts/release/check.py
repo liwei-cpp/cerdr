@@ -85,21 +85,24 @@ def running_from(folder):
 
 
 def sandbox_of(folder):
-    """网页的进程有没有在沙盒里：seccomp 为 2 时限制了系统调用，另有自己的用户命名空间时看不见别的进程和文件"""
-    said = set()
-    for pid in running_from(folder):
-        p = Path("/proc") / str(pid)
+    """网页的进程有没有在沙盒里：限制了系统调用（seccomp 为 2），并且有自己的用户命名空间，看不见别的进程和文件。
+    不能按 --type=renderer 找，有的系统里进程的参数一直是启动时的"""
+    found, limited, alone, hidden = 0, 0, 0, 0
+    for p in Path("/proc").glob("[0-9]*"):
         try:
-            if b"--type=renderer" not in (p / "cmdline").read_bytes():
+            words = (p / "cmdline").read_bytes()
+            if b"QtWebEngineProcess" not in words or str(folder).encode() not in words:
                 continue
-            seccomp = next(line.split()[1] for line in (p / "status").read_text().split("\n") if line.startswith("Seccomp:"))
-            alone = os.readlink(p / "ns/user") != os.readlink("/proc/self/ns/user")
-            said.add(f"seccomp {seccomp}，{'自己的' if alone else '共同的'}命名空间")
-        except PermissionError:
-            said.add(f"seccomp {seccomp}，不让查看命名空间")
-        except (OSError, StopIteration):
-            pass
-    return "；".join(sorted(said)) or "没有找到网页的进程"
+            status = (p / "status").read_text()
+        except OSError:
+            continue
+        found += 1
+        limited += "\nSeccomp:\t2" in status
+        try:
+            alone += os.readlink(p / "ns/user") != os.readlink("/proc/self/ns/user")
+        except OSError:
+            hidden += 1
+    return f"{found} 个进程，{limited} 个限制了系统调用，{alone} 个有自己的命名空间" + (f"，{hidden} 个不让查看" if hidden else "")
 
 
 def main():
