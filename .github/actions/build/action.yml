@@ -6,7 +6,7 @@ inputs:
     description: cerdr 的目录
     default: .
   mods:
-    description: cerdr-mods 的目录，同时编译它的测试
+    description: cerdr-mods 的目录，与 source 一样从工作目录算起，同时编译它的测试
     default: ""
   type:
     description: CMAKE_BUILD_TYPE
@@ -78,5 +78,5 @@ runs:
         QT: ${{ steps.names.outputs.qt }}
       run: |
         cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE="$TYPE" -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_PREFIX_PATH="$QT" \
-          -DCERDR_MODS="${MODS:+$(realpath "$MODS")}"
+          -DCERDR_MODS="${MODS:+$GITHUB_WORKSPACE/$MODS}"
         cmake --build build --target $TARGETS
