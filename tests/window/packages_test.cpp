@@ -26,8 +26,9 @@ class PackagesTest : public WindowTest {
         git.start("git", QStringList{"-c", "user.name=test", "-c", "user.email=test@example.com"} + args);
         if (!git.waitForFinished() || git.exitCode() != 0) qWarning() << git.readAllStandardError();
     }
-    QString repo() const { return dir_.path() + "/pack"; }
-    void put(const QString& path, const QString& content) const { write("../pack/" + path, content); }
+    QString pack_ = "pack";  // 正在用的仓库
+    QString repo() const { return dir_.path() + "/" + pack_; }
+    void put(const QString& path, const QString& content) const { write("../" + pack_ + "/" + path, content); }
     void commit() const {
         git({"add", "-A"});
         git({"commit", "-q", "-m", "一次提交"});
@@ -54,6 +55,7 @@ class PackagesTest : public WindowTest {
 
 private slots:
     void init() {
+        pack_ = "pack";
         if (!QFile::exists(repo())) {
             QDir().mkpath(repo());
             git({"init", "-q"});
@@ -199,6 +201,121 @@ private slots:
         QVERIFY(!item("modMenu") && shown("packages"));
         press("Esc");
         QTRY_VERIFY(!shown("packages") && terminal());
+    }
+
+    // 很多时可以滚动，只看一部分，全选和全不选。选中和安装都只管看得见的
+    void many() {
+        pack_ = "big";
+        QDir().mkpath(repo());
+        git({"init", "-q"});
+        for (int i = 10; i < 50; ++i) putMod("many-" + QString::number(i), "第 " + QString::number(i) + " 个");
+        putMod("many-new", "新接口的", ", \"cerdr\": \"1.99\"");
+        for (const char* name : {"one", "two", "three"}) put(QString("layouts/") + name + "/layout.json", QString("{ \"title\": \"%1\" }").arg(name));
+        commit();
+        open();
+        lookAt(repo());
+        QQuickItem* const list = item("packagesList");
+        const auto rows = [&] { return list->property("count").toInt(); };
+        const auto button = [&] { return item("packages-install")->property("text").toString(); };
+        const auto all = [&](const char* what) { return item("packagesAll")->property(what).toBool(); };
+        QCOMPARE(rows(), 44);
+        QVERIFY(shown("packagesAll") && shown("packagesMods") && !shown("packagesFresh"));  // 都没有安装，不用选
+        // 列表在窗口里，滚轮能到最后
+        const auto inside = [&](const char* name) { return QRectF(0, 0, win_->width(), win_->height()).contains(item(name)->mapRectToScene(item(name)->boundingRect())); };
+        QVERIFY(inside("packages") && inside("packagesList"));
+        QVERIFY(list->height() > 200 && list->property("contentHeight").toDouble() > list->height() * 2);
+        shot("packages-many");
+        const QPointF middle = list->mapToScene(list->boundingRect().center());
+        for (int i = 0; i < 200 && !list->property("atYEnd").toBool(); ++i) {
+            QWheelEvent wheel(middle, win_->mapToGlobal(middle), {}, {0, -360}, Qt::NoButton, {}, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(win_, &wheel);
+            QTest::qWait(20);
+        }
+        QTRY_VERIFY(list->property("atYEnd").toBool() && !list->property("moving").toBool());  // 还在滚动时，点击只是让它停下
+        QVERIFY(in("layout/three", "packageAbout"));
+        QTest::qWait(50);
+        shot("packages-many-end");
+
+        // 全选不包括不能装的；少选一个时是一部分
+        click("packagesAll");
+        QVERIFY(button().contains("43") && all("checked") && !all("partial"));
+        clickIn("layout/three", "packageCheck");
+        QVERIFY(button().contains("42") && all("partial"));
+        QTest::qWait(50);
+        shot("packages-partial");
+        click("packagesAll");
+        QVERIFY(button().contains("43") && !all("partial"));
+        click("packagesAll");
+        QVERIFY(button().contains("0") && !all("checked") && !item("packages-install")->isEnabled());
+
+        // 只看 layout 时全选，不会选上 mod；看不见的不安装
+        click("packagesLayouts");
+        QTRY_COMPARE(rows(), 3);
+        QTest::qWait(50);
+        click("packagesAll");
+        QVERIFY(button().contains("3") && all("checked"));
+        click("packagesMods");
+        QTRY_COMPARE(rows(), 41);
+        QVERIFY(button().contains("0") && !all("checked"));
+        QTest::qWait(50);
+        clickIn("mod/many-10", "packageCheck");
+        clickIn("mod/many-11", "packageCheck");
+        QVERIFY(button().contains("2") && !button().contains("5"));
+        click("packages-install");
+        QTRY_VERIFY(api()->catalog()->mod("many-10") && api()->catalog()->mod("many-11"));
+        QTRY_VERIFY(said().contains("装好了 2 个"));
+        QVERIFY(!QFile::exists(config() + "/layouts/one"));
+
+        // 装过一些以后，可以只看没有安装的
+        QTRY_VERIFY(shown("packagesFresh"));
+        click("packagesAny");
+        QTRY_COMPARE(rows(), 44);
+        QVERIFY(button().contains("3"));  // 刚才选的三个 layout 又看得见了
+        QTest::qWait(50);
+        click("packagesFresh");
+        QTRY_COMPARE(rows(), 42);
+        QVERIFY(!item("package-mod/many-10"));
+        QTest::qWait(50);
+        shot("packages-filter");
+        press("Ctrl+A");
+        QVERIFY(button().contains("41"));
+        press("Ctrl+A");
+        QVERIFY(button().contains("0"));
+        // 已经安装的那一页也能只看一种
+        click("packagesInstalled");
+        QTRY_VERIFY(shown("package-mod/many-10"));
+        QVERIFY(!shown("packagesFresh") && !shown("packagesAll"));
+        QVERIFY(shown("packagesLayouts") == shown("package-layout/wide"));
+
+        // 停在中间时卸载一个，仍然在原来的地方
+        click("packagesAdd");
+        QTRY_VERIFY(shown("packagesAll"));
+        QTest::qWait(50);
+        click("packagesAll");
+        click("packages-install");
+        QTRY_VERIFY_WITH_TIMEOUT(said().contains("装好了 41 个"), 20000);
+        click("packagesInstalled");
+        QTRY_VERIFY(rows() >= 42);
+        QTest::qWait(100);
+        list->setProperty("contentY", 800);
+        QTest::qWait(100);
+        QQuickItem* seen = nullptr;
+        for (QQuickItem* i : items("packageRemove", list))
+            if (const double y = i->mapToItem(list, {0, 0}).y(); i->isVisible() && y > 100 && y < 200) seen = i;
+        QVERIFY(seen);
+        const int before = rows();
+        for (int i = 0; i < 2; ++i) {
+            QTest::mouseClick(win_, Qt::LeftButton, {}, seen->mapToScene({20, 10}).toPoint());
+            QTest::qWait(50);
+        }
+        QTRY_COMPARE(rows(), before - 1);
+        QTRY_VERIFY(item("packages-check")->isEnabled());
+        QVERIFY2(qAbs(list->property("contentY").toDouble() - 800) < 2, qPrintable(list->property("contentY").toString()));
+        press("Esc");
+        QTRY_VERIFY(!shown("packages"));
+        for (const QString& one : QDir(config() + "/mods").entryList({"many-*"}, QDir::Dirs)) QVERIFY(QDir(config() + "/mods/" + one).removeRecursively());
+        for (const char* one : {"one", "two", "three"}) QVERIFY(QDir(config() + "/layouts/" + one).removeRecursively());
+        QTRY_VERIFY(!api()->catalog()->mod("many-20"));
     }
 
     // 安装时关上，做完以后在底部说明

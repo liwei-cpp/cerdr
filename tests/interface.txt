@@ -312,6 +312,7 @@ Qt 模块 QtQuick.Window
 类型 Cerdr.worktrees Worktrees
 类型 CheckMark
 类型 CheckMark.checked bool
+类型 CheckMark.partial bool
 类型 ChoiceRow
 类型 ChoiceRow.chosen()
 类型 ChoiceRow.options var

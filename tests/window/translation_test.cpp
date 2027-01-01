@@ -188,7 +188,7 @@ private slots:
     void windows() {
         check("terminal");
         const QList<QPair<const char*, const char*>> all = {
-            {"mod.menu", "modMenu"}, {"settings.show", "settings"}, {"help.show", "help"}, {"layout.choose", "layoutList"},
+            {"mod.menu", "modMenu"}, {"settings.show", "settings"}, {"package.manage", "packages"}, {"help.show", "help"}, {"layout.choose", "layoutList"},
             {"style.adjust", "styleList"}, {"workspace.new", "newWorkspace"}, {"worktree.manage", nullptr}, {"agent.guide", nullptr}};
         for (const auto& [function, name] : all) {
             QVariantMap input;

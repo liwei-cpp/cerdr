@@ -13,6 +13,8 @@ PopupBox {
     property var buttons: []       // 每一个是 { name, text }，不能按时加上 disabled
     property int chosen: 0         // 按回车就是按它，没有时为 -1
     property alias worktrees: trees  // 由用户选择一起删除哪些
+    // 没有 reasons 和 worktrees 时，除了 extra 以外占用的高度，用来决定其中的列表能有多高
+    readonly property real around: 2 * verticalPadding + heading.height + foot.height + 2 * spacing + (note ? noteText.height + spacing : 0)
     signal pressed(int index)
 
     box.objectName: name
@@ -20,6 +22,7 @@ PopupBox {
     spacing: 12
 
     Text {
+        id: heading
         objectName: root.name + "Title"
         width: parent.width
         text: root.title
@@ -60,6 +63,7 @@ PopupBox {
         width: parent.width
     }
     Text {
+        id: noteText
         objectName: root.name + "Note"
         visible: text !== ""
         width: parent.width
@@ -70,6 +74,7 @@ PopupBox {
         font.pixelSize: Cerdr.theme.smallFontSize
     }
     Row {
+        id: foot
         anchors.right: parent.right
         spacing: 10
         Repeater {

@@ -22,8 +22,17 @@ FocusScope {
     property bool wrong: false       // said 是错误
     property int current: -1         // 用键盘选到的一项
     property var waiting: []         // 刚装好的 layout，等后台发现它们
-    readonly property var rows: adding ? found : installed
-    readonly property var chosen: (adding ? found : Object.values(updates)).filter(p => ticked[key(p)] && !p.problem)
+    property string kind: ""         // 只看 mod 或者 layout，为空时都看
+    property bool fresh: false       // 只看没有安装的
+    readonly property var all: adding ? found : installed
+    // 两种都有时才可以选，否则不起作用
+    readonly property bool bothKinds: all.some(p => p.kind === "mod") && all.some(p => p.kind !== "mod")
+    readonly property bool someFresh: adding && all.some(p => p.state === "new") && all.some(p => p.state !== "new")
+    readonly property var rows: all.filter(p => (!bothKinds || !kind || p.kind === kind) && (!someFresh || !fresh || p.state === "new"))
+    readonly property bool several: all.filter(p => offered(p)).length > 1  // 有几个可以选，才需要全选
+    // 选中和安装都只管看得见的，不会装上用户没有看到的
+    readonly property var able: rows.filter(p => offered(p))
+    readonly property var chosen: able.filter(p => ticked[key(p)]).map(p => adding ? p : updates[key(p)])
     signal finished(string message)    // 对话框关上以后才做完
     signal incomplete(string layout)   // 刚装好的 layout 缺少 mod
 
@@ -57,7 +66,7 @@ FocusScope {
     function reload(then) {
         Shell.packages("list", {}, (ok, error) => {
             if (error) fail(error)
-            else installed = sorted(ok.packages)
+            else renew(() => installed = sorted(ok.packages))
             if (then) then()
         })
     }
@@ -118,7 +127,7 @@ FocusScope {
             Shell.packages("look", { from: from, cached: true }, (ok, error) => {
                 const all = {}
                 for (const p of error ? [] : ok.found) all[key(p) + p.from] = p
-                found = found.map(p => all[key(p) + p.from] || p)
+                renew(() => found = found.map(p => all[key(p) + p.from] || p))
                 const more = {}
                 for (const p of Object.values(all)) if (updates[key(p)] && p.state === "update") more[key(p)] = p
                 updates = more
@@ -194,6 +203,27 @@ FocusScope {
         if (!p || busy || !offered(p)) return
         ticked = Object.assign({}, ticked, { [key(p)]: !ticked[key(p)] })
     }
+    function toggleAll() {
+        if (busy || able.length === 0) return
+        const on = Object.assign({}, ticked), yes = chosen.length < able.length
+        for (const p of able) on[key(p)] = yes
+        ticked = on
+    }
+    // 只看其中一部分
+    function narrow(change) {
+        change()
+        current = -1
+        removing = ""
+        keys.forceActiveFocus()
+    }
+    // 内容变了，仍然停在原来的地方
+    function renew(change) {
+        const y = list.contentY
+        change()
+        list.forceLayout()
+        list.contentY = y
+        list.returnToBounds()
+    }
     function move(step) {
         if (rows.length === 0) return
         const next = current + step
@@ -215,6 +245,30 @@ FocusScope {
         return p.date
     }
 
+    component Tick: Item {
+        id: tick
+        property alias text: words.text
+        property alias checked: mark.checked
+        property alias partial: mark.partial
+        signal clicked()
+        width: words.x + words.implicitWidth
+        height: 24
+        CheckMark {
+            id: mark
+            anchors.verticalCenter: parent.verticalCenter
+            enabled: tick.enabled
+        }
+        PartText {
+            id: words
+            look: box.box.look
+            x: mark.width + 10
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        MouseArea {
+            anchors.fill: parent
+            onClicked: tick.clicked()
+        }
+    }
     Item {
         id: keys
         Keys.onPressed: e => root.press(e)
@@ -227,6 +281,7 @@ FocusScope {
         else if (e.isAutoRepeat) return
         else if (e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab) show(!adding)
         else if (e.key === Qt.Key_Space) toggle(current)
+        else if (e.key === Qt.Key_A && e.modifiers === Qt.ControlModifier) toggleAll()
         else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) install()
     }
 
@@ -297,9 +352,49 @@ FocusScope {
             meaning: root.wrong && !root.busy ? Cerdr.theme.error : undefined
             text: root.busy || root.said || (!root.adding && root.installed.length === 0 ? qsTr("还没有另外安装的 mod 和 layout。") : "")
         }
+        Flow {
+            objectName: "packagesFilter"
+            width: parent.width
+            leftPadding: 8
+            topPadding: 2
+            bottomPadding: 8
+            spacing: 20
+            visible: root.several || root.bothKinds || root.someFresh
+            Tick {
+                objectName: "packagesAll"
+                visible: root.several
+                enabled: !root.busy && root.able.length > 0
+                text: qsTr("全选")
+                checked: root.chosen.length > 0
+                partial: checked && root.chosen.length < root.able.length
+                onClicked: root.toggleAll()
+            }
+            ChoiceRow {
+                visible: root.bothKinds
+                options: [{ value: "", text: qsTr("全部"), name: "packagesAny" }, { value: "mod", text: qsTr("mod"), name: "packagesMods" }, { value: "layout", text: qsTr("layout"), name: "packagesLayouts" }]
+                value: root.kind
+                onChosen: value => root.narrow(() => root.kind = value)
+            }
+            Tick {
+                objectName: "packagesFresh"
+                visible: root.someFresh
+                text: qsTr("只看没有安装的")
+                checked: root.fresh
+                onClicked: root.narrow(() => root.fresh = !root.fresh)
+            }
+        }
+        PartText {
+            objectName: "packagesNone"
+            look: box.box.look
+            detail: true
+            visible: root.rows.length === 0 && root.all.length > 0
+            leftPadding: 8
+            bottomPadding: 6
+            text: qsTr("没有符合的。")
+        }
         Item {
             width: parent.width
-            height: Math.min(list.contentHeight, Math.max(80, root.height - 300))
+            height: Math.min(list.contentHeight, Math.max(80, root.height - 24 - box.around - y))  // 放不下时可以滚动
             ListView {
                 id: list
                 objectName: "packagesList"

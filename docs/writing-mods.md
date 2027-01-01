@@ -584,7 +584,7 @@ layout 决定面板怎样摆放、什么样子，例子见自带的 [main.json](
 | `Part`、`PartText` | 有名字的部分和其中的文字，见上文“部件” |
 | `ListRow` | 列表中的一项，鼠标经过和选中时变色：`selected`、`size`（样式没有写高度时使用，默认 34）、`mouseOver`。它是名称为 `item` 的 `Part`，其中的文字用 `PartText` |
 | `IconButton` | 平时没有底色的图标按钮：`icon`、`label`（没有图标时显示的文字）、`iconSize`、`selected`（已经打开），`tint`（有特别含义的颜色，样式不改变它），`around`（所在横条的 `look`，图标跟着其中文字的颜色），`mouseOver`，按下时发出 `clicked()` |
-| `CheckMark` | 勾选框的样子：`checked`，`enabled: false` 时变淡。点击和按键由 mod 处理 |
+| `CheckMark` | 勾选框的样子：`checked`；代表几项、只选了其中一部分时 `partial` 为 `true`；`enabled: false` 时变淡。点击和按键由 mod 处理 |
 | `Icon` | 图标，填满自己的大小，默认 16×16：`source`、`color`（代替 SVG 中的 `currentColor`，默认是 `Cerdr.theme.icon`）、`relativeTo`（自己写控件时用：`source` 是相对的路径时，从这个元素写在哪个文件里算起）、`ready`（读到了图片）。其它图片照原样显示 |
 | `ChoiceRow` | 几项里选一个，排成一行：`options`（每项有 `value` 和 `text`）、`value`（现在的）；用户选了另一个时发出 `chosen(value)`，由 mod 修改 `value` |
 | `InputField` | 单行输入框：`text`、`hint`（没有内容时显示）、`line` 和 `lineWidth`（边框，默认没有）、`padding`、`selectAll()`，按回车时发出 `accepted()`。可以直接作为 `focusItem`；上下键、Tab 和 Esc 用 `Keys` 处理。`input` 是其中的 `TextInput` |
