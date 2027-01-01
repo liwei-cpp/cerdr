@@ -130,7 +130,7 @@ Terminal::Terminal(TerminalSize size, Events events) : size_(size), events_(std:
                 static_cast<Terminal*>(u)->events_.promptStart();
         }));
     set(GHOSTTY_TERMINAL_OPT_XTVERSION, fnPtr(+[](GhosttyTerminal, void*) -> GhosttyString {
-            return str("cerdr 0.1.0");
+            return str("cerdr " CERDR_VERSION);
         }));
     set(GHOSTTY_TERMINAL_OPT_COLOR_SCHEME,
         fnPtr(+[](GhosttyTerminal, void* u, GhosttyColorScheme* out) -> bool {

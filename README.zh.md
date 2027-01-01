@@ -12,15 +12,15 @@
 - **工作区**按 git 项目分组，可以各用一个 git worktree。
 - **审阅和确认修改**：在面板里对具体的行写意见，意见交回给 agent。
 - **窗口里看得见的都是 mod**，用 QML 和 JavaScript 写，也可以加上 C++，能够替换和增加。编辑器（支持 C++ 和 QML）、Markdown 预览、笔记和 PDF 阅读器在 [cerdr-mods](https://github.com/liwei-cpp/cerdr-mods)，从设置里安装。
-- **layout** 决定面板怎样摆放、什么样子，包括图片、颜色和声音。
+- **layout** 决定面板怎样摆放、什么样子，包括图片、颜色和声音。带图片的例子在 [cerdr-layouts](https://github.com/liwei-cpp/cerdr-layouts)，同样从设置里安装。
 
 ## 下载
 
 目前只支持 x86_64 的 Linux。从[发布页面](https://github.com/liwei-cpp/cerdr/releases)下载，解开就能运行，不需要安装 Qt：
 
 ```sh
-tar -xzf cerdr-0.1.0-linux-x86_64.tar.gz
-cerdr-0.1.0-linux-x86_64/bin/cerdr
+tar -xzf cerdr-0.1.1-linux-x86_64.tar.gz
+cerdr-0.1.1-linux-x86_64/bin/cerdr
 ```
 
 运行其中的 `install.sh`，应用菜单里就有 cerdr。换新版本时，解开新的就可以：设置和另外安装的 mod 在 `~/.config/cerdr`，不受影响。界面有中文和英文，跟随系统的语言。

@@ -10,7 +10,7 @@ Json helloMessage() {
     return {{"t", "hello"},
             {"protocol", protocol::kVersion},
             {"role", "server"},
-            {"server", "0.1.0"},
+            {"server", CERDR_VERSION},
             {"caps", Json::array({"term", "status", "catalog", "workspace", "trigger", "call", "choices", "tree", "layout", "file", "kinds", "stamps", "layouts", "styles", "makeStyles", "modFolder", "images", "languages", "translations"})}};
 }
 

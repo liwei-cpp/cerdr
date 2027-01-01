@@ -12,15 +12,15 @@ It is an experiment for personal use, inspired by [herdr](https://github.com/her
 - **Workspaces** are grouped by git project and can each have their own git worktree.
 - **Review and approve** changes in a panel: comment on lines, and the comments go back to the agent.
 - **Everything you see is a mod** written in QML and JavaScript, optionally with C++. Mods can be replaced or added. An editor with C++ and QML support, Markdown preview, notes and a PDF reader are in [cerdr-mods](https://github.com/liwei-cpp/cerdr-mods); install them from the settings.
-- **Layouts** decide where panels go and how they look, down to pictures, colors and sounds.
+- **Layouts** decide where panels go and how they look, down to pictures, colors and sounds. An example with pictures is in [cerdr-layouts](https://github.com/liwei-cpp/cerdr-layouts), also installed from the settings.
 
 ## Download
 
 Linux on x86_64 only for now. Get it from the [releases page](https://github.com/liwei-cpp/cerdr/releases), unpack it and run it. You do not need to install Qt:
 
 ```sh
-tar -xzf cerdr-0.1.0-linux-x86_64.tar.gz
-cerdr-0.1.0-linux-x86_64/bin/cerdr
+tar -xzf cerdr-0.1.1-linux-x86_64.tar.gz
+cerdr-0.1.1-linux-x86_64/bin/cerdr
 ```
 
 Run the `install.sh` in it to add cerdr to the application menu. To move to a newer version, just unpack that one: your settings and the mods you installed are in `~/.config/cerdr` and stay as they are. The interface is in English or Chinese, following the system.

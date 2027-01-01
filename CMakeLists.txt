@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(cerdr VERSION 0.1.0 LANGUAGES C CXX)
+project(cerdr VERSION 0.1.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -62,6 +62,8 @@ add_custom_command(OUTPUT ${bundled}/.copied
   DEPENDS ${bundled_files})
 add_custom_target(bundled ALL DEPENDS ${bundled}/.copied)
 add_dependencies(cerdr-server bundled)
+
+target_compile_definitions(cerdr-server PRIVATE CERDR_VERSION="${PROJECT_VERSION}")
 
 add_executable(cerdr src/cli/main.cpp src/cli/agent.cpp src/cli/functions.cpp src/cli/hook.cpp)
 target_link_libraries(cerdr PRIVATE cerdr_common)

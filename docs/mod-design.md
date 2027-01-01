@@ -1498,7 +1498,7 @@ hook 不写在用户的设置里，而是放在随 cerdr 提供的插件（`inte
 |---|---|
 | `cerdr` | 主体程序，默认的 layout 和主题，示例，14 个 mod：`terminal`、`workspaces`、`agents`、`toolbar`、`mod-menu`、`panel-bar`、`new-workspace`、`worktrees`、`layouts`、`styles`、`settings`、`help`、`agent-guide`、`review` |
 | `cerdr-mods` | 可以另外安装的 mod：`editor`、`lang-cpp`、`lang-qml`、`file-finder`、`note`、`pdf-reader` |
-| `cerdr-layouts` | 可以另外安装的 layout。有了能公开的再建 |
+| `cerdr-layouts` | 可以另外安装的 layout：`immortal`（云上仙门），图片由用户用 AI 生成，用户 2027-01-01 同意公开 |
 
 - 一个仓库里可以有多个 mod 和 layout，用户选择安装哪些。原来打算每个 mod 一个仓库，编辑器和语言支持这样一起修改的反而不好维护。别人也可以有自己的仓库。
 - 标准是少了它 cerdr 就不好用，或者别的 mod 打不开时要靠它。审阅留下：“写入之前确认”由它提供，默认的 layout 也用到它。
@@ -1597,7 +1597,7 @@ hook 不写在用户的设置里，而是放在随 cerdr 提供的插件（`inte
 | `cerdr-mods` 的 Check | 推送到 `main`，PR | 用 `cerdr` 现在的 `main` 编译和运行那里的测试 |
 
 - **发布的最后一步由人来做。**流水线只建立草稿，看过画面以后在网页上按“Publish”才公开。手工运行时不建立草稿，用来试打包。
-- 标签要与 `CMakeLists.txt` 中的版本相同，否则停下。
+- 标签要与 `CMakeLists.txt` 中的版本相同，否则停下。发布新版本时改它和两份 README 中的文件名，再运行 `tests/interface_check.py --write` 更新接口的清单（接口没有变化时不用）。
 - 流水线只有读的权限，建立草稿的那一步除外。用到的步骤写明具体的提交，不会自己变成别的内容。
 - 内存检查和用显卡绘制的测试仍在本机运行。
 

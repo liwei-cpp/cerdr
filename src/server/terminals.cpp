@@ -190,7 +190,7 @@ void Terminals::create(const Request& r) {
     program.cols = o.size.cols;
     program.rows = o.size.rows;
     program.env = {{"TERM", "xterm-256color"}, {"COLORTERM", "truecolor"},
-                   {"TERM_PROGRAM", "cerdr"},  {"TERM_PROGRAM_VERSION", "0.1.0"},
+                   {"TERM_PROGRAM", "cerdr"},  {"TERM_PROGRAM_VERSION", CERDR_VERSION},
                    {"CERDR_TERM", addr.str()}, {"CERDR_DIR", dir_},
                    {"CERDR_CLI", siblingProgram("cerdr")}, {"PATH", pathWithCli()}};
 
