@@ -37,6 +37,7 @@ FocusScope {
     signal incomplete(string layout)   // 刚装好的 layout 缺少 mod
 
     function key(p) { return p.kind + "/" + p.id }
+    function source(p) { return p.from.split("#")[0] }  // 它的仓库
     // mod 在前面，layout 在后面，其余保持原来的次序
     function sorted(all) { return all.filter(p => p.kind === "mod").concat(all.filter(p => p.kind !== "mod")) }
     function open() {
@@ -74,14 +75,13 @@ FocusScope {
         said = message
         wrong = true
     }
-    // 查看 from 中的各个仓库，then 得到其中的内容
+    // 查看 from 中的各个仓库，then 得到其中的内容，以及不能取得的 { from, message }
     function look(from, cached, then) {
         Shell.packages("look", { from: from, cached: cached }, (ok, error) => {
             busy = ""
             if (error) return fail(error)
             seen = seen.concat(from.filter(f => !seen.includes(f)))
-            if (ok.failed.length > 0) fail(ok.failed[0].message)
-            then(ok.found)
+            then(ok.found, ok.failed)
         })
     }
     function lookAt() {
@@ -90,22 +90,24 @@ FocusScope {
         busy = qsTr("正在查看…")
         said = ""
         wrong = false
+        untick(found)  // 上一个仓库里勾的不算
         found = []
         failed = {}
-        look([from], false, all => {
+        look([from], false, (all, lost) => {
+            if (lost.length > 0) fail(lost[0].message)
             const mods = all.filter(p => p.kind === "mod").length
             found = sorted(all)
             if (all.length > 0) said = qsTr("其中有 %1 个 mod、%2 个 layout，勾选要安装的。").arg(mods).arg(all.length - mods)
         })
     }
     function check() {
-        const from = installed.filter(p => p.from).map(p => p.from.split("#")[0])
+        const from = installed.filter(p => p.from).map(source)
         if (busy || from.length === 0) return
         busy = qsTr("正在检查更新…")
         said = ""
         wrong = false
         failed = {}
-        look(from.filter((f, i) => from.indexOf(f) === i), false, all => {
+        look(from.filter((f, i) => from.indexOf(f) === i), false, (all, lost) => {
             const more = {}, on = Object.assign({}, ticked)
             for (const p of all.filter(p => p.state === "update")) {
                 more[key(p)] = p
@@ -113,15 +115,22 @@ FocusScope {
             }
             updates = more
             ticked = on
-            const count = Object.keys(more).length
-            if (!wrong) said = count > 0 ? qsTr("%1 个有更新。").arg(count) : qsTr("都是最新的。")
+            // 一个来源不能取得，不影响别的，原因写在从那里安装的各项下面
+            const problems = {}
+            for (const p of installed.filter(p => p.from)) for (const l of lost) if (l.from === source(p)) problems[key(p)] = l.message
+            failed = problems
+            const count = Object.keys(more).length, missed = Object.keys(problems).length, some = installed.some(p => p.from && !problems[key(p)])
+            said = count > 0 && missed > 0 ? qsTr("%1 个有更新，%2 个没有检查成功。").arg(count).arg(missed)
+                 : count > 0 ? qsTr("%1 个有更新。").arg(count)
+                 : missed > 0 && some ? qsTr("其余的都是最新的，%1 个没有检查成功。").arg(missed)
+                 : missed > 0 ? qsTr("%1 个没有检查成功。").arg(missed) : qsTr("都是最新的。")
         })
     }
     // 安装、退回或者卸载以后，已经查看过的不再联网，只重新比较
     function refresh(then) {
         reload(() => {
-            const has = installed.filter(p => p.from).map(p => p.from.split("#")[0])
-            const from = seen.filter(f => found.some(p => p.from.split("#")[0] === f.split("#")[0]) || has.includes(f))
+            const has = installed.filter(p => p.from).map(source)
+            const from = seen.filter(f => found.some(p => source(p) === f.split("#")[0]) || has.includes(f))
             const done = () => { busy = ""; if (then) then() }
             if (from.length === 0) return done()
             Shell.packages("look", { from: from, cached: true }, (ok, error) => {
@@ -182,9 +191,12 @@ FocusScope {
         if (busy) return
         busy = what === "swap" ? qsTr("正在换…") : qsTr("正在卸载…")
         removing = said = ""
-        failed = {}
+        const others = Object.assign({}, failed)  // 其余的原因还在
+        delete others[key(p)]
+        failed = others
         Shell.packages(what, { kind: p.kind, id: p.id }, (ok, error) => {
-            if (error) failed = { [key(p)]: error }
+            if (error) failed = Object.assign({}, failed, { [key(p)]: error })
+            else untick([p])
             refresh()
         })
     }
@@ -202,6 +214,11 @@ FocusScope {
         const p = rows[index]
         if (!p || busy || !offered(p)) return
         ticked = Object.assign({}, ticked, { [key(p)]: !ticked[key(p)] })
+    }
+    function untick(some) {
+        const on = Object.assign({}, ticked)
+        for (const p of some) delete on[key(p)]
+        ticked = on
     }
     function toggleAll() {
         if (busy || able.length === 0) return

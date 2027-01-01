@@ -201,6 +201,7 @@
   "已有 cerdr-server 在使用 {}": "Another cerdr-server is already using {}",
 
   "不能取得 {}：{}": "Cannot get {}: {}",
+  "不能取得 {}：没有这个目录": "Cannot get {}: there is no such folder",
   "已经有 {}": "{} already exists",
   "{} 中的子目录不在仓库里": "The subfolder in {} is outside the repository",
   "{} 中没有 mod.json": "There is no mod.json in {}",

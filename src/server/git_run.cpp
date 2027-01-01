@@ -60,8 +60,10 @@ Strings split(const std::string& text, char by) {
 
 std::string reason(const Result& r) {
     const Strings lines = split(r.err, '\n');
-    const auto fatal = std::ranges::find_if(lines, [](const std::string& l) { return l.starts_with("fatal: ") || l.starts_with("error: "); });
-    if (fatal != lines.end()) return fatal->substr(7);
+    // 第一个错误是真正的原因，后面的是笼统的建议。git 的语言跟随系统
+    for (const std::string& line : lines)
+        for (const std::string_view start : {"fatal: ", "error: ", "\u81f4\u547d\u9519\u8bef\uff1a", "\u9519\u8bef\uff1a"})  // 致命错误：，错误：
+            if (line.starts_with(start)) return line.substr(start.size());
     return lines.empty() ? say("退出码 {}", r.code) : lines.back();
 }
 

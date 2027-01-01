@@ -15,6 +15,16 @@ class PackagesTest : public WindowTest {
     }
     QString about(const QString& row) const { return in(row, "packageAbout") ? in(row, "packageAbout")->property("text").toString() : ""; }
     bool ticked(const QString& row) const { return in(row, "packageCheck") && in(row, "packageCheck")->property("checked").toBool(); }
+    // 卸载一项。要等上一件事做完，以及别的项移到新的位置
+    void uninstall(const QString& row) {
+        QTRY_VERIFY(in(row, "packageRemove") && in(row, "packageRemove")->isEnabled());
+        QTest::qWait(100);
+        clickIn(row, "packageRemove");
+        QTRY_COMPARE(in(row, "packageRemove")->property("text").toString(), "确定卸载");
+        QTest::qWait(50);
+        clickIn(row, "packageRemove");
+        QTRY_VERIFY(!item("package-" + row));
+    }
     void clickIn(const QString& row, const QString& name) {
         QQuickItem* const i = in(row, name);
         QVERIFY2(i && i->isVisible(), qPrintable(row + " " + name));
@@ -168,6 +178,51 @@ private slots:
         QVERIFY(!QFile::exists(config() + "/mods/first") && !QFile::exists(config() + "/mods/.old-first"));
         click("packages-close");
         QTRY_VERIFY(!shown("packages") && terminal());
+    }
+
+    // 一个来源不在了，别的照常检查，原因写在从那里安装的各项下面
+    void lostSource() {
+        const QString good = repo();
+        pack_ = "gone";
+        QDir().mkpath(repo());
+        git({"init", "-q"});
+        putMod("orphan", "来源不在了的");
+        putMod("orphan2", "另一个");
+        commit();
+        for (const QString& from : {repo(), good}) {
+            open();
+            lookAt(from);
+            click("packagesAll");
+            click("packages-install");
+            QTRY_VERIFY(said().contains("装好了") || !shown("packages"));
+            QTest::qWait(300);
+            if (shown("missing")) press("Esc");
+            QTRY_VERIFY(!shown("missing"));
+        }
+        QTRY_VERIFY(api()->catalog()->mod("orphan") && api()->catalog()->mod("first"));
+        QVERIFY(QDir(repo()).removeRecursively());
+        pack_ = "pack";
+        open();
+        click("packagesInstalled");
+        QTRY_VERIFY(shown("packages-check"));
+        QTest::qWait(50);
+        click("packages-check");
+        QTRY_COMPARE(said(), "其余的都是最新的，2 个没有检查成功。");
+        QVERIFY2(about("mod/orphan").contains("不能取得") && about("mod/orphan").contains("/gone") && about("mod/orphan").endsWith("没有这个目录"), qPrintable(about("mod/orphan")));
+        QVERIFY(about("mod/orphan2").contains("不能取得") && !about("mod/first").contains("不能取得"));
+        QTest::qWait(50);
+        shot("packages-lost");
+        put("mods/first/Main.qml", "import Cerdr\nPanel { title: \"更新的\" }\n");
+        commit();
+        click("packages-check");
+        QTRY_COMPARE(said(), "1 个有更新，2 个没有检查成功。");
+        QVERIFY(ticked("mod/first") && item("packages-install")->isEnabled());
+        // 卸载其中一个，另一个的原因还在
+        uninstall("mod/orphan");
+        QTRY_VERIFY(about("mod/orphan2").contains("不能取得"));
+        for (const char* row : {"mod/orphan2", "mod/first", "mod/second", "layout/wide"}) uninstall(row);
+        click("packages-close");
+        QTRY_VERIFY(!shown("packages"));
     }
 
     // 只用键盘。自己放进来的列出来，但是不能卸载

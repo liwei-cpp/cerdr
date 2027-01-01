@@ -109,6 +109,8 @@ public:
         const fs::path to = place(url), fresh = cache_ / ".new";
         std::error_code ec;
         if (cached_ && fs::exists(to / ".git", ec)) return seen_[url] = opened(to);
+        if ((url.starts_with('/') || url.starts_with('~')) && !fs::is_directory(expandHome(url), ec))
+            throw Failure("failed", say("不能取得 {}：没有这个目录", url));
         if (fs::exists(to / ".git", ec)) {
             if (const Result r = safely(to, {"fetch", "--quiet", "--depth", "1", "--", expandHome(url), "HEAD"}); r.code != 0) throw failed(url, r);
             if (const Result r = safely(to, {"reset", "--quiet", "--hard", "FETCH_HEAD"}); r.code != 0) throw failed(url, r);

@@ -58,7 +58,15 @@ def test_look_and_install(_):
         assert have(c) == {}
         found, failed = look(c, r.folder, s.base + "/gone", " ")
         assert set(found) == {("mod", "one"), ("mod", "two"), ("mod", "new"), ("mod", "bad"), ("layout", "wide")}, found
-        assert set(failed) == {s.base + "/gone", " "} and "不能取得" in failed[s.base + "/gone"], failed
+        assert set(failed) == {s.base + "/gone", " "} and failed[s.base + "/gone"] == f"不能取得 {s.base}/gone：没有这个目录", failed
+        os.mkdir(s.base + "/plain")  # git 的第一个错误才是原因，它用哪种语言由系统决定
+        for system in ("zh_CN.UTF-8", "C.UTF-8"):
+            s.restart(LANGUAGE="", LC_ALL=system)
+            c = s.client()
+            c.req("catalog.get", language="zh")
+            message = look(c, s.base + "/plain")[1][s.base + "/plain"]
+            assert message.startswith(f"不能取得 {s.base}/plain：") and ("does not exist" in message or "不存在" in message), message
+            assert "fatal" not in message and "致命" not in message, message
         one = found["mod", "one"]
         assert one["title"] == "译过的" and one["description"] == "做一件事" and one["state"] == "new" and "problem" not in one, one
         assert one["from"] == r.folder + "#mods/one" and len(one["commit"]) == 40 and len(one["date"]) == 10, one
