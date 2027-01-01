@@ -14,16 +14,27 @@
 - **窗口里看得见的都是 mod**，用 QML 和 JavaScript 写，也可以加上 C++，能够替换和增加。编辑器（支持 C++ 和 QML）、Markdown 预览、笔记和 PDF 阅读器在 [cerdr-mods](https://github.com/liwei-cpp/cerdr-mods)，从设置里安装。
 - **layout** 决定面板怎样摆放、什么样子，包括图片、颜色和声音。
 
-## 需要什么
+## 下载
 
-目前只支持 x86_64 的 Linux，在 Fedora 45、GCC 16 和 Qt 6.12 上开发，没有试过别的版本。
+目前只支持 x86_64 的 Linux。从[发布页面](https://github.com/liwei-cpp/cerdr/releases)下载，解开就能运行，不需要安装 Qt：
+
+```sh
+tar -xzf cerdr-0.1.0-linux-x86_64.tar.gz
+cerdr-0.1.0-linux-x86_64/bin/cerdr
+```
+
+运行其中的 `install.sh`，应用菜单里就有 cerdr。换新版本时，解开新的就可以：设置和另外安装的 mod 在 `~/.config/cerdr`，不受影响。界面有中文和英文，跟随系统的语言。
+
+每次发布都自动在 Ubuntu 24.04 和 26.04、Debian 13、Fedora 45 和 Arch Linux 里打开检查，X11 和 Wayland 都有。需要 glibc 2.38，更旧的系统不能用。
+
+## 从源码编译
+
+在 Fedora 45 上用 GCC 16 和 Qt 6.12 开发；发布的文件用 GCC 14 和 Qt 6.11 编译。
 
 ```sh
 sudo dnf install git curl cmake ninja-build gcc-c++ libuv-devel \
   qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg qt6-qtwebengine qt6-qtpdf
 ```
-
-## 编译和运行
 
 ```sh
 scripts/setup.sh        # 首次运行：把 Zig、libghostty-vt 和几个库下载到本目录
@@ -31,8 +42,6 @@ cmake -S . -B build -G Ninja
 cmake --build build
 build/bin/cerdr
 ```
-
-界面有中文和英文，跟随系统的语言。
 
 ## 编写 mod 和 layout
 
