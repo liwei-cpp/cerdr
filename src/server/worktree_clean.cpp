@@ -162,22 +162,31 @@ struct Use {
 
 Use useOf(const Tree& t, const std::vector<Program>& running, const Closing& closing) {
     Use use;
+    std::map<pid_t, std::string> unknown;
+    // 不能确定它在哪个终端里时返回 false
     const auto add = [&](pid_t pid, const std::string& name) {
         const auto term = closing.termOf(pid);
-        if (term && closing.terms.contains(term->id())) return;
-        if (!term && ended(pid)) return;  // 查看的时候刚好结束，也就读不到它在哪里
-        use.programs.insert({name, term ? term->str() : ""});
+        if (term && !closing.terms.contains(term->id())) use.programs.insert({name, term->str()});
+        return term || ended(pid);
+    };
+    const auto look = [&](pid_t pid, const std::string& name) {
+        if (!add(pid, name)) unknown.emplace(pid, name);
     };
     for (const Program& p : running)
-        if (p.folder == t.path || p.folder.starts_with(t.path + "/")) add(p.pid, p.name);
-    if (!t.lock) return use;
-    bool known = false;
-    const pid_t pid = lockedBy(*t.lock, known);
+        if (p.folder == t.path || p.folder.starts_with(t.path + "/")) look(p.pid, p.name);
+    bool known = true;
+    const pid_t pid = t.lock ? lockedBy(*t.lock, known) : 0;
     if (!known) use.lock = t.lock->empty() ? say("没有写原因") : *t.lock;
     if (pid) {
         const auto p = std::ranges::find(running, pid, &Program::pid);
-        add(pid, p != running.end() ? p->name : say("程序 {}", pid));
+        look(pid, p != running.end() ? p->name : say("程序 {}", pid));
     }
+    // 认不出的可能刚好在启动或者结束，过一会儿再看：已经不在的不算正在使用
+    for (int i = 0; i < 5 && !unknown.empty(); ++i) {
+        std::this_thread::sleep_for(20ms);
+        std::erase_if(unknown, [&](const auto& one) { return add(one.first, one.second); });
+    }
+    for (const auto& [pid, name] : unknown) use.programs.insert({name, ""});
     return use;
 }
 

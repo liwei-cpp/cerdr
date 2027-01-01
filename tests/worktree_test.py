@@ -1,8 +1,8 @@
 """git worktree 的测试：新建、复制 git 不管的文件，记录每个工作区用过哪些，以及清理。用法见 protocol_lab.py。"""
-import os, subprocess, sys, tempfile, time
+import os, subprocess, sys, tempfile, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I 不会加入这个目录
-from protocol_lab import CLEANUP, MACHINE, Lab, OwnServer, Repo, main, soon
+from protocol_lab import CLEANUP, ENV, MACHINE, Lab, OwnServer, Repo, main, soon
 
 
 def new_repo(name):
@@ -364,6 +364,17 @@ def test_close(new):
     for _ in range(30):
         [t] = ask(w)
         assert t["users"] == [], t
+    # 认不出在哪个终端里的，很快就结束时不算正在使用
+    on = [True]
+    def brief():
+        while on:
+            subprocess.run(["sleep", "0.03"], cwd=t["path"], env=ENV)
+    others = threading.Thread(target=brief)
+    others.start()
+    seen = [ask(w)[0]["users"] for _ in range(5)]
+    on.clear()
+    others.join()
+    assert seen == [[]] * 5, seen
     assert c.req("workspace.close", workspace=w["workspace"], remove=[t]) == {"worktrees": [], "removed": [t["path"]], "note": ""}
     # 与终端分离、没有跟着结束的程序：说明是哪个，不删除
     w = make(worktree={"branch": "c"}, argv=["sh", "-c", "setsid sleep 7.7 & sleep 60"])
