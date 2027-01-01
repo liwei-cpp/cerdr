@@ -16,7 +16,8 @@ engine=$(command -v docker || command -v podman)
     apt-get -qq install -y --no-install-recommends python3 git xvfb weston fonts-dejavu-core fonts-noto-cjk libgl1 libglx-mesa0 libegl1 libopengl0 libgbm1 \
       libegl-mesa0 libgl1-mesa-dri libnss3 libfontconfig1 libdbus-1-3 libasound2t64 libx11-xcb1 libglib2.0-0t64 libwayland-egl1 libgssapi-krb5-2 > /dev/null
   elif command -v dnf > /dev/null; then
-    dnf -qy install python3 git-core xorg-x11-server-Xvfb weston dejavu-sans-mono-fonts google-noto-sans-cjk-vf-fonts mesa-libGL mesa-libEGL mesa-dri-drivers mesa-libgbm \
+    # 默认每秒只有 1 KB 也不换镜像，有一次十几分钟都没有装完
+    dnf -qy --setopt=minrate=500k --setopt=timeout=15 --setopt=retries=10 install python3 git-core xorg-x11-server-Xvfb weston dejavu-sans-mono-fonts google-noto-sans-cjk-vf-fonts mesa-libGL mesa-libEGL mesa-dri-drivers mesa-libgbm \
       libglvnd-opengl nss fontconfig dbus-libs alsa-lib libX11-xcb glib2 libwayland-egl krb5-libs > /dev/null
   else
     pacman -Syuq --noconfirm --noprogressbar python git xorg-server-xvfb weston ttf-dejavu noto-fonts-cjk mesa libglvnd nss fontconfig alsa-lib glib2 krb5 > /dev/null

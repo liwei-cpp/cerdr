@@ -185,7 +185,7 @@ class OwnServer:
     def start(self, **more):
         env = {**ENV, "CERDR_CONFIG_DIR": self.config, "CERDR_STATE_DIR": self.base + "/state", **more}
         self.process = subprocess.Popen([*self.through, SERVER, "--dir", self.base + "/run", *self.more], env=env)
-        for _ in range(200):  # 文件出现以后，还要等它开始接受连接
+        for _ in range(1000):  # 文件出现以后，还要等它开始接受连接。电脑很忙时要好几秒
             try:
                 with socket.socket(socket.AF_UNIX) as probe:
                     probe.connect(self.base + "/run/server.sock")

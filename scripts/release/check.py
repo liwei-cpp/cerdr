@@ -140,7 +140,9 @@ def main():
         else:
             size, count = colors(ppm)
             qt, page, whole = about(count, QT), about(count, PAGE), sum(count.values())
-            print(f"画面 {size}，Qt 模块 {qt / whole:.0%}，网页 {page / whole:.0%}；网页的沙盒：{sandbox_of(root)}")
+            print(f"画面 {size}，Qt 模块 {qt / whole:.0%}，网页 {page / whole:.0%}")
+            if os.getuid() != 0:
+                print("网页的沙盒：" + sandbox_of(root))
             if qt < whole * 0.05:
                 problems.append("引用了全部 Qt 模块的 mod 没有画出来")
             if page < whole * 0.05:
