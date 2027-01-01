@@ -1134,9 +1134,11 @@ private slots:
         QCOMPARE(bad[at + 1], char(QT_VERSION_MAJOR));
         bad[at + 2] = char(QT_VERSION_MINOR + 1);
         const auto replace = [&](const QByteArray& content) {
-            QVERIFY(QFile::remove(library));
-            QFile out(library);
+            // 写好以后再换过去：机器很忙时，后台会读到写了一半的，写完以后又当成更新了一次
+            QFile out(plugin + "/.new");
             QVERIFY(out.open(QIODevice::WriteOnly) && out.write(content) == content.size());
+            out.close();
+            QCOMPARE(std::rename(qPrintable(out.fileName()), qPrintable(library)), 0);
         };
         replace(bad);
         QTRY_VERIFY2(problem().contains("需要重新编译"), qPrintable(problem()));
