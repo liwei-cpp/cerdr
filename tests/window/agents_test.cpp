@@ -1,6 +1,8 @@
 // agent 列表：排列，与工作区列表的关系，以及只有工作区列表的 layout。
 #include "window_test.h"
 
+#include <QImageReader>
+
 class AgentsTest : public WindowTest {
     Q_OBJECT
 
@@ -245,6 +247,7 @@ private slots:
 
     // layout 填写的图片：项目和 agent 前面各一张，agent 的随状态变化。没有填写时不占位置
     void pictures() {
+        QVERIFY(QImageReader::supportedImageFormats().contains("webp"));  // 说明里写了可以用，而它是 Qt 单独的一个模块
         const QString shell = current();
         const QMap<QString, QString> colors = {{"home", "#aa3311"}, {"rest", "#33aa11"}, {"work", "#1133aa"}, {"wait", "#aa11aa"}};
         for (const auto& [name, color] : colors.asKeyValueRange())  // 宽是高的一半

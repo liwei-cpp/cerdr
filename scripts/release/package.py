@@ -26,7 +26,8 @@ PROGRAMS = ("cerdr", "cerdr-server", "cerdr-window")
 
 # 运行时才载入的插件，从依赖关系中看不出来。没有写的不带：gtk3 会带进一整套 GTK，数据库和打印用不到
 PLUGINS = ("platforms/libqxcb.so", "platforms/libqwayland*.so", "platforms/libqoffscreen.so", "wayland-*/*.so", "xcbglintegrations/*.so",
-           "platforminputcontexts/*.so", "platformthemes/libqxdgdesktopportal.so", "iconengines/*.so", "imageformats/*.so",
+           "platforminputcontexts/*.so", "platformthemes/libqxdgdesktopportal.so", "iconengines/*.so",
+           *(f"imageformats/libq{name}.so" for name in ("gif", "ico", "jpeg", "svg", "pdf", "webp")),
            "networkinformation/libqnetworkmanager.so", "tls/*.so")
 # 浏览器内核自己的文字，cerdr 只有中文和英文的界面。其它语言的系统使用英文
 LOCALES = ("en-US", "en-GB", "zh-CN", "zh-TW")

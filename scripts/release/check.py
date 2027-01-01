@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""解开发布的文件，真的打开窗口，检查终端、自带的 Qt 模块和网页都能用，并保存画面。
+"""解开发布的文件，真的打开窗口，检查终端、自带的 Qt 模块、图片和网页都能用，并保存画面。
 
 用法：check.py <cerdr-….tar.gz> <画面保存成什么，例如 window.png>
 显示在哪里由 DISPLAY、WAYLAND_DISPLAY 和 QT_QPA_PLATFORM 决定。设置、状态和 ~ 都在临时目录里，不影响用户的。
 """
+import base64
 import json
 import os
 import shutil
@@ -17,6 +18,7 @@ from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent.parent.parent
 QT = (200, 0, 120)     # 引用了全部 Qt 模块的 mod 画的
+IMAGE = (0, 90, 200)   # 下面这张 WebP 图片的颜色，读取它的是 Qt 单独的一个模块
 PAGE = (0, 160, 80)    # 网页中载入了显示 Markdown 的部分以后画的
 
 MOD = """
@@ -27,6 +29,7 @@ Panel {
     title: "check"
     Component.onCompleted: Cerdr.workspaces.create({ folder: %s })
     Rectangle { width: parent.width / 2; height: parent.height; color: "#c80078" }
+    Image { width: parent.width / 2; height: parent.height / 2; source: "picture.webp" }
     WebPage {
         id: web
         x: parent.width / 2
@@ -53,6 +56,7 @@ if (typeof MarkdownView === "function") document.body.style.background = "rgb(0,
 new QWebChannel(qt.webChannelTransport, c => c.objects.cerdr.ready())
 </script>
 """
+WEBP = "UklGRmwAAABXRUJQVlA4TF8AAAAvD8ADAHdAkG3TWd5f5BphIG2b/ty/sJvK/Mc+ABTLKIgC5wHTatuqHBKdRqaRiddF7kxB9TaEZpvV7gRmq805vuwAEf2vgmJeEFz79HLjhiCfHfeePG64a6VHx/1WPAA="
 LAYOUT = {"title": "check",
           "window": {"row": [{"function": "workspace.list", "size": 200}, {"content": True}, {"mod": "release-check", "size": 400}]},
           "workspace": {"row": [{"function": "terminal.open", "open": True}]}}
@@ -120,6 +124,7 @@ def main():
     (mod / "mod.json").write_text(json.dumps({"id": "release-check", "title": "check", "main": "Main.qml", "area": "right", "scope": "window"}))
     (mod / "Main.qml").write_text(MOD % ("\n".join(f"import {m}" for m in modules), *(json.dumps(str(p), ensure_ascii=False) for p in (project, ppm, picture))), "utf-8")
     (mod / "page.html").write_text(HTML, "utf-8")
+    (mod / "picture.webp").write_bytes(base64.b64decode(WEBP))
     (config / "layouts/check.json").write_text(json.dumps(LAYOUT))
     (config / "settings.json").write_text(json.dumps({"layout": "check", "sounds": False}))
     (home / ".bashrc").write_text("echo the terminal works\n")
@@ -142,12 +147,14 @@ def main():
             problems.append("45 秒后还没有画面")
         else:
             size, count = colors(ppm)
-            qt, page, whole = about(count, QT), about(count, PAGE), sum(count.values())
-            print(f"画面 {size}，Qt 模块 {qt / whole:.0%}，网页 {page / whole:.0%}")
+            qt, image, page, whole = about(count, QT), about(count, IMAGE), about(count, PAGE), sum(count.values())
+            print(f"画面 {size}，Qt 模块 {qt / whole:.0%}，图片 {image / whole:.0%}，网页 {page / whole:.0%}")
             if os.getuid() != 0:
                 print("网页的沙盒：" + sandbox_of(root))
             if qt < whole * 0.05:
                 problems.append("引用了全部 Qt 模块的 mod 没有画出来")
+            if image < whole * 0.05:
+                problems.append("WebP 图片没有画出来")
             if page < whole * 0.05:
                 problems.append("网页没有画出来")
         listed = subprocess.run([cerdr, "ls"], env=env, capture_output=True, text=True).stdout

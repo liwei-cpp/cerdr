@@ -33,7 +33,7 @@ cerdr is developed on Fedora 45 with GCC 16 and Qt 6.12; the releases are built 
 
 ```sh
 sudo dnf install git curl cmake ninja-build gcc-c++ libuv-devel \
-  qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg qt6-qtwebengine qt6-qtpdf
+  qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg qt6-qtimageformats qt6-qtwebengine qt6-qtpdf
 ```
 
 ```sh

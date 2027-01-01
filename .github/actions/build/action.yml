@@ -46,13 +46,13 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.names.outputs.folder }}
-        key: qt-${{ steps.names.outputs.version }}-1
+        key: qt-${{ steps.names.outputs.version }}-2
     - name: Qt
       if: steps.qt.outputs.cache-hit != 'true'
       shell: bash
       run: |
         pipx run aqtinstall==3.3.0 install-qt linux desktop ${{ steps.names.outputs.version }} linux_gcc_64 -O "${{ steps.names.outputs.folder }}" \
-          --archives qtbase qtdeclarative icu qtsvg qtwayland -m qtwebengine qtpdf qtwebchannel qtpositioning
+          --archives qtbase qtdeclarative icu qtsvg qtwayland -m qtwebengine qtpdf qtwebchannel qtpositioning qtimageformats
 
     - name: Libraries (cached)
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
