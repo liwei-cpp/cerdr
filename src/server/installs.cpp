@@ -14,7 +14,8 @@ Installs::Installs(Hub& hub, const Catalog& catalog, std::string cache) : hub_(h
     // 只看文件，不必等正在下载的
     hub.onLocalRequest("package.list", [this](const Request& r) { start(r, {{"do", "package.list"}}, [] {}); });
     hub.onLocalRequest("package.look", [this](const Request& r) {
-        const Json from = r.params.at("from").get<std::vector<std::string>>();  // 写错时在这里就报告
+        Json from = Json::array();
+        for (const Json& f : r.params.at("from")) from.push_back({{"from", f.at("from").get<std::string>()}, {"latest", flag(f, "latest")}});  // 写错时在这里就报告
         const bool cached = flag(r.params, "cached");
         turns_.add([this, r, from, cached](Turns::Done done) { start(r, {{"do", "package.look"}, {"from", from}, {"cached", cached}}, done); });
     });

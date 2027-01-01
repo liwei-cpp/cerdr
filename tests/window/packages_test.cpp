@@ -15,6 +15,12 @@ class PackagesTest : public WindowTest {
     }
     QString about(const QString& row) const { return in(row, "packageAbout") ? in(row, "packageAbout")->property("text").toString() : ""; }
     bool ticked(const QString& row) const { return in(row, "packageCheck") && in(row, "packageCheck")->property("checked").toBool(); }
+    // 可以选的一项上写的字
+    QString wordsOn(const char* name) const {
+        for (QQuickItem* i : item(name) ? item(name)->childItems() : QList<QQuickItem*>())
+            if (const QString t = i->property("text").toString(); !t.isEmpty()) return t;
+        return {};
+    }
     // 卸载一项。要等上一件事做完，以及别的项移到新的位置
     void uninstall(const QString& row) {
         QTRY_VERIFY(in(row, "packageRemove") && in(row, "packageRemove")->isEnabled());
@@ -178,6 +184,91 @@ private slots:
         QVERIFY(!QFile::exists(config() + "/mods/first") && !QFile::exists(config() + "/mods/.old-first"));
         click("packages-close");
         QTRY_VERIFY(!shown("packages") && terminal());
+    }
+
+    // 有版本标签的仓库：默认是稳定版，可以换成最新的；更新跟着安装时的选择走
+    void released() {
+        pack_ = "versions";
+        QDir().mkpath(repo());
+        git({"init", "-q", "-b", "trunk"});
+        putMod("tagged", "有版本的");
+        commit();
+        open();
+        lookAt(repo());
+        QVERIFY(!shown("packagesStable") && !shown("packagesLatest"));  // 没有版本标签时不用选
+        git({"tag", "v0.1.0"});
+        const auto edit = [&](const char* title) {
+            put("mods/tagged/Main.qml", QString("import Cerdr\nPanel { title: \"%1\" }\n").arg(title));
+            commit();
+        };
+        edit("还没有做完");
+        const auto content = [&] {
+            QFile f(config() + "/mods/tagged/Main.qml");
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        };
+        const auto chosen = [&](const char* name) { return shown(name) && item(name)->property("selected").toBool(); };
+        lookAt(repo());
+        QTRY_VERIFY(chosen("packagesStable") && shown("packagesLatest") && !chosen("packagesLatest"));
+        QCOMPARE(wordsOn("packagesStable"), "稳定版 v0.1.0");
+        QCOMPARE(wordsOn("packagesLatest"), "最新（trunk）");
+        QTest::qWait(50);
+        shot("packages-stable");
+        clickIn("mod/tagged", "packageCheck");
+        click("packages-install");
+        QTRY_VERIFY(said().contains("装好了 1 个") && api()->catalog()->mod("tagged"));
+        QVERIFY(!content().contains("还没有做完"));
+        QCOMPARE(about("mod/tagged"), "已经安装");
+
+        // 换成最新的
+        QTest::qWait(50);
+        click("packagesLatest");
+        QTRY_VERIFY(chosen("packagesLatest") && about("mod/tagged").contains("现在装的是稳定版"));
+        QTest::qWait(50);
+        shot("packages-switch");
+        clickIn("mod/tagged", "packageCheck");
+        click("packages-install");
+        QTRY_VERIFY(content().contains("还没有做完") && said().contains("装好了 1 个"));
+        QTRY_COMPARE(about("mod/tagged"), "已经安装");
+
+        // 再换回稳定版，推送没有发布的内容不算更新
+        QTest::qWait(50);
+        click("packagesStable");
+        QTRY_VERIFY(about("mod/tagged").contains("现在装的是最新的"));
+        QTest::qWait(50);
+        clickIn("mod/tagged", "packageCheck");
+        click("packages-install");
+        QTRY_VERIFY(!content().contains("还没有做完") && said().contains("装好了 1 个"));
+        edit("发布了的");
+        click("packagesInstalled");
+        QTRY_VERIFY(about("mod/tagged").startsWith("v0.1.0（"));
+        QTest::qWait(50);
+        click("packages-check");
+        QTRY_COMPARE(said(), "都是最新的。");
+        git({"tag", "v0.2.0"});
+        click("packages-check");
+        QTRY_COMPARE(said(), "1 个有更新。");
+        QCOMPARE(about("mod/tagged"), "有更新：v0.1.0 → v0.2.0");
+        QTest::qWait(50);
+        shot("packages-released");
+        click("packages-install");
+        QTRY_VERIFY(content().contains("发布了的") && about("mod/tagged").startsWith("v0.2.0（"));
+        // 换一个仓库，又从稳定版开始
+        click("packagesAdd");
+        QTRY_VERIFY(shown("packagesLatest"));
+        QTest::qWait(50);
+        click("packagesLatest");
+        QTRY_VERIFY(chosen("packagesLatest") && !said().startsWith("正在"));
+        pack_ = "pack";
+        lookAt(repo());
+        QVERIFY(!shown("packagesLatest"));
+        pack_ = "versions";
+        lookAt(repo());
+        QTRY_VERIFY(chosen("packagesStable"));
+        click("packagesInstalled");
+        QTRY_VERIFY(in("mod/tagged", "packageRemove"));
+        uninstall("mod/tagged");
+        click("packages-close");
+        QTRY_VERIFY(!shown("packages"));
     }
 
     // 一个来源不在了，别的照常检查，原因写在从那里安装的各项下面

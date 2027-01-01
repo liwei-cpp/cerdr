@@ -1,11 +1,13 @@
 #include "server/package_job.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <map>
 #include <optional>
+#include <regex>
 
 #include "common/paths.h"
 #include "common/say.h"
@@ -90,55 +92,126 @@ Json sourceOf(const fs::path& folder) {
 struct Repository {
     fs::path root;
     std::string commit, date;
+    std::string version;  // 它的版本标签。跟着分支时为空
 };
 
-Repository opened(const fs::path& root) {
-    const Result head = git(root.string(), {"log", "-1", "--format=%H %cs"});
-    const Strings parts = split(head.code == 0 ? head.out.substr(0, head.out.find('\n')) : "", ' ');
-    if (parts.size() != 2) throw Failure("failed", say("仓库里还没有提交"));
-    return {fs::canonical(root), parts[0], parts[1]};
+// 远程现在是什么情况
+struct Remote {
+    std::string branch, head;       // 默认的分支，和它最新的提交
+    std::string version, released;  // 最新的版本标签，和它的提交。没有时为空
+};
+
+// v1.2.3 或者 v1.2，v 可以不写。带后缀的是作者在试发布，不算
+std::optional<std::array<int, 3>> numbersOf(const std::string& tag) {
+    static const std::regex form("v?([0-9]{1,9})\\.([0-9]{1,9})(?:\\.([0-9]{1,9}))?");
+    std::smatch m;
+    if (!std::regex_match(tag, m, form)) return {};
+    return std::array{std::stoi(m[1]), std::stoi(m[2]), m[3].matched ? std::stoi(m[3]) : 0};
 }
 
+// git ls-remote --symref 的输出
+Remote readRemote(const std::string& listed) {
+    Remote out;
+    std::map<std::string, std::string> tags;
+    for (const std::string& line : split(listed, '\n')) {
+        const auto tab = line.find('\t');
+        if (tab == std::string::npos) continue;
+        const std::string value = line.substr(0, tab);
+        std::string name = line.substr(tab + 1);
+        if (name == "HEAD" && value.starts_with("ref: refs/heads/")) out.branch = value.substr(16);
+        else if (name == "HEAD") out.head = value;
+        else if (name.starts_with("refs/tags/")) {
+            name.erase(0, 10);
+            if (name.ends_with("^{}")) name.resize(name.size() - 3);  // 带说明的标签，这一行才是它的提交，在后面
+            tags[name] = value;
+        }
+    }
+    std::optional<std::array<int, 3>> best;
+    for (const auto& [name, commit] : tags)
+        if (const auto n = numbersOf(name); n && (!best || *n > *best)) {
+            best = n;
+            out.version = name;
+            out.released = commit;
+        }
+    return out;
+}
+
+// 下载过的仓库。同一个仓库的版本标签和分支各放一份
 class Repositories {
 public:
     explicit Repositories(const Json& p) : cache_(text(p, "cache")), cached_(flag(p, "cached")) {}
 
-    // 取得最新的一次提交。同一个仓库只取一次
-    const Repository& latest(const std::string& url) {
-        if (const auto it = seen_.find(url); it != seen_.end()) return it->second;
-        const fs::path to = place(url), fresh = cache_ / ".new";
+    // 稳定版：最新的版本标签，没有时是分支上最新的。latest 为真时总是后者。同一个仓库只取一次
+    const Repository& get(const std::string& url, bool latest) {
+        const auto key = std::pair(url, latest);
+        if (const auto it = seen_.find(key); it != seen_.end()) return it->second;
+        if (cached_)
+            for (const bool released : {true, false})
+                if (const auto r = released && latest ? std::nullopt : had(place(url, released))) return seen_[key] = *r;
+        const Remote& now = ask(url);
+        const bool released = !latest && !now.version.empty();
+        const fs::path to = place(url, released);
         std::error_code ec;
-        if (cached_ && fs::exists(to / ".git", ec)) return seen_[url] = opened(to);
+        if (!latest && !released) fs::remove_all(place(url, true), ec);  // 版本标签都去掉了
+        const auto before = had(to);
+        if (!before || before->commit != (released ? now.released : now.head)) fetch(url, released ? "refs/tags/" + now.version : "HEAD", now.head, to);
+        safely(to, {"clean", "-ffdxq"});
+        if (released) writeText((to / kVersion).string(), now.version);
+        const auto after = had(to);
+        if (!after) throw Failure("failed", say("仓库里还没有提交"));
+        return seen_[key] = *after;
+    }
+
+    // 远程现在是什么情况。同一个仓库只问一次
+    const Remote& ask(const std::string& url) {
+        if (const auto it = remotes_.find(url); it != remotes_.end()) return it->second;
+        std::error_code ec;
         if ((url.starts_with('/') || url.starts_with('~')) && !fs::is_directory(expandHome(url), ec))
             throw Failure("failed", say("不能取得 {}：没有这个目录", url));
-        if (fs::exists(to / ".git", ec)) {
-            if (const Result r = safely(to, {"fetch", "--quiet", "--depth", "1", "--", expandHome(url), "HEAD"}); r.code != 0) throw failed(url, r);
-            if (const Result r = safely(to, {"reset", "--quiet", "--hard", "FETCH_HEAD"}); r.code != 0) throw failed(url, r);
-            safely(to, {"clean", "-ffdxq"});
-        } else {
-            fs::remove_all(fresh, ec);  // 上次没有做完的
-            fs::remove_all(to, ec);
-            fs::create_directories(cache_);
-            const Result r = safely(cache_, {"clone", "--quiet", "--depth", "1", "--", expandHome(url), fresh.string()});
-            if (r.code != 0) {
-                fs::remove_all(fresh, ec);
-                throw failed(url, r);
-            }
-            fs::rename(fresh, to);
-        }
-        return seen_[url] = opened(to);
+        fs::create_directories(cache_);
+        const Result r = safely(cache_, {"ls-remote", "--symref", "--", expandHome(url), "HEAD", "refs/tags/*"});
+        if (r.code != 0) throw failed(url, r);
+        const Remote now = readRemote(r.out);
+        if (now.head.empty()) throw Failure("failed", say("仓库里还没有提交"));
+        return remotes_[url] = now;
     }
 
     // 用户已经看过的那一次提交。仓库又变了，或者已经不在时为空
-    std::optional<Repository> shown(const std::string& url, const std::string& commit) {
-        std::error_code ec;
-        if (!fs::exists(place(url) / ".git", ec)) return {};
-        Repository r = opened(place(url));
-        if (r.commit != commit) return {};
-        return r;
+    std::optional<Repository> shown(const std::string& url, const std::string& version, const std::string& commit) const {
+        const auto r = had(place(url, !version.empty()));
+        return r && r->commit == commit && r->version == version ? r : std::nullopt;
     }
 
 private:
+    static constexpr const char* kVersion = ".git/cerdr-version";
+
+    static std::optional<Repository> had(const fs::path& root) {
+        std::error_code ec;
+        if (!fs::exists(root / ".git", ec)) return {};
+        const Result head = git(root.string(), {"log", "-1", "--format=%H %cs"});
+        const Strings parts = split(head.code == 0 ? head.out.substr(0, head.out.find('\n')) : "", ' ');
+        if (parts.size() != 2) return {};
+        return Repository{fs::canonical(root), parts[0], parts[1], readText((root / kVersion).string()).value_or("")};
+    }
+    // head 只用来知道仓库使用哪种编号
+    void fetch(const std::string& url, const std::string& what, const std::string& head, const fs::path& to) const {
+        std::error_code ec;
+        const bool again = fs::exists(to / ".git", ec);
+        const fs::path in = again ? to : cache_ / ".new";
+        if (!again) {
+            fs::remove_all(in, ec);  // 上次没有做完的
+            fs::remove_all(to, ec);
+        }
+        Result r;
+        if (!again) r = safely(cache_, {"init", "--quiet", std::string("--object-format=") + (head.size() == 64 ? "sha256" : "sha1"), in.string()});
+        if (r.code == 0) r = safely(in, {"fetch", "--quiet", "--no-tags", "--depth", "1", "--", expandHome(url), what});
+        if (r.code == 0) r = safely(in, {"reset", "--quiet", "--hard", "FETCH_HEAD"});
+        if (r.code != 0) {
+            if (!again) fs::remove_all(in, ec);
+            throw failed(url, r);
+        }
+        if (!again) fs::rename(in, to);
+    }
     static Result safely(const fs::path& folder, const Strings& what) {
         // 只允许这几种方式：其它的写法能让 git 执行命令
         Strings args{"-c", "gc.autoDetach=false", "-c", "protocol.allow=never"};
@@ -147,11 +220,14 @@ private:
         return git(folder.string(), args);
     }
     static Failure failed(const std::string& url, const Result& r) { return {"failed", say("不能取得 {}：{}", url, reason(r))}; }
-    fs::path place(const std::string& url) const { return cache_ / std::to_string(std::hash<std::string>{}(url)); }
+    fs::path place(const std::string& url, bool released) const {
+        return cache_ / (std::to_string(std::hash<std::string>{}(url)) + (released ? "-released" : ""));
+    }
 
     fs::path cache_;
     bool cached_;
-    std::map<std::string, Repository> seen_;
+    std::map<std::pair<std::string, bool>, Repository> seen_;
+    std::map<std::string, Remote> remotes_;
 };
 
 // 仓库中的一个目录。链接可能指向仓库外面
@@ -168,7 +244,9 @@ std::string treeOf(const Repository& r, const std::string& folder) {
 }
 
 Json written(const Repository& r, const From& from) {
-    return {{"from", from.whole()}, {"commit", r.commit}, {"date", r.date}, {"tree", treeOf(r, from.folder)}};
+    Json out{{"from", from.whole()}, {"commit", r.commit}, {"date", r.date}, {"tree", treeOf(r, from.folder)}};
+    if (!r.version.empty()) out["version"] = r.version;  // 以后跟着稳定版更新
+    return out;
 }
 
 // 有 mod.json 或者 layout.json 的目录，里面的不再找
@@ -194,6 +272,10 @@ std::string nameOf(const From& from) {
 
 // ---- 安装 ----
 
+void record(const fs::path& folder, const Json& source) {
+    if (const std::string wrong = writeText((folder / kSource).string(), source.dump(2) + "\n"); !wrong.empty()) throw Failure("failed", wrong);
+}
+
 void install(const Place& at, const fs::path& content, const Json& source) {
     std::error_code ec;
     fs::create_directories(at.folder);
@@ -202,7 +284,7 @@ void install(const Place& at, const fs::path& content, const Json& source) {
     for (const auto& e : fs::directory_iterator(content))
         if (e.path().filename() != ".git" && e.path().filename() != kSource)  // 后者可能是链接，写入时会改到别处
             fs::copy(e.path(), at.fresh() / e.path().filename(), fs::copy_options::recursive | fs::copy_options::copy_symlinks);
-    if (const std::string wrong = writeText((at.fresh() / kSource).string(), source.dump(2) + "\n"); !wrong.empty()) throw Failure("failed", wrong);
+    record(at.fresh(), source);
     const bool had = there(at.now());
     if (had) {
         fs::remove_all(at.old());
@@ -215,13 +297,16 @@ void install(const Place& at, const fs::path& content, const Json& source) {
     throw Failure("failed", wrong);
 }
 
-// 与已经安装的比较：new 没有安装，same 相同，update 有更新，other 有同名的，但不是从这里取得的
+// 与已经安装的比较：new 没有安装，same 相同，update 有更新，switch 一个是稳定版，另一个跟着分支，
+// other 有同名的，但不是从这里取得的
 std::string stateOf(const Place& at, const Json& source) {
     if (!there(at.now())) return "new";
     const Json had = sourceOf(at.now());
     if (had.is_null()) return "other";
+    const bool here = text(had, "from") == text(source, "from");
+    if (here && text(had, "version").empty() != text(source, "version").empty()) return "switch";
     if (text(had, "tree") == text(source, "tree")) return "same";
-    return text(had, "from") == text(source, "from") ? "update" : "other";
+    return here ? "update" : "other";
 }
 
 // 同名的单个文件不能与目录同时存在
@@ -232,11 +317,15 @@ std::string clash(const Place& at) {
 
 Json look(const Json& p) {
     Repositories repositories(p);
-    Json out{{"found", Json::array()}, {"failed", Json::array()}};
+    Json out{{"found", Json::array()}, {"failed", Json::array()}, {"sources", Json::array()}};
     for (const Json& given : p.at("from")) {
         try {
-            const From where(given.get<std::string>());
-            const Repository& r = repositories.latest(where.url);
+            const From where(text(given, "from"));
+            if (!flag(p, "cached")) {
+                const Remote& now = repositories.ask(where.url);
+                out["sources"].push_back({{"from", given["from"]}, {"version", now.version}, {"branch", now.branch}});
+            }
+            const Repository& r = repositories.get(where.url, flag(given, "latest"));
             std::vector<std::pair<std::string, fs::path>> all;
             find(inside(r, where), kDeepest, all);
             if (all.empty()) throw Failure("failed", say("{} 中没有 mod 和 layout", where.whole()));
@@ -256,7 +345,8 @@ Json look(const Json& p) {
                 out["found"].push_back(one);
             }
         } catch (const std::exception& e) {
-            out["failed"].push_back({{"from", given}, {"message", e.what()}});
+            out["failed"].push_back(given);
+            out["failed"].back()["message"] = e.what();
         }
     }
     return out;
@@ -271,14 +361,17 @@ Json installAll(const Json& p) {
         try {
             const Place at(p, text(i, "kind"), text(i, "id"));
             const From from(text(i, "from"));
-            const auto r = repositories.shown(from.url, text(i, "commit"));
+            const auto r = repositories.shown(from.url, text(i, "version"), text(i, "commit"));
             if (!r) throw Failure("changed", say("仓库里的内容又变了，请重新查看"));
             const fs::path content = inside(*r, from);
             const Json about = described(content, content / fileOf(at.kind), at.kind, nameOf(from));
             if (text(about, "id") != at.id) throw Failure("failed", say("{} 中的 mod 不是 {}", from.whole(), at.id));
             for (const std::string& wrong : {text(about, "problem"), clash(at)})
                 if (!wrong.empty()) throw Failure("failed", wrong);
-            install(at, content, written(*r, from));
+            const Json source = written(*r, from);
+            // 换成跟着另一种，而内容相同：只改记录，原来的上一版还在
+            if (stateOf(at, source) == "switch" && text(sourceOf(at.now()), "tree") == text(source, "tree")) record(at.now(), source);
+            else install(at, content, source);
             done["installed"].push_back(name);
         } catch (const std::exception& e) {
             done["failed"].push_back(name);
@@ -288,7 +381,7 @@ Json installAll(const Json& p) {
     return done;
 }
 
-// layout 缺少的 mod：地址是 layout 写的，因此取得最新的。用户自己放的同名 mod 不能换掉
+// layout 缺少的 mod：地址是 layout 写的，因此取得现在的稳定版。用户自己放的同名 mod 不能换掉
 Json installMissing(const Json& p) {
     Repositories repositories(p);
     Json done{{"installed", Json::array()}, {"failed", Json::array()}};
@@ -298,7 +391,7 @@ Json installMissing(const Json& p) {
             const Place at(p, "mod", id);
             const From from(text(m, "from"));
             if (there(at.now()) && sourceOf(at.now()).is_null()) throw Failure("exists", say("已经有 {}", at.now().string()));
-            const Repository& r = repositories.latest(from.url);
+            const Repository& r = repositories.get(from.url, false);
             const fs::path content = inside(r, from);
             std::error_code ec;
             if (!fs::exists(content / "mod.json", ec)) throw Failure("failed", say("{} 中没有 mod.json", from.whole()));

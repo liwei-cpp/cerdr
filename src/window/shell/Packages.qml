@@ -13,7 +13,11 @@ FocusScope {
     property var installed: []       // 已经安装的
     property var updates: ({})       // 有更新的，用 key 查找
     property var found: []           // 查看的仓库里有什么
-    property var seen: []            // 查看过的地址
+    property var seen: []            // 查看过的，{ from, latest }
+    property string looked: ""       // 正在看的仓库的地址
+    property string stable: ""       // 它最新的版本标签，没有时为空
+    property string branch: ""       // 它默认的分支
+    property bool latest: false      // 看分支上最新的，不看稳定版
     property var ticked: ({})        // 选中的，用 key 查找
     property var failed: ({})        // key → 没有成功的原因
     property string removing: ""     // 再按一次就卸载的一项
@@ -38,6 +42,8 @@ FocusScope {
 
     function key(p) { return p.kind + "/" + p.id }
     function source(p) { return p.from.split("#")[0] }  // 它的仓库
+    function follows(p) { return { from: source(p), latest: !p.version } }  // 更新时看哪里
+    function same(a, b) { return a.from === b.from && !!a.latest === !!b.latest }
     // mod 在前面，layout 在后面，其余保持原来的次序
     function sorted(all) { return all.filter(p => p.kind === "mod").concat(all.filter(p => p.kind !== "mod")) }
     function open() {
@@ -75,39 +81,48 @@ FocusScope {
         said = message
         wrong = true
     }
-    // 查看 from 中的各个仓库，then 得到其中的内容，以及不能取得的 { from, message }
+    // 查看 from 中的各个仓库，then 得到其中的内容，不能取得的 { from, latest, message }，以及各个仓库的版本
     function look(from, cached, then) {
         Shell.packages("look", { from: from, cached: cached }, (ok, error) => {
             busy = ""
             if (error) return fail(error)
-            seen = seen.concat(from.filter(f => !seen.includes(f)))
-            then(ok.found, ok.failed)
+            seen = seen.concat(from.filter(f => !seen.some(s => same(s, f))))
+            then(ok.found, ok.failed, ok.sources)
         })
     }
-    function lookAt() {
+    function lookAt(other) {
         const from = address.text.trim()
         if (busy || from === "") return
+        if (from !== looked) {
+            looked = from
+            stable = branch = ""
+            latest = false
+        } else if (other !== undefined) latest = other
         busy = qsTr("正在查看…")
         said = ""
         wrong = false
         untick(found)  // 上一个仓库里勾的不算
         found = []
         failed = {}
-        look([from], false, (all, lost) => {
+        look([{ from: from, latest: latest }], false, (all, lost, sources) => {
             if (lost.length > 0) fail(lost[0].message)
+            for (const s of sources) {
+                stable = s.version
+                branch = s.branch
+            }
             const mods = all.filter(p => p.kind === "mod").length
             found = sorted(all)
             if (all.length > 0) said = qsTr("其中有 %1 个 mod、%2 个 layout，勾选要安装的。").arg(mods).arg(all.length - mods)
         })
     }
     function check() {
-        const from = installed.filter(p => p.from).map(source)
+        const from = installed.filter(p => p.from).map(follows)
         if (busy || from.length === 0) return
         busy = qsTr("正在检查更新…")
         said = ""
         wrong = false
         failed = {}
-        look(from.filter((f, i) => from.indexOf(f) === i), false, (all, lost) => {
+        look(from.filter((f, i) => from.findIndex(o => same(o, f)) === i), false, (all, lost) => {
             const more = {}, on = Object.assign({}, ticked)
             for (const p of all.filter(p => p.state === "update")) {
                 more[key(p)] = p
@@ -117,7 +132,7 @@ FocusScope {
             ticked = on
             // 一个来源不能取得，不影响别的，原因写在从那里安装的各项下面
             const problems = {}
-            for (const p of installed.filter(p => p.from)) for (const l of lost) if (l.from === source(p)) problems[key(p)] = l.message
+            for (const p of installed.filter(p => p.from)) for (const l of lost) if (same(l, follows(p))) problems[key(p)] = l.message
             failed = problems
             const count = Object.keys(more).length, missed = Object.keys(problems).length, some = installed.some(p => p.from && !problems[key(p)])
             said = count > 0 && missed > 0 ? qsTr("%1 个有更新，%2 个没有检查成功。").arg(count).arg(missed)
@@ -129,14 +144,15 @@ FocusScope {
     // 安装、退回或者卸载以后，已经查看过的不再联网，只重新比较
     function refresh(then) {
         reload(() => {
-            const has = installed.filter(p => p.from).map(source)
-            const from = seen.filter(f => found.some(p => source(p) === f.split("#")[0]) || has.includes(f))
+            const has = installed.filter(p => p.from).map(follows)
+            const from = seen.filter(f => found.some(p => source(p) === f.from.split("#")[0]) || has.some(h => same(h, f)))
             const done = () => { busy = ""; if (then) then() }
             if (from.length === 0) return done()
             Shell.packages("look", { from: from, cached: true }, (ok, error) => {
                 const all = {}
-                for (const p of error ? [] : ok.found) all[key(p) + p.from] = p
-                renew(() => found = found.map(p => all[key(p) + p.from] || p))
+                const exactly = p => key(p) + p.from + "@" + (p.version || "")  // 稳定版和最新的可能都看过
+                for (const p of error ? [] : ok.found) all[exactly(p)] = p
+                renew(() => found = found.map(p => all[exactly(p)] || p))
                 const more = {}
                 for (const p of Object.values(all)) if (updates[key(p)] && p.state === "update") more[key(p)] = p
                 updates = more
@@ -149,7 +165,7 @@ FocusScope {
         if (busy || what.length === 0) return
         busy = adding ? qsTr("正在安装…") : qsTr("正在更新…")
         failed = {}
-        Shell.packages("install", { items: what.map(p => ({ kind: p.kind, id: p.id, from: p.from, commit: p.commit })) }, (ok, error) => {
+        Shell.packages("install", { items: what.map(p => ({ kind: p.kind, id: p.id, from: p.from, commit: p.commit, version: p.version })) }, (ok, error) => {
             const problems = {}, on = Object.assign({}, ticked)
             for (const p of error ? what.map(w => ({ kind: w.kind, id: w.id, message: error })) : ok.failed) problems[key(p)] = p.message
             const done = error ? [] : ok.installed
@@ -248,16 +264,18 @@ FocusScope {
         if (current >= 0) list.positionViewAtIndex(current, ListView.Contain)
         takeFocus()
     }
+    function edition(p) { return p.version || p.date }
     // 名称下面的一行：现在是什么情况
     function about(p) {
         const update = updates[key(p)]
         if (!adding) {
             if (!p.from) return qsTr("自己放进来的，不在这里更新")
-            if (update) return p.date === update.date ? qsTr("已经安装，有更新：%1").arg(p.date) : qsTr("有更新：%1 → %2").arg(p.date).arg(update.date)
-            return qsTr("%1，来自 %2").arg(p.date).arg(p.from)
+            if (update) return edition(p) === edition(update) ? qsTr("已经安装，有更新：%1").arg(edition(p)) : qsTr("有更新：%1 → %2").arg(edition(p)).arg(edition(update))
+            return p.version ? qsTr("%1（%2），来自 %3").arg(p.version).arg(p.date).arg(p.from) : qsTr("%1，来自 %2").arg(p.date).arg(p.from)
         }
         if (p.state === "same") return qsTr("已经安装")
-        if (p.state === "update") return qsTr("已经安装，有更新：%1").arg(p.date)
+        if (p.state === "update") return qsTr("已经安装，有更新：%1").arg(edition(p))
+        if (p.state === "switch") return p.version ? qsTr("现在装的是最新的。安装以后换成稳定版，跟着它更新") : qsTr("现在装的是稳定版。安装以后换成最新的，跟着它更新")
         if (p.state === "other") return qsTr("已经有同名的，不是从这里安装的。安装以后换掉它，原来的留作上一版")
         return p.date
     }
@@ -356,6 +374,18 @@ FocusScope {
                 enabled: !root.busy
                 text: qsTr("查看")
                 onClicked: root.lookAt()
+            }
+        }
+        Item {
+            visible: root.adding && root.stable !== ""
+            width: parent.width
+            height: versions.height + 8
+            ChoiceRow {
+                id: versions
+                options: [{ value: false, text: qsTr("稳定版 %1").arg(root.stable), name: "packagesStable" },
+                          { value: true, text: root.branch ? qsTr("最新（%1）").arg(root.branch) : qsTr("最新"), name: "packagesLatest" }]
+                value: root.latest
+                onChosen: value => { if (value !== root.latest) root.lookAt(value) }
             }
         }
         PartText {
