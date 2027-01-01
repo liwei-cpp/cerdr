@@ -1,0 +1,111 @@
+# 推送标签 v1.2.3 时：检查，打包，在几个发行版里试着打开，然后建立一个草稿，由人看过以后公开。
+# 手工运行时做同样的事，但不建立草稿，文件在这一次运行的页面上
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag must be the version in CMakeLists.txt
+        if: github.ref_type == 'tag'
+        run: grep -qF "project(cerdr VERSION ${GITHUB_REF_NAME#v} " CMakeLists.txt
+      - id: build
+        uses: ./.github/actions/build
+        with:
+          type: Release
+          targets: cerdr cerdr-server cerdr-window bundled
+      - name: Package
+        run: python3 -I scripts/release/package.py build "${{ steps.build.outputs.qt }}" packed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: packed/cerdr-*.tar.gz*
+          compression-level: 0
+          retention-days: 7
+
+  # 解开以后真的打开窗口，保存画面
+  try:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "ubuntu:26.04", "debian:13", "fedora:45", "archlinux:latest"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: packed
+      - name: The checksum is right
+        run: cd packed && sha256sum -c ./*.sha256
+      - name: Open the window in ${{ matrix.image }}
+        run: scripts/release/check_in.sh "${{ matrix.image }}" packed/cerdr-*.tar.gz pictures
+      - id: name
+        if: always()
+        run: echo "name=pictures-$(echo "${{ matrix.image }}" | tr ':' '-')" >> "$GITHUB_OUTPUT"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: pictures
+          retention-days: 7
+
+  # 容器里只有 root，不用沙盒。这里是真正的 Ubuntu 和普通用户，系统限制沙盒，与用户的电脑相同
+  ubuntu:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: packed
+      - name: What a desktop has
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y --no-install-recommends xvfb libnss3 libasound2t64 libgl1 libegl1 libopengl0 libgbm1 libgl1-mesa-dri fonts-noto-cjk > /dev/null
+          sysctl kernel.apparmor_restrict_unprivileged_userns
+      - name: Open the window
+        run: mkdir -p pictures && QT_QPA_PLATFORM=xcb xvfb-run -a -s "-screen 0 1280x800x24" python3 -I scripts/release/check.py packed/cerdr-*.tar.gz pictures/ubuntu.png
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-ubuntu
+          path: pictures
+          retention-days: 7
+
+  publish:
+    needs: [check, package, try, ubuntu]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: packed
+      - name: Draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packed/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "cerdr ${GITHUB_REF_NAME#v}" --generate-notes

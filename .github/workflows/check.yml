@@ -1,0 +1,45 @@
+# 每次推送和每个 PR：编译，运行这里和 cerdr-mods 的全部测试。发布时也先运行它
+name: Check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 修改接口时，要知道那里的 mod 还能不能用
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/cerdr-mods
+          path: cerdr-mods
+          persist-credentials: false
+      - uses: ./.github/actions/build
+        with:
+          mods: cerdr-mods
+      # Ubuntu 不让普通程序建立沙盒，网页会打不开。用户遇到时的处理见 README
+      - name: Allow the sandbox of the web pages
+        run: sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+      # 速度在共用的机器上测不准，只在自己的电脑上测
+      - name: Test
+        run: mkdir -p shots && ctest --test-dir build -j4 --output-on-failure --timeout 300 -E '^window-speed$'
+        env:
+          CERDR_SHOTS: ${{ github.workspace }}/shots
+      - name: Keep the pictures of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: shots
+          retention-days: 7

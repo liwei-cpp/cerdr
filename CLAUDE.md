@@ -31,6 +31,7 @@ build/bin/cerdr                       # 打开窗口
 | `i18n` | 窗口自己的译文，`i18n/programs` 是后台程序和命令行的，`mods/*/i18n`、`functions/i18n`、`layouts/i18n` 是其余的；构建时一起复制 |
 | `web` | 网页中公用的部分：`markdown.js` 和 `markdown.css` 显示 Markdown 和流程图，任何 mod 的网页都能使用。构建时与 `scripts/setup.sh` 下载的库合成一个文件，编译进窗口程序，网址是 `qrc:///cerdr/markdown.js` |
 | `guides` | cerdr 写给 agent 的说明，`skill.md` 登记给 Claude Code，`style.md` 是做样式的规则，`en` 中是英文的，修改时两份一起改；构建时复制到 `build/share/cerdr` |
+| `.github`、`scripts/release` | 远程的检查和发布，见 `docs/mod-design.md` 第 9 节。`package.py` 打包，`check.py` 解开后真的打开窗口，`check_in.sh` 在一个发行版的容器里运行它，`actions/build` 是几个流水线共同的编译步骤。步骤写在脚本里，流水线只调用。新的动态库要在 `package.py` 中决定带不带上 |
 | `integrations` | 只在 cerdr 的终端里加载的 Claude Code 插件，其中的 hook 运行 `cerdr hook`：`claude-code` 写入之前确认，`claude-code-session` 报告会话编号，重启后用来恢复，以及子 agent 使用的 git worktree、使用的模型、思考强度和上下文用了多少。`en` 中是英文的，除了文字以外要相同 |
 | `examples/mods`、`examples/layouts` | 示例 mod 和 layout，由窗口测试检查能否使用 |
 

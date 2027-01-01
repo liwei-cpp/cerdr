@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=cerdr
+Comment=Manage several coding agents
+Comment[zh_CN]=管理多个编程 agent
+Exec=cerdr
+Icon=cerdr
+Terminal=false
+Categories=Development;
+StartupWMClass=cerdr

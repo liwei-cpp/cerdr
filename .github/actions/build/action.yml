@@ -1,0 +1,82 @@
+# 在 Ubuntu 24.04 上准备 Qt 和各个库，编译 cerdr。检查、发布和 cerdr-mods 的检查都用它
+name: Build cerdr
+description: Prepare Qt and the libraries on Ubuntu 24.04, then build cerdr
+inputs:
+  source:
+    description: cerdr 的目录
+    default: .
+  mods:
+    description: cerdr-mods 的目录，同时编译它的测试
+    default: ""
+  type:
+    description: CMAKE_BUILD_TYPE
+    default: RelWithDebInfo
+  targets:
+    description: 只编译这些，默认是全部
+    default: all
+outputs:
+  qt:
+    description: Qt 的目录
+    value: ${{ steps.names.outputs.qt }}
+runs:
+  using: composite
+  steps:
+    - id: names
+      shell: bash
+      env:
+        QT_VERSION: 6.11.3  # 6.12 开始换了存放方式，aqtinstall 3.3.0 还不支持
+      run: |
+        echo "version=$QT_VERSION" >> "$GITHUB_OUTPUT"
+        echo "folder=$RUNNER_TEMP/qt" >> "$GITHUB_OUTPUT"
+        echo "qt=$RUNNER_TEMP/qt/$QT_VERSION/gcc_64" >> "$GITHUB_OUTPUT"
+
+    # 编译用的，Qt 和网页运行时要的，测试中用到的字体和语言
+    - name: Packages
+      shell: bash
+      run: |
+        sudo apt-get -qq update
+        sudo apt-get -qq install -y --no-install-recommends g++-14 ninja-build pkg-config libuv1-dev libgl-dev libopengl-dev libegl-dev patchelf \
+          libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-util1 libxcb-xinerama0 libxcb-xkb1 \
+          libxkbcommon-x11-0 libxkbfile1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libnss3 libasound2t64 libgbm1 libegl1 libopengl0 \
+          fonts-dejavu-core fonts-noto-cjk > /dev/null
+        sudo locale-gen zh_CN.UTF-8 > /dev/null
+
+    - name: Qt (cached)
+      id: qt
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.names.outputs.folder }}
+        key: qt-${{ steps.names.outputs.version }}-1
+    - name: Qt
+      if: steps.qt.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        pipx run aqtinstall==3.3.0 install-qt linux desktop ${{ steps.names.outputs.version }} linux_gcc_64 -O "${{ steps.names.outputs.folder }}" \
+          --archives qtbase qtdeclarative icu qtsvg qtwayland -m qtwebengine qtpdf qtwebchannel qtpositioning
+
+    - name: Libraries (cached)
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ inputs.source }}/.toolchain/ghostty-vt
+          ${{ inputs.source }}/.toolchain/zig-x86_64-linux-*
+          ${{ inputs.source }}/third_party/ghostty
+          ${{ inputs.source }}/third_party/web
+        key: libraries-${{ hashFiles(format('{0}/scripts/setup.sh', inputs.source)) }}
+    - name: Libraries
+      shell: bash
+      working-directory: ${{ inputs.source }}
+      run: scripts/setup.sh
+
+    - name: Build
+      shell: bash
+      working-directory: ${{ inputs.source }}
+      env:
+        MODS: ${{ inputs.mods }}
+        TYPE: ${{ inputs.type }}
+        TARGETS: ${{ inputs.targets }}
+        QT: ${{ steps.names.outputs.qt }}
+      run: |
+        cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE="$TYPE" -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_PREFIX_PATH="$QT" \
+          -DCERDR_MODS="${MODS:+$(realpath "$MODS")}"
+        cmake --build build --target $TARGETS
