@@ -75,7 +75,7 @@ protected:
     QQuickItem* inBar(const QString& mod, const QString& name) const;
     void clickBar(const QString& mod, const QString& name);
     void click(const QString& name) { QTest::mouseClick(win_, Qt::LeftButton, {}, middle(name)); }
-    void shot(const char* name);
+    QImage shot(const char* name);  // 返回保存的画面
 
     // ---- 打开窗口 ----
     void openWindow(bool safe = false);

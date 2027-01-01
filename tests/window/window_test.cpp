@@ -7,6 +7,7 @@
 #include <QQmlContext>
 #include <QQmlExpression>
 #include <QRegularExpression>
+#include <QStandardPaths>
 #include <algorithm>
 #include <cmath>
 
@@ -188,9 +189,10 @@ void WindowTest::stopServer() {
     QTRY_VERIFY(item("disconnected")->isVisible());
 }
 
-void WindowTest::shot(const char* name) {
-    const QString d = qEnvironmentVariable("CERDR_SHOTS");
-    if (!d.isEmpty()) screenshot().save(d + "/" + name + ".png");
+QImage WindowTest::shot(const char* name) {
+    const QImage image = screenshot();
+    if (const QString d = qEnvironmentVariable("CERDR_SHOTS"); !d.isEmpty()) image.save(d + "/" + name + ".png");
+    return image;
 }
 
 // 不显示窗口、用显卡绘制并且电脑很忙时，偶尔整个窗口都截不到画面，得到的是显存里残留的内容，大部分是透明的，或者全黑。
@@ -390,7 +392,9 @@ void WindowTest::initTestCase() {
     write("../silent/pw-play", "#!/bin/sh\n");
     QFile::setPermissions(dir_.path() + "/silent/pw-play", QFile::ReadOwner | QFile::ExeOwner);
     qputenv("PATH", (dir_.path() + "/silent:" + qEnvironmentVariable("PATH")).toUtf8());
-    qputenv("SHELL", "/bin/sh");
+    // 有的系统中 /bin/sh 是 dash，没有命令行编辑，与用户平时用的不同
+    const QString bash = QStandardPaths::findExecutable("bash"), shell = dir_.path() + "/silent/sh";
+    qputenv("SHELL", !bash.isEmpty() && QFile::link(bash, shell) ? shell.toUtf8() : "/bin/sh");
     qputenv("PS1", "$ ");
     qputenv("ENV", "");
     qputenv("LC_ALL", "C.UTF-8");

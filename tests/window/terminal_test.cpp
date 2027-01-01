@@ -142,8 +142,7 @@ private slots:
         QTRY_VERIFY(shows("a①a"));
         win_->setProperty("problem", "");
         QTest::qWait(100);
-        shot("glyphs");
-        const QImage image = screenshot();
+        const QImage image = shot("glyphs");
         const qreal scale = image.devicePixelRatio();
         // 一格中的墨迹：各个像素与背景的差别之和
         const auto ink = [&](int x, int y, int cells = 1) {

@@ -2,7 +2,7 @@
 import json, os, shutil, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I 不会加入这个目录
-from protocol_lab import OwnServer, main, soon
+from protocol_lab import ENV, OwnServer, main, soon
 
 OPTIONS = {
     "size": {"type": "int", "default": 20, "min": 10, "max": 50, "description": "大小"},
@@ -358,7 +358,7 @@ def test_look(_):
 
         def cerdr(*args):
             r = subprocess.run([os.path.dirname(os.path.abspath(sys.argv[1])) + "/cerdr", "styles", *args], capture_output=True, text=True, timeout=20,
-                               env={**os.environ, "CERDR_DIR": s.base + "/run", "CERDR_CONFIG_DIR": s.config})
+                               env={**ENV, "CERDR_DIR": s.base + "/run", "CERDR_CONFIG_DIR": s.config})
             return r.returncode, r.stdout + r.stderr
 
         s.write("styles/look/m/style.json", {"options": {"size": 45, "shape": "oval"}})

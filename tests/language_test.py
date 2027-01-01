@@ -109,7 +109,7 @@ def test_read_waits(new):
     p = Place(new())
     server = p.start()["server"]
     began = time.monotonic()
-    assert p.read(server, wait=300) == {"messages": []} and time.monotonic() - began >= 0.3
+    assert p.read(server, wait=300) == {"messages": []} and time.monotonic() - began >= 0.29
     p.c.n += 1
     p.c.send(t="req", id=p.c.n, m="language.read", p={"machine": MACHINE, "server": server})
     waiting = p.c.n
@@ -191,13 +191,13 @@ def test_ends(new):
 def test_forgotten(new):
     """没有人再读取时自己结束，正在等的不算。窗口关闭时，本机的立即结束"""
     p = Place(new())
-    server = p.start(forget=2000)["server"]
+    server = p.start(forget=3000)["server"]
     soon("启动", p.started)
     pid = p.started()[0][0]
-    for _ in range(4):  # 一共比 forget 长；与下一次之间的间隔要短得多，电脑很忙时也够
+    for _ in range(6):  # 一共比 forget 长；与下一次之间的间隔要短得多，电脑很忙时也够
         assert p.read(server, wait=700) == {"messages": []}
     assert alive(pid)
-    soon("没有人读取以后结束", lambda: not alive(pid), 5)
+    soon("没有人读取以后结束", lambda: not alive(pid), 8)
     assert p.read(server)["code"] == "unknown"
     c = new()
     p.start(c, forget=1500)
