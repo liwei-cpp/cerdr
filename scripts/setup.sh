@@ -44,13 +44,15 @@ if [ "$(git -C third_party/ghostty rev-parse HEAD 2>/dev/null || true)" != "$GHO
 fi
 
 built=.toolchain/ghostty-vt/commit
-if [ "$(cat $built 2>/dev/null || true)" != "$GHOSTTY_COMMIT" ]; then
+# 不写 cpu 时，按编译的这台电脑的 CPU 优化，拿到别的电脑上可能一打开终端就崩溃。速度没有差别，因此总是用通用的
+version="$GHOSTTY_COMMIT baseline"
+if [ "$(cat $built 2>/dev/null || true)" != "$version" ]; then
   echo "编译 libghostty-vt，大约需要几分钟"
   rm -rf .toolchain/ghostty-vt
   (cd third_party/ghostty &&
     ZIG_GLOBAL_CACHE_DIR="$root/.toolchain/zig-cache" "$root/.toolchain/$zig_name/zig" build \
-      -Demit-lib-vt -Doptimize=ReleaseFast --prefix "$root/.toolchain/ghostty-vt")
-  echo "$GHOSTTY_COMMIT" > $built
+      -Demit-lib-vt -Doptimize=ReleaseFast -Dcpu=baseline --prefix "$root/.toolchain/ghostty-vt")
+  echo "$version" > $built
 fi
 # 显示 Markdown 的库。每个只要编译好的一个文件和许可
 web=third_party/web

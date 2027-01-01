@@ -84,6 +84,24 @@ def running_from(folder):
     return found
 
 
+def sandbox_of(folder):
+    """网页的进程有没有在沙盒里：seccomp 为 2 时限制了系统调用，另有自己的用户命名空间时看不见别的进程和文件"""
+    said = set()
+    for pid in running_from(folder):
+        p = Path("/proc") / str(pid)
+        try:
+            if b"--type=renderer" not in (p / "cmdline").read_bytes():
+                continue
+            seccomp = next(line.split()[1] for line in (p / "status").read_text().split("\n") if line.startswith("Seccomp:"))
+            alone = os.readlink(p / "ns/user") != os.readlink("/proc/self/ns/user")
+            said.add(f"seccomp {seccomp}，{'自己的' if alone else '共同的'}命名空间")
+        except PermissionError:
+            said.add(f"seccomp {seccomp}，不让查看命名空间")
+        except (OSError, StopIteration):
+            pass
+    return "；".join(sorted(said)) or "没有找到网页的进程"
+
+
 def main():
     base = Path(tempfile.mkdtemp(prefix="cerdr 检查-"))  # 空格和汉字都不应有影响
     home, picture, ppm = base / "home", Path(sys.argv[2]).resolve(), base / "window.ppm"
@@ -122,7 +140,7 @@ def main():
         else:
             size, count = colors(ppm)
             qt, page, whole = about(count, QT), about(count, PAGE), sum(count.values())
-            print(f"画面 {size}，Qt 模块 {qt / whole:.0%}，网页 {page / whole:.0%}")
+            print(f"画面 {size}，Qt 模块 {qt / whole:.0%}，网页 {page / whole:.0%}；网页的沙盒：{sandbox_of(root)}")
             if qt < whole * 0.05:
                 problems.append("引用了全部 Qt 模块的 mod 没有画出来")
             if page < whole * 0.05:
@@ -142,7 +160,7 @@ def main():
             os.kill(pid, signal.SIGKILL)
     log.seek(0)
     said = log.read()
-    if "is not installed" in said or "Cannot load library" in said:
+    if "is not installed" in said or "Cannot load library" in said.replace("Cannot load library vulkan", ""):  # 没有 Vulkan 时用 OpenGL
         problems.append("缺少模块或者库，见输出")
     print("窗口的输出：\n" + said if said else "窗口没有输出")
     shutil.rmtree(base, ignore_errors=True)
