@@ -47,7 +47,8 @@ std::string quoted(const std::string& s) {
 }
 
 Json terminal(const std::string& term, const SendRequest& request) {
-    for (const Json& t : request("term.list", {{"machine", "local"}})["terms"])
+    const Json all = request("term.list", {{"machine", "local"}});
+    for (const Json& t : all["terms"])
         if (t.value("term", "") == term) return t;
     return nullptr;
 }

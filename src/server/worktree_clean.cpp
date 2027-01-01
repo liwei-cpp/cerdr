@@ -86,7 +86,7 @@ int unpushedIn(const std::string& worktree) {
     findModules(record / "modules", modules);
     int all = 0;
     for (const fs::path& m : modules) {
-        const Result r = git(m.string(), {"--git-dir=.", "--work-tree=.", "rev-list", "--count", "HEAD", "--branches", "--glob=refs/stash", "--not", "--remotes"});
+        const Result r = git(m.string(), {"--git-dir=.", "--work-tree=.", "rev-list", "--count", "HEAD", "--branches", "--glob=refs/stash", "--not", "--remotes", "--"});  // 目录里有名叫 HEAD 的文件，git 2.43 要有 -- 才分得清
         all += r.code == 0 ? std::stoi(r.out) : 1;  // 不能确定时当作有
     }
     return all;

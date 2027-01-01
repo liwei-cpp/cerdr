@@ -104,7 +104,8 @@ void apply(ConfigReader& read, const fs::path& file, const std::string& where, c
             s.ownIcon = byUser;
             if (kept) (*kept)[id]["icon"] = s.icon;
         });
-    for (const auto& [name, v] : given.value("options", Json::object()).items())
+    const Json options = given.value("options", Json::object()), parts = given.value("parts", Json::object());
+    for (const auto& [name, v] : options.items())
         attempt("options", [&, &name = name, &v = v] {
             if (m->options.empty()) throw FormatError(say("“{}”没有可以调整的选项", m->title));
             const std::string type = m->options.contains(name) ? text(m->options[name], "type") : "";
@@ -113,7 +114,7 @@ void apply(ConfigReader& read, const fs::path& file, const std::string& where, c
             if (isFile(type)) s.options[name]["revision"] = revision;
             if (kept) (*kept)[id]["options"][name] = value;
         });
-    for (const auto& [name, v] : given.value("parts", Json::object()).items())
+    for (const auto& [name, v] : parts.items())
         attempt("parts", [&, &name = name, &v = v] {
             if (!m->parts.contains(name) && !out.controls.parts.contains(name)) {
                 Json known = m->parts;

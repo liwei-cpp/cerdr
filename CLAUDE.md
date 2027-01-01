@@ -63,6 +63,7 @@ build/bin/cerdr                       # 打开窗口
 - `QFontDatabase::systemFont(FixedFont)` 在这台机器上返回的字体并不等宽，应使用 `monospace`。
 - 加粗用 `Font.DemiBold`，不用 `Bold`：对可变字体（例如这台机器上的中文字体），Qt 选用真正的粗体后还会再描粗一遍，汉字会糊成一团。
 - 引号、圆点等在中文字体里有两格宽，而终端只给一格，由 `fitFor` 移动或缩小。测试 `glyphsStayInCells` 检查旁边的字没有被盖住。
+- 不能写 `for (… : j.value("x", Json::object()).items())` 或者 `for (… : request(…)["x"])`：循环时临时的对象已经释放。GCC 15 起才会延长它的寿命，本机的 GCC 16 不出错，用 GCC 14 编译（远程的检查和发布）时后台程序会崩溃。先存进变量。
 - 绘制文字时重复使用 `QFont` 对象，颜色用 `QSGTextNode::setColor`。每次新建字体或使用排版格式会慢 3 倍以上。
 - 用户的 shell 启动时会运行别的程序（例如 fastfetch），它们可能读走输入、改变终端的状态。替用户输入命令要用 `Session::typeFirst`；测试恢复用 `protocol_lab.py` 的 `Lab`，其中的 shell 有这样的启动脚本。
 - 终端里的路径要等后台查看以后才能点，测试中用 `clickLink` 点击；文件要真的存在。

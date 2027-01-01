@@ -81,8 +81,8 @@ std::vector<Program> programs() {
 }
 
 std::string environmentOf(pid_t pid, const std::string& name) {
-    // 刚启动和正在结束的一瞬间读不到，稍后再读。别的用户的程序总是读不到
-    for (int tries = 0; tries < 50 && !ended(pid); ++tries) {
+    // 刚启动和正在结束的一瞬间读不到，稍后再读，电脑很忙时可能要等一会儿。别的用户的程序总是读不到
+    for (int tries = 0; tries < 500 && !ended(pid); ++tries) {
         errno = 0;
         std::ifstream in("/proc/" + std::to_string(pid) + "/environ");
         if (!in.is_open() && (errno == EACCES || errno == EPERM)) break;

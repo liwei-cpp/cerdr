@@ -383,7 +383,8 @@ public:
             m.title = say("效果 {}", m.id);
             m.main = file.lexically_relative(fs::path(m.dir).lexically_normal()).string();
             m.scope = "effect";
-            for (const auto& [name, v] : e.value("options", Json::object()).items()) {
+            const Json options = e.value("options", Json::object());
+            for (const auto& [name, v] : options.items()) {
                 const std::string type = v.is_boolean() ? "bool" : v.is_number() ? "number" : !v.is_string() ? "" : isColor(v.get<std::string>()) ? "color" : "string";
                 if (type.empty()) problem(out_.layoutFile, say("效果 {} 的 options 中，{} 应为文字、数字、true 或 false", path, name));
                 else m.options[name] = {{"type", type}, {"default", v}};
@@ -563,7 +564,8 @@ private:
             }
         for (const char* part : {"panel", "toolbar"})
             for (const Json& e : layout.value(part, Json::array())) usedIn(part, text(e, "function"), text(e, "mod"));
-        for (const auto& [id, from] : layout.value("mods", Json::object()).items())
+        const Json mods = layout.value("mods", Json::object());
+        for (const auto& [id, from] : mods.items())
             if (auto* m = need(id)) m->from = from.get<std::string>();
     }
 

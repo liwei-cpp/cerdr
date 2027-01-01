@@ -370,15 +370,17 @@ void Choices::load(const Json& state) {
     folded_ = flag(state, "folded");
     for (const Json& r : state.value("recent", Json::array()))
         if (r.is_object()) recent_.push_back({text(r, "mod"), num(r, "used", 0)});
-    for (const auto& [function, mods] : state.value("chosen", Json::object()).items())
+    const Json chosen = state.value("chosen", Json::object()), pinned = state.value("pinned", Json::object()),
+               asked = state.value("asked", Json::object()), layouts = state.value("layouts", Json::object());
+    for (const auto& [function, mods] : chosen.items())
         for (const Json& m : mods)
             if (m.is_string()) chosen_[function].push_back(m);
-    for (const auto& [function, mod] : state.value("pinned", Json::object()).items())
+    for (const auto& [function, mod] : pinned.items())
         if (mod.is_string()) pinned_[function] = mod;
-    for (const auto& [layout, mods] : state.value("asked", Json::object()).items())
+    for (const auto& [layout, mods] : asked.items())
         for (const Json& m : mods)
             if (m.is_string()) asked_[layout].push_back(m);
-    for (const auto& [layout, parts] : state.value("layouts", Json::object()).items())
+    for (const auto& [layout, parts] : layouts.items())
         for (const auto& [part, written] : parts.items())
             for (const Json& a : written.is_array() ? written : Json::array({written})) {  // 以前只记一种，不是数组
                 try {
