@@ -567,7 +567,7 @@ private slots:
         QTest::qWait(200);
         shot("mod-parts");
         // 只写了公用控件的，全部一起变；mod 自己的先于它们
-        QCOMPARE(pixel("location", 2, -30), QColor("#203040"));  // 工具栏
+        QCOMPARE(pixel("location", 0, 0), QColor("#203040"));  // 工具栏
         QCOMPARE(pixel(row, -3, 3), QColor("#006600"));
         QCOMPARE(pixel(first, -3, 3), QColor("#102030"));
         QCOMPARE(std::abs(rectOf(row).y() - rectOf(first).y()), item(first)->height() + 4);

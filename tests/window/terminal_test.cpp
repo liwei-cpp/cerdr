@@ -148,7 +148,7 @@ private slots:
         const auto ink = [&](int x, int y, int cells = 1) {
             const QRectF r = view_->mapRectToScene(QRectF(view_->cellRect(x, y)));
             const qreal width = r.width() * cells;
-            const QColor back = image.pixelColor(((r.topLeft() + QPointF(1, 1)) * scale).toPoint());
+            const QColor back = image.pixelColor(view_->mapToScene(view_->cellRect(60, y).center()).toPoint() * scale);  // 同一行里没有字的地方
             double sum = 0;
             for (int py = int(r.top() * scale) + 1; py < int(r.bottom() * scale); ++py)
                 for (int px = int(std::ceil(r.left() * scale)); px < int((r.left() + width) * scale); ++px)

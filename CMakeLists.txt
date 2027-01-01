@@ -153,7 +153,7 @@ if(CERDR_WINDOW)
     qt_add_executable(${name}_test ${source})
     target_link_libraries(${name}_test PRIVATE window_test)
     set_target_properties(${name}_test PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
-    add_test(NAME window-${name} COMMAND ${name}_test)
+    add_test(NAME window-${name} COMMAND ${name}_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})  # 第一个工作区在这里
     set_tests_properties(window-${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
   endfunction()
   foreach(name ${window_tests})
