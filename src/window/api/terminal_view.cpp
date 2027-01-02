@@ -67,7 +67,7 @@ TerminalView::TerminalView(QQuickItem* parent) : QQuickItem(parent) {
     ctrlHeld_.setSingleShot(true);
     ctrlHeld_.setInterval(300);  // 按快捷键时不闪烁
     connect(&ctrlHeld_, &QTimer::timeout, this, [this] {
-        showAllLinks(QGuiApplication::queryKeyboardModifiers() == Qt::ControlModifier);
+        showAllLinks(heldModifiers() == Qt::ControlModifier);
     });
     autoScroll_.setInterval(40);
     connect(&autoScroll_, &QTimer::timeout, this, [this] {
@@ -508,7 +508,7 @@ void TerminalView::showLinks(bool ctrl) {
 
 void TerminalView::showLinks() {
     // Qt 补发的悬停事件中没有 Ctrl 的状态，因此直接查询
-    showLinks(hover_ && QGuiApplication::queryKeyboardModifiers() & Qt::ControlModifier);
+    showLinks(hover_ && heldModifiers() & Qt::ControlModifier);
 }
 
 void TerminalView::showAllLinks(bool on) {

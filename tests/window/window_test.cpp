@@ -399,6 +399,7 @@ void WindowTest::initTestCase() {
     qputenv("ENV", "");
     qputenv("LC_ALL", "C.UTF-8");
     qputenv("LANGUAGE", "zh");  // 测试中查找的是中文，与电脑用什么语言无关
+    TerminalView::heldModifiers = &QGuiApplication::keyboardModifiers;
     openWindow();
     if (QTest::currentTestFailed()) return;
     QTRY_VERIFY2(shows("$"), qPrintable(state()));
