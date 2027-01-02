@@ -7,7 +7,11 @@ import Cerdr.Shell
 FocusScope {
     id: root
 
-    readonly property string official: "https://github.com/liwei-cpp/cerdr-mods"
+    // cerdr 提供的仓库，按一下就填好地址并且查看
+    readonly property var official: [
+        { name: "packagesOurMods", from: "https://github.com/liwei-cpp/cerdr-mods", text: qsTr("cerdr 提供的 mod") },
+        { name: "packagesOurLayouts", from: "https://github.com/liwei-cpp/cerdr-layouts", text: qsTr("cerdr 提供的 layout") }
+    ]
     property bool shown: false
     property bool adding: false      // 正在看仓库里的，否则是已经安装的
     property var installed: []       // 已经安装的
@@ -50,7 +54,7 @@ FocusScope {
         if (shown) return
         shown = true
         failed = {}
-        address.text = address.text || official
+        address.text = address.text || official[0].from
         show(false)
         reload(() => { if (installed.length === 0) show(true) })  // 这时用户可能已经自己换过，不能换回来
     }
@@ -374,6 +378,25 @@ FocusScope {
                 enabled: !root.busy
                 text: qsTr("查看")
                 onClicked: root.lookAt()
+            }
+        }
+        Flow {
+            visible: root.adding
+            width: parent.width
+            bottomPadding: 10
+            spacing: 8
+            Repeater {
+                model: root.official
+                TextButton {
+                    required property var modelData
+                    objectName: modelData.name
+                    enabled: !root.busy
+                    text: modelData.text
+                    onClicked: {
+                        address.text = modelData.from
+                        root.lookAt()
+                    }
+                }
             }
         }
         Item {

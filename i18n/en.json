@@ -163,6 +163,8 @@
   "从仓库安装": "From a repository",
   "git 仓库的地址，可以加上 #目录": "Address of a git repository, with an optional #folder",
   "查看": "Look",
+  "cerdr 提供的 mod": "Mods from cerdr",
+  "cerdr 提供的 layout": "Layouts from cerdr",
   "还没有另外安装的 mod 和 layout。": "No additional mods or layouts are installed yet.",
   "换回上一版": "Previous version",
   "卸载": "Uninstall",
