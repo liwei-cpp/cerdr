@@ -16,6 +16,8 @@ build/bin/cerdr                       # 打开窗口
 
 - 用 `CERDR_DIR`、`CERDR_CONFIG_DIR`、`CERDR_STATE_DIR` 三个环境变量指向临时目录来隔离，避免影响用户正在使用的后台程序和设置。不要对默认目录运行 `cerdr stop`。同时把 `CLAUDE_CONFIG_DIR` 指向临时目录，不能改动用户真正的 `~/.claude`。
 - 编辑器、语言支持、按名称打开文件、笔记和 PDF 阅读器在另一个仓库 `cerdr-mods`（本机是 `~/cerdr-mods`），它们的测试用这里的公共部分编译：`cmake -S . -B build -DCERDR_MODS=<它的目录>`，测试名以 `mods_` 开头。带图片的 layout 在 `cerdr-layouts`（本机是 `~/cerdr-layouts`）。修改公开接口、`WebPage`、`documents`、`languages` 这些它们用到的内容以后，两边的测试都要运行。
+- 窗口测试有两组：`window-` 用软件绘制，`gpu-` 用显卡绘制，没有显卡时建立构建目录要加上 `-DCERDR_VIRTUAL_DISPLAY=ON`，并安装 Xvfb。检查内存：`cmake -S . -B build-memory -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCERDR_MEMORY_CHECK=ON`，编译以后运行 `scripts/memory_check.py build-memory`。这些远程都会运行，本机只需要运行与改动有关的。
+- 不直接推送 `main`：从 `main` 建分支，改好以后推送分支并建 PR，检查通过后由用户合入。推送、建 PR 和打标签之前先得到用户同意。
 - 窗口测试不显示窗口。设置 `CERDR_SHOTS=<目录>` 保存截图；再设置 `CERDR_TEST_COMMAND=claude`、`CERDR_TEST_WAIT=6000`，运行 `terminal_test otherProgram`，可以查看其它程序的界面。
 
 ## 代码
@@ -31,7 +33,7 @@ build/bin/cerdr                       # 打开窗口
 | `i18n` | 窗口自己的译文，`i18n/programs` 是后台程序和命令行的，`mods/*/i18n`、`functions/i18n`、`layouts/i18n` 是其余的；构建时一起复制 |
 | `web` | 网页中公用的部分：`markdown.js` 和 `markdown.css` 显示 Markdown 和流程图，任何 mod 的网页都能使用。构建时与 `scripts/setup.sh` 下载的库合成一个文件，编译进窗口程序，网址是 `qrc:///cerdr/markdown.js` |
 | `guides` | cerdr 写给 agent 的说明，`skill.md` 登记给 Claude Code，`style.md` 是做样式的规则，`en` 中是英文的，修改时两份一起改；构建时复制到 `build/share/cerdr` |
-| `.github`、`scripts/release` | 远程的检查和发布，见 `docs/mod-design.md` 第 9 节。`package.py` 打包，`check.py` 解开后真的打开窗口，`check_in.sh` 在一个发行版的容器里运行它，`actions/build` 是几个流水线共同的编译步骤。步骤写在脚本里，流水线只调用。新的动态库要在 `package.py` 中决定带不带上 |
+| `.github`、`scripts/release`、`scripts/memory_check.py` | 远程的检查和发布，见 `docs/mod-design.md` 第 9 节。`memory_check.py` 检查内存，`package.py` 打包，`check.py` 解开后真的打开窗口，`check_in.sh` 在一个发行版的容器里运行它，`actions/build` 是几个流水线共同的编译步骤。步骤写在脚本里，流水线只调用。新的动态库要在 `package.py` 中决定带不带上 |
 | `integrations` | 只在 cerdr 的终端里加载的 Claude Code 插件，其中的 hook 运行 `cerdr hook`：`claude-code` 写入之前确认，`claude-code-session` 报告会话编号，重启后用来恢复，以及子 agent 使用的 git worktree、使用的模型、思考强度和上下文用了多少。`en` 中是英文的，除了文字以外要相同 |
 | `examples/mods`、`examples/layouts` | 示例 mod 和 layout，由窗口测试检查能否使用 |
 
@@ -70,6 +72,8 @@ build/bin/cerdr                       # 打开窗口
 - 不显示窗口时 Qt 会悄悄改用软件绘制，与用户平时用的显卡绘制不同。要用显卡测试时设置 `QT_QUICK_BACKEND=rhi`，再设置 `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu`，否则网页内核会崩溃（只在不显示窗口时）；用 `QSG_INFO=1` 确认输出中有 `Creating QRhi`。界面有变化时两种都要通过。显卡绘制的细笔画边缘是渐变的，不能查找完全相同的颜色。
 - 不显示窗口、用显卡绘制并且电脑很忙时，偶尔整个窗口截到的是显存里残留的内容，大部分透明，或者全黑。测试打开窗口后用 `checkPicture` 检查；检查颜色的测试莫名失败时，先看截图是不是真的画面。
 - 测试中假的 `claude` 只能换成别的内容，不能删掉，否则会运行 `PATH` 里用户真正的 Claude Code。
+- 远程和安装包用的是 Ubuntu 24.04 的 libuv 1.48，本机的新得多，有的错误只在远程出现（例如 `server.cpp` 的 `initLoop` 避开的那个）。远程失败而本机怎么也不出现时，编译一份 1.48，用 `LD_PRELOAD` 载入再试。
+- 显示器不知道测试中模拟的按键：需要直接查询 Ctrl 有没有按着时，用 `TerminalView::heldModifiers`，不用 `queryKeyboardModifiers`，否则没有显卡时（Xvfb）的测试会失败。
 - Zig 默认按编译的这台机器的 CPU 优化，拿到别的电脑上会因为没有那些指令而崩溃（`SIGILL`）。`scripts/setup.sh` 里写了 `-Dcpu=baseline`，改动编译参数时要留着。
 - 只编译一个测试（`--target agents_test`）时不会复制 `mods`、`layouts` 等，测试用的还是旧的界面；同时写上 `cerdr-server`，或者编译全部。
 - 测试输入要等上一条命令结束，否则提前输入的字符会混入画面。

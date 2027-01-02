@@ -11,6 +11,11 @@ endif()
 # 三个程序放在同一个目录，便于互相找到
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 add_compile_options(-Wall -Wextra)
+option(CERDR_MEMORY_CHECK "加上内存和未定义行为的检查，供 scripts/memory_check.py 使用" OFF)
+if(CERDR_MEMORY_CHECK)
+  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -O1)
+  add_link_options(-fsanitize=address,undefined)
+endif()
 
 set(GHOSTTY_VT_DIR ${CMAKE_SOURCE_DIR}/.toolchain/ghostty-vt CACHE PATH "libghostty-vt 的安装目录")
 if(NOT EXISTS ${GHOSTTY_VT_DIR}/lib/libghostty-vt.a)
@@ -63,6 +68,9 @@ add_custom_command(OUTPUT ${bundled}/.copied
 add_custom_target(bundled ALL DEPENDS ${bundled}/.copied)
 add_dependencies(cerdr-server bundled)
 
+if(CERDR_MEMORY_CHECK)  # 后台程序的输出没有人看，发现问题就结束，测试因此失败
+  target_compile_options(cerdr-server PRIVATE -fno-sanitize-recover=undefined)
+endif()
 target_compile_definitions(cerdr-server PRIVATE CERDR_VERSION="${PROJECT_VERSION}")
 
 add_executable(cerdr src/cli/main.cpp src/cli/agent.cpp src/cli/functions.cpp src/cli/hook.cpp)
@@ -151,12 +159,21 @@ if(CERDR_WINDOW)
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins/crash-mod/CrashMod SOURCES tests/window/crash_mod/crash.h)
   target_include_directories(crash_mod PRIVATE tests/window/crash_mod)
   target_link_libraries(crash_mod PRIVATE Qt6::Quick)
+  option(CERDR_VIRTUAL_DISPLAY "没有显卡时，显卡绘制的测试在虚拟显示器 Xvfb 里运行" OFF)
+  if(CERDR_VIRTUAL_DISPLAY)
+    set(gpu_display ${CMAKE_SOURCE_DIR}/tests/window/virtual_display.sh)
+  endif()
   function(cerdr_window_test name source)
     qt_add_executable(${name}_test ${source})
     target_link_libraries(${name}_test PRIVATE window_test)
     set_target_properties(${name}_test PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
     add_test(NAME window-${name} COMMAND ${name}_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})  # 第一个工作区在这里
-    set_tests_properties(window-${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    set_tests_properties(window-${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+      ENVIRONMENT_MODIFICATION "DISPLAY=unset:;WAYLAND_DISPLAY=unset:")  # 网页内核会连接用户桌面的显示器
+    if(NOT name STREQUAL speed)  # 用显卡绘制再运行一遍
+      add_test(NAME gpu-${name} COMMAND ${gpu_display} $<TARGET_FILE:${name}_test> WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+      set_tests_properties(gpu-${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=rhi;QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu")
+    endif()
   endfunction()
   foreach(name ${window_tests})
     cerdr_window_test(${name} tests/window/${name}_test.cpp)

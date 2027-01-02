@@ -1,5 +1,5 @@
 """通过协议测试 server：终端、工作区、mod、功能调用和重启后恢复。用法见 protocol_lab.py。"""
-import base64, json, os, re, shutil, signal, subprocess, sys, tempfile, time
+import base64, concurrent.futures, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 sys.dont_write_bytecode = True
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -240,6 +240,16 @@ def test_command_and_close(new):
     c.until("开始", lambda: "start" in c.screen())
     c.req("term.close", term=c.term)
     exit_event(c, kept=False)
+
+
+def test_connections_while_terminals_start(new):
+    # 启动终端时，别的连接不能被关掉（libuv 1.48 会弄错，见 server.cpp 的 initLoop）
+    def one(_):
+        c = new()
+        c.req("term.create", argv=["true"])
+        c.s.close()
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        list(pool.map(one, range(150)))
 
 
 def test_running_program(new):

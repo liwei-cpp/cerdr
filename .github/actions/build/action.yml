@@ -11,6 +11,9 @@ inputs:
   type:
     description: CMAKE_BUILD_TYPE
     default: RelWithDebInfo
+  options:
+    description: cmake 的其它参数
+    default: ""
   targets:
     description: 只编译这些，默认是全部
     default: all
@@ -37,7 +40,7 @@ runs:
         sudo apt-get -qq update
         sudo apt-get -qq install -y --no-install-recommends g++-14 ninja-build pkg-config libuv1-dev libgl-dev libopengl-dev libegl-dev patchelf \
           libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-util1 libxcb-xinerama0 libxcb-xkb1 \
-          libxkbcommon-x11-0 libxkbfile1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libnss3 libasound2t64 libgbm1 libegl1 libopengl0 \
+          libxkbcommon-x11-0 libxkbfile1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libnss3 libasound2t64 libgbm1 libegl1 libopengl0 xvfb libgl1-mesa-dri \
           fonts-dejavu-core fonts-noto-cjk > /dev/null
         sudo locale-gen zh_CN.UTF-8 > /dev/null
 
@@ -74,9 +77,10 @@ runs:
       env:
         MODS: ${{ inputs.mods }}
         TYPE: ${{ inputs.type }}
+        OPTIONS: ${{ inputs.options }}
         TARGETS: ${{ inputs.targets }}
         QT: ${{ steps.names.outputs.qt }}
       run: |
         cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE="$TYPE" -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_PREFIX_PATH="$QT" \
-          -DCERDR_MODS="${MODS:+$GITHUB_WORKSPACE/$MODS}"
+          -DCERDR_MODS="${MODS:+$GITHUB_WORKSPACE/$MODS}" $OPTIONS
         cmake --build build --target $TARGETS

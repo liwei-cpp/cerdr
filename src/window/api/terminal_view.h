@@ -2,6 +2,7 @@
 // 自己不解析终端内容，只显示 server 发来的行，由 TerminalPainter 绘制。看不见时不接收画面，保留最后的内容。
 #pragma once
 #include <QColor>
+#include <QGuiApplication>
 #include <QJsonObject>
 #include <QPointer>
 #include <QQuickItem>
@@ -27,6 +28,9 @@ class TerminalView : public QQuickItem {
     Q_PROPERTY(qreal scrollPosition READ scrollPosition NOTIFY scrollChanged)
     Q_PROPERTY(qreal scrollSize READ scrollSize NOTIFY scrollChanged)
 public:
+    // 现在按着哪些修饰键。默认问显示器，测试换成 Qt 记录的：模拟的按键显示器不知道
+    static inline Qt::KeyboardModifiers (*heldModifiers)() = &QGuiApplication::queryKeyboardModifiers;
+
     explicit TerminalView(QQuickItem* parent = nullptr);
 
     ServerLink* link() const { return link_; }
