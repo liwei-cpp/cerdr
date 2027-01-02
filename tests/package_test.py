@@ -76,7 +76,8 @@ def test_look_and_install(_):
         got = install(c, one, found["layout", "wide"], found["mod", "new"])
         assert got["installed"] == [{"kind": "mod", "id": "one"}, {"kind": "layout", "id": "wide"}], got
         assert [(f["id"], "需要接口 1.9" in f["message"]) for f in got["failed"]] == [("new", True)], got
-        soon("可以使用", lambda: "one" in mods(c))
+        # 两个目录各自变化，后台程序可能分两次读取
+        soon("可以使用", lambda: "one" in mods(c) and any(l["id"] == "wide" for l in c.req("catalog.get")["layouts"]))
         assert sorted(os.listdir(s.config + "/mods")) == ["one"] and os.listdir(s.config + "/layouts") == ["wide"]
         assert os.path.exists(s.config + "/layouts/wide/a.svg")
         layout = next(l for l in c.req("catalog.get")["layouts"] if l["id"] == "wide")
