@@ -5,7 +5,10 @@
 #include <sys/file.h>
 #include <unistd.h>
 
+#include <cstdlib>
+#include <optional>
 #include <stdexcept>
+#include <string>
 
 #include "common/language.h"
 #include "common/paths.h"
@@ -15,8 +18,18 @@
 namespace cerdr {
 namespace {
 
+// libuv 1.49 以前用 io_uring 时，文件关闭以后才取消监视。正在启动的另一个终端还短暂地留着这个文件，
+// 就取消不掉，它的“已挂断”会算到后来用同一个编号的连接上，把那个连接关掉。Ubuntu 24.04 中是 1.48。
+// 它只在建立第一个循环时读取这个变量，之后恢复原样，不传给终端里的程序
 uv_loop_t* initLoop(uv_loop_t* loop) {
+    constexpr const char* kName = "UV_USE_IO_URING";
+    const bool delays = uv_version() < (1 << 16 | 49 << 8);
+    const char* const set = std::getenv(kName);
+    const std::optional<std::string> before = set ? std::optional<std::string>(set) : std::nullopt;
+    if (delays) ::setenv(kName, "0", 1);
     uv_loop_init(loop);
+    if (delays && before) ::setenv(kName, before->c_str(), 1);
+    else if (delays) ::unsetenv(kName);
     return loop;
 }
 
