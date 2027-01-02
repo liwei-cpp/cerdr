@@ -123,6 +123,7 @@ private:
     QPointer<Terminals> terminals_;
     QPointer<Theme> theme_;
     QString term_, attached_;
+    QString linkCwd_;  // 终端所在的目录，变了就重新计算链接
     TerminalPainter painter_;
     TerminalPainter::Screen screen_;
     int cols_ = 0, rows_ = 0;

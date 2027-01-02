@@ -379,6 +379,25 @@ private slots:
         QTRY_VERIFY(!item("browser"));
     }
 
+    // 终端换了目录，画面却没有变：相对路径也要按新的目录查看。后台每秒才查看一次目录，
+    // cd 以后画面常常先变。鼠标不在终端里，以免 Qt 补发的悬停事件掩盖问题
+    void linksFollowFolder() {
+        installEditor();
+        const QString folder = makeFiles();
+        const auto underlined = [&](int x, int y) { return WindowTest::underlined(view_, x, y); };
+        QTest::mouseEvent(QTest::MouseMove, win_, Qt::NoButton, {}, QPoint(20, win_->height() / 2));
+        type("cd /; clear");
+        QTRY_COMPARE(info(current())->cwd(), QString("/"));
+        type("clear; echo src/a.cpp; sleep 1; cd " + folder);
+        QTRY_VERIFY(view_->plainText().startsWith("src/a.cpp"));
+        QTest::keyPress(win_, Qt::Key_Control, Qt::ControlModifier);
+        QTest::qWait(500);
+        QVERIFY(!underlined(3, 0));  // 在 / 中没有这个文件
+        QTRY_COMPARE(info(current())->cwd(), folder);
+        QTRY_VERIFY(underlined(3, 0));
+        QTest::keyRelease(win_, Qt::Key_Control);
+    }
+
     // 单独按住 Ctrl 一会儿，屏幕上能点的都有下划线，不论鼠标在哪里
     void ctrlShowsLinks() {
         const auto underlined = [&](int x, int y) { return WindowTest::underlined(view_, x, y); };

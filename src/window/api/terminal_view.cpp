@@ -103,6 +103,14 @@ void TerminalView::componentComplete() {
     // 能打开的可能变了
     connect(api, &CerdrApi::modsChanged, this, qOverload<>(&TerminalView::showLinks));
     connect(api->pathKinds(), &PathKinds::changed, this, qOverload<>(&TerminalView::showLinks));
+    // 相对路径按终端所在的目录查看。后台每秒才查看一次目录，因此 cd 之后画面先变，目录后变，
+    // 这时鼠标不一定会再动
+    connect(terminals_, &Terminals::changed, this, [this] {
+        const TerminalInfo* t = terminals_->find(term_);
+        if (!t || t->cwd() == linkCwd_) return;
+        linkCwd_ = t->cwd();
+        showLinks();
+    });
     attach();
 }
 
