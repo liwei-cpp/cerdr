@@ -13,7 +13,8 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 add_compile_options(-Wall -Wextra)
 option(CERDR_MEMORY_CHECK "加上内存和未定义行为的检查，供 scripts/memory_check.py 使用" OFF)
 if(CERDR_MEMORY_CHECK)
-  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -O1)
+  # 加上检查以后 GCC 看不清 std::function 里的变量，标准库自己的代码也会警告“可能没有初始化”。平常的编译仍然查
+  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -O1 -Wno-maybe-uninitialized)
   add_link_options(-fsanitize=address,undefined)
 endif()
 

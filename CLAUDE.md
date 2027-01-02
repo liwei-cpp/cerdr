@@ -15,7 +15,7 @@ build/bin/cerdr                       # 打开窗口
 ```
 
 - 用 `CERDR_DIR`、`CERDR_CONFIG_DIR`、`CERDR_STATE_DIR` 三个环境变量指向临时目录来隔离，避免影响用户正在使用的后台程序和设置。不要对默认目录运行 `cerdr stop`。同时把 `CLAUDE_CONFIG_DIR` 指向临时目录，不能改动用户真正的 `~/.claude`。
-- 编辑器、语言支持、按名称打开文件、笔记和 PDF 阅读器在另一个仓库 `cerdr-mods`（本机是 `~/cerdr-mods`），它们的测试用这里的公共部分编译：`cmake -S . -B build -DCERDR_MODS=<它的目录>`，测试名以 `mods_` 开头。带图片的 layout 在 `cerdr-layouts`（本机是 `~/cerdr-layouts`）。修改公开接口、`WebPage`、`documents`、`languages` 这些它们用到的内容以后，两边的测试都要运行。
+- 编辑器、语言支持、按名称打开文件、笔记和 PDF 阅读器在另一个仓库 `cerdr-mods`（本机是 `~/cerdr-mods`），它们的测试用这里的公共部分编译：`cmake -S . -B build -DCERDR_MODS=<它的目录>`，测试名以 `mods_` 开头。带图片的 layout 在 `cerdr-layouts`（本机是 `~/cerdr-layouts`），那里的 `scripts/check.py` 用发布的 cerdr 检查它们。修改公开接口、`WebPage`、`documents`、`languages` 这些它们用到的内容以后，两边的测试都要运行。
 - 窗口测试有两组：`window-` 用软件绘制，`gpu-` 用显卡绘制，没有显卡时建立构建目录要加上 `-DCERDR_VIRTUAL_DISPLAY=ON`，并安装 Xvfb。检查内存：`cmake -S . -B build-memory -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCERDR_MEMORY_CHECK=ON`，编译以后运行 `scripts/memory_check.py build-memory`。这些远程都会运行，本机只需要运行与改动有关的。
 - 不直接推送 `main`：从 `main` 建分支，改好以后推送分支并建 PR，检查通过后由用户合入。推送、建 PR 和打标签之前先得到用户同意。
 - 窗口测试不显示窗口。设置 `CERDR_SHOTS=<目录>` 保存截图；再设置 `CERDR_TEST_COMMAND=claude`、`CERDR_TEST_WAIT=6000`，运行 `terminal_test otherProgram`，可以查看其它程序的界面。
