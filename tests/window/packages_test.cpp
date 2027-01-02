@@ -69,6 +69,14 @@ class PackagesTest : public WindowTest {
         QTest::qWait(50);
     }
 
+public:
+    // 测试不联网：cerdr 提供的仓库换成本机的
+    PackagesTest() {
+        qputenv("GIT_CONFIG_COUNT", "1");
+        qputenv("GIT_CONFIG_KEY_0", "url." + dir_.path().toUtf8() + "/official/.insteadOf");
+        qputenv("GIT_CONFIG_VALUE_0", "https://github.com/liwei-cpp/");
+    }
+
 private slots:
     void init() {
         pack_ = "pack";
@@ -127,6 +135,34 @@ private slots:
         press("Esc");
         QTRY_VERIFY(!shown("packages") && terminal());
         QCOMPARE(problem(), QString());
+    }
+
+    // cerdr 提供的两个仓库，按一下就填好地址，列出其中的内容
+    void ourRepositories() {
+        for (const char* name : {"cerdr-mods", "cerdr-layouts"}) {
+            pack_ = QString("official/") + name;
+            QDir().mkpath(repo());
+            git({"init", "-q"});
+            if (pack_.endsWith("mods")) putMod("ours", "我们的");
+            else put("layouts/clouds/layout.json", "{ \"title\": \"云上\" }");
+            commit();
+        }
+        open();
+        if (!shown("packagesAddress")) click("packagesAdd");
+        QTRY_VERIFY(shown("packagesOurMods") && shown("packagesOurLayouts"));
+        QTest::qWait(100);
+        const auto address = [this] { return item("packagesAddress")->property("text").toString(); };
+        click("packagesOurLayouts");
+        QTRY_VERIFY2(in("layout/clouds", "packageAbout"), qPrintable(said()));
+        QCOMPARE(address(), "https://github.com/liwei-cpp/cerdr-layouts");
+        QTRY_VERIFY(item("packagesOurMods")->isEnabled());
+        shot("packages-ours");
+        click("packagesOurMods");
+        QTRY_VERIFY2(in("mod/ours", "packageAbout"), qPrintable(said()));
+        QCOMPARE(address(), "https://github.com/liwei-cpp/cerdr-mods");
+        QVERIFY(!in("layout/clouds", "packageAbout") && !item("packages-install")->isEnabled());  // 只是查看
+        press("Esc");
+        QTRY_VERIFY(!shown("packages"));
     }
 
     // 刚装好的 layout 缺少 mod 时接着询问
